@@ -374,7 +374,7 @@ describe('rafa stretch item --resume --wait', () => {
     expect(outcome.exitCode).toBe(1);
     expect(outcome.stderr).toContain('pass one of them');
     expect(outcome.stderr).toContain(`Usage: ${STRETCH_ITEM_USAGE}`);
-    expect(STRETCH_ITEM_USAGE).toBe('rafa stretch item <issue> [--wait | --resume] [--checks-wait=<duration>] [--dry-run]');
+    expect(STRETCH_ITEM_USAGE).toBe('rafa stretch item <issue> [--wait | --resume] [--refresh] [--checks-wait=<duration>] [--dry-run]');
     expectNothingRun(planted);
   });
 });

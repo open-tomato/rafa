@@ -1,5 +1,5 @@
 /**
- * `rafa stretch item <issue> [--wait | --resume] [--checks-wait=<duration>] [--dry-run]`: takes one item of a
+ * `rafa stretch item <issue> [--wait | --resume] [--refresh] [--checks-wait=<duration>] [--dry-run]`: takes one item of a
  * stretch from planning to a running loop (#816). It replaces the hand
  * steps the engineer operator took per item: `rafa plan create --issue`,
  * then a `setsid nohup` loop start with its events output redirected into
@@ -18,6 +18,8 @@
  *
  *   - a line naming no issue, or a word that is no issue number;
  *   - `--resume` beside `--wait`: a resume waits on no loop;
+ *   - `--refresh` beside `--resume`: a resume runs no plan create, so
+ *     there is no line to pass it to;
  *   - `--checks-wait` with no value, or with one that is no wait
  *     duration ({@link readChecksWait});
  *   - a config `loadConfig` refuses, a `stretch.checksWait` that is no
@@ -44,7 +46,11 @@
  *      working rules to the issue's snapshot; the line after it names
  *      the file appended. A kept plan runs no `plan create`, so its line
  *      names the file as not appended. With no `rules.md`, or a
- *      directory of that name, the line is the bare one;
+ *      directory of that name, the line is the bare one. With
+ *      `--refresh` the line ends in `--refresh`, so `plan create`
+ *      rebuilds a saved copy of an issue amended since it was taken;
+ *      a kept plan runs no `plan create`, so its line names the flag
+ *      as not passed;
  *   2. `RAFA_OUTPUT=events rafa loop start --plan=<plan> --as-worktree
  *      --no-ci-wait`, started as a detached child in its own session,
  *      both its streams appended to `.rafa/stretch/<n>/loop-<issue>.log`
@@ -152,7 +158,10 @@ import { PR_BASE_KEY, STRETCH_BRANCH_PREFIX } from './start.js';
 const COMMAND_NAME = 'rafa stretch item';
 
 /** The usage line a refusal ends with. */
-export const STRETCH_ITEM_USAGE = 'rafa stretch item <issue> [--wait | --resume] [--checks-wait=<duration>] [--dry-run]';
+export const STRETCH_ITEM_USAGE = 'rafa stretch item <issue> [--wait | --resume] [--refresh] [--checks-wait=<duration>] [--dry-run]';
+
+/** The flag passed on to `rafa plan create --issue`, so a stale saved copy of the issue is rebuilt. */
+export const REFRESH_FLAG = 'refresh';
 
 /** The flag that overrides `stretch.checksWait` for one line. */
 export const CHECKS_WAIT_FLAG = 'checks-wait';
@@ -205,6 +214,8 @@ export interface ItemLine {
   readonly wait: boolean;
   /** Whether to finish an item whose loop has ended, from the pull request its log names. */
   readonly resume: boolean;
+  /** Whether `plan create` runs with `--refresh`. */
+  readonly refresh: boolean;
   readonly dryRun: boolean;
   /** The checks wait `--checks-wait` names, in milliseconds, or null when the line gives none. */
   readonly checksWaitMs: number | null;
@@ -289,12 +300,17 @@ export function readItemLine(context: RafaContext): ItemLine {
     issue: Number(word),
     wait: readSwitch('wait', context.flags['wait'], hint),
     resume: readSwitch('resume', context.flags['resume'], hint),
+    refresh: readSwitch(REFRESH_FLAG, context.flags[REFRESH_FLAG], hint),
     dryRun: readSwitch('dry-run', context.flags['dry-run'], hint),
     checksWaitMs: readChecksWait(context.flags[CHECKS_WAIT_FLAG], hint),
   };
   if (line.wait && line.resume) {
     throw new CommandExit(REFUSED_EXIT, '❌ --resume finishes an item whose loop has ended, and --wait waits on a loop it'
       + ` starts: pass one of them.\n${hint}`);
+  }
+  if (line.refresh && line.resume) {
+    throw new CommandExit(REFUSED_EXIT, `❌ --${REFRESH_FLAG} is passed on to rafa plan create, and --resume runs no plan`
+      + ` create: pass one of them. Nothing was run.\n${hint}`);
   }
   return line;
 }
@@ -395,9 +411,12 @@ async function planStep(context: RafaContext, step: PlanStepInput, seams: Stretc
   if (kept !== null) {
     info(`keep ${kept}, written by an earlier plan create`);
     if (rules !== null) info(`stretch rules: ${rules} is not appended, as no plan create runs for a kept plan`);
+    if (line.refresh) info(`--${REFRESH_FLAG} is not passed, as no plan create runs for a kept plan`);
     return kept;
   }
-  const argv = [...seams.rafa, 'plan', 'create', `--issue=${String(line.issue)}`];
+  const argv = [...seams.rafa, 'plan', 'create', `--issue=${String(line.issue)}`, ...line.refresh
+    ? [`--${REFRESH_FLAG}`]
+    : []];
   const extra: Record<string, string> = rules === null
     ? {}
     : { [STRETCH_RULES_ENV]: rules };
@@ -695,7 +714,8 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
     summary: 'plan one issue of a stretch and start its loop, logging into the stretch folder',
     description: 'Takes the integration branch from `pr.base`, refusing one that names no `stretch/<n>`'
       + ' branch, then runs `rafa plan create --issue=<issue>` on this terminal, keeping a plan of the issue'
-      + ' already in `plan.dir` instead, and starts `rafa loop start --plan=<plan> --as-worktree --no-ci-wait`'
+      + ' already in `plan.dir` instead, with `--refresh` passed on to it when the line gives it, and starts'
+      + ' `rafa loop start --plan=<plan> --as-worktree --no-ci-wait`'
       + ' detached with `RAFA_OUTPUT=events`, its output appended to `.rafa/stretch/<n>/loop-<issue>.log`.'
       + ' It waits for the loop\'s session record and prints its id. With `--wait` it then runs'
       + ' `rafa loop wait --session-id=<id>`; once the loop has opened a pull request it refuses one whose base'
@@ -707,7 +727,8 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       + ' A loop that opened no pull request has its reason printed, merges nothing and exits with'
       + ' `loop wait`\'s code. With `--resume` instead of `--wait` it starts no planning session and no loop: it'
       + ' finishes an item whose loop has ended from the last `rafa· pr #<n> opened` line of its log, skipping'
-      + ' the merge of a pull request merged already, and refuses an issue the ledger holds.'
+      + ' the merge of a pull request merged already, and refuses an issue the ledger holds; `--refresh` is refused'
+      + ' beside it.'
       + ' The wait for the checks runs for up to `stretch.checksWait` (20m when no config names it),'
       + ' or `--checks-wait` over it, and a wait that reaches the bound names what set it.'
       + ' `--dry-run` prints every step in order and runs none. Exit code 1 for a refusal,'
@@ -729,6 +750,12 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
         type: 'boolean',
       },
       {
+        name: REFRESH_FLAG,
+        description: 'Pass `--refresh` on to `rafa plan create --issue=<issue>`, so a saved copy of an issue amended since'
+          + ' it was taken is rebuilt. A plan of the issue already in `plan.dir` runs no plan create. Refused beside `--resume`.',
+        type: 'boolean',
+      },
+      {
         name: CHECKS_WAIT_FLAG,
         description: 'How long the merge waits for the pull request\'s checks, such as 90s, 40m or 1h, under `--wait` or'
           + ' `--resume`. Overrides `stretch.checksWait`, which is 20m when no config names it.',
@@ -739,6 +766,7 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
     examples: [
       { cmd: 'rafa stretch item 812 --dry-run', note: 'Prints the plan create line and the detached loop line.' },
       { cmd: 'rafa stretch item 812 --wait', note: 'Plans #812, starts its loop, waits on it and on its pull request\'s checks, and merges it.' },
+      { cmd: 'rafa stretch item 812 --wait --refresh', note: 'Plans #812 with `plan create --refresh`, rebuilding a copy of an amended issue.' },
       { cmd: 'rafa stretch item 812 --resume', note: 'Finishes #812 once its loop has ended, from the pull request its log names.' },
       { cmd: 'rafa stretch item 812 --resume --checks-wait=40m', note: 'Finishes #812, waiting up to 40 minutes for its checks.' },
     ],

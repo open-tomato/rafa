@@ -425,7 +425,7 @@ describe('rafa stretch item, the checks wait', () => {
 
     expect(outcome.exitCode).toBe(1);
     expect(outcome.stderr).toContain(said);
-    expect(outcome.stderr).toContain('Usage: rafa stretch item <issue> [--wait | --resume] [--checks-wait=<duration>] [--dry-run]');
+    expect(outcome.stderr).toContain('Usage: rafa stretch item <issue> [--wait | --resume] [--refresh] [--checks-wait=<duration>] [--dry-run]');
     expect(planted.rafaCalls).toEqual([]);
     expect(planted.launches).toEqual([]);
   });
@@ -562,6 +562,61 @@ describe('rafa stretch item, the stretch rules', () => {
   });
 });
 
+describe('rafa stretch item --refresh', () => {
+  it('is refused beside --resume with exit code 1 and the usage line, running nothing', async () => {
+    const planted = plant();
+
+    const outcome = await run(planted, ['812', '--resume', '--refresh']);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain('--refresh is passed on to rafa plan create, and --resume runs no plan create');
+    expect(outcome.stderr).toContain('Usage: rafa stretch item <issue> [--wait | --resume] [--refresh] [--checks-wait=<duration>] [--dry-run]');
+    expect(planted.rafaCalls).toEqual([]);
+    expect(planted.launches).toEqual([]);
+    expect(existsSync(folder(planted, 4))).toBe(false);
+  });
+
+  it.each([
+    ['without --refresh', [], ['rafa', 'plan', 'create', '--issue=812']],
+    ['with --refresh', ['--refresh'], ['rafa', 'plan', 'create', '--issue=812', '--refresh']],
+  ])('runs plan create %s with RAFA_STRETCH_RULES set, and prints that line', async (_name, words, argv) => {
+    const planted = plant();
+    const rules = plantRules(planted);
+
+    const outcome = await run(planted, ['812', ...words]);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(planted.rafaCalls.map((call) => call.argv)).toEqual([argv]);
+    expect(planted.rafaCalls[0]?.env['RAFA_STRETCH_RULES']).toBe(rules);
+    expect(outcome.stdout).toContain(`RAFA_STRETCH_RULES=${rules} ${argv.join(' ')}\n`);
+  });
+
+  it('under --dry-run, prints plan create with --refresh and runs nothing', async () => {
+    const planted = plant();
+
+    const outcome = await run(planted, ['812', '--refresh', '--dry-run']);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toContain('rafa plan create --issue=812 --refresh\n');
+    expect(planted.rafaCalls).toEqual([]);
+    expect(planted.launches).toEqual([]);
+  });
+
+  it('on a kept plan, names --refresh as not passed and runs no plan create', async () => {
+    const planted = plant();
+    writePlan(planted.project.root, PLAN);
+
+    const outcome = await run(planted, ['812', '--refresh', '--dry-run']);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(planted.rafaCalls).toEqual([]);
+    expect(rising(positions(outcome.stdout, [
+      `keep ${PLAN}, written by an earlier plan create`,
+      '--refresh is not passed, as no plan create runs for a kept plan',
+    ]))).toBe(true);
+  });
+});
+
 describe('rafa stretch item, refusals', () => {
   it.each([
     ['the default branch', 'version: 1\npr:\n  base: main\n', 'pr.base is "main", expected a stretch/<n> branch'],
@@ -644,7 +699,7 @@ describe('the real launch', () => {
 });
 
 describe('the registered command', () => {
-  it('spends unless --dry-run, and takes the issue, three switches and --checks-wait', () => {
+  it('spends unless --dry-run, and takes the issue, four switches and --checks-wait', () => {
     const command = createStretchItemCommand(plant().seams);
 
     expect(command.name).toBe('stretch item');
@@ -653,6 +708,7 @@ describe('the registered command', () => {
     expect(command.flags.map((flag) => [flag.name, flag.type])).toEqual([
       ['wait', 'boolean'],
       ['resume', 'boolean'],
+      ['refresh', 'boolean'],
       ['checks-wait', 'string'],
       ['dry-run', 'boolean'],
     ]);

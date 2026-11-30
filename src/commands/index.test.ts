@@ -328,7 +328,7 @@ const OWN_DECLARATIONS: Readonly<Record<string, [string[], string[]]>> = {
   'ci status': [[], ['branch', 'workflow', 'wait', 'timeout']],
   'ci rerun': [[], ['branch', 'workflow', 'dry-run']],
   'stretch start': [[], ['n', 'remote-control', 'role', 'dry-run']],
-  'stretch item': [['issue'], ['wait', 'resume', 'checks-wait', 'dry-run']],
+  'stretch item': [['issue'], ['wait', 'resume', 'refresh', 'checks-wait', 'dry-run']],
   'stretch end': [[], ['dry-run']],
   'bug codes': [[], ['suggest', 'proposals', 'family', 'check']],
   'bug recheck': [['n'], ['all', 'comment']],

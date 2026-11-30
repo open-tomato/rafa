@@ -422,9 +422,11 @@
  *     version printed, and the three operators opened in one tmux
  *     session, or the engineer in this terminal without tmux; `--role`
  *     starts that one session here. It spends unless `--dry-run`.
- *   - `stretch item <issue> [--wait | --resume] [--dry-run]`: one item
- *     of the stretch `pr.base` names planned with `plan create --issue`, a plan
- *     of the issue already there kept, and its loop started detached
+ *   - `stretch item <issue> [--wait | --resume] [--refresh]
+ *     [--checks-wait=<duration>] [--dry-run]`: one item of the stretch
+ *     `pr.base` names planned with `plan create --issue`, `--refresh`
+ *     passed on to it, a plan of the issue already there kept, and
+ *     its loop started detached
  *     with `--as-worktree --no-ci-wait`, its events output appended to
  *     `.rafa/stretch/<n>/loop-<issue>.log`; `--wait` then runs
  *     `loop wait` on its session and, once the loop has a pull request,
@@ -433,7 +435,7 @@
  *     on the merge commit, appends the item to
  *     `.rafa/stretch/<n>/items.ndjson` and prints the pit-stop readings
  *     (`./stretch/item-merge.ts`). `--resume`, refused beside
- *     `--wait`, starts no plan and no loop: it finishes an item whose
+ *     `--wait` and `--refresh`, starts no plan and no loop: it finishes an item whose
  *     loop has ended from the pull request its log names, skipping the
  *     merge of one merged already (`./stretch/item-resume.ts`). Refused
  *     with exit code 1 when `pr.base` names no `stretch/<n>` branch. It
