@@ -496,7 +496,9 @@ A task's text never asks its session for a whole-suite run, or for any command t
   in `src/index.test.ts`.
 * Keep as SEPARATE tasks: cross-cutting verification (fan-out gates,
   invariant sweeps), live-seam runs, migrations, and close-out — these
-  preserve resumability where a halt is most likely.
+  preserve resumability where a halt is most likely. A plan of code tasks
+  also carries the reach task ahead of its close-out (see "The reach
+  task" below).
 * The RUNNER owns the push, the pull request, the merge with the base,
   the wait for CI, and the release fragment creation. After the last
   task it runs a wrap-up session that promotes findings, compacts
@@ -509,12 +511,44 @@ A task's text never asks its session for a whole-suite run, or for any command t
   close-out task SHOULD still take the mergeability reading (`git merge-tree
   --write-tree origin/<base> HEAD`) and assemble the body material — the gate
   captures, the test plan, the recorded debt — into the plan's close-out
-  notes for that wrap-up session to use.
+  notes for that wrap-up session to use. The reach task's runs are part of
+  that material (see "The reach task" below).
 * A task's text never asks its session for the whole suite, or for any
   command that can outlast one Bash call. Declare `tests=full` on the task
   and the runner runs the suite after the commit; a task that needs a long
   run's output reads it from the file a `[start]` prerequisite or the
   runner wrote.
+
+### The reach task
+
+* A plan with one task not declared `agent=doc-updater` carries one reach
+  task after its last code task and before its closing `docs=repair` task.
+  The runner's scoped steps pick test files by import
+  (`bun test --changed`), so a test that pins a string — a flag list, a
+  help snapshot, a refusal wording — and imports no changed file never runs
+  before the pull request, and CI finds it red instead. Measured twice in one stretch:
+  a new test ran past bun's 5 s default only in CI, and three pinned strings
+  a plan moved on purpose went red in `verify`.
+* The reach task lists the string literals and exported names the plan's
+  diff against `origin/<base>` added, removed or changed, and searches the
+  tracked test files for each by fixed string:
+  `git grep -l -F -- '<text>' -- '*.test.ts'`. It runs every file found
+  that the task steps did not already run, from the checkout root and, for
+  a file inside a package, from that package's folder too.
+* It records the list, the files run, each run's result and time, and every
+  dropped string in the plan's close-out notes. A red file this plan caused
+  is fixed in the same task; any other red file is reported as an
+  out-of-scope bug with its evidence.
+* Its task line carries two values the planner measures from the plan's own
+  list, never values fixed in this skill: the minimum string length kept
+  and the most files run, appended to the task text as `, keeping strings
+  of <N> characters or more and running at most <M> files` (the example
+  under "The closing doc task" shows the line without them). A string
+  found in more files than that count is dropped and named in the notes;
+  past the count, the files closest to the change run and the rest are
+  named.
+* `tests=full` stays the last warranty before a merge: a search by string
+  misses a pin built at run time.
 
 ### The closing doc task
 
@@ -529,7 +563,7 @@ A task's text never asks its session for a whole-suite run, or for any command t
   task on its last line as the warning `missing-doc-task`. The warning never
   refuses a plan, so a plan written before this rule still runs.
 
-A plan of code tasks ends on the closing task:
+A plan of code tasks runs its reach task, then ends on the closing task:
 
 ````markdown
   # Stage: Store
@@ -539,6 +573,7 @@ A plan of code tasks ends on the closing task:
 
   # Stage: Close-out
 
+  - [ ] Run the test files the plan's strings and names reach  {agent=loop-implementer effort=medium}
   - [ ] Repair the docs of what this plan changed  {agent=doc-updater docs=repair effort=medium}
 ````
 
