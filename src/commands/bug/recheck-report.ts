@@ -26,8 +26,10 @@ import type { Platform, RecheckVerdict } from '../../bugs/recheck-verdict.js';
 import type { RunnableReference } from '../../bugs/test-reference.js';
 import type { IssueTrackerData } from '@open-tomato/rafa-board';
 
-/** What a `gone` row whose trigger was removed prints after its verdict. */
-export const TRIGGER_REMOVED_MARK = '(trigger removed?)';
+import { TRIGGER_REMOVED_MARK } from '../../bugs/recheck-verdict.js';
+
+/** What a `gone` row whose trigger was removed prints after its verdict; defined in `../../bugs/recheck-verdict.ts` so the pit stop reads it too. */
+export { TRIGGER_REMOVED_MARK };
 
 /** The indent of the reproduce text under a `manual` row. */
 const REPRODUCE_INDENT = '    ';

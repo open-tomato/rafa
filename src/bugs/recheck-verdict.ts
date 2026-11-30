@@ -72,6 +72,9 @@ import { posix } from 'node:path';
 /** The heading of the bug-record section that says a bug's trigger was removed. */
 export const TRIGGER_REMOVED_HEADING = 'Trigger removed';
 
+/** What a `gone` row whose trigger was removed prints after its verdict, in `rafa bug recheck` and the pit stop. */
+export const TRIGGER_REMOVED_MARK = '(trigger removed?)';
+
 /** A `##` or `###` heading line naming {@link TRIGGER_REMOVED_HEADING}. */
 const TRIGGER_REMOVED_LINE = new RegExp(`^ {0,3}#{2,3}[ \\t]+${TRIGGER_REMOVED_HEADING}[ \\t]*#*[ \\t]*$`, 'i');
 
