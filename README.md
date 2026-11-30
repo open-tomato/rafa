@@ -182,8 +182,9 @@ the next one, so you rarely have to remember it.
    stored, one commit. A task that reports `blocked` is marked and the
    run stops with the reason; fix what it names and start again, and the
    blocked task goes first. After the last task a wrap-up session syncs
-   with the base and rewrites the release fragment's notes into changelog
-   lines, when the project has fragments. The loop writes the fragment
+   with the base, unless the branch reads behind it (then it is told not to
+   merge the base), and rewrites the release fragment's notes into
+   changelog lines, when the project has fragments. The loop writes the fragment
    (the plan's level and notes) and commits it, pushes, opens the pull
    request and waits for CI, spending repair sessions on a red one. The
    version and the changelog are left to `rafa release settle`.

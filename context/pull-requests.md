@@ -75,9 +75,9 @@ A `none` ending says the pull request does not merge cleanly, and that no run is
 scheduled for it, only when one more read of its detail says `conflicting`; any
 other reading gets `rafa pr wait <n>` to ask again and `rafa pr show <n>`, and
 says nothing about merging. The deadline passing with checks still running exits
-3. A green wait writes its report through the output and then names the one step
-   that follows, which for checks that have just passed is the merge
-   (`packages/rafa-run/src/next/ending.ts`, `--no-hint` to turn it off); every
+3. A green wait writes its report through the output and then offers the
+   merge alone (`packages/rafa-run/src/next/ending.ts`, `--no-hint` to turn
+   it off), and names nothing when the next step is another one; every
    other ending carries the report as the message of its exit, because the
    dispatcher drops a command's payload when it ends non-zero, and gets no hint,
    since that report already names the rafa command for what it found. The clock

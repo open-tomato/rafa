@@ -14,9 +14,11 @@
  *     back. Off, the why is {@link NO_PGVECTOR} when the extension is
  *     missing, `NO_EMBEDDER` when no embedder was given, else what holds
  *     them back: a stored embedding record other than the configured one
- *     while the re-embed runs, or that re-embed's failure
- *     (`reembed-job.ts`). The re-embed's swap measures them again with
- *     nothing held, and `vector` turns `true`.
+ *     while the re-embed runs, that re-embed's failure (`reembed-job.ts`),
+ *     or a serving build with no vectors. The re-embed's swap measures
+ *     them again with nothing held, and `vector` turns `true`. The
+ *     connector's `vector` (`hub-connector.ts`) stays `false` while any
+ *     served project's does.
  *   - `projection` is `false`: projecting rows for a device behind the
  *     hub is another member's, so the connector's `contract()` answers it
  *     `false` beside the index's three.
