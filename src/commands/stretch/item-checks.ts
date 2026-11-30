@@ -30,13 +30,18 @@
  *
  * {@link awaitChecks} is `waitForChecks` of `@open-tomato/rafa-pr`
  * polling `checks` of the `gh` pull request provider every
- * {@link CHECKS_POLL_MS}, for up to {@link CHECKS_WAIT_MS}: the interval
- * and the bound `rafa pr wait` runs with by default. The wait's own start
+ * {@link CHECKS_POLL_MS}, `rafa pr wait`'s interval, for up to the
+ * {@link ChecksBound} it is handed: the `stretch.checksWait` config key
+ * (`20m`, `rafa pr wait`'s default bound, when no layer names it) or the
+ * item's `--checks-wait` flag over it, which `./item.ts` reads for
+ * `--wait` and `--resume` alike. The wait's own start
  * is handed over as the head's commit time, so zero rows is polled again
  * through `FIRST_CHECK_GRACE_MS` while the pull request's first check may
  * not have registered yet. Each poll prints one line, its verdict and
  * the rows as `formatRows` writes them. `green` answers. `timeout` is
- * refused naming the bound, `red` naming `rafa pr triage <pr>`, and
+ * refused naming the bound and what set it, `stretch.checksWait` or
+ * `--checks-wait`, so a wait cut short reads where to lengthen it, `red` naming
+ * `rafa pr triage <pr>`, and
  * `none`, zero rows past the grace, naming `rafa pr merge <pr>
  * --skip-checks --yes` as the merge to run by hand. A read of the checks
  * that fails is exit 2.
@@ -48,7 +53,7 @@ import type { CheckRow } from '@open-tomato/rafa-pr';
 
 import { createGhPullRequests, formatRows, waitForChecks } from '@open-tomato/rafa-pr';
 
-import { CommandExit, DEFAULT_CI_TIMEOUT_MIN } from '@open-tomato/rafa/core/command';
+import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
 
@@ -65,9 +70,6 @@ export const MERGEABILITY_WAIT_MS: number = 2 * 60_000;
 
 /** How long apart two reads of the checks are: `rafa pr wait`'s interval. */
 export const CHECKS_POLL_MS: number = CI_POLL_INTERVAL_MS;
-
-/** How long the item waits for the checks to end: `rafa pr wait`'s default bound. */
-export const CHECKS_WAIT_MS: number = DEFAULT_CI_TIMEOUT_MIN * 60_000;
 
 /** The word `gh` writes while GitHub has not computed the mergeability. */
 const UNKNOWN = 'UNKNOWN';
@@ -95,6 +97,14 @@ export interface WaitTarget {
   readonly number: number;
 }
 
+/** How long the checks wait runs, and what set it, which a wait that reaches it names. */
+export interface ChecksBound {
+  /** The bound, in milliseconds. */
+  readonly ms: number;
+  /** What set it: `stretch.checksWait`, or `--checks-wait` when the line's flag overrode the key. */
+  readonly setBy: string;
+}
+
 /** What a wait prints through. */
 type WaitContext = Pick<RafaContext, 'output'>;
 
@@ -109,9 +119,9 @@ function refusal(target: WaitTarget, why: string, then: string): CommandExit {
     + ` finish the item with ${resumeLine(target.issue)}.`);
 }
 
-/** `ms` as whole minutes, or seconds below one. */
-function boundText(ms: number): string {
-  return ms >= 60_000
+/** `ms` as minutes when it is a whole number of them, else as seconds. */
+export function boundText(ms: number): string {
+  return ms >= 60_000 && ms % 60_000 === 0
     ? `${String(ms / 60_000)} minutes`
     : `${String(ms / 1_000)}s`;
 }
@@ -142,8 +152,8 @@ export async function awaitMergeability(context: WaitContext, gh: GhRunner, targ
   }
 }
 
-/** Waits for the pull request's checks to pass; see the module note. */
-export async function awaitChecks(context: WaitContext, gh: GhRunner, target: WaitTarget, seams: WaitSeams): Promise<void> {
+/** Waits for the pull request's checks to pass, for up to `bound`; see the module note. */
+export async function awaitChecks(context: WaitContext, gh: GhRunner, target: WaitTarget, seams: WaitSeams, bound: ChecksBound): Promise<void> {
   const pr = `#${String(target.number)}`;
   const pulls = createGhPullRequests({ gh });
   const probe = async (): Promise<readonly CheckRow[]> => {
@@ -154,10 +164,10 @@ export async function awaitChecks(context: WaitContext, gh: GhRunner, target: Wa
     }
   };
   const now = (): number => seams.now().getTime();
-  context.output.info(`waiting for the checks of ${pr}, up to ${boundText(CHECKS_WAIT_MS)}`);
+  context.output.info(`waiting for the checks of ${pr}, up to ${boundText(bound.ms)} (${bound.setBy})`);
   const waited = await waitForChecks({
     probe,
-    timeoutMs: CHECKS_WAIT_MS,
+    timeoutMs: bound.ms,
     intervalMs: CHECKS_POLL_MS,
     now,
     sleep: seams.sleep,
@@ -179,5 +189,5 @@ export async function awaitChecks(context: WaitContext, gh: GhRunner, target: Wa
     );
   }
   // `timeout`; `waitForChecks` never answers `pending`, which polls on.
-  throw refusal(target, `the checks of ${pr} had not ended after ${boundText(CHECKS_WAIT_MS)}.`, 'once they pass,');
+  throw refusal(target, `the checks of ${pr} had not ended after ${boundText(bound.ms)}, the bound ${bound.setBy} sets.`, 'once they pass,');
 }

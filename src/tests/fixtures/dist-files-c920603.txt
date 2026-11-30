@@ -39,6 +39,7 @@ config-schema-logger.d.ts
 config-schema-loop-continue.d.ts
 config-schema-loop-retries.d.ts
 config-schema-release.d.ts
+config-schema-stretch.d.ts
 config-schema-tests.d.ts
 config-schema-triage.d.ts
 config-schema-wrap-up.d.ts

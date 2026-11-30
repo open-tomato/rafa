@@ -37,7 +37,10 @@
  * key `release.packageFragments` added one `load-config.json` entry, its
  * `allow` default from source `default`, and moved nothing else; the core
  * key `effort.syncMerge` added one `load-config.json` entry, its `ff-only`
- * default from source `default`, and moved nothing else.
+ * default from source `default`, and moved nothing else; the `stretch`
+ * section added one entry, `stretchChecksWait` at its `20m` default from
+ * source `default`, and `stretch` after `hints` at the end of the known
+ * keys in all three fixtures, and moved nothing else.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

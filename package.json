@@ -117,6 +117,9 @@
     "./config-schema-release": {
       "types": "./dist/config-schema-release.d.ts"
     },
+    "./config-schema-stretch": {
+      "types": "./dist/config-schema-stretch.d.ts"
+    },
     "./config-schema-tests": {
       "types": "./dist/config-schema-tests.d.ts"
     },

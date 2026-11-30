@@ -380,6 +380,68 @@ describe('rafa stretch item --dry-run', () => {
   });
 });
 
+describe('rafa stretch item, the checks wait', () => {
+  /** A config pointing `pr.base` at stretch 4 and setting `stretch.checksWait` to `wait`. */
+  const waitConfig = (wait: string): string => `${STRETCH_CONFIG}stretch:\n  checksWait: ${wait}\n`;
+
+  /** The dry run's checks line, quoting `bound`. */
+  const checksLine = (bound: string): string => `wait for the checks of <pr> to pass  (again every 20s, up to ${bound})`;
+
+  it.each([
+    ['the 20-minute default with no key', STRETCH_CONFIG, [], '20 minutes, stretch.checksWait'],
+    ['the 40 minutes stretch.checksWait: 40m sets', waitConfig('40m'), [], '40 minutes, stretch.checksWait'],
+    ['--checks-wait=30m over stretch.checksWait: 40m', waitConfig('40m'), ['--checks-wait=30m'], '30 minutes, --checks-wait'],
+    ['--checks-wait=90s with no key', STRETCH_CONFIG, ['--checks-wait=90s'], '90s, --checks-wait'],
+  ] as const)('quotes %s in the dry run of --wait and of --resume', async (_name, config, flags, bound) => {
+    const waited = plant({ config });
+    const resumed = plant({ config });
+
+    const wait = await run(waited, ['812', '--dry-run', '--wait', ...flags]);
+    const resume = await run(resumed, ['812', '--dry-run', '--resume', ...flags]);
+
+    expect([wait.exitCode, resume.exitCode]).toEqual([0, 0]);
+    expect(wait.stdout).toContain(checksLine(bound));
+    expect(resume.stdout).toContain(checksLine(bound));
+    expect([...waited.rafaCalls, ...resumed.rafaCalls]).toEqual([]);
+  });
+
+  it('quotes no 20 minutes once stretch.checksWait names 40m, so the reading above can fail', async () => {
+    const planted = plant({ config: waitConfig('40m') });
+
+    const outcome = await run(planted, ['812', '--dry-run', '--wait']);
+
+    expect(outcome.stdout).not.toContain('up to 20 minutes');
+  });
+
+  it.each([
+    [['--checks-wait=20'], '--checks-wait is "20", expected a duration of whole seconds, minutes or hours above zero'],
+    [['--checks-wait=0m'], '--checks-wait is "0m"'],
+    [['--checks-wait=1.5h'], '--checks-wait is "1.5h"'],
+    [['--checks-wait'], '--checks-wait is no value'],
+  ])('refuses the malformed duration %j with exit 1 and the usage line, running nothing', async (flags, said) => {
+    const planted = plant();
+
+    const outcome = await run(planted, ['812', '--wait', ...flags]);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain(said);
+    expect(outcome.stderr).toContain('Usage: rafa stretch item <issue> [--wait | --resume] [--checks-wait=<duration>] [--dry-run]');
+    expect(planted.rafaCalls).toEqual([]);
+    expect(planted.launches).toEqual([]);
+  });
+
+  it('refuses a malformed stretch.checksWait in the config with exit 1, naming the key, running nothing', async () => {
+    const planted = plant({ config: waitConfig('20 minutes') });
+
+    const outcome = await run(planted, ['812', '--wait']);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain('stretch.checksWait is "20 minutes", expected a duration of whole seconds, minutes or hours above zero');
+    expect(planted.rafaCalls).toEqual([]);
+    expect(planted.launches).toEqual([]);
+  });
+});
+
 /** Plants `.rafa/stretch/4/rules.md` in the case's project and answers its absolute path. */
 function plantRules(planted: Case): string {
   mkdirSync(folder(planted, 4), { recursive: true });
@@ -582,12 +644,17 @@ describe('the real launch', () => {
 });
 
 describe('the registered command', () => {
-  it('spends unless --dry-run, and takes the issue and three switches', () => {
+  it('spends unless --dry-run, and takes the issue, three switches and --checks-wait', () => {
     const command = createStretchItemCommand(plant().seams);
 
     expect(command.name).toBe('stretch item');
     expect(command.spends).toEqual({ when: 'unless', flag: '--dry-run', what: 'one planning session and the loop it starts' });
     expect(command.args.map((arg) => arg.name)).toEqual(['issue']);
-    expect(command.flags.map((flag) => flag.name)).toEqual(['wait', 'resume', 'dry-run']);
+    expect(command.flags.map((flag) => [flag.name, flag.type])).toEqual([
+      ['wait', 'boolean'],
+      ['resume', 'boolean'],
+      ['checks-wait', 'string'],
+      ['dry-run', 'boolean'],
+    ]);
   });
 });

@@ -128,7 +128,7 @@ const USER_MODULE_PATH = '/home/someone/.rafa/rafa.config.ts';
 /** The known-keys tail of a warning about a top-level unknown key. */
 const KNOWN = '(known keys: version, store, effort, hub, plan, specs, tracker, learning, '
   + 'output, prerequisites, tracking, modules, allowList, loop, pr, board, '
-  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints)';
+  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch)';
 
 /** Every setting, in the order `CONFIG_DEFAULTS` holds them. */
 const SETTINGS: readonly ConfigSetting[] = [
@@ -250,6 +250,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'featuresRelease',
   'collaborateRafa',
   'hintsSkills',
+  'stretchChecksWait',
 ];
 
 /** The block under "Config schema" in the phase 1 spec, as defaults. */
@@ -378,6 +379,7 @@ const DEFAULTS: RafaConfig = {
   featuresRelease: true,
   collaborateRafa: null,
   hintsSkills: false,
+  stretchChecksWait: '20m',
 };
 
 /**
@@ -561,6 +563,8 @@ const FULL = [
   '  rafa: open-tomato/rafa',
   'hints:',
   '  skills: true',
+  'stretch:',
+  '  checksWait: 40m',
   '',
 ].join('\n');
 
@@ -701,6 +705,7 @@ const FULL_VALUES: RafaConfig = {
   featuresRelease: false,
   collaborateRafa: 'open-tomato/rafa',
   hintsSkills: true,
+  stretchChecksWait: '40m',
 };
 
 /**
@@ -1538,6 +1543,11 @@ describe('parseConfigText', () => {
         'hints.skills', 'hints:\n  skills: "true"',
         'hints.skills is "true", expected true or false',
         'hints:\n  skills: true', 'hintsSkills', true,
+      ],
+      [
+        'stretch.checksWait', 'stretch:\n  checksWait: 20 minutes',
+        'stretch.checksWait is "20 minutes", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
+        'stretch:\n  checksWait: 40m', 'stretchChecksWait', '40m',
       ],
     ];
 

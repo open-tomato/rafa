@@ -82,6 +82,10 @@ interface CaseOptions {
   /** Whether the pull request reads merged from the first read. */
   readonly mergedAlready?: boolean;
   readonly bugs?: readonly OpenIssue[];
+  /** The project's config; {@link STRETCH_CONFIG} when left out. */
+  readonly config?: string;
+  /** Whether `pr checks` answers a check still in progress on every read; passed when left out. */
+  readonly checksPending?: boolean;
 }
 
 interface Case {
@@ -105,7 +109,7 @@ const TWO_PR_LOG = [
 
 function plant(options: CaseOptions = {}): Case {
   const caseDir = realpathSync(mkdtempSync(join(scope, 'case-')));
-  const project = plantProject(caseDir, STRETCH_CONFIG);
+  const project = plantProject(caseDir, options.config ?? STRETCH_CONFIG);
   const { root } = project;
   mkdirSync(join(root, '.rafa', 'plans'), { recursive: true });
   writeFileSync(join(root, PLAN), '# Plan\n\n- [ ] a task\n');
@@ -147,7 +151,10 @@ function plant(options: CaseOptions = {}): Case {
       return answer({ ok: true, stdout: `${JSON.stringify(row)}\n`, stderr: '' });
     }
     if (args[0] === 'pr' && args[1] === 'checks') {
-      return answer({ ok: true, stdout: `${JSON.stringify([{ name: 'fragment', state: 'SKIPPED', link: '' }])}\n`, stderr: '' });
+      const rows = options.checksPending === true
+        ? [{ name: 'fragment', state: 'IN_PROGRESS', link: '' }]
+        : [{ name: 'fragment', state: 'SKIPPED', link: '' }];
+      return answer({ ok: true, stdout: `${JSON.stringify(rows)}\n`, stderr: '' });
     }
     if (args[0] === 'run' && args[1] === 'list') {
       return createFakeRunsGh([{
@@ -247,6 +254,26 @@ describe('rafa stretch item --resume, an open pull request', () => {
   });
 });
 
+describe('rafa stretch item --resume, the checks bound', () => {
+  /** How many times the case read `pr checks`. */
+  const checksReads = (planted: Case): number => planted.ghCalls.filter((args) => args[0] === 'pr' && args[1] === 'checks').length;
+
+  it.each([
+    ['the 20-minute default', STRETCH_CONFIG, [], '20 minutes, the bound stretch.checksWait sets', 60],
+    ['the 40 minutes stretch.checksWait: 40m sets', `${STRETCH_CONFIG}stretch:\n  checksWait: 40m\n`, [], '40 minutes, the bound stretch.checksWait sets', 120],
+    ['--checks-wait=30m over stretch.checksWait: 40m', `${STRETCH_CONFIG}stretch:\n  checksWait: 40m\n`, ['--checks-wait=30m'], '30 minutes, the bound --checks-wait sets', 90],
+  ] as const)('waits for pending checks for %s, then refuses naming it and merges nothing', async (_name, config, flags, said, reads) => {
+    const planted = plant({ config, checksPending: true });
+
+    const outcome = await run(planted, ['812', '--resume', ...flags]);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain(`the checks of #${String(PR)} had not ended after ${said}.`);
+    expect(checksReads(planted)).toBe(reads);
+    expect(planted.rafaCalls).toEqual([]);
+  });
+});
+
 describe('rafa stretch item --resume, a merged pull request', () => {
   it('runs no pr merge line, prints the skip line and writes the ledger', async () => {
     const planted = plant({ mergedAlready: true });
@@ -324,10 +351,12 @@ describe('rafa stretch item --resume --dry-run', () => {
 
     expect(outcome.exitCode).toBe(0);
     expectNothingRun(planted);
-    const lines = resumeDryRunLines(['rafa'], planted.project.root, 4, planted.log);
+    const bound = { ms: 20 * 60_000, setBy: 'stretch.checksWait' };
+    const lines = resumeDryRunLines(['rafa'], planted.project.root, 4, planted.log, bound);
     expect(lines[0]).toBe(`read the pull request from ${planted.log}`);
     expect(lines).toContain('rafa pr merge <pr> --yes  (skipped when #<pr> is merged already)');
-    expect(lines).toHaveLength(mergeDryRunLines(['rafa'], planted.project.root, 4).length + 1);
+    expect(lines).toContain('wait for the checks of <pr> to pass  (again every 20s, up to 20 minutes, stretch.checksWait)');
+    expect(lines).toHaveLength(mergeDryRunLines(['rafa'], planted.project.root, 4, bound).length + 1);
     for (const line of lines) expect(outcome.stdout).toContain(line);
     expect(outcome.stdout).not.toContain('plan create');
     expect(outcome.stdout).not.toContain('loop start');
@@ -345,7 +374,7 @@ describe('rafa stretch item --resume --wait', () => {
     expect(outcome.exitCode).toBe(1);
     expect(outcome.stderr).toContain('pass one of them');
     expect(outcome.stderr).toContain(`Usage: ${STRETCH_ITEM_USAGE}`);
-    expect(STRETCH_ITEM_USAGE).toBe('rafa stretch item <issue> [--wait | --resume] [--dry-run]');
+    expect(STRETCH_ITEM_USAGE).toBe('rafa stretch item <issue> [--wait | --resume] [--checks-wait=<duration>] [--dry-run]');
     expectNothingRun(planted);
   });
 });

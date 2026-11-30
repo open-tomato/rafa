@@ -35,6 +35,7 @@
     "src/config-schema-loop-continue.ts",
     "src/config-schema-loop-retries.ts",
     "src/config-schema-release.ts",
+    "src/config-schema-stretch.ts",
     "src/config-schema-tests.ts",
     "src/config-schema-triage.ts",
     "src/config-schema-wrap-up.ts"

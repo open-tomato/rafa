@@ -1,13 +1,13 @@
 /**
- * The registry: the seventeen sections of the config schema, handed to
+ * The registry: the eighteen sections of the config schema, handed to
  * core when {@link registerCoreConfigSections} is called, and the merged schema read off
  * them, {@link SETTINGS}, {@link CONFIG_DEFAULTS}, {@link SETTING_NAMES},
  * {@link SETTING_BY_KEY}, {@link SECTIONS} and {@link knownKeysAbove}.
  *
  * Core declares the section contract (`packages/rafa/src/core/config/section.ts`) and
  * names no section. This module, outside `packages/rafa/src/core/`, is the one place
- * the seventeen are listed, {@link CONFIG_SECTIONS}: core's own
- * (`CORE_SECTION`) and the sixteen files `config-schema-*.ts` under
+ * the eighteen are listed, {@link CONFIG_SECTIONS}: core's own
+ * (`CORE_SECTION`) and the seventeen files `config-schema-*.ts` under
  * `packages/rafa/src/` that each export one.
  *
  * Importing it registers nothing. {@link registerCoreConfigSections}
@@ -137,6 +137,7 @@ import {
   RELEASE_SECTION,
   RELEASE_SETTINGS,
 } from '@open-tomato/rafa/config-schema-release';
+import { STRETCH_DEFAULTS, STRETCH_SECTION, STRETCH_SETTINGS } from '@open-tomato/rafa/config-schema-stretch';
 import { TESTS_DEFAULTS, TESTS_SECTION, TESTS_SETTINGS } from '@open-tomato/rafa/config-schema-tests';
 import { TRIAGE_DEFAULTS, TRIAGE_SECTION, TRIAGE_SETTINGS } from '@open-tomato/rafa/config-schema-triage';
 import { WRAP_UP_DEFAULTS, WRAP_UP_SECTION, WRAP_UP_SETTINGS } from '@open-tomato/rafa/config-schema-wrap-up';
@@ -150,7 +151,7 @@ import {
 
 import { templateEntry } from './config/templates.js';
 
-/** The seventeen sections, core's first, in the order they are registered. */
+/** The eighteen sections, core's first, in the order they are registered. */
 export const CONFIG_SECTIONS: readonly ConfigSection[] = Object.freeze([
   CORE_SECTION,
   HUB_SECTION,
@@ -169,6 +170,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = Object.freeze([
   FEATURES_SECTION,
   COLLABORATE_SECTION,
   HINTS_SECTION,
+  STRETCH_SECTION,
 ]);
 
 /**
@@ -292,6 +294,7 @@ export const CONFIG_DEFAULTS: Readonly<RafaConfig> = Object.freeze({
   ...FEATURES_DEFAULTS,
   ...COLLABORATE_DEFAULTS,
   ...HINTS_DEFAULTS,
+  ...STRETCH_DEFAULTS,
 });
 
 /**
@@ -325,6 +328,7 @@ export const SETTINGS: { readonly [K in ConfigSetting]: SettingSpec<K> } = Objec
   ...FEATURES_SETTINGS,
   ...COLLABORATE_SETTINGS,
   ...HINTS_SETTINGS,
+  ...STRETCH_SETTINGS,
 });
 
 /** Every setting name, read off the closed record above. */

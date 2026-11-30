@@ -444,7 +444,7 @@ describe('the config files', () => {
   it('carries the hints section after features, the skill line off by default, which resolves from the file once uncommented', () => {
     const hints = CONFIG_SETTINGS_LINES.slice(
       CONFIG_SETTINGS_LINES.indexOf('# hints:'),
-      CONFIG_SETTINGS_LINES.indexOf('# allowList: []'),
+      CONFIG_SETTINGS_LINES.indexOf('# stretch:'),
     );
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...hints].join('\n')), 'c.yaml') });
 
@@ -454,6 +454,24 @@ describe('the config files', () => {
       '#   skills: false',
     ]);
     expect([resolved.config.hintsSkills, resolved.sources.hintsSkills]).toEqual([false, 'file']);
+  });
+
+  it('carries the stretch section after hints, the checks wait at 20m, which resolves from the file once uncommented', () => {
+    const stretch = CONFIG_SETTINGS_LINES.slice(
+      CONFIG_SETTINGS_LINES.indexOf('# stretch:'),
+      CONFIG_SETTINGS_LINES.indexOf('# allowList: []'),
+    );
+    const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...stretch].join('\n')), 'c.yaml') });
+    const changed = stretch.map((line) => line.replace(/^(# {3}checksWait:) 20m/, '$1 40m'));
+    const flipped = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...changed].join('\n')), 'c.yaml') });
+
+    expect(CONFIG_SETTINGS_LINES.indexOf('# stretch:')).toBeGreaterThan(CONFIG_SETTINGS_LINES.indexOf('# hints:'));
+    expect(stretch.map((line) => line.replace(/ {2,}#.*$/, ''))).toEqual([
+      '# stretch:',
+      '#   checksWait: 20m',
+    ]);
+    expect([resolved.config.stretchChecksWait, resolved.sources.stretchChecksWait]).toEqual(['20m', 'file']);
+    expect([flipped.config.stretchChecksWait, flipped.sources.stretchChecksWait]).toEqual(['40m', 'file']);
   });
 
   it('turns the skill line on once its line is uncommented with true, so the reading above can fail', () => {

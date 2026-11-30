@@ -6,7 +6,9 @@
  * answers the pull request the case plants, open and `MERGEABLE` until
  * the fake merge runs and merged at {@link MERGE_SHA} after it, or open
  * for as many reads after it as the case says; `pr checks` answers one
- * passed `fragment` row, as every pull request reports; `run list` is the
+ * passed `fragment` row, as every pull request reports, or one still in
+ * progress on every read for a case that waits out the checks bound;
+ * `run list` is the
  * recorded fake of `src/ci/runs-fake.ts`, one list of runs per read so a
  * case can move the run from in progress to completed; `run view
  * --log-failed` answers the captured log of `src/ci/testdata/`. Each
@@ -152,6 +154,8 @@ interface CaseOptions {
   readonly config?: string;
   /** Who opened each bug, by number, as `editable` answers it; `editable` refuses when left out. */
   readonly authors?: Readonly<Record<string, string>>;
+  /** Whether `pr checks` answers a check still in progress on every read; passed when left out. */
+  readonly checksPending?: boolean;
 }
 
 interface Case {
@@ -222,7 +226,10 @@ function plant(options: CaseOptions = {}): Case {
       return answer({ ok: true, stdout: `${JSON.stringify(row)}\n`, stderr: '' });
     }
     if (args[0] === 'pr' && args[1] === 'checks') {
-      return answer({ ok: true, stdout: `${JSON.stringify([{ name: 'fragment', state: 'SKIPPED', link: '' }])}\n`, stderr: '' });
+      const rows = options.checksPending === true
+        ? [{ name: 'fragment', state: 'IN_PROGRESS', link: '' }]
+        : [{ name: 'fragment', state: 'SKIPPED', link: '' }];
+      return answer({ ok: true, stdout: `${JSON.stringify(rows)}\n`, stderr: '' });
     }
     if (args[0] === 'run' && args[1] === 'list') {
       listReads += 1;
@@ -692,6 +699,28 @@ describe('rafa stretch item --wait, refusals before the merge', () => {
   });
 });
 
+describe('rafa stretch item --wait, the checks bound', () => {
+  /** How many times the case read `pr checks`. */
+  const checksReads = (planted: Case): number => planted.ghCalls.filter((args) => args[0] === 'pr' && args[1] === 'checks').length;
+
+  it.each([
+    ['the 20-minute default', STRETCH_CONFIG, [], '20 minutes, the bound stretch.checksWait sets', 60],
+    ['the 40 minutes stretch.checksWait: 40m sets', `${STRETCH_CONFIG}stretch:\n  checksWait: 40m\n`, [], '40 minutes, the bound stretch.checksWait sets', 120],
+    ['--checks-wait=30m over stretch.checksWait: 40m', `${STRETCH_CONFIG}stretch:\n  checksWait: 40m\n`, ['--checks-wait=30m'], '30 minutes, the bound --checks-wait sets', 90],
+  ] as const)('waits for pending checks for %s, then refuses naming it and merges nothing', async (_name, config, flags, said, reads) => {
+    const planted = plant({ config, checksPending: true });
+
+    const outcome = await run(planted, ['812', '--wait', ...flags]);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain(`the checks of #${String(PR)} had not ended after ${said}.`);
+    expect(outcome.stderr).toContain('rafa stretch item 812 --resume');
+    expect(checksReads(planted)).toBe(reads);
+    expect(planted.rafaCalls).toEqual([WAIT_LINE]);
+    expect(existsSync(itemsPath(planted.project.root, 4))).toBe(false);
+  });
+});
+
 describe('rafa stretch item --wait, a merge that ended non-zero', () => {
   it('goes on when the pull request reads merged, warning that the clean-up is what failed', async () => {
     const planted = plant({ mergeExit: 1 });
@@ -817,9 +846,9 @@ describe('the dry run', () => {
     expect(outcome.exitCode).toBe(0);
     expect(planted.rafaCalls).toEqual([]);
     expect(planted.ghCalls).toEqual([]);
-    const lines = mergeDryRunLines(['rafa'], planted.project.root, 4);
+    const lines = mergeDryRunLines(['rafa'], planted.project.root, 4, { ms: 20 * 60_000, setBy: 'stretch.checksWait' });
     expect(lines[0]).toBe('wait for GitHub to compute the mergeability of <pr>  (again every 5s while it reads UNKNOWN, up to 2 minutes)');
-    expect(lines[1]).toBe('wait for the checks of <pr> to pass  (again every 20s, up to 20 minutes)');
+    expect(lines[1]).toBe('wait for the checks of <pr> to pass  (again every 20s, up to 20 minutes, stretch.checksWait)');
     expect(lines[2]).toBe('rafa pr merge <pr> --yes');
     expect(lines[3]).toStartWith(`gh run list --branch ${BRANCH} --commit <merge-commit> --limit 1 --json`);
     expect(lines.slice(4)).toEqual([

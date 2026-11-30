@@ -6,9 +6,9 @@
  * {@link HintsSettings} to `RafaConfig`. {@link HintsShape} holds the key
  * a file writes, which `src/config/shape.ts` composes into
  * `ConfigShape`, the nested file shape. `config-registry.ts` registers
- * the section sixteenth and last in `CONFIG_SECTIONS`, and its
- * `CONFIG_DEFAULTS` and `SETTINGS` spread the objects below last, after
- * the `features` section.
+ * the section seventeenth in `CONFIG_SECTIONS`, and its
+ * `CONFIG_DEFAULTS` and `SETTINGS` spread the objects below after
+ * the `collaborate` section and ahead of the `stretch` one.
  *
  * ## The key
  *
