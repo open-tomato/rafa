@@ -3714,6 +3714,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/stretch-start-steps-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/sweep-suffix.sweep.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6844,6 +6849,7 @@
         "src/tests/store-version-guard.test.ts",
         "src/tests/stretch-dry-run-spawned.test.ts",
         "src/tests/stretch-lines-spawned.test.ts",
+        "src/tests/stretch-start-steps-integration.test.ts",
         "src/tests/sweep-suffix.sweep.test.ts",
         "src/tests/sweep-timeout.ts",
         "src/tests/switch-drift-spawned.test.ts",
