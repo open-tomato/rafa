@@ -837,7 +837,7 @@ issue, and stale or lost claims are recovered without losing work.
 
 | Key | Default | What it sets |
 |---|---|---|
-| `claims.staleAfter` | `3d` | how long a `rafa:claimed` claim stands before takeover is allowed: a duration such as `3d`, `1w`, or `disabled` |
+| `claims.staleAfter` | `3d` | how long a `rafa:claimed` claim stands before takeover is allowed: a duration such as `3d`, `36h`, or `disabled` |
 | `claims.ahead` | `off` | whether to reserve one issue ahead on the roadmap: `off` or `allow` |
 
 `claims.staleAfter` takes a duration or the word `disabled`; `0`, a fraction,

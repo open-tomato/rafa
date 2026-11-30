@@ -206,7 +206,7 @@ describe('the commands roster', () => {
     });
   });
 
-  it('lists through `rafa describe` the same command names as at origin/stretch/102, docs plan, config show, release list, release publish, release workflows, release fragment and bug recheck added', () => {
+  it('lists through `rafa describe` the same command names as at origin/stretch/102, docs plan, config show, release list, release publish, release workflows, release fragment, bug recheck, instinct groups, instinct pairs, effort sync and ci rerun added', () => {
     // Arrange
     const spawned = Bun.spawnSync(['bun', 'src/rafa.ts', 'describe'], { cwd: REPO_ROOT, stderr: 'pipe' });
 
