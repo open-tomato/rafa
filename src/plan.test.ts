@@ -190,6 +190,7 @@ import { specPath } from '@open-tomato/rafa/board/naming';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { scratchHomeEnv } from '@open-tomato/rafa/tests/scratch-home-env';
 import { epicContextArgs } from '@open-tomato/rafa-board/board/epic-context';
+import { renderUpdateHeading } from '@open-tomato/rafa-board/board/issue-edit-body';
 import { ABSENT, PRESENT, readRefsBlock, writeRefsBlock } from '@open-tomato/rafa-board/refs/stamp';
 import { completeSpecBody } from '@open-tomato/rafa-board/tests/spec-bodies';
 
@@ -557,6 +558,45 @@ describe('the branch line printed under the Execute with hint', () => {
 
   it('answers null for a plan whose name carries no stub, which loop start would name no branch for', () => {
     expect(runBranchLine('.rafa/plans/PLAN.md')).toBe(null);
+  });
+});
+
+describe('the Updated-block list in the review step', () => {
+  const template = readFileSync(join(SRC_DIR, 'plan-prompt.md'), 'utf8');
+  const lines = template.split('\n');
+  /** The line indexes of the template's top-level `* ` bullets, in order. */
+  const bulletStarts = lines.flatMap((line, index) => line.startsWith('* ')
+    ? [index]
+    : []);
+  const reviewAt = bulletStarts.findIndex((at) => lines[at]!.startsWith('* Before planning, review the spec as written'));
+  const inspectAt = bulletStarts.findIndex((at) => lines[at]!.startsWith('* Inspect'));
+  /** The bullet straight after the review bullet, its wrapped lines joined by single spaces. */
+  const bullet = lines
+    .slice(bulletStarts[reviewAt + 1], bulletStarts[reviewAt + 2])
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  it('sits between the review bullet and the first Inspect bullet', () => {
+    expect(reviewAt).toBeGreaterThanOrEqual(0);
+    expect(inspectAt).toBe(reviewAt + 2);
+    expect(bullet).not.toStartWith('* Inspect');
+  });
+
+  it('names the grep pattern and the line a spec with no block gets', () => {
+    expect(bullet).toContain('`grep -n \'^\\*\\*Updated \' <spec>`');
+    expect(bullet).toContain('`Updated blocks: none`');
+  });
+
+  it('names the heading shape renderUpdateHeading writes, which the grep pattern finds', () => {
+    const heading = renderUpdateHeading(new Date(2026, 10, 23), 'a reason');
+    const shape = heading.replace('2026-11-23', '<YYYY-MM-DD>').replace('a reason', '<reason>');
+
+    expect(shape).toBe('**Updated <YYYY-MM-DD>, <reason>:**');
+    expect(bullet).toContain(`\`${shape}\``);
+    // The control: the pattern the bullet names matches the rendered heading, not a hand-written one.
+    expect(/^\*\*Updated /.test(heading)).toBe(true);
+    expect(/^\*\*Updated /.test('Updated 2026-11-23: a reason')).toBe(false);
   });
 });
 

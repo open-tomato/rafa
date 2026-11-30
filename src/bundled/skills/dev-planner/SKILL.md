@@ -519,6 +519,18 @@ A task's text never asks its session for a whole-suite run, or for any command t
   run's output reads it from the file a `[start]` prerequisite or the
   runner wrote.
 
+### The Measure task
+
+* A Measure task's text opens with the line, verbatim: "List every Updated
+  block of the issue (`grep -n '^\*\*Updated ' <spec copy>`), then measure
+  each reading the newest block names."
+* Its session writes that list, one line per block with its date and
+  reason in body order, or `Updated blocks: none`, into the plan's
+  close-out notes beside the measured readings, so a reader sees which
+  blocks the plan read.
+* A reading the newest block changes is measured as that block states it,
+  not as the text above it states it.
+
 ### The reach task
 
 * A plan with one task not declared `agent=doc-updater` carries one reach

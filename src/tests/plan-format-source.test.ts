@@ -3,8 +3,8 @@
  * (`src/bundled/skills/dev-planner/SKILL.md`) is the single source of the
  * plan format: `src/plan-prompt.md` carries only a `{PLAN_FORMAT}` slot,
  * and {@link buildPlanPrompt} (`src/plan.ts`) fills it with the skill's
- * body verbatim. This file pins that invariant three ways, and two more
- * for the reach task and the project copy.
+ * body verbatim. This file pins that invariant three ways, and three more
+ * for the reach task, the Measure task and the project copy.
  *
  * ## The source the prompt reads
  *
@@ -53,6 +53,14 @@
  * example's other lines and placed before the `docs=repair` line, and the
  * close-out bullets of "Task sizing" for a pointer to the section.
  *
+ * ## The Measure task rule
+ *
+ * The skill's "The Measure task" section, read from the bundled copy and
+ * from the project copy, is held to the opening line a Measure task's
+ * text carries verbatim, grep pattern and all, to the `Updated blocks:
+ * none` line its close-out notes fall back on, and to its place under
+ * "Task sizing" ahead of "The reach task".
+ *
  * ## The project copy
  *
  * `.claude/skills/dev-planner/SKILL.md`, the copy `.rafa/config.yaml`
@@ -80,6 +88,14 @@ const PROJECT_SKILL_PATH = '.claude/skills/dev-planner/SKILL.md';
 
 /** The heading of the reach task rule. */
 const REACH_HEADING = '### The reach task';
+
+/** The heading of the Measure task rule. */
+const MEASURE_HEADING = '### The Measure task';
+
+/** The line a Measure task's text opens with, verbatim. */
+const MEASURE_OPENING_LINE = 'List every Updated block of the issue '
+  + '(`grep -n \'^\\*\\*Updated \' <spec copy>`), then measure each reading '
+  + 'the newest block names.';
 
 /** The heading whose code-task example carries the reach task line. */
 const CLOSING_DOC_HEADING = '### The closing doc task';
@@ -332,6 +348,41 @@ describe('the dev-planner skill states the reach task rule', () => {
 
     expect(bullets.length).toBe(2);
     for (const bullet of bullets) expect(bullet).toContain('(see "The reach task" below)');
+  });
+});
+
+describe('the dev-planner skill states the Measure task rule', () => {
+  const projectRaw = readFileSync(join(REPO_ROOT, PROJECT_SKILL_PATH), 'utf8');
+  const copies: Array<[string, string]> = [
+    [SKILL_PATH, SKILL_BODY],
+    [PROJECT_SKILL_PATH, planFormatBody(withoutVendoringHeader(projectRaw))],
+  ];
+
+  it.each(copies)('opens the task text with the verbatim line in %s', (_path, body) => {
+    const rule = normalize(extractSubsection(body, MEASURE_HEADING));
+
+    expect(rule).toContain(`"${MEASURE_OPENING_LINE}"`);
+    expect(MEASURE_OPENING_LINE).toContain('`grep -n \'^\\*\\*Updated \' <spec copy>`');
+  });
+
+  it.each(copies)('sends the list or the none line to the close-out notes in %s', (_path, body) => {
+    const rule = normalize(extractSubsection(body, MEASURE_HEADING));
+
+    expect(rule).toContain('`Updated blocks: none`');
+    expect(rule).toContain('close-out notes beside the measured readings');
+    expect(rule).toContain('measured as that block states it');
+  });
+
+  it.each(copies)('sits under task sizing, before the reach task, in %s', (_path, body) => {
+    const lines = body.split('\n').map((line) => line.trim());
+    const sizing = lines.indexOf(TASK_SIZING_HEADING);
+    const measure = lines.indexOf(MEASURE_HEADING);
+    const reach = lines.indexOf(REACH_HEADING);
+
+    expect(sizing).toBeGreaterThan(-1);
+    expect(measure).toBeGreaterThan(sizing);
+    expect(reach).toBeGreaterThan(measure);
+    expect(lines.slice(sizing + 1, measure).some((line) => /^## /.test(line))).toBe(false);
   });
 });
 
