@@ -6,8 +6,8 @@
  * preparation `start/release-stage.ts` made just before the call; and
  * the session built here, loading settings from those sources,
  * promotes the lessons the learning library names promotable, syncs
- * the branch with its base unless the branch reads `behind` it (#1696),
- * commits, pushes and opens or updates the PR. `start()` finishes that release
+ * the branch with its base unless it holds work older than the run's
+ * claim commit (#1696, #1712), commits, pushes and opens or updates the PR. `start()` finishes that release
  * and then waits on the PR's checks after it returns, once it has read
  * that a PR is open: a session that ended with none is followed by the
  * retry sessions `start/wrap-up-retry.ts` spawns through
@@ -53,7 +53,7 @@
  * `PROMPT_SHAPES` in `effort/classify.ts` names this file as the source
  * its drift guard reads that literal from.
  */
-import type { ClaimCatchUpReading } from './claim-catch-up.js';
+import type { OlderWorkReading } from './claim-catch-up.js';
 import type { TaskLearning } from './dispatch.js';
 import type { RunStepOnly } from './step-only-report.js';
 import type { ClaudeSettingSource, PrProvider } from '@open-tomato/rafa/core/config/sections';
@@ -76,7 +76,6 @@ import { getCurrentBranch } from '@open-tomato/rafa/utils/git';
 import { serveSession , promotable } from '@open-tomato/rafa-inventory';
 import { createGitRunner, ghPullRequestsIn, mechanicalConflictBullet } from '@open-tomato/rafa-pr';
 
-import { readClaimCatchUp } from './claim-catch-up.js';
 import { recutLine } from './preflight-claim.js';
 import { checkWrapUpAnswer, readHead } from './promoted-check.js';
 import { withStamp } from './stamp.js';
@@ -169,14 +168,16 @@ import { stepOnlySection } from './step-only-report.js';
  * lessons, with the heading the session is asked to put them under.
  * With no such file that section is not written either.
  *
- * `catchUp` is what `readClaimCatchUp` (`start/claim-catch-up.ts`)
+ * `olderWork` is what `readOlderWork` (`start/claim-catch-up.ts`)
  * read of the branch against `origin/<base>` before the session, or
- * null when nothing was read. A `behind` reading, other commits than
- * claims past a base that has moved on, swaps the merge, conflict and
- * lockfile bullets for one bullet that forbids the merge and names the
- * recut line (#1696); every other reading, and null, leaves the prompt
- * byte for byte what it was before the argument existed. See
- * {@link syncBullets}.
+ * null when nothing was read. An `older-work` reading, work commits
+ * below the run's claim commit past a base that has moved on, swaps the
+ * merge, conflict and lockfile bullets for one bullet that forbids the
+ * merge and names the recut line (#1696); every other reading, the
+ * run's own task commits above its claim (`own-only`, #1712) and a
+ * branch with no claim commit of this store (`no-claim`) among them,
+ * and null, leaves the prompt byte for byte what it was before the
+ * argument existed. See {@link syncBullets}.
  */
 export function buildWrapUpPrompt(
   branch: string,
@@ -187,13 +188,13 @@ export function buildWrapUpPrompt(
   release: ReleasePreparation | null = null,
   lessons: readonly InstinctRecord[] = [],
   stepOnly: readonly RunStepOnly[] = [],
-  catchUp: ClaimCatchUpReading | null = null,
+  olderWork: OlderWorkReading | null = null,
 ): string {
   return [
     '* Read `@progress.txt` in full.',
     '* `@progress.txt` above names the file `progress.txt` at the repo root; the `@` is a reference marker, never part of a path. Do not create or write a file whose name starts with `@`.',
     ...pullRequestNamingBullets(branch, provider),
-    ...syncBullets(branch, base, catchUp),
+    ...syncBullets(branch, base, olderWork),
     ...releaseBullets(release),
     `* Commit these changes and push them to the CURRENT branch (${branch}). Never create a branch here: the work under review is this branch's, and a second branch splits one plan across two reviews.`,
     pullRequestStep(branch, base, provider, openPullRequest),
@@ -212,23 +213,25 @@ export function buildWrapUpPrompt(
  * before the push: the merge, the conflict sentence and the lockfile
  * check, as every prompt carried them before #1696.
  *
- * For a `behind` reading they are one bullet instead, which forbids
- * the merge and names the recut line {@link recutLine} words for the
- * claim check's refusal (`./preflight-claim.ts`, #1669). The runner
- * merges a claim branch only when it holds nothing but claims
- * (`./claim-catch-up.ts`), and a branch behind with other commits on
- * it may hold an older stretch's work that a merge would carry into
- * this pull request. The session is told never to run the recut line
- * itself: it resets the branch to the base and keeps only the claim
- * commits, so the run's own task commits would go with it.
+ * For an `older-work` reading they are one bullet instead, which
+ * forbids the merge and names the recut line {@link recutLine} words
+ * for the claim check's refusal (`./preflight-claim.ts`, #1669), over
+ * the branch's `behind` reading the older-work reading carries. Such a
+ * branch holds an older stretch's work below the run's claim commit,
+ * which a merge would carry into this pull request. The run's own task
+ * commits, above its claim commit, never count: a branch holding only
+ * those reads `own-only` and keeps the merge (#1712). The session is
+ * told never to run the recut line itself: it resets the branch to the
+ * base and keeps only the claim commits, so the run's own task commits
+ * would go with it.
  */
-function syncBullets(branch: string, base: string, catchUp: ClaimCatchUpReading | null): readonly string[] {
-  if (catchUp?.kind === 'behind') {
-    const notClaims = catchUp.workCommits === 1
-      ? '1 of its commits past it is not a claim'
-      : `${String(catchUp.workCommits)} of its commits past it are not claims`;
+function syncBullets(branch: string, base: string, olderWork: OlderWorkReading | null): readonly string[] {
+  if (olderWork?.kind === 'older-work') {
+    const notClaims = olderWork.olderWork === 1
+      ? '1 commit below this run\'s claim commit is not a claim'
+      : `${String(olderWork.olderWork)} commits below this run's claim commit are not claims`;
     return [
-      `* Do NOT merge \`origin/${base}\` into this branch, and do not rebase it: ${branch} is behind \`origin/${base}\` and ${notClaims}, which may include an older stretch's commits that a merge would carry into this pull request. Push the branch as it stands, and end your final message with the line that recuts it from the base, for the operator to weigh: \`${recutLine(catchUp)}\`. Never run that line yourself: it resets ${branch} to \`origin/${base}\` and keeps only its claim commits, so this run's own work would go with it.`,
+      `* Do NOT merge \`origin/${base}\` into this branch, and do not rebase it: ${branch} is behind \`origin/${base}\` and ${notClaims}, an older stretch's work that a merge would carry into this pull request. Push the branch as it stands, and end your final message with the line that recuts it from the base, for the operator to weigh: \`${recutLine(olderWork.catchUp)}\`. Never run that line yourself: it resets ${branch} to \`origin/${base}\` and keeps only its claim commits, so this run's own work would go with it.`,
     ];
   }
   return [
@@ -540,10 +543,7 @@ export async function lessonsToPromote(learning: WrapUpLearning | null): Promise
  *
  * `base` is the run's base branch, resolved once by `runWrapUp`
  * (`start/wrap-up-run.ts`) and handed to the prompt's create bullet. It
- * is required for the reason {@link buildWrapUpPrompt} gives. The branch
- * is read against `origin/<base>` as it stands, nothing fetched, with
- * `readClaimCatchUp` in the checkout, and the prompt is handed that
- * reading: a `behind` branch is told not to merge the base (#1696).
+ * is required for the reason {@link buildWrapUpPrompt} gives.
  *
  * `checkout` is the run's checkout, where the session is spawned and
  * every git and `gh` reading above is made; see the module note. It is
@@ -569,7 +569,12 @@ export async function lessonsToPromote(learning: WrapUpLearning | null): Promise
  *
  * `extras` holds `stepOnly`, the test files the run's suite steps read
  * red only in the step, which the prompt lists for the pull request
- * body ({@link buildWrapUpPrompt}); none when left out. It also holds
+ * body ({@link buildWrapUpPrompt}); none when left out. It holds
+ * `olderWork`, the caller's `readOlderWork` reading of the branch
+ * against `origin/<base>`, which this function hands to the prompt as
+ * it stands and never reads git for: an `older-work` branch is told not
+ * to merge the base (#1696, #1712), and a reading left out, or null,
+ * keeps the merge. It also holds
  * what the tests answer in place of `gh` and `claude`: the
  * lookup made both before the session (for the prompt) and after it
  * (for that line), and the spawner. Left out, they are
@@ -597,9 +602,8 @@ export async function preserveProgress(
   const openPullRequest = hasProvider
     ? await lookup(checkout, branch)
     : null;
-  const catchUp = readClaimCatchUp(createGitRunner(checkout), branch, base);
   return runWrapUpSession({
-    buildPrompt: (lessons) => buildWrapUpPrompt(branch, base, planContent, provider, openPullRequest, release, lessons, extras.stepOnly, catchUp),
+    buildPrompt: (lessons) => buildWrapUpPrompt(branch, base, planContent, provider, openPullRequest, release, lessons, extras.stepOnly, extras.olderWork),
     settingSources,
     serving,
     learning,
@@ -623,10 +627,12 @@ export interface PreserveProgressSeams {
   readonly spawn?: CapturingSpawner;
 }
 
-/** What {@link preserveProgress} takes beyond the run's own settings: the list for the prompt, and the tests' seams. */
+/** What {@link preserveProgress} takes beyond the run's own settings: the list and the reading for the prompt, and the tests' seams. */
 export interface PreserveProgressExtras extends PreserveProgressSeams {
   /** The test files the run's suite steps read red only in the step; none when left out. */
   readonly stepOnly?: readonly RunStepOnly[];
+  /** The caller's `readOlderWork` reading of the branch against `origin/<base>`; none read, keeping the merge, when left out or null. */
+  readonly olderWork?: OlderWorkReading | null;
 }
 
 /**

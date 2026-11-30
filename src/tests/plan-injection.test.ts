@@ -564,8 +564,8 @@ describe('the wrap-up session', () => {
     // it on to the session (`start/wrap-up-run.ts`).
     expect(start).toContain('await runWrapUp({');
     expect(start).toContain('          planContent,\n');
-    expect(wrapUpRun).toContain('await preserveProgress(planContent, settingSources, release, serving, wrapUpLearning, base, checkout, readProvider().provider, { stepOnly });');
-    expect(wrapUp).toContain('buildWrapUpPrompt(branch, base, planContent, provider, openPullRequest, release, lessons, extras.stepOnly, catchUp)');
+    expect(wrapUpRun).toContain('await preserveProgress(planContent, settingSources, release, serving, wrapUpLearning, base, checkout, readProvider().provider, { stepOnly, olderWork });');
+    expect(wrapUp).toContain('buildWrapUpPrompt(branch, base, planContent, provider, openPullRequest, release, lessons, extras.stepOnly, extras.olderWork)');
     expect(start).toContain('inject: injectMode,');
     // The place of the task in the plan, and what a repair names, are
     // read off the tracker the task came from.
