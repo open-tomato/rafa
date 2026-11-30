@@ -3,7 +3,8 @@
  * (`src/bundled/skills/dev-planner/SKILL.md`) is the single source of the
  * plan format: `src/plan-prompt.md` carries only a `{PLAN_FORMAT}` slot,
  * and {@link buildPlanPrompt} (`src/plan.ts`) fills it with the skill's
- * body verbatim. This file pins that invariant three ways.
+ * body verbatim. This file pins that invariant three ways, and two more
+ * for the reach task and the project copy.
  *
  * ## The source the prompt reads
  *
