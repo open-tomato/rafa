@@ -60,19 +60,38 @@
  * dropped from `actionInvocation`, so an `unblock` state runs `issue
  * unblock` in `native` mode: 50 pass and 2 fail, the throw case and
  * the case that reads no command ran.
+ *
+ * ## The labels after a merge
+ *
+ * The merge actions read their label world through
+ * `NextActionOptions.mergeLabels`, never the project's own, which would
+ * load a config and send `gh` (`open-tomato/rafa#872`). A case about the
+ * labels hands {@link labelWorld}: a pull request double over one
+ * fixture pull request, which the recording `pr merge` merges by moving
+ * it to `merged`, and the real `createGhIssueBoard` over a scripted `gh`
+ * holding each issue's labels, so a case reads which labels an issue
+ * still carries rather than which commands were sent. Every other case
+ * that runs a merge hands {@link QUIET}, whose pull request is still
+ * open, so the step reads it and writes nothing.
  */
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { ProjectFound } from '@open-tomato/rafa/project/scope';
+import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
+import type { PullRequestDetail, PullRequestState } from '@open-tomato/rafa-pr/pr/index';
+import type { MergeLabelWorld, NextActionOptions, NextCommandActionId } from '@open-tomato/rafa-run/next/actions';
 import type { NextState } from '@open-tomato/rafa-run/next/state';
 
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'bun:test';
 
+import { CLAIMED_LABEL, IN_DEVELOPMENT_LABEL } from '@open-tomato/rafa/claims/stale';
 import { createCommandRegistry } from '@open-tomato/rafa/cli/registry';
 import { CommandExit, HINT_FLAG } from '@open-tomato/rafa/core/command';
+import { createPullRequestsDouble } from '@open-tomato/rafa/pr/pull-requests-double';
 import { resolveScope } from '@open-tomato/rafa/project/scope';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
+import { createGhIssueBoard } from '@open-tomato/rafa-board/board/issue-board';
 import issueReady from '@open-tomato/rafa-board/commands/issue/ready';
 import issueUnblock from '@open-tomato/rafa-board/commands/issue/unblock';
 import prMerge from '@open-tomato/rafa-pr/commands/pr/merge';
@@ -110,6 +129,100 @@ const PR = 41;
 /** The issue the roadmap rows name. */
 const ISSUE = 64;
 
+/** The merged plan's issue, which the fixture pull request's head branch names. */
+const MERGED_ISSUE = 872;
+
+/** Another issue the fixture pull request closes, whose claim branch is not the one merged. */
+const OTHER_ISSUE = 873;
+
+/** `naming.branch` as the label world hands it: the default. */
+const TEMPLATE = 'feat/{stub}';
+
+/** The fixture pull request #41 in `state`, from the claim branch of {@link MERGED_ISSUE}. */
+function pullAt(state: PullRequestState, headRefName = `feat/rafa-${String(MERGED_ISSUE)}-unlabel-on-merge`): PullRequestDetail {
+  return Object.freeze({
+    number: PR,
+    title: 'Unlabel on merge',
+    url: `https://github.com/open-tomato/rafa/pull/${String(PR)}`,
+    state,
+    headRefName,
+    baseRefName: 'main',
+    author: { login: 'someone', isBot: false },
+    isCrossRepository: false,
+    updatedAt: '2026-11-30T00:00:00Z',
+    body: `Closes #${String(MERGED_ISSUE)}\nCloses #${String(OTHER_ISSUE)}`,
+    headRefOid: 'a'.repeat(40),
+    headCommittedAt: null,
+    mergeable: 'mergeable',
+    mergeStateStatus: 'CLEAN',
+    labels: [],
+    closes: [],
+  });
+}
+
+/** What every case that runs a merge and is not about its labels hands: a pull request still open. */
+const QUIET: NextActionOptions = Object.freeze({
+  mergeLabels: () => Promise.resolve<MergeLabelWorld>({
+    pulls: createPullRequestsDouble({ get: () => Promise.resolve(pullAt('open')) }).pulls,
+    board: null,
+    branchTemplate: TEMPLATE,
+  }),
+});
+
+/** A fixture world for the label step; see the module note. */
+interface LabelWorld {
+  /** What runAction is handed. */
+  readonly options: NextActionOptions;
+  /** The labels each issue carries now. */
+  readonly labelsOf: (issue: number) => readonly string[];
+  /** Merges the fixture pull request, as `pr merge` does on the provider. */
+  readonly merge: () => void;
+  /** How many times the step opened the world. */
+  readonly opened: () => number;
+  /** Every `gh` argv the board sent. */
+  readonly sent: () => readonly (readonly string[])[];
+}
+
+/** Both stage labels, as an issue carries them while its plan is in development. */
+const STAGED: readonly string[] = [IN_DEVELOPMENT_LABEL, CLAIMED_LABEL];
+
+/**
+ * The fixture world: #41 open from {@link MERGED_ISSUE}'s claim branch
+ * (or `headRefName`), both issues it closes carrying both stage labels,
+ * and a `gh` that fails each `issue edit` `fails` picks.
+ */
+function labelWorld(fails: (args: readonly string[]) => boolean = () => false, headRefName?: string): LabelWorld {
+  let state: PullRequestState = 'open';
+  let opened = 0;
+  const sent: (readonly string[])[] = [];
+  const labels = new Map<number, readonly string[]>([[MERGED_ISSUE, STAGED], [OTHER_ISSUE, STAGED]]);
+  const gh: GhRunner = async (args): Promise<GhResult> => {
+    sent.push(args);
+    if (fails(args)) return { ok: false, stdout: '', stderr: `could not edit: ${args.join(' ')}` };
+    const [, , issue, flag, label] = args;
+    if (flag === '--remove-label') {
+      const number = Number(issue);
+      labels.set(number, (labels.get(number) ?? []).filter((held) => held !== label));
+    }
+    return { ok: true, stdout: '', stderr: '' };
+  };
+  const pulls = createPullRequestsDouble({ get: () => Promise.resolve(pullAt(state, headRefName)) }).pulls;
+  return {
+    options: {
+      mergeLabels: () => {
+        opened += 1;
+        return Promise.resolve({ pulls, board: createGhIssueBoard({ gh }), branchTemplate: TEMPLATE });
+      },
+    },
+    labelsOf: (issue) => labels.get(issue) ?? [],
+    merge: () => {
+      state = 'merged';
+    },
+    opened: () => opened,
+    sent: () => sent,
+  };
+}
+
 /** A project resolved over a filesystem holding one config file and nothing else. */
 function projectAt(): ProjectFound {
   const configFile = join(ROOT, '.rafa', 'config.yaml');
@@ -138,7 +251,7 @@ function stateOf(over: Partial<NextState>): NextState {
 }
 
 /** The state each action is read off, one per action the table holds. */
-const STATES: Readonly<Record<string, NextState>> = Object.freeze({
+const STATES: Readonly<Record<NextCommandActionId, NextState>> = Object.freeze({
   resume: stateOf({ id: 'tracker-open', action: 'resume', planStub: 'rafa-63', planPath: PLAN }),
   wait: stateOf({ id: 'pr-pending', action: 'wait', pullRequest: PR }),
   triage: stateOf({ id: 'pr-red', action: 'triage', pullRequest: PR }),
@@ -273,7 +386,7 @@ describe('the command each action runs', () => {
   it('runs merge-unchecked without --yes, leaving the unchecked question to pr merge', async () => {
     const { caller, seen } = harnessFor();
 
-    await runAction(caller, STATES['merge-unchecked']);
+    await runAction(caller, STATES['merge-unchecked'], QUIET);
 
     expect([seen[0]?.spelling, seen[0]?.context.args, seen[0]?.context.flags])
       .toEqual(['pr merge', ['41'], { 'skip-checks': true, hint: false }]);
@@ -377,7 +490,7 @@ describe('what an action is called with under --roadmap', () => {
   it('adds it to no other action, and to none without the option', async () => {
     const { caller, seen } = harnessFor();
 
-    for (const action of NEXT_COMMAND_ACTIONS) await runAction(caller, STATES[action], { roadmap: !ROADMAP_PASSED_ACTIONS.has(action) });
+    for (const action of NEXT_COMMAND_ACTIONS) await runAction(caller, STATES[action], { ...QUIET, roadmap: !ROADMAP_PASSED_ACTIONS.has(action) });
     for (const action of ROADMAP_PASSED_ACTIONS) await runAction(caller, STATES[action]);
 
     expect(seen.flatMap((call) => call.context.argv.filter((word) => word === ROADMAP_WORD))).toEqual([]);
@@ -420,7 +533,7 @@ describe('what an action is called with', () => {
   it('calls the mapped command as its own function, with the action own words', async () => {
     const { caller, seen } = harnessFor();
 
-    await runAction(caller, STATES.merge);
+    await runAction(caller, STATES.merge, QUIET);
 
     expect(seen.map((call) => [call.spelling, call.context.argv])).toEqual([['pr merge', ['41', '--yes']]]);
   });
@@ -471,7 +584,7 @@ describe('what an action is called with', () => {
   it('turns the ending hint off for every action, without putting a word in its line', async () => {
     const { caller, seen } = harnessFor();
 
-    for (const action of NEXT_COMMAND_ACTIONS) await runAction(caller, STATES[action]);
+    for (const action of NEXT_COMMAND_ACTIONS) await runAction(caller, STATES[action], QUIET);
 
     expect(seen.map((call) => call.context.flags[HINT_FLAG])).toEqual(NEXT_COMMAND_ACTIONS.map(() => false));
     expect(seen.flatMap((call) => call.context.argv.filter((word) => word.includes('hint')))).toEqual([]);
@@ -526,6 +639,98 @@ describe('what travels back out of an action', () => {
     expect(thrown).toBeInstanceOf(Error);
     expect(thrown).not.toBeInstanceOf(CommandExit);
     expect((thrown as Error).message).toMatch(/the action "sync" of state "base-behind" runs no registered command/);
+  });
+});
+
+describe('the stage labels after a merge (#872)', () => {
+  /** A caller whose registry holds one `pr merge`, running `run`, and the warnings it writes. */
+  function mergingCaller(run: RafaCommand['run']): { readonly caller: RafaContext; readonly warnings: readonly string[] } {
+    const warnings: string[] = [];
+    const merge = recording([], 'pr', 'merge', {
+      flags: [
+        { name: 'yes', description: 'Merge without asking.', type: 'boolean' },
+        { name: 'skip-checks', description: 'Merge with no checks.', type: 'boolean' },
+      ],
+      run,
+    });
+    const { caller } = harnessFor(['pr merge']);
+    const registry = createCommandRegistry({ subjects: SUBJECTS, commands: [merge] });
+    const output = sinkOutput({ warn: (line: string) => warnings.push(line) });
+    return { caller: Object.freeze({ ...caller, registry, output }), warnings };
+  }
+
+  for (const action of ['merge', 'merge-unchecked'] as const) {
+    it(`takes rafa:in-development and rafa:claimed off the merged plan's issue after ${action}, and off no other`, async () => {
+      const world = labelWorld();
+      const { caller, warnings } = mergingCaller(async () => {
+        world.merge();
+      });
+
+      await runAction(caller, STATES[action], world.options);
+
+      expect(world.labelsOf(MERGED_ISSUE)).toEqual([]);
+      expect(world.labelsOf(OTHER_ISSUE)).toEqual(STAGED);
+      expect(warnings).toEqual([]);
+    });
+  }
+
+  it('takes nothing off when the merge is refused, and throws its CommandExit on', async () => {
+    const world = labelWorld();
+    const { caller } = mergingCaller(async () => {
+      throw new CommandExit(1, '❌ #41 is not green');
+    });
+
+    const thrown = await runAction(caller, STATES.merge, world.options).catch((error: unknown) => error);
+
+    expect([(thrown as CommandExit).exitCode, (thrown as CommandExit).message]).toEqual([1, '❌ #41 is not green']);
+    expect(world.labelsOf(MERGED_ISSUE)).toEqual(STAGED);
+    expect([world.opened(), world.sent().length]).toEqual([0, 0]);
+  });
+
+  it('takes nothing off when the merge resolved without merging, as a no to merge-unchecked does', async () => {
+    const world = labelWorld();
+    const { caller, warnings } = mergingCaller(async () => undefined);
+
+    await runAction(caller, STATES['merge-unchecked'], world.options);
+
+    expect(world.opened()).toBe(1);
+    expect(world.labelsOf(MERGED_ISSUE)).toEqual(STAGED);
+    expect([world.sent().length, warnings.length]).toEqual([0, 0]);
+  });
+
+  it('takes nothing off when the merged head branch is no claim branch', async () => {
+    const world = labelWorld(() => false, 'stretch/118');
+    const { caller } = mergingCaller(async () => {
+      world.merge();
+    });
+
+    await runAction(caller, STATES.merge, world.options);
+
+    expect([world.labelsOf(MERGED_ISSUE), world.sent()]).toEqual([STAGED, []]);
+  });
+
+  it('prints a label the board would not take off as a warning, and still resolves', async () => {
+    const world = labelWorld((args) => args.includes(IN_DEVELOPMENT_LABEL));
+    const { caller, warnings } = mergingCaller(async () => {
+      world.merge();
+    });
+
+    await runAction(caller, STATES.merge, world.options);
+
+    expect(world.labelsOf(MERGED_ISSUE)).toEqual([IN_DEVELOPMENT_LABEL]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toStartWith(`⚠️  claim labels: #${String(MERGED_ISSUE)} was not unlabelled ${IN_DEVELOPMENT_LABEL} on merge`);
+  });
+
+  it('prints a world that could not be opened as a warning, and still resolves', async () => {
+    const { caller, warnings } = mergingCaller(async () => undefined);
+    const failing: NextActionOptions = { mergeLabels: () => Promise.reject(new Error('the config cannot be used')) };
+
+    await runAction(caller, STATES.merge, failing);
+
+    expect(warnings).toEqual([
+      `⚠️  claim labels: after merging #${String(PR)}, its issue's stage labels were not taken off: the config cannot be used`,
+    ]);
   });
 });
 

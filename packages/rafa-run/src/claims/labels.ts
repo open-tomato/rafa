@@ -3,7 +3,10 @@
  * transition: `rafa:claimed` put on when the issue is claimed,
  * `rafa:claimed` swapped for `rafa:in-development` at `loop start`, and
  * both taken off when the claim is released or its pull request merges
- * through `rafa pr merge` (`.rafa/plans/rafa-324-claim-issue-so-two`).
+ * through the `merge` or `merge-unchecked` step of `rafa next`
+ * (`../next/actions.ts`, `open-tomato/rafa#872`); a `rafa pr merge`
+ * typed by hand leaves them on, since `rafa-pr` may not import this
+ * package (`.rafa/plans/rafa-324-claim-issue-so-two`).
  *
  * ## Labels show the stage, never the owner
  *

@@ -9,11 +9,12 @@
  * calling that command's function and never by spawning a shell line.
  * So this module looks the command up in the registry the caller was
  * routed through ({@link RafaContext.registry}) and awaits its `run`.
- * Nothing here spawns `rafa`, `git` or `gh`, which is what keeps an
- * action's own refusals, its own message and its own exit code intact:
- * a {@link CommandExit} the command throws travels out of
- * {@link runAction} untouched, and the chain that stops on it reports
- * the action's code rather than a shell's.
+ * No action spawns `rafa`, which is what keeps an action's own refusals,
+ * its own message and its own exit code intact: a {@link CommandExit}
+ * the command throws travels out of {@link runAction} untouched, and the
+ * chain that stops on it reports the action's code rather than a
+ * shell's. The one `git` and `gh` this module sends itself is the label
+ * step after a merge, below.
  *
  * ## The table
  *
@@ -131,6 +132,37 @@
  * `hop` or `home` state carrying no step of its own action is a defect
  * of the row and throws, naming the state.
  *
+ * ## After a merge: the stage labels
+ *
+ * `merge` and `merge-unchecked` take the stage labels off the merged
+ * plan's issue once `pr merge` RESOLVED, which is its exit 0
+ * (`open-tomato/rafa#872`): `rafa:in-development` and `rafa:claimed`,
+ * through `unlabelMerged` (`../claims/labels.ts`). A merge that throws —
+ * a refusal, a provider that would not merge, a clean-up step that
+ * failed — takes nothing off, and its `CommandExit` travels out as
+ * before. A merge that resolved is not yet a merge: `merge-unchecked`
+ * asks its own question, and a no resolves too, having merged nothing.
+ * So the pull request is read again ({@link MergeLabelWorld.pulls}),
+ * and only one reading `merged` goes on. Its issue is the one its head
+ * branch names as a claim branch under `naming.branch`
+ * (`claimBranchIssue`), so the issue whose claim branch was merged loses
+ * its labels and no other: not the other issues its `Closes` lines name,
+ * which an integration branch's pull request carries by the dozen and
+ * whose own claims may still be open. A head branch that is no claim
+ * branch takes nothing off.
+ *
+ * Nothing in the step changes the action's outcome. A label the board
+ * would not take off, a board that is not `gh`, a pull request that
+ * could not be read and a config that could not be loaded are each one
+ * warning line, `⚠️ ` and the `claim labels:` sentence, and the action
+ * still resolves. The world is opened only after a merge resolved, by
+ * {@link NextActionOptions.mergeLabels}; left out, it is the project's
+ * own: its config, `ghPullRequestsIn` at the root, and the refreshing
+ * `gh` board where `pr.provider` resolves to `gh`, null otherwise.
+ *
+ * A `rafa pr merge` typed by hand runs none of this: `rafa-pr` may not
+ * import `rafa-run`, so its labels stay on.
+ *
  * ## The context an action runs with
  *
  * {@link runAction} builds one off the caller's: the same output, output
@@ -166,9 +198,18 @@ import type { HopActionWorld } from './hop-action.js';
 import type { NextActionId, NextState } from './state.js';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { BoardRelationshipMode } from '@open-tomato/rafa/core/config/sections';
+import type { IssueBoard } from '@open-tomato/rafa-board';
+import type { PullRequests } from '@open-tomato/rafa-pr';
 
+import { claimBranchIssue } from '@open-tomato/rafa/claims/git';
 import { CommandExit, commandSpelling, HINT_FLAG } from '@open-tomato/rafa/core/command';
 import { parseArgs } from '@open-tomato/rafa/core/command/parseArgs';
+import { loadConfig } from '@open-tomato/rafa/core/config/load';
+import { messageOf } from '@open-tomato/rafa/core/config/sections';
+import { createGhRunner, createRefreshingGhIssueBoard } from '@open-tomato/rafa-board';
+import { ghPullRequestsIn, resolvePrProvider } from '@open-tomato/rafa-pr';
+
+import { unlabelMerged } from '../claims/labels.js';
 
 import { runHome, runHop } from './hop-action.js';
 
@@ -226,6 +267,22 @@ export interface NextActionOptions {
   readonly mode?: BoardRelationshipMode;
   /** Whether it was typed with `--claim-ahead` too; read only beside `roadmap`. False when left out. */
   readonly claimAhead?: boolean;
+  /**
+   * Opens what the label step after a merge reads and writes through;
+   * see the module note. Called only once `pr merge` resolved.
+   * {@link openMergeLabelWorld} when left out.
+   */
+  readonly mergeLabels?: (caller: RafaContext) => Promise<MergeLabelWorld>;
+}
+
+/** What the label step after a merge reads and writes through; see the module note. */
+export interface MergeLabelWorld {
+  /** The provider the merged pull request is read again through. */
+  readonly pulls: PullRequests;
+  /** The board the stage labels come off, or null where `pr.provider` is not `gh`. */
+  readonly board: IssueBoard | null;
+  /** `naming.branch`, the template the head branch is read as a claim branch under. */
+  readonly branchTemplate: string;
 }
 
 /** The words `action` adds after its own under `options`; see the module note. */
@@ -405,12 +462,65 @@ async function runHopStep(caller: RafaContext, state: NextState): Promise<void> 
   runHome(hopWorld(caller, state), step);
 }
 
+/** The actions that run `pr merge`, after which the label step runs; see the module note. */
+const MERGE_ACTIONS: ReadonlySet<NextCommandActionId> = new Set<NextCommandActionId>(['merge', 'merge-unchecked']);
+
+/**
+ * The project's own label world: its config read with its warnings
+ * silenced, since `pr merge` has just read it and warned; see the
+ * module note. Throws for a caller with no project and a config that
+ * cannot be used, which the label step turns into its warning.
+ */
+export async function openMergeLabelWorld(caller: RafaContext): Promise<MergeLabelWorld> {
+  const { project } = caller;
+  if (project === null) throw new Error('no project was handed to the action');
+  const { config } = await loadConfig({ root: project.root, home: project.home }, {}, () => undefined);
+  const provider = resolvePrProvider({ configured: config.prProvider, dir: project.root }).provider;
+  return {
+    pulls: ghPullRequestsIn(project.root),
+    board: provider === 'gh'
+      ? createRefreshingGhIssueBoard({ gh: createGhRunner({ cwd: project.root }), config })
+      : null,
+    branchTemplate: config.namingBranch,
+  };
+}
+
+/**
+ * Takes the stage labels off the issue of the pull request `number`
+ * once it reads merged; see the module note. Never throws: every
+ * failure is one warning line on the caller's output.
+ */
+async function unlabelAfterMerge(
+  caller: RafaContext,
+  number: number,
+  open: (caller: RafaContext) => Promise<MergeLabelWorld>,
+): Promise<void> {
+  const warn = (line: string): void => {
+    caller.output.warn(`⚠️  ${line}`);
+  };
+  try {
+    const world = await open(caller);
+    const detail = await world.pulls.get(number);
+    if (detail?.state !== 'merged') return;
+    const issue = claimBranchIssue(detail.headRefName, world.branchTemplate);
+    if (issue === null) return;
+    const label = await unlabelMerged(world.board, issue);
+    if (label.outcome === 'warning') warn(label.warning);
+  } catch (error) {
+    warn(`claim labels: after merging #${String(number)}, its issue's stage labels were not taken off: ${messageOf(error)}`);
+  }
+}
+
 /**
  * Runs the state's action: the registered command it names, called as
  * that command's own function over a context built off `caller`, or,
  * for `hop` and `home`, the in-process step of `./hop-action.ts`. See
  * the module note for the table, the context and what an action's words
  * carry.
+ *
+ * After `merge` and `merge-unchecked` resolve, the stage labels come
+ * off the merged plan's issue, every failure of that a warning; see the
+ * module note.
  *
  * Whatever the command throws is thrown on, a `CommandExit` with its own
  * exit code and message included. Refuses with exit code 1 when the
@@ -431,4 +541,7 @@ export async function runAction(caller: RafaContext, state: NextState, options: 
   }
 
   await runRegistered(caller, ACTION_COMMANDS[invocation.action], invocation.argv, invocation.action);
+  if (MERGE_ACTIONS.has(invocation.action) && state.pullRequest !== null) {
+    await unlabelAfterMerge(caller, state.pullRequest, options.mergeLabels ?? openMergeLabelWorld);
+  }
 }
