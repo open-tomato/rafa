@@ -246,12 +246,12 @@ import { recordPlanCi } from '@open-tomato/rafa/store/plan-ci';
 import {
   closedIssuesIn,
   commandRetrySeams,
+  createGhIssueBoard,
   createGhRunner,
   epicTickSentence,
   tickSentence,
   unblockAfterMerge,
 } from '@open-tomato/rafa-board';
-import { createGhIssueBoard } from '@open-tomato/rafa-board/board/issue-board';
 
 import {
   createGitRunner,
