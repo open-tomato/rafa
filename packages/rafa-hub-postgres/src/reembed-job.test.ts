@@ -1,7 +1,8 @@
 /**
- * The re-embed job beside the connector. Without a database, the two
- * whys name the records and the failure, and the job settles `failed` or
- * `closed` on a build that could not start, never rejecting.
+ * The re-embed job beside the connector. Without a database, the whys
+ * name the records, the build holding no vectors and the failure, and
+ * the job settles `failed` or `closed` on a build that could not start,
+ * never rejecting.
  *
  * Where `POSTGRES_URL` is set, each case seeds a project under a schema
  * prefix no other case or run holds: a build of {@link SERVING_ROWS}
@@ -18,14 +19,19 @@
  * reopen under the same record, a failed job, a `rebuild` asked beside
  * the job and a close under it.
  *
- * Each case drops only the project schema its prefix made and the build
- * that schema serves; the builds a swap replaced are dropped by it.
+ * One more case serves {@link PROJECTS}: it seeds the first two under
+ * {@link FIRST}, leaves the third unpushed, and reopens under
+ * {@link NEXT}, reading one job for each seeded project, within
+ * {@link PROJECTS_MS}, and no schema made for the third.
+ *
+ * Each case drops only the project schemas its prefix made and the build
+ * each serves; the builds a swap replaced are dropped by it.
  */
 import type { EmbeddingRecord } from './embedding-record.js';
 import type { HubDatabase } from './hub-tables.js';
 import type { ReembedOutcome } from './reembed-job.js';
 import type { WirePayload, WireRow } from '@open-tomato/rafa/store';
-import type { HubIndex, HubStoreContext, IndexSearchHit } from '@open-tomato/rafa-hub-port';
+import type { HubIndex, HubServedProject, HubStoreContext, IndexSearchHit } from '@open-tomato/rafa-hub-port';
 import type { IndexEmbedder } from '@open-tomato/rafa-index';
 
 import { WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
@@ -56,6 +62,19 @@ const LOOK_MS = 5;
 
 /** The time one live case may take. */
 const CASE_MS = 60_000;
+
+/** The time the case serving {@link PROJECTS} may take. */
+const PROJECTS_MS = 5_000;
+
+/** How long that case waits for its jobs, short of {@link PROJECTS_MS} so a missing job fails it with its schemas dropped. */
+const PROJECTS_WAIT_MS = 3_000;
+
+/** Three served projects: the first two seeded, the third never pushed to. */
+const PROJECTS: readonly HubServedProject[] = Object.freeze([
+  { id: 'alpha', name: 'Alpha' },
+  { id: 'beta', name: 'Beta' },
+  { id: 'gamma', name: 'Gamma' },
+]);
 
 /** The record the seeded build is made under. */
 const FIRST: EmbeddingRecord = Object.freeze({ model: 'fixture-first', hash: 'sha256-first', dimension: 3, precision: 'half' });
@@ -156,13 +175,13 @@ interface FtsLoad {
   readonly stop: () => Promise<readonly Searched[]>;
 }
 
-/** What `look` answers once it is no longer `undefined`, refused naming `what` after {@link WAIT_MS}. */
-async function waitFor<T>(what: string, look: () => T | undefined): Promise<T> {
-  const deadline = Date.now() + WAIT_MS;
+/** What `look` answers once it is no longer `undefined`, refused naming `what` after `ms`, {@link WAIT_MS} when left out. */
+async function waitFor<T>(what: string, look: () => T | undefined, ms: number = WAIT_MS): Promise<T> {
+  const deadline = Date.now() + ms;
   for (;;) {
     const found = look();
     if (found !== undefined) return found;
-    if (Date.now() > deadline) throw new Error(`waited ${String(WAIT_MS)} ms for ${what}`);
+    if (Date.now() > deadline) throw new Error(`waited ${String(ms)} ms for ${what}`);
     await Bun.sleep(LOOK_MS);
   }
 }
@@ -230,6 +249,15 @@ describe('the re-embed whys', () => {
 
     expect(why).toContain(`configured embedding record (${describeEmbeddingRecord(NEXT)})`);
     expect(why).toContain(`stored one being (${describeEmbeddingRecord(FIRST)})`);
+  });
+
+  it('names the configured record and the build holding no vectors when no other record is stored', () => {
+    const whys = [reembeddingWhy(null, NEXT), reembeddingWhy(NEXT, NEXT)];
+
+    expect(whys).toEqual([
+      `re-embedding from text under the configured embedding record (${describeEmbeddingRecord(NEXT)}), the serving build holding no vectors`,
+      `re-embedding from text under the configured embedding record (${describeEmbeddingRecord(NEXT)}), the serving build holding no vectors`,
+    ]);
   });
 
   it('names the configured record and the failure once the job failed', () => {
@@ -478,4 +506,70 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
       await expect(index.rebuild({ project: DEFAULT_PROJECT_ID })).rejects.toThrow('closed');
     });
   }, CASE_MS);
+
+  it('re-embeds every served project under another stored record, each as its own job, making no schema for one never pushed to', async () => {
+    const prefix = `test_reembed_${crypto
+      .randomUUID()
+      .replaceAll('-', '')
+      .slice(0, 8)}`;
+    const context: HubStoreContext = { ...CONTEXT, projects: PROJECTS };
+    const schemas = PROJECTS.map(({ id }) => projectSchemaName(prefix, id));
+    const [alpha, beta, gamma] = schemas;
+    const admin = new SQL(url);
+    const storedModel = async (schema: string | undefined): Promise<string | null> => {
+      const [row] = await admin.unsafe<{ model: string | null }[]>(`SELECT embedding_model AS model FROM "${schema ?? ''}".hub_store_meta`);
+      return row?.model ?? null;
+    };
+    try {
+      const seeding = await connectPostgresHub(context, { urlVariable: 'POSTGRES_URL', schemaPrefix: prefix, embedder: heldEmbedder(FIRST.dimension), embeddingRecord: FIRST });
+      try {
+        for (const { id } of PROJECTS.slice(0, 2)) {
+          await seeding.store.push({ device: A, project: id, payload: SERVING_ROWS });
+          await seeding.index.rebuild({ project: id });
+        }
+      } finally {
+        await seeding.store.close();
+      }
+      const embedder = heldEmbedder(NEXT.dimension, { held: true });
+      const outcomes: ReembedOutcome[] = [];
+      const { store, index } = await connectPostgresHub(context, {
+        urlVariable: 'POSTGRES_URL',
+        schemaPrefix: prefix,
+        embedder,
+        embeddingRecord: NEXT,
+        onReembed: (outcome) => outcomes.push(outcome),
+      });
+      try {
+        const why = reembeddingWhy(FIRST, NEXT);
+        expect([index.capabilities().vector, store.contract().capabilities.vector]).toEqual([false, false]);
+        await expect(index.search({ mode: 'vector', query: QUERY, project: 'beta' })).rejects.toThrow(`(${why}); search with mode 'fts'`);
+        expect([await storedModel(alpha), await storedModel(beta)]).toEqual([FIRST.model, FIRST.model]);
+
+        embedder.release();
+        await waitFor('both re-embeds to settle', () => outcomes[1], PROJECTS_WAIT_MS);
+
+        expect(outcomes.map(({ project }) => project).sort()).toEqual(['alpha', 'beta']);
+        expect(outcomes.map(({ state, stored, record }) => ({ state, stored, record }))).toEqual([
+          { state: 'swapped', stored: FIRST, record: NEXT },
+          { state: 'swapped', stored: FIRST, record: NEXT },
+        ]);
+        expect([index.capabilities().vector, await storedModel(alpha), await storedModel(beta)]).toEqual([true, NEXT.model, NEXT.model]);
+        expect(buildOf((await index.search({ mode: 'vector', query: QUERY, project: 'beta' })).hits)).toBe('serving');
+        const rebuilt = await index.rebuild({ project: 'beta' });
+        expect([rebuilt.vector, rebuilt.vectors]).toEqual([true, SERVING_KEYS.length]);
+        const [gammaSchema] = await admin.unsafe<{ found: number }[]>('SELECT 1 AS found FROM pg_namespace WHERE nspname = $1', [gamma]);
+        expect(gammaSchema).toBeUndefined();
+      } finally {
+        embedder.release();
+        await store.close();
+      }
+    } finally {
+      for (const schema of schemas) {
+        const [pointer] = await admin.unsafe<{ build_schema: string }[]>(`SELECT build_schema FROM "${schema}".hub_index_serving`).catch(() => []);
+        if (pointer !== undefined) await admin.unsafe(`DROP SCHEMA IF EXISTS "${pointer.build_schema}" CASCADE`);
+        await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      }
+      await admin.close();
+    }
+  }, PROJECTS_MS);
 });

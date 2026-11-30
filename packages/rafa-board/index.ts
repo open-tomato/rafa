@@ -140,6 +140,7 @@ export {
 } from './src/board/gate.js';
 
 export type { IssueBoard } from './src/board/issue-board.js';
+export { createGhIssueBoard } from './src/board/issue-board.js';
 
 export type {
   SpecIssue,

@@ -38,13 +38,23 @@ afterAll(() => {
   rmSync(ROOT, { recursive: true, force: true });
 });
 
+/** The path of the one paginated `gh api` call that reads every label. */
+const LABELS_PATH = 'repos/{owner}/{repo}/labels?per_page=100';
+
 /** Which reading a command is, named for the case. */
 function routeOf(args: readonly string[]): string {
-  if (args[0] === 'label') return 'labels';
+  if (args[0] === 'api' && args[1] === LABELS_PATH) return 'labels';
   if (args.includes(BOARD_LIST_FIELDS)) return 'listing';
   if (args.includes('--label')) return 'blocked';
   if (args.includes('--search')) return 'roadmap';
   return 'other';
+}
+
+/** What `gh` writes for `answer`: the label listing's lines as they are, any other answer as JSON. */
+function stdoutOf(answer: unknown): string {
+  return typeof answer === 'string'
+    ? answer
+    : JSON.stringify(answer);
 }
 
 /** One issue of the board listing as `gh` answers it: open, with no body, carrying `labels`. */
@@ -63,7 +73,7 @@ function fakeGh(extra: readonly Record<string, unknown>[] = [], failing: readonl
 } {
   const calls: string[] = [];
   const answers: Record<string, unknown> = {
-    labels: [],
+    labels: '',
     roadmap: [{ number: 8, title: 'Roadmap' }],
     blocked: [{ number: 12, body: 'no line\n' }],
     listing: [
@@ -80,7 +90,7 @@ function fakeGh(extra: readonly Record<string, unknown>[] = [], failing: readonl
     const answer = answers[route];
     const result: GhResult = answer === undefined
       ? { ok: false, stdout: '', stderr: `no route for ${args.join(' ')}` }
-      : { ok: true, stdout: JSON.stringify(answer), stderr: '' };
+      : { ok: true, stdout: stdoutOf(answer), stderr: '' };
     return Promise.resolve(result);
   };
   return { run, calls: () => calls };

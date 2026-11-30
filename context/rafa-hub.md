@@ -150,10 +150,11 @@ stand-in in `contract.test.ts` is no connector: it has no index, and it runs the
 row suite on its own.
 
 Capabilities are measured when a connector opens, and they are never all `true`.
-`fts` is `true`. `graph` is `true` once the store holds `ref_links`. `vector` is
-`true` only when pgvector is loaded and an embedder was given. `projection` is
-`false` on the Postgres connector, so the hub's route refuses a device that asks
-for projected rows.
+`fts` is `true`. `graph` is `true` once the store holds `ref_links`. `vector`
+is `true` only when pgvector is loaded, an embedder was given and no served
+project's vectors are held back: a served project awaiting its re-embed keeps
+it `false`. `projection` is `false` on the Postgres connector, so the hub's
+route refuses a device that asks for projected rows.
 
 **The leak rule.** No Drizzle type, query builder, SQL fragment, transaction
 handle or `Bun.sql` type crosses `HubStore` or `HubIndex`, and none appears in

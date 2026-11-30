@@ -243,6 +243,8 @@ export interface PrContext {
   readonly versionGuard: MergeGuardSettings;
   /** The keys the project refresh after `pr merge` reads, `board.project.number` among them. */
   readonly projectRefresh: RefreshConfig;
+  /** `naming.branch`, the template `pr merge` reads the head branch as a claim branch under, for its stage labels. */
+  readonly branchTemplate: string;
 }
 
 /** Where a picked pull request number came from. */
@@ -272,6 +274,7 @@ type PrConfig = Pick<
   | 'boardRelationships'
   | 'planDir'
   | 'loopWorktreeDir'
+  | 'namingBranch'
   | keyof MergeGuardSettings
   | keyof RefreshConfig
 >;
@@ -348,6 +351,7 @@ export async function openPrContext(context: RafaContext, seams: PrSeams = DEFAU
       roadmapIssue: config.roadmapIssue,
       releaseFragments: config.releaseFragments,
     },
+    branchTemplate: config.namingBranch,
   };
 }
 

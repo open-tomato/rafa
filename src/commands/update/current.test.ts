@@ -22,6 +22,8 @@ import self from './self.js';
 const SUBJECTS: readonly SubjectSpec[] = [{ name: 'update', summary: 'update rafa and this project' }];
 const INSTALLED = '0.34.2';
 const GITHUB_REMOTE = 'https://github.com/example/project.git';
+/** The path of the one paginated `gh api` call that reads every label. */
+const LABELS_PATH = 'repos/{owner}/{repo}/labels?per_page=100';
 
 let scope = '';
 let project: PlantedProject;
@@ -39,8 +41,8 @@ afterEach(() => {
 function standInGh(held: readonly string[], calls: string[], refuseCreate = false): GhRunner {
   return (args) => {
     calls.push(args.join(' '));
-    if (args[0] === 'label' && args[1] === 'list') {
-      return Promise.resolve({ ok: true, stdout: JSON.stringify(held.map((name) => ({ name }))), stderr: '' });
+    if (args[0] === 'api' && args[1] === LABELS_PATH) {
+      return Promise.resolve({ ok: true, stdout: held.map((name) => `${name}\n`).join(''), stderr: '' });
     }
     return Promise.resolve(refuseCreate
       ? { ok: false, stdout: '', stderr: 'HTTP 403: Resource not accessible by integration' }

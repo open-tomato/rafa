@@ -109,6 +109,9 @@ interface FakeOptions {
   readonly issues?: readonly { number: number; title: string; labels: readonly string[] }[];
 }
 
+/** The route of the one paginated `gh api` call that reads every label. */
+const LABELS_ROUTE = 'api repos/{owner}/{repo}/labels?per_page=100';
+
 /** A `gh` runner over one imaginary repository; see the module note. */
 function fakeGh(options: FakeOptions = {}): {
   run: GhRunner;
@@ -129,7 +132,7 @@ function fakeGh(options: FakeOptions = {}): {
     if (route === 'repo view') {
       return ok(options.repoView ?? JSON.stringify({ visibility: options.visibility ?? 'PRIVATE' }));
     }
-    if (route === 'label list') return ok(JSON.stringify(labels.map((name) => ({ name }))));
+    if (route === LABELS_ROUTE) return ok(labels.map((name) => `${name}\n`).join(''));
     if (route === 'label create') {
       labels.push(args[2] ?? '');
       return ok('');
@@ -565,7 +568,7 @@ describe('whether the step runs', () => {
     expect(made).toHaveLength(BOARD_LABELS.length);
     expect(boardStepChanged(again)).toBe(false);
     expect(again.report?.parts.every((part) => part.outcome === 'present')).toBe(true);
-    expect(gh.routes().slice(sentFirst)).toEqual(['label list']);
+    expect(gh.routes().slice(sentFirst)).toEqual([LABELS_ROUTE]);
   });
 });
 

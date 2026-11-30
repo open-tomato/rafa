@@ -194,6 +194,9 @@ const SEEDED_HEAD = '0'.repeat(7);
 /** The head {@link fixesIt} moves the pull request to, abbreviated the same way. */
 const FIXED_HEAD = '1'.repeat(7);
 
+/** The whole headline line of a resolved {@link CONFLICTED_41}; `not resolved` does not equal it. */
+const RESOLVED_HEADLINE = '**rafa triage**: `conflict-lockfile`, simple, resolved';
+
 /**
  * The same lockfile conflict under a check that passed: rows from before
  * the base moved, which say nothing about a head that no longer merges.
@@ -401,7 +404,7 @@ describe('a resolve run that fixed the pull request', () => {
     const outcome = await resolved({ seeds: [CONFLICTED_41], attempt: fixesIt });
 
     expect(outcome.fake.pull(41)?.comments).toHaveLength(1);
-    expect(commentBody(outcome.fake)).toContain('resolved');
+    expect(commentBody(outcome.fake).split('\n')).toContain(RESOLVED_HEADLINE);
     expect(commentBody(outcome.fake)).toContain('attempts: 1');
     expect(gitLines(outcome.git, 'worktree').some((line) => line.includes('--force'))).toBe(false);
   });

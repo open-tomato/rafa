@@ -45,6 +45,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import { createPullRequestsDouble } from '@open-tomato/rafa/pr/pull-requests-double';
 import { createPrMergeCommand } from '@open-tomato/rafa-pr/commands/pr/merge';
+import { MERGED_STAGE_LABELS } from '@open-tomato/rafa-pr/commands/pr/merge-labels';
 import {
   NO_WORKFLOW_WARNING,
   noPullRequestWorkflowLine,
@@ -57,6 +58,11 @@ import { dispatchInProject, eventsOf, plantProject } from '../../../cli-capture.
 
 /** A temporary directory of this file's own. */
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-pr-merge-skip-')));
+
+/** True for a stage-label removal `pr merge` sends after a merge (`merge-labels.ts`), which this file's cases do not read. */
+function isStageLabelRemoval(args: readonly string[]): boolean {
+  return args.slice(0, 2).join(' ') === 'issue edit' && args[3] === '--remove-label' && MERGED_STAGE_LABELS.includes(args[4] ?? '');
+}
 
 afterAll(() => {
   rmSync(tempBase, { recursive: true, force: true });
@@ -254,7 +260,9 @@ async function ran(words: readonly string[], options: CaseOptions = {}): Promise
     readBranch: () => BRANCH,
     readRemote: () => GITHUB_ORIGIN,
     git: git.git,
-    gh: () => () => Promise.resolve({ ok: false, stdout: '', stderr: 'no board in this case' }),
+    gh: () => (args) => Promise.resolve(isStageLabelRemoval(args)
+      ? { ok: true, stdout: '', stderr: '' }
+      : { ok: false, stdout: '', stderr: 'no board in this case' }),
     isTerminal: () => options.terminal ?? true,
     openPrompter: prompter.open,
   };
