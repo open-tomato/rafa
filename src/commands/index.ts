@@ -42,7 +42,7 @@
  *
  * An action of a subject sits at `src/commands/<subject>/<action>.ts`,
  * and a top-level command at `src/commands/<name>.ts`. The default export
- * of each is its command. Four of the hundred and eight registered so far
+ * of each is its command. Four of the hundred and nine registered so far
  * wrap a phase 0 command (`wrap.ts`), which keeps its own parser and its
  * own writes. `describe` wraps none: it builds its document from the registry
  * its context carries. Nor do `plan list`, `plan show`,
@@ -130,7 +130,9 @@
  * readers, nor `config set`, which edits the project's config text
  * through `src/config-set.ts`, nor `config show`, which prints the
  * config `loadConfig` resolves, nor `ci status`, which reads a branch's
- * newest run through the readers under `src/ci/`, nor `stretch start`,
+ * newest run through the readers under `src/ci/`, nor `ci rerun`, which
+ * reads the head commit's runs through the same readers and reruns the
+ * failed ones with `gh run rerun <id> --failed`, nor `stretch start`,
  * which opens a stretch through the readings of `src/stretch/`, nor
  * `stretch item`, which runs `plan create`, `loop start`, `loop wait`
  * and `pr merge` as child processes, nor `stretch end`, which opens its
@@ -405,6 +407,12 @@
  *     bun cases it failed by file and case; exit code 0 green, 1 red, 2
  *     no run, 3 running, 4 for a refusal or a `gh` failure. It starts no
  *     session.
+ *   - `ci rerun --branch=<branch> [--workflow=<name>] [--dry-run]`: the
+ *     failed jobs of each workflow whose newest run on the branch's head
+ *     commit failed, rerun one after another through `gh run rerun <id>
+ *     --failed`, a running or green run left alone; `--dry-run` starts
+ *     none. Exit code 0, none to rerun included, and 4 for a refusal or a
+ *     `gh` failure. It starts no session.
  *   - `stretch start [--n=<n>] [--remote-control] [--role=<role>]
  *     [--dry-run]`: a stretch opened, refused while another of the
  *     project is live or a loop of it runs: `stretch/<n>` pushed from the
@@ -511,6 +519,7 @@ import agentShow from './agent/show.js';
 import agentVendor from './agent/vendor.js';
 import bugCodes from './bug/codes.js';
 import bugRecheck from './bug/recheck.js';
+import ciRerun from './ci/rerun.js';
 import ciStatus from './ci/status.js';
 import cleanup from './cleanup.js';
 import configSet from './config/set.js';
@@ -583,7 +592,7 @@ const SKILL_SUBJECT: SubjectSpec = { name: 'skill', summary: 'check a skills dir
 const INSTINCT_SUBJECT: SubjectSpec = { name: 'instinct', summary: 'check an instincts directory; list, show, flag and promote its records' };
 const UPDATE_SUBJECT: SubjectSpec = { name: 'update', summary: 'bring this project to the installed rafa; the other updates are in development' };
 const CONFIG_SUBJECT: SubjectSpec = { name: 'config', summary: 'show every setting and where it came from; set one key in the project\'s config, keeping every comment' };
-const CI_SUBJECT: SubjectSpec = { name: 'ci', summary: 'read every CI workflow on a branch\'s head commit: its state, the commit and the cases it failed' };
+const CI_SUBJECT: SubjectSpec = { name: 'ci', summary: 'read every CI workflow on a branch\'s head commit: its state, the commit and the cases it failed; rerun the failed ones' };
 const STRETCH_SUBJECT: SubjectSpec = { name: 'stretch', summary: 'open a stretch: its integration branch, pr.base pointed at it, and the operators in tmux' };
 const BUG_SUBJECT: SubjectSpec = { name: 'bug', summary: 'list the cause codes a bug can carry, rank the closest to a cause in words, check for codes that read alike, and recheck whether a bug still reproduces' };
 const DOCS_SUBJECT: SubjectSpec = { name: 'docs', summary: 'write a plan repairing the open lines of the stale-docs issues' };
@@ -684,6 +693,7 @@ export const CORE_COMMANDS: readonly RafaCommand[] = Object.freeze([
   configSet,
   configShow,
   ciStatus,
+  ciRerun,
   stretchStart,
   stretchItem,
   stretchEnd,

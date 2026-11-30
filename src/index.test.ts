@@ -909,6 +909,14 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['../../ci/runs.js', ['readHeadRuns', 'readNewestRun']],
     ['../../ci/status-reading.js', ['branchReading', 'readWorkflowReadings', 'renderCiBranch']],
   ]],
+  ['./commands/ci/rerun.js', [
+    ['@open-tomato/rafa-board', ['createGhRunner', 'readNonBlankFlag', 'readRequiredFlag']],
+    ['@open-tomato/rafa/commands/plan/plan-files', ['readSwitch', 'requireProject']],
+    ['@open-tomato/rafa/core/command', ['CommandExit']],
+    ['@open-tomato/rafa/core/config/sections', ['messageOf']],
+    ['../../ci/runs.js', ['readHeadRuns', 'readNewestRun']],
+    ['../../ci/status-reading.js', ['newestPerWorkflow', 'SHORT_COMMIT_LENGTH', 'verdictOf']],
+  ]],
   ['./commands/stretch/start.js', [
     ['@open-tomato/rafa-board', ['lineRefusal', 'readChoiceFlag', 'readTextFlag']],
     ['@open-tomato/rafa-pr', ['readRemoteHead']],
@@ -1365,6 +1373,7 @@ describe('what the CLI reaches, through the entry', () => {
       './commands/config/set.js',
       './commands/config/show.js',
       './commands/ci/status.js',
+      './commands/ci/rerun.js',
       './commands/stretch/start.js',
       './commands/stretch/item.js',
       './commands/stretch/end.js',
