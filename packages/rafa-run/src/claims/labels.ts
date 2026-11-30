@@ -2,11 +2,13 @@
  * The stage labels a claim's issue carries, written at each stage
  * transition: `rafa:claimed` put on when the issue is claimed,
  * `rafa:claimed` swapped for `rafa:in-development` at `loop start`, and
- * both taken off when the claim is released or its pull request merges
- * through the `merge` or `merge-unchecked` step of `rafa next`
- * (`../next/actions.ts`, `open-tomato/rafa#872`); a `rafa pr merge`
- * typed by hand leaves them on, since `rafa-pr` may not import this
- * package (`.rafa/plans/rafa-324-claim-issue-so-two`).
+ * both taken off when the claim is released
+ * (`.rafa/plans/rafa-324-claim-issue-so-two`). When its pull request
+ * merges, `rafa pr merge` takes them off itself, typed by hand or run
+ * by `rafa next` (`packages/rafa-pr/src/commands/pr/merge-labels.ts`,
+ * `open-tomato/rafa#872`), since `rafa-pr` may not import this package;
+ * {@link unlabelMerged} sends the same two writes and is called by
+ * nothing outside this package's tests.
  *
  * ## Labels show the stage, never the owner
  *

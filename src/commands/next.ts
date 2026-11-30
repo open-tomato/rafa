@@ -621,8 +621,6 @@ export async function runNext(context: RafaContext, seams: NextCommandSeams): Pr
       run: (state: NextState) => runStateAction(context, sources, state, {
         roadmap: sources.roadmap !== undefined,
         claimAhead,
-        // The merge step's label world reads and writes through this run's own provider and gh (`next/actions.ts`).
-        mergeLabelSeams: seams,
       }),
       ask: prompter.ask,
       handOver: prompter.close,
