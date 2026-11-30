@@ -903,11 +903,13 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
   ]],
   ['./commands/ci/status.js', [
     ['@open-tomato/rafa-board', ['createGhRunner', 'readNonBlankFlag', 'readRequiredFlag']],
-    ['@open-tomato/rafa/commands/plan/plan-files', ['requireProject']],
+    ['@open-tomato/rafa/commands/plan/plan-files', ['readSwitch', 'requireProject', 'resolveProjectConfig']],
+    ['@open-tomato/rafa/config-schema-ci', ['CI_WAIT_TIMEOUT_KEY']],
     ['@open-tomato/rafa/core/command', ['CommandExit']],
-    ['@open-tomato/rafa/core/config/sections', ['messageOf']],
+    ['@open-tomato/rafa/core/config/sections', ['messageOf', 'WAIT_DURATION_EXPECTED', 'waitDurationMs']],
+    ['@open-tomato/rafa/pr/ci-poll', ['CI_POLL_INTERVAL_MS', 'pollCi']],
     ['../../ci/runs.js', ['readHeadRuns', 'readNewestRun']],
-    ['../../ci/status-reading.js', ['branchReading', 'readWorkflowReadings', 'renderCiBranch']],
+    ['../../ci/status-reading.js', ['branchReading', 'newestPerWorkflow', 'readWorkflowReadings', 'renderCiBranch']],
   ]],
   ['./commands/ci/rerun.js', [
     ['@open-tomato/rafa-board', ['createGhRunner', 'readNonBlankFlag', 'readRequiredFlag']],

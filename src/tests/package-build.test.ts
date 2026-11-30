@@ -558,6 +558,7 @@ const EXPORTS = {
   './config-schema-logger': { types: './dist/config-schema-logger.d.ts' },
   './config-schema-board-project': { types: './dist/config-schema-board-project.d.ts' },
   './config-schema-checks': { types: './dist/config-schema-checks.d.ts' },
+  './config-schema-ci': { types: './dist/config-schema-ci.d.ts' },
   './config-schema-collaborate': { types: './dist/config-schema-collaborate.d.ts' },
   './config-schema-hub': { types: './dist/config-schema-hub.d.ts' },
   './config-schema-issues': { types: './dist/config-schema-issues.d.ts' },
@@ -607,7 +608,8 @@ const OWN_SUBPATH = '@open-tomato/rafa/';
  * merge brings in. It has `core/git/placed-line.d.ts`, the placed-line
  * helper the git barrel exports, and `utils/shell.d.ts`, the `shellQuote`
  * it imports. It has `config-schema-hints.d.ts` from the `hints` section,
- * and `config-schema-stretch.d.ts` from the `stretch` section.
+ * `config-schema-stretch.d.ts` from the `stretch` section and
+ * `config-schema-ci.d.ts` from the `ci` section.
  */
 const DIST_FILES_BEFORE_MOVE = 'fixtures/dist-files-c920603.txt';
 
@@ -1319,7 +1321,7 @@ describe('the build script, run in a copy of the package', () => {
     const targets = [...new Set(manifestTargets().map((target) => join(PACKAGE_DIR, target)))];
     const missing = targets.filter((target) => !existsSync(target));
 
-    expect(targets).toHaveLength(34);
+    expect(targets).toHaveLength(35);
     expect(missing).toEqual([]);
   });
 
@@ -1334,7 +1336,7 @@ describe('the build script, run in a copy of the package', () => {
       .map((file) => file.replace(HASHED_CHUNK, '$1-<hash>.js'))
       .sort();
 
-    expect(before).toHaveLength(173);
+    expect(before).toHaveLength(174);
     expect(before.filter((file) => file.endsWith('-<hash>.js')).length).toBeGreaterThan(0);
     expect(now).toEqual(before);
   });

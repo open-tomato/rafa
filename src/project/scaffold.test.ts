@@ -459,7 +459,7 @@ describe('the config files', () => {
   it('carries the stretch section after hints, the checks wait at 20m, which resolves from the file once uncommented', () => {
     const stretch = CONFIG_SETTINGS_LINES.slice(
       CONFIG_SETTINGS_LINES.indexOf('# stretch:'),
-      CONFIG_SETTINGS_LINES.indexOf('# allowList: []'),
+      CONFIG_SETTINGS_LINES.indexOf('# ci:'),
     );
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...stretch].join('\n')), 'c.yaml') });
     const changed = stretch.map((line) => line.replace(/^(# {3}checksWait:) 20m/, '$1 40m'));
@@ -472,6 +472,24 @@ describe('the config files', () => {
     ]);
     expect([resolved.config.stretchChecksWait, resolved.sources.stretchChecksWait]).toEqual(['20m', 'file']);
     expect([flipped.config.stretchChecksWait, flipped.sources.stretchChecksWait]).toEqual(['40m', 'file']);
+  });
+
+  it('carries the ci section after stretch, the wait timeout at 20m, which resolves from the file once uncommented', () => {
+    const ci = CONFIG_SETTINGS_LINES.slice(
+      CONFIG_SETTINGS_LINES.indexOf('# ci:'),
+      CONFIG_SETTINGS_LINES.indexOf('# allowList: []'),
+    );
+    const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...ci].join('\n')), 'c.yaml') });
+    const changed = ci.map((line) => line.replace(/^(# {3}waitTimeout:) 20m/, '$1 40m'));
+    const flipped = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...changed].join('\n')), 'c.yaml') });
+
+    expect(CONFIG_SETTINGS_LINES.indexOf('# ci:')).toBeGreaterThan(CONFIG_SETTINGS_LINES.indexOf('# stretch:'));
+    expect(ci.map((line) => line.replace(/ {2,}#.*$/, ''))).toEqual([
+      '# ci:',
+      '#   waitTimeout: 20m',
+    ]);
+    expect([resolved.config.ciWaitTimeout, resolved.sources.ciWaitTimeout]).toEqual(['20m', 'file']);
+    expect([flipped.config.ciWaitTimeout, flipped.sources.ciWaitTimeout]).toEqual(['40m', 'file']);
   });
 
   it('turns the skill line on once its line is uncommented with true, so the reading above can fail', () => {

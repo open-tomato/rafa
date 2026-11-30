@@ -179,6 +179,11 @@
     },
     {
       "kind": "test",
+      "path": "src/commands/ci/status-wait.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/commands/ci/status.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6117,6 +6122,7 @@
         "src/commands/check-report.test.ts",
         "src/commands/check-report.ts",
         "src/commands/ci/rerun.test.ts",
+        "src/commands/ci/status-wait.test.ts",
         "src/commands/ci/status.test.ts",
         "src/commands/ci/status.ts",
         "src/commands/cleanup-render.test.ts",

@@ -1,5 +1,5 @@
 /**
- * Tests for the registry: the eighteen sections it lists, the
+ * Tests for the registry: the nineteen sections it lists, the
  * registration its root, `registerCoreConfigSections`, makes, and the
  * merged schema it exports.
  *
@@ -12,7 +12,7 @@
  * section and every package name is SPELLED here, never read off the
  * module, so a section dropped, renamed or reordered fails rather than
  * agreeing with itself. The list merged into `EMPTY_CONFIG_REGISTRY`
- * is held to meet no refusal, so no two of the eighteen define one file
+ * is held to meet no refusal, so no two of the nineteen define one file
  * key under two setting names; `section.test.ts` holds the refusal that
  * case could meet.
  *
@@ -94,7 +94,7 @@ import {
   SETTINGS,
 } from './config-registry.js';
 
-/** The eighteen packages, in the order the registry lists their sections. */
+/** The nineteen packages, in the order the registry lists their sections. */
 const PACKAGES = [
   'core',
   'hub',
@@ -114,6 +114,7 @@ const PACKAGES = [
   'collaborate',
   'hints',
   'stretch',
+  'ci',
 ];
 
 /** Every setting and the file key it is spelled with, in schema order. */
@@ -237,6 +238,7 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['collaborateRafa', 'collaborate.rafa'],
   ['hintsSkills', 'hints.skills'],
   ['stretchChecksWait', 'stretch.checksWait'],
+  ['ciWaitTimeout', 'ci.waitTimeout'],
 ];
 
 /** The keys known at the top level, in schema order. */
@@ -280,6 +282,7 @@ const TOP = [
   'collaborate',
   'hints',
   'stretch',
+  'ci',
 ];
 
 /** The settings a flag may name: every one the file spells as a string. */
@@ -322,7 +325,7 @@ function probeRegistered(module: string, call = false): { settings: number; defa
 }
 
 describe('CONFIG_SECTIONS', () => {
-  it('lists the eighteen sections, core\'s first', () => {
+  it('lists the nineteen sections, core\'s first', () => {
     expect(CONFIG_SECTIONS.map((section) => section.package)).toEqual(PACKAGES);
   });
 
@@ -392,6 +395,7 @@ describe('the registration the preload made', () => {
         'collaborate',
         'hints',
         'stretch',
+        'ci',
       ]);
     } finally {
       restoreConfigSections(held);
@@ -609,6 +613,7 @@ describe('SECTIONS', () => {
       'bugs',
       'bugs.recheck',
       'checks',
+      'ci',
       'claims',
       'cleanup',
       'collaborate',

@@ -1,13 +1,13 @@
 /**
- * The registry: the eighteen sections of the config schema, handed to
+ * The registry: the nineteen sections of the config schema, handed to
  * core when {@link registerCoreConfigSections} is called, and the merged schema read off
  * them, {@link SETTINGS}, {@link CONFIG_DEFAULTS}, {@link SETTING_NAMES},
  * {@link SETTING_BY_KEY}, {@link SECTIONS} and {@link knownKeysAbove}.
  *
  * Core declares the section contract (`packages/rafa/src/core/config/section.ts`) and
  * names no section. This module, outside `packages/rafa/src/core/`, is the one place
- * the eighteen are listed, {@link CONFIG_SECTIONS}: core's own
- * (`CORE_SECTION`) and the seventeen files `config-schema-*.ts` under
+ * the nineteen are listed, {@link CONFIG_SECTIONS}: core's own
+ * (`CORE_SECTION`) and the eighteen files `config-schema-*.ts` under
  * `packages/rafa/src/` that each export one.
  *
  * Importing it registers nothing. {@link registerCoreConfigSections}
@@ -102,6 +102,7 @@ import {
 } from '@open-tomato/rafa/config-schema-board-project';
 import { BUGS_DEFAULTS, BUGS_SECTION, BUGS_SETTINGS } from '@open-tomato/rafa/config-schema-bugs';
 import { CHECKS_DEFAULTS, CHECKS_SECTION, CHECKS_SETTINGS } from '@open-tomato/rafa/config-schema-checks';
+import { CI_DEFAULTS, CI_SECTION, CI_SETTINGS } from '@open-tomato/rafa/config-schema-ci';
 import {
   COLLABORATE_DEFAULTS,
   COLLABORATE_SECTION,
@@ -151,7 +152,7 @@ import {
 
 import { templateEntry } from './config/templates.js';
 
-/** The eighteen sections, core's first, in the order they are registered. */
+/** The nineteen sections, core's first, in the order they are registered. */
 export const CONFIG_SECTIONS: readonly ConfigSection[] = Object.freeze([
   CORE_SECTION,
   HUB_SECTION,
@@ -171,6 +172,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = Object.freeze([
   COLLABORATE_SECTION,
   HINTS_SECTION,
   STRETCH_SECTION,
+  CI_SECTION,
 ]);
 
 /**
@@ -295,6 +297,7 @@ export const CONFIG_DEFAULTS: Readonly<RafaConfig> = Object.freeze({
   ...COLLABORATE_DEFAULTS,
   ...HINTS_DEFAULTS,
   ...STRETCH_DEFAULTS,
+  ...CI_DEFAULTS,
 });
 
 /**
@@ -329,6 +332,7 @@ export const SETTINGS: { readonly [K in ConfigSetting]: SettingSpec<K> } = Objec
   ...COLLABORATE_SETTINGS,
   ...HINTS_SETTINGS,
   ...STRETCH_SETTINGS,
+  ...CI_SETTINGS,
 });
 
 /** Every setting name, read off the closed record above. */

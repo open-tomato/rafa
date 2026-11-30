@@ -40,7 +40,10 @@
  * default from source `default`, and moved nothing else; the `stretch`
  * section added one entry, `stretchChecksWait` at its `20m` default from
  * source `default`, and `stretch` after `hints` at the end of the known
- * keys in all three fixtures, and moved nothing else.
+ * keys in all three fixtures, and moved nothing else; the `ci` section
+ * added one entry, `ciWaitTimeout` at its `20m` default from source
+ * `default`, and `ci` after `stretch` at the end of the known keys in all
+ * three fixtures, and moved nothing else.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

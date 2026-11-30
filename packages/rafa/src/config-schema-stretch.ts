@@ -7,9 +7,9 @@
  * {@link StretchSettings} to `RafaConfig`. {@link StretchShape} holds the
  * key a file writes, which `src/config/shape.ts` composes into
  * `ConfigShape`, the nested file shape. `config-registry.ts` registers
- * the section eighteenth and last in `CONFIG_SECTIONS`, and its
- * `CONFIG_DEFAULTS` and `SETTINGS` spread the objects below last, after
- * the `hints` section.
+ * the section eighteenth in `CONFIG_SECTIONS`, and its
+ * `CONFIG_DEFAULTS` and `SETTINGS` spread the objects below after
+ * the `hints` section and ahead of the `ci` one.
  *
  * ## The key
  *

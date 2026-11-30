@@ -99,6 +99,9 @@
     "./config-schema-checks": {
       "types": "./dist/config-schema-checks.d.ts"
     },
+    "./config-schema-ci": {
+      "types": "./dist/config-schema-ci.d.ts"
+    },
     "./config-schema-collaborate": {
       "types": "./dist/config-schema-collaborate.d.ts"
     },

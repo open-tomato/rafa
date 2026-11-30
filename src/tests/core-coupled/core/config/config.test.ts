@@ -128,7 +128,7 @@ const USER_MODULE_PATH = '/home/someone/.rafa/rafa.config.ts';
 /** The known-keys tail of a warning about a top-level unknown key. */
 const KNOWN = '(known keys: version, store, effort, hub, plan, specs, tracker, learning, '
   + 'output, prerequisites, tracking, modules, allowList, loop, pr, board, '
-  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch)';
+  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)';
 
 /** Every setting, in the order `CONFIG_DEFAULTS` holds them. */
 const SETTINGS: readonly ConfigSetting[] = [
@@ -251,6 +251,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'collaborateRafa',
   'hintsSkills',
   'stretchChecksWait',
+  'ciWaitTimeout',
 ];
 
 /** The block under "Config schema" in the phase 1 spec, as defaults. */
@@ -380,6 +381,7 @@ const DEFAULTS: RafaConfig = {
   collaborateRafa: null,
   hintsSkills: false,
   stretchChecksWait: '20m',
+  ciWaitTimeout: '20m',
 };
 
 /**
@@ -565,6 +567,8 @@ const FULL = [
   '  skills: true',
   'stretch:',
   '  checksWait: 40m',
+  'ci:',
+  '  waitTimeout: 45m',
   '',
 ].join('\n');
 
@@ -706,6 +710,7 @@ const FULL_VALUES: RafaConfig = {
   collaborateRafa: 'open-tomato/rafa',
   hintsSkills: true,
   stretchChecksWait: '40m',
+  ciWaitTimeout: '45m',
 };
 
 /**
@@ -1548,6 +1553,11 @@ describe('parseConfigText', () => {
         'stretch.checksWait', 'stretch:\n  checksWait: 20 minutes',
         'stretch.checksWait is "20 minutes", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
         'stretch:\n  checksWait: 40m', 'stretchChecksWait', '40m',
+      ],
+      [
+        'ci.waitTimeout', 'ci:\n  waitTimeout: 1h30m',
+        'ci.waitTimeout is "1h30m", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
+        'ci:\n  waitTimeout: 1h', 'ciWaitTimeout', '1h',
       ],
     ];
 

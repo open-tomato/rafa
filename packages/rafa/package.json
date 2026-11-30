@@ -44,6 +44,7 @@
     "./config-schema-features": "./src/config-schema-features.ts",
     "./config-schema-hints": "./src/config-schema-hints.ts",
     "./config-schema-stretch": "./src/config-schema-stretch.ts",
+    "./config-schema-ci": "./src/config-schema-ci.ts",
     "./config-schema-logger": "./src/config-schema-logger.ts",
     "./config-schema-board-project": "./src/config-schema-board-project.ts",
     "./config-schema-checks": "./src/config-schema-checks.ts",
