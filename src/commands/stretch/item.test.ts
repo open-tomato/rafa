@@ -151,6 +151,8 @@ function plant(options: CaseOptions = {}): Case {
     },
     now: () => new Date(clock),
     rafa: ['rafa'],
+    // No case here plants a PREREQUISITES file, so no [start] probe runs; item-start-steps.test.ts holds those.
+    runProbe: () => Promise.reject(new Error('fake probe: not modelled')),
   };
   return { project, rafaCalls, launches, ghCalls, seams };
 }

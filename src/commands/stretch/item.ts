@@ -51,19 +51,22 @@
  *      rebuilds a saved copy of an issue amended since it was taken;
  *      a kept plan runs no `plan create`, so its line names the flag
  *      as not passed;
- *   2. `RAFA_OUTPUT=events rafa loop start --plan=<plan> --as-worktree
+ *   2. under `--dry-run` or `--wait`, the `[start]` items of the plan's
+ *      `PREREQUISITES-<stub>.md`: listed, or run when one is a scratch
+ *      store copy, and refused otherwise (`./item-start-steps.ts`);
+ *   3. `RAFA_OUTPUT=events rafa loop start --plan=<plan> --as-worktree
  *      --no-ci-wait`, started as a detached child in its own session,
  *      both its streams appended to `.rafa/stretch/<n>/loop-<issue>.log`
  *      ({@link itemLogPath}). The folder is made when it is not there,
  *      since an item needs no `stretch start` before it;
- *   3. the wait for the loop's session record: the newest record of the
+ *   4. the wait for the loop's session record: the newest record of the
  *      plan's stub started at or after the launch. A child that ends
  *      before writing one ends the item with exit code 2 and the log's
  *      last {@link LOG_TAIL_LINES} lines. Without `--wait` the item stops
  *      looking after {@link RECORD_WAIT_MS}, notes that the loop has
  *      written no record yet, and exits 0 with the log's path: the child
  *      is still running;
- *   4. with `--wait`, `rafa loop wait --session-id=<id>` on this
+ *   5. with `--wait`, `rafa loop wait --session-id=<id>` on this
  *      terminal, then `./item-merge.ts`'s half: the waits for the pull
  *      request's mergeability and checks, the merge, the CI wait,
  *      the ledger line, `rafa effort collect` and the pit-stop readings
@@ -100,7 +103,9 @@
  * session, no folder, no log and no loop; with `--wait`, the merge half's
  * lines follow (`mergeDryRunLines`). The readings that decide which
  * steps there are still run: the config, `plan.dir`, the session
- * records and whether the stretch folder holds a `rules.md`. With no plan of the issue yet, the loop line names the plan
+ * records, whether the stretch folder holds a `rules.md`, and the plan's
+ * `PREREQUISITES-<stub>.md`, whose `[start]` items are listed with their
+ * probes, none of them run. With no plan of the issue yet, the loop line names the plan
  * as `PLAN-rafa-<issue>-<slug>.md`, the slug being the issue title's,
  * which only the planning step reads. It starts no session, so `spends`
  * is declared `unless --dry-run`. With `--resume` the lines are
@@ -119,6 +124,7 @@
  */
 import type { ChecksBound } from './item-checks.js';
 import type { ItemMergeSeams, ItemRecheckConfig } from './item-merge.js';
+import type { StartStepSeams } from './item-start-steps.js';
 import type { StretchSettings } from '@open-tomato/rafa/config-schema-stretch';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { PidProbe, SessionRecord } from '@open-tomato/rafa/core/loop';
@@ -143,6 +149,7 @@ import { messageOf, WAIT_DURATION_EXPECTED, waitDurationMs } from '@open-tomato/
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { isPidAlive, readSessions } from '@open-tomato/rafa/core/loop';
 import { plansDirAt, stubOfPlanFile } from '@open-tomato/rafa/core/plan';
+import { runShellProbe } from '@open-tomato/rafa/preflight/run';
 import { namedSecrets } from '@open-tomato/rafa/triage/filed-text';
 
 import { stretchFolder } from '../../stretch/folder.js';
@@ -152,6 +159,7 @@ import { STRETCH_RULES_ENV } from '../plan/stretch-rules.js';
 
 import { afterLoopWait, mergeDryRunLines } from './item-merge.js';
 import { resumeDryRunLines, resumeItem } from './item-resume.js';
+import { startSteps } from './item-start-steps.js';
 import { PR_BASE_KEY, STRETCH_BRANCH_PREFIX } from './start.js';
 
 /** The command's spelling, as its refusals name it. */
@@ -201,7 +209,7 @@ export interface LaunchedLoop {
 }
 
 /** The processes and clock the command reaches through, the merge half's among them; see the module note. */
-export interface StretchItemSeams extends ItemMergeSeams {
+export interface StretchItemSeams extends ItemMergeSeams, StartStepSeams {
   /** Starts a line detached in its own session, both streams appended to `logPath`; null when it could not start. */
   readonly launch: (argv: readonly string[], cwd: string, env: Readonly<Record<string, string>>, logPath: string) => LaunchedLoop | null;
   /** The pid probe the session records are read with. */
@@ -484,7 +492,7 @@ interface RecordWait {
   readonly patient: boolean;
 }
 
-/** Step 3: the loop's session record, or null once an impatient look has run out; see the module note. */
+/** Step 4: the loop's session record, or null once an impatient look has run out; see the module note. */
 async function awaitRecord(context: RafaContext, wait: RecordWait, seams: StretchItemSeams): Promise<SessionRecord | null> {
   for (;;) {
     const record = launchedRecord(wait.root, wait.stub, wait.since, seams.isAlive);
@@ -502,7 +510,7 @@ async function awaitRecord(context: RafaContext, wait: RecordWait, seams: Stretc
   }
 }
 
-/** Step 2: the loop started detached, its streams appended to the item's log; answers the launch and the log's size before it. */
+/** Step 3: the loop started detached, its streams appended to the item's log; answers the launch and the log's size before it. */
 function launchStep(context: RafaContext, root: string, plan: string, log: string, seams: StretchItemSeams): { launched: LaunchedLoop; offset: number } {
   const folder = dirname(log);
   try {
@@ -530,7 +538,7 @@ interface WaitInput {
   readonly checksBound: ChecksBound;
 }
 
-/** Step 4: `rafa loop wait` on the session, then the merge half over its exit code. */
+/** Step 5: `rafa loop wait` on the session, then the merge half over its exit code. */
 async function waitStep(context: RafaContext, wait: WaitInput, seams: StretchItemSeams): Promise<void> {
   const { root, record } = wait;
   const argv = [...seams.rafa, 'loop', 'wait', `--session-id=${record.sessionId}`];
@@ -624,6 +632,7 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
     : ''}`);
   const log = itemLogPath(root, n, line.issue);
   const plan = await planStep(context, { root, plans, line, rules: stretchRulesFile(root, n) }, seams);
+  await startSteps(context, { root, plans, plan, issue: line.issue, wait: line.wait, dryRun: line.dryRun, env: childEnv(context) }, seams);
   const placeholder = posix.join(plans.label, `PLAN-${boardId(line.issue)}-<slug>.md`);
   info(loopLineText(seams.rafa, plan, placeholder, log));
   if (plan === null || line.dryRun) {
@@ -694,6 +703,7 @@ export function defaultStretchItemSeams(): StretchItemSeams {
     runRafa: spawnOnTerminal,
     launch: spawnDetached,
     isAlive: isPidAlive,
+    runProbe: runShellProbe,
     gh: (root) => createGhRunner({ cwd: root }),
     tracker: (gh) => createGithubTracker({ gh }),
     readDashboard,
@@ -717,6 +727,8 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       + ' already in `plan.dir` instead, with `--refresh` passed on to it when the line gives it, and starts'
       + ' `rafa loop start --plan=<plan> --as-worktree --no-ci-wait`'
       + ' detached with `RAFA_OUTPUT=events`, its output appended to `.rafa/stretch/<n>/loop-<issue>.log`.'
+      + ' Before the loop, `--dry-run` lists the `[start]` items of the plan\'s `PREREQUISITES-<stub>.md` with their'
+      + ' probes, and `--wait` runs a failing one only when it is a `rafa effort copy` into `.rafa/scratch/`, refusing any other.'
       + ' It waits for the loop\'s session record and prints its id. With `--wait` it then runs'
       + ' `rafa loop wait --session-id=<id>`; once the loop has opened a pull request it refuses one whose base'
       + ' is not a `stretch/*` branch, waits for GitHub to compute its mergeability and for its checks to pass,'
