@@ -51,6 +51,18 @@
  * inside a fence is text and does not. The mark is a field of the row,
  * never a verdict of its own: the type below stays as it is, and a bug
  * with any other verdict is never marked.
+ *
+ * ## The platform a bug was filed on
+ *
+ * {@link filedOnOf} reads whether a bug was filed on another platform
+ * than the recheck's (#1652): the platforms its Environment and its
+ * title name, read by {@link platformsNamed} as whole words (`macOS`,
+ * `Mac OS X`, `OS X` or `darwin`; `Linux`; `Windows` or `win32`) and
+ * spelled as `process.platform` spells them. A bug naming none, or
+ * naming the recheck's own beside any other, answers null and is
+ * rechecked; one naming only others answers the first of them, in the
+ * order `darwin`, `linux`, `win32`. The command makes that a `skipped`
+ * row carrying it as `filedOn`, so the type below stays as it is.
  */
 import type { RunnableReference } from './test-reference.js';
 import type { SuiteResult } from '@open-tomato/rafa/suite/run';
@@ -65,6 +77,16 @@ const TRIGGER_REMOVED_LINE = new RegExp(`^ {0,3}#{2,3}[ \\t]+${TRIGGER_REMOVED_H
 
 /** A fence line: up to three spaces, then three or more backticks or tildes. */
 const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
+
+/** A platform as `process.platform` spells it. */
+export type Platform = typeof process.platform;
+
+/** The words naming each platform a bug is read for, in the order {@link platformsNamed} answers them. */
+const PLATFORM_WORDS: readonly (readonly [Platform, RegExp])[] = [
+  ['darwin', /\b(?:mac ?os(?: ?x)?|os ?x|darwin)\b/i],
+  ['linux', /\blinux\b/i],
+  ['win32', /\b(?:windows|win32)\b/i],
+];
 
 /** What one run of a reference showed; see the module note. */
 export type RunOutcome = 'failed' | 'passed' | 'stale';
@@ -139,4 +161,20 @@ export function hasTriggerRemoved(body: string): boolean {
 /** True when a bug of `verdict` whose body is `body` is marked trigger removed: `gone` with the section only. */
 export function triggerRemovedOf(verdict: RecheckVerdict, body: string): boolean {
   return verdict === 'gone' && hasTriggerRemoved(body);
+}
+
+/** The platforms `text` names, each once, in the order `darwin`, `linux`, `win32`; see the module note. */
+export function platformsNamed(text: string): Platform[] {
+  return PLATFORM_WORDS.filter(([, words]) => words.test(text)).map(([platform]) => platform);
+}
+
+/**
+ * The platform a bug was filed on when it is not `here`: the first its
+ * `environment` and `title` name, or null when they name none or name
+ * `here`. See the module note.
+ */
+export function filedOnOf(environment: string | null, title: string, here: Platform): Platform | null {
+  const named = platformsNamed(`${environment ?? ''}\n${title}`);
+  if (named.includes(here)) return null;
+  return named[0] ?? null;
 }

@@ -235,3 +235,72 @@ describe('judgeBugs over a removed trigger (#1521)', () => {
     expect(judged.rows[0]).not.toHaveProperty('triggerRemoved');
   });
 });
+
+describe('judgeBugs over the platform a bug was filed on (#1652)', () => {
+  /** A runnable bug titled `title`, opened by the trusted `alice` unless `author` says otherwise. */
+  function titled(issue: number, title: string, author: string | null = 'alice'): ReadBug {
+    return { ...bug(issue, `bun test ${TEST_FILE}`, author), title };
+  }
+
+  it('skips a macOS-only bug read on Linux, carrying both platforms, with no author read and the runner never called', async () => {
+    const runner = plantedRunner({ verdict: 'gone', runs: 4, failedRuns: null, timedOutRuns: 0 });
+    const reads: string[] = [];
+
+    const judged = await judgeBugs(
+      [titled(30, 'bug - a clean clone fails bun test on macOS: TMPDIR', null)],
+      options({ tracker: plantedTracker({ 30: 'alice' }, reads), recheck: runner.recheck, platform: 'linux' }),
+    );
+
+    expect(judged.rows).toEqual([{
+      issue: 30,
+      title: 'bug - a clean clone fails bun test on macOS: TMPDIR',
+      verdict: 'skipped',
+      reference: { file: TEST_FILE, pattern: null },
+      reason: 'not rechecked here (filed on darwin)',
+      reproduce: null,
+      filedOn: 'darwin',
+      recheckPlatform: 'linux',
+      ...UNRUN,
+    }]);
+    expect(runner.calls).toEqual([]);
+    expect(reads).toEqual([]);
+  });
+
+  it('runs a bug naming no platform, and leaves its row without either platform', async () => {
+    const runner = plantedRunner({ verdict: 'gone', runs: 4, failedRuns: null, timedOutRuns: 0 });
+
+    const judged = await judgeBugs([titled(31, 'bug - the loop stops after a merge')], options({ recheck: runner.recheck, platform: 'linux' }));
+
+    expect(judged.rows[0]).toMatchObject({ issue: 31, verdict: 'gone', runs: 4 });
+    expect(judged.rows[0]).not.toHaveProperty('filedOn');
+    expect(judged.rows[0]).not.toHaveProperty('recheckPlatform');
+    expect(runner.calls).toHaveLength(1);
+  });
+
+  it('runs a bug naming the recheck\'s own platform, in its Environment or its title', async () => {
+    const runner = plantedRunner({ verdict: 'gone', runs: 4, failedRuns: null, timedOutRuns: 0 });
+    const mac = titled(32, 'bug - a clean clone fails bun test on macOS: TMPDIR');
+    const environment = { ...titled(33, 'bug - x'), body: `${bugBody(`bun test ${TEST_FILE}`)}\n## Environment\n\nmacOS 15\n` };
+
+    const judged = await judgeBugs([mac, environment], options({ recheck: runner.recheck, platform: 'darwin' }));
+
+    expect(judged.rows.map((row) => row.verdict)).toEqual(['gone', 'gone']);
+    expect(runner.calls).toHaveLength(2);
+    // The control: the same two bugs read on Linux are skipped, the Environment one included.
+    const linux = await judgeBugs([mac, environment], options({ recheck: runner.recheck, platform: 'linux' }));
+    expect(linux.rows.map((row) => [row.verdict, row.filedOn])).toEqual([['skipped', 'darwin'], ['skipped', 'darwin']]);
+    expect(runner.calls).toHaveLength(2);
+  });
+
+  it('reads the platform the process runs on when none is given', async () => {
+    const runner = plantedRunner({ verdict: 'gone', runs: 4, failedRuns: null, timedOutRuns: 0 });
+    const other = process.platform === 'darwin'
+      ? 'Linux'
+      : 'macOS';
+
+    const judged = await judgeBugs([titled(34, `bug - fails on ${other}`)], options({ recheck: runner.recheck }));
+
+    expect(judged.rows[0]).toMatchObject({ verdict: 'skipped', recheckPlatform: process.platform });
+    expect(runner.calls).toEqual([]);
+  });
+});
