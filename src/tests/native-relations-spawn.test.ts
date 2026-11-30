@@ -32,7 +32,7 @@ import { gitIdentityEnv } from '@open-tomato/rafa/tests/git-identity';
 import { BOARDS_LIST_ARGS } from '@open-tomato/rafa-board/board/boards';
 import { EPIC_GUARD_PATH } from '@open-tomato/rafa-board/board/epic-guard';
 import { BOARD_LISTING_LIMIT, boardListingCommand } from '@open-tomato/rafa-board/board/roadmap-board';
-import { BOARD_LABELS, LABEL_LIST_LIMIT } from '@open-tomato/rafa-board/board/setup';
+import { BOARD_LABELS } from '@open-tomato/rafa-board/board/setup';
 import { NATIVE_MODE, nativeParentLine } from '@open-tomato/rafa-board/commands/epic/move-native';
 import { NATIVE_UNBLOCK_LINE } from '@open-tomato/rafa-board/commands/issue/unblock-native';
 import { freedHeaderLine, freedIssueLine } from '@open-tomato/rafa-pr/commands/pr/merge-freed';
@@ -245,7 +245,7 @@ describe('rafa epic new in native mode, spawned', () => {
       '    route "issue create $3 $5 $6"',
       `    ${readFileCommand(join(data, 'created-url.txt'))}`,
       '    ;;',
-      '  "label list")',
+      '  "api repos/{owner}/{repo}/labels?per_page=100")',
       '    echo "unplanned gh call: $*" >&2',
       '    exit 1',
       '    ;;',
@@ -313,7 +313,7 @@ describe('rafa epic new in native mode, spawned', () => {
 });
 
 describe('rafa init --board --epic-guard in native mode, spawned', () => {
-  it('refuses the epic guard with a line naming the mode, and the board step sends one gh label list call', () => {
+  it('refuses the epic guard with a line naming the mode, and the board step sends one label listing call', () => {
     const scratch = plantScratchRepo(tempBase, { project: false });
     plantProjectConfig(
       scratch.repo,
@@ -321,16 +321,16 @@ describe('rafa init --board --epic-guard in native mode, spawned', () => {
     );
     const data = join(dirname(scratch.repo), 'data');
     mkdirSync(data, { recursive: true });
-    writeFileSync(join(data, 'labels.json'), JSON.stringify(BOARD_LABELS.map((label) => ({ name: label.name }))), 'utf8');
+    writeFileSync(join(data, 'labels.txt'), BOARD_LABELS.map((label) => `${label.name}\n`).join(''), 'utf8');
 
     const gh = join(scratch.bin, 'gh');
     writeFileSync(gh, [
       '#!/bin/sh',
       `LOG='${scratch.callLog}'`,
       'case "$1 $2" in',
-      '  "label list")',
+      '  "api repos/{owner}/{repo}/labels?per_page=100")',
       '    printf \'%s\\n\' "$*" >> "$LOG"',
-      `    ${readFileCommand(join(data, 'labels.json'))}`,
+      `    ${readFileCommand(join(data, 'labels.txt'))}`,
       '    ;;',
       '  *)',
       '    echo "unplanned gh call: $*" >&2',
@@ -349,7 +349,7 @@ describe('rafa init --board --epic-guard in native mode, spawned', () => {
 
     const log = readFileSync(scratch.callLog, 'utf8').split('\n')
       .filter((line) => line !== '');
-    expect(log).toEqual([`label list --limit ${String(LABEL_LIST_LIMIT)} --json name`]);
+    expect(log).toEqual(['api repos/{owner}/{repo}/labels?per_page=100 --paginate --jq .[].name']);
   }, SPAWN_TIMEOUT);
 });
 

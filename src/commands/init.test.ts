@@ -232,6 +232,9 @@ interface FakeGhOptions {
   readonly fails?: Readonly<Record<string, string>>;
 }
 
+/** The route of the one paginated `gh api` call that reads every label. */
+const LABELS_ROUTE = 'api repos/{owner}/{repo}/labels?per_page=100';
+
 /**
  * A `gh` runner over one imaginary repository, private and holding no
  * label and no issue, keeping the first two words of every call and the
@@ -255,7 +258,7 @@ function fakeGh(options: FakeGhOptions = {}) {
 
     const ok = (stdout: string) => Promise.resolve({ ok: true, stdout, stderr: '' });
     if (route === 'repo view') return ok(JSON.stringify({ visibility: 'PRIVATE' }));
-    if (route === 'label list') return ok(JSON.stringify(labels.map((name) => ({ name }))));
+    if (route === LABELS_ROUTE) return ok(labels.map((name) => `${name}\n`).join(''));
     if (route === 'label create') {
       labels.push(args[2] ?? '');
       return ok('');
@@ -938,7 +941,7 @@ describe('the board step', () => {
     expect(madeFirst).toHaveLength(BOARD_LABELS.length);
     expect(second.exitCode).toBe(0);
     expect(second.stdout.trimEnd().endsWith('Nothing changed.')).toBe(true);
-    expect(gh.routes().slice(sentFirst)).toEqual(['label list']);
+    expect(gh.routes().slice(sentFirst)).toEqual([LABELS_ROUTE]);
     expect(movedSincePast(world.base)).toEqual([]);
     expect(stateOf(world.base).map((entry) => entry.replace(/ \d+(\.\d+)? /, ' '))).toEqual(bytes);
   });
