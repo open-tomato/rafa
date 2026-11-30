@@ -137,7 +137,8 @@
  * draft holds one, refused when the label would pass GitHub's 50
  * characters, and not read back either. `get` answers `code` for a
  * missing or foreign type label, null for a priority label, and
- * `unassigned` for a module label. `find` refuses any state, naming the
+ * `unassigned` for a module label, and every label the view read, in
+ * its order, as rafa's own `labels`. `find` refuses any state, naming the
  * states that share its open or closed bucket, and lists `--state all`,
  * 30 issues unless `limit` says otherwise, narrowed by module and type
  * labels and by `--search` text. A close goes through `gh api -X PATCH`
@@ -633,6 +634,7 @@ function issueOf(ref: IssueRef, viewed: ViewedIssue): Issue {
       .map(Number),
     ref: { ...ref, url: viewed.url },
     state: stateOf(viewed),
+    labels: viewed.labels,
   };
 }
 

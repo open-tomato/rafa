@@ -261,8 +261,10 @@ export const ISSUE_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandD
     + ' `tracker.fallback` kind whose preflight passes when it fails, each kind passed over warned about.'
     + ' The id is the issue number on that tracker, so on a tracker fallen back to it names a different'
     + ' issue. Prints the tracker, the id, the URL when there is one, the title, state, type, module and'
-    + ' priority, then the body. With `--output=json` the tracker and the issue are the data of the'
-    + ' terminal result event.',
+    + ' priority, then `Labels:` with every label, `Stage:` with the `spec:*` and `rafa:*` labels and'
+    + ' `Epic:` with the `epic:*` labels, each `none` when empty, then the body. The labels come from the'
+    + ' same read. With `--output=json` the tracker and the issue, its `labels` among its fields, are the'
+    + ' data of the terminal result event.',
   args: [
     {
       name: 'id',
@@ -275,7 +277,7 @@ export const ISSUE_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandD
   examples: [
     {
       cmd: 'rafa issue show 12',
-      note: 'Prints issue 12 on the tracker the chain lands on, its fields and then its body.',
+      note: 'Prints issue 12 on the tracker the chain lands on, its fields, its labels and then its body.',
     },
     {
       cmd: 'rafa issue show 12 --output=json',
