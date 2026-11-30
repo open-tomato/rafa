@@ -71,6 +71,22 @@
  *     `set` working — so the promise that no caller edits a value for
  *     the next is kept by building a new one each time.
  *
+ * ## Wait durations
+ *
+ * A key bounding how long a command waits, such as `stretch.checksWait`,
+ * is read through {@link waitDuration}, beside the two duration readers
+ * that came first, `hub.timeout` (`config-schema-hub.ts`) and
+ * `claims.staleAfter` (`config-sections.ts`). Its value is whole digits
+ * then one unit, `s`, `m` or `h` (`90s`, `20m`, `1h`), kept as written,
+ * and {@link waitDurationMs} answers the milliseconds it spells. `0m`,
+ * `1.5m`, `20 m`, `20M`, `1h30m` and the bare number `20`, which names
+ * no unit, are refused, as is a value whose milliseconds are no safe
+ * integer. A command's flag that overrides such a key, such as
+ * `--checks-wait` of `rafa stretch item`, takes the same form, read
+ * through {@link waitDurationMs} and refused in
+ * {@link WAIT_DURATION_EXPECTED}'s words, so the file and the line
+ * accept and refuse the same values.
+ *
  * ## The branch template
  *
  * `naming.branch` is the template a plan's branch is named from: it
@@ -241,6 +257,40 @@ export const fragmentsDirectory: Reader<string> = (raw, at) => {
   const problem = `${at.label} is ${describeValue(raw)}, expected ${FRAGMENTS_EXPECTED}`;
   return { value: undefined, problems: [problem], extras: [] };
 };
+
+/** The milliseconds each unit a wait duration ends with stands for. */
+const WAIT_DURATION_UNIT_MS: Readonly<Record<string, number>> = Object.freeze({ s: 1_000, m: 60_000, h: 3_600_000 });
+
+/** A wait duration as written: whole digits, then `s`, `m` or `h`. */
+const WAIT_DURATION = /^(\d+)([smh])$/;
+
+/** What a wait duration takes, as a refusal names it; see "Wait durations". */
+export const WAIT_DURATION_EXPECTED = 'a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h';
+
+/** A wait duration, spelled as written (`90s`, `20m`, `1h`). */
+export type WaitDuration = `${number}s` | `${number}m` | `${number}h`;
+
+/**
+ * The milliseconds a wait duration spells (`20m` → 1200000), or null for
+ * anything else, a zero duration included; see "Wait durations".
+ */
+export function waitDurationMs(raw: unknown): number | null {
+  const match = typeof raw === 'string'
+    ? WAIT_DURATION.exec(raw)
+    : null;
+  const unit = WAIT_DURATION_UNIT_MS[match?.[2] ?? ''];
+  if (match === null || unit === undefined) return null;
+
+  const ms = Number(match[1]) * unit;
+  return Number.isSafeInteger(ms) && ms > 0
+    ? ms
+    : null;
+}
+
+/** The reader of a wait duration, kept as written; see "Wait durations". */
+export const waitDuration: Reader<WaitDuration> = (raw, at) => waitDurationMs(raw) === null
+  ? refused(at, raw, WAIT_DURATION_EXPECTED)
+  : { value: raw as WaitDuration, problems: [], extras: [] };
 
 /** The marker a branch template holds once, where the plan's stub goes. */
 export const BRANCH_STUB = '{stub}';
