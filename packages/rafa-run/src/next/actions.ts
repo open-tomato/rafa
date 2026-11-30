@@ -158,7 +158,10 @@
  * still resolves. The world is opened only after a merge resolved, by
  * {@link NextActionOptions.mergeLabels}; left out, it is the project's
  * own: its config, `ghPullRequestsIn` at the root, and the refreshing
- * `gh` board where `pr.provider` resolves to `gh`, null otherwise.
+ * `gh` board where `pr.provider` resolves to `gh`, null otherwise, each
+ * reached through {@link NextActionOptions.mergeLabelSeams} where given.
+ * `rafa next` gives its own seams there, so a test that hands it a
+ * provider double and a `gh` double sends no real `gh` from the step.
  *
  * A `rafa pr merge` typed by hand runs none of this: `rafa-pr` may not
  * import `rafa-run`, so its labels stay on.
@@ -198,7 +201,7 @@ import type { HopActionWorld } from './hop-action.js';
 import type { NextActionId, NextState } from './state.js';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { BoardRelationshipMode } from '@open-tomato/rafa/core/config/sections';
-import type { IssueBoard } from '@open-tomato/rafa-board';
+import type { GhRunner, IssueBoard } from '@open-tomato/rafa-board';
 import type { PullRequests } from '@open-tomato/rafa-pr';
 
 import { claimBranchIssue } from '@open-tomato/rafa/claims/git';
@@ -270,9 +273,27 @@ export interface NextActionOptions {
   /**
    * Opens what the label step after a merge reads and writes through;
    * see the module note. Called only once `pr merge` resolved.
-   * {@link openMergeLabelWorld} when left out.
+   * {@link openMergeLabelWorld} over {@link NextActionOptions.mergeLabelSeams} when left out.
    */
   readonly mergeLabels?: (caller: RafaContext) => Promise<MergeLabelWorld>;
+  /**
+   * The seams {@link openMergeLabelWorld} opens the project's own world
+   * through, read only where {@link NextActionOptions.mergeLabels} is left out: `rafa next`
+   * hands its own, so the step reads the pull request and writes the
+   * labels through the same provider and `gh` runner as the rest of the
+   * chain. Each left out is the system's own.
+   */
+  readonly mergeLabelSeams?: MergeLabelSeams;
+}
+
+/** What {@link openMergeLabelWorld} reaches the provider and `gh` through; each left out is the system's own. */
+export interface MergeLabelSeams {
+  /** Opens the runner the board's `gh` commands go through. `gh` spawned at the project root when left out. */
+  readonly openGh?: (root: string) => GhRunner;
+  /** The provider the merged pull request is read again through. `ghPullRequestsIn` when left out. */
+  readonly pullRequests?: (root: string) => PullRequests;
+  /** The `origin` probe `resolvePrProvider` takes. `gitRemoteUrl` when left out. */
+  readonly readRemote?: (dir: string) => string | null;
 }
 
 /** What the label step after a merge reads and writes through; see the module note. */
@@ -471,15 +492,20 @@ const MERGE_ACTIONS: ReadonlySet<NextCommandActionId> = new Set<NextCommandActio
  * module note. Throws for a caller with no project and a config that
  * cannot be used, which the label step turns into its warning.
  */
-export async function openMergeLabelWorld(caller: RafaContext): Promise<MergeLabelWorld> {
+export async function openMergeLabelWorld(caller: RafaContext, seams: MergeLabelSeams = {}): Promise<MergeLabelWorld> {
   const { project } = caller;
   if (project === null) throw new Error('no project was handed to the action');
   const { config } = await loadConfig({ root: project.root, home: project.home }, {}, () => undefined);
-  const provider = resolvePrProvider({ configured: config.prProvider, dir: project.root }).provider;
+  const provider = resolvePrProvider({
+    configured: config.prProvider,
+    dir: project.root,
+    readRemote: seams.readRemote,
+  }).provider;
+  const openGh = seams.openGh ?? ((root: string): GhRunner => createGhRunner({ cwd: root }));
   return {
-    pulls: ghPullRequestsIn(project.root),
+    pulls: (seams.pullRequests ?? ghPullRequestsIn)(project.root),
     board: provider === 'gh'
-      ? createRefreshingGhIssueBoard({ gh: createGhRunner({ cwd: project.root }), config })
+      ? createRefreshingGhIssueBoard({ gh: openGh(project.root), config })
       : null,
     branchTemplate: config.namingBranch,
   };
@@ -542,6 +568,8 @@ export async function runAction(caller: RafaContext, state: NextState, options: 
 
   await runRegistered(caller, ACTION_COMMANDS[invocation.action], invocation.argv, invocation.action);
   if (MERGE_ACTIONS.has(invocation.action) && state.pullRequest !== null) {
-    await unlabelAfterMerge(caller, state.pullRequest, options.mergeLabels ?? openMergeLabelWorld);
+    const open = options.mergeLabels
+      ?? ((opener: RafaContext): Promise<MergeLabelWorld> => openMergeLabelWorld(opener, options.mergeLabelSeams));
+    await unlabelAfterMerge(caller, state.pullRequest, open);
   }
 }

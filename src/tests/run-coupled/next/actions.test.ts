@@ -173,6 +173,8 @@ const QUIET: NextActionOptions = Object.freeze({
 interface LabelWorld {
   /** What runAction is handed. */
   readonly options: NextActionOptions;
+  /** The same world reached through the default opener's seams instead of `mergeLabels`. */
+  readonly seamed: NextActionOptions;
   /** The labels each issue carries now. */
   readonly labelsOf: (issue: number) => readonly string[];
   /** Merges the fixture pull request, as `pr merge` does on the provider. */
@@ -212,6 +214,13 @@ function labelWorld(fails: (args: readonly string[]) => boolean = () => false, h
       mergeLabels: () => {
         opened += 1;
         return Promise.resolve({ pulls, board: createGhIssueBoard({ gh }), branchTemplate: TEMPLATE });
+      },
+    },
+    seamed: {
+      mergeLabelSeams: {
+        openGh: () => gh,
+        pullRequests: () => pulls,
+        readRemote: () => 'git@github.com:open-tomato/rafa.git',
       },
     },
     labelsOf: (issue) => labels.get(issue) ?? [],
@@ -673,6 +682,20 @@ describe('the stage labels after a merge (#872)', () => {
       expect(warnings).toEqual([]);
     });
   }
+
+  it('opens the project world through the seams rafa next hands, sending no gh of its own', async () => {
+    const world = labelWorld();
+    const { caller, warnings } = mergingCaller(async () => {
+      world.merge();
+    });
+
+    await runAction(caller, STATES.merge, world.seamed);
+
+    expect(world.labelsOf(MERGED_ISSUE)).toEqual([]);
+    expect(world.labelsOf(OTHER_ISSUE)).toEqual(STAGED);
+    expect(world.sent().length).toBeGreaterThan(0);
+    expect(warnings).toEqual([]);
+  });
 
   it('takes nothing off when the merge is refused, and throws its CommandExit on', async () => {
     const world = labelWorld();
