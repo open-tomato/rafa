@@ -108,7 +108,7 @@
  * (`core/output/active.ts`), as the rest of `loop start` does.
  */
 import type { CheckoutExpectation } from './checkout-guard.js';
-import type { DeviceClaimStores } from './claim-catch-up.js';
+import type { DeviceClaimStores, OlderWorkReading } from './claim-catch-up.js';
 import type { PassedOverTask } from './loop-events.js';
 import type { RunnerPrInput, RunnerPrOpened } from './runner-pr.js';
 import type { RunSession } from './session.js';
@@ -263,7 +263,9 @@ export async function runWrapUp(input: WrapUpRunInput): Promise<void> {
   // fetched, in the checkout, with this device's store ids read from the
   // project root, which holds the store (`start/claim-catch-up.ts`).
   // Only an `older-work` reading keeps the wrap-up session from merging
-  // the base: the run's own task commits never do (#1696, #1712).
+  // the base: the run's own task commits never do (#1696, #1712). The
+  // same reading reaches each retry through `deliverySeamsIn`, which
+  // reads git for none.
   const olderWork = readOlderWork(createGitRunner(checkout), expected.branch, base, deviceClaimStores(repoRoot, settings));
   emitLoopEvent({ kind: 'wrap-up', phase: 'session' });
   const finalMessage = await preserveProgress(planContent, settingSources, release, serving, wrapUpLearning, base, checkout, readProvider().provider, { stepOnly, olderWork });
@@ -309,7 +311,7 @@ export async function runWrapUp(input: WrapUpRunInput): Promise<void> {
   if (readProvider().provider !== 'none') {
     const delivery = await deliverPullRequest(
       { branch: expected.branch, retries: settings.loopWrapUpRetries, previousMessage: finalMessage },
-      deliverySeamsIn({ ...input, base, provider: readProvider().provider, fragment: finish.fragment, stepOnly }),
+      deliverySeamsIn({ ...input, base, provider: readProvider().provider, fragment: finish.fragment, stepOnly, olderWork }),
     );
     // A forced wrap-up's pull request becomes a draft listing the tasks
     // it passed over BEFORE its `pr` event, so no reader of the events
@@ -588,7 +590,7 @@ export function runnerPrInputFor(source: RunnerPrSource): RunnerPrInput | null {
   };
 }
 
-/** What {@link deliverySeamsIn} closes over: the run's input, its base, the fragment step 3 committed and the step-only list. */
+/** What {@link deliverySeamsIn} closes over: the run's input, its base, the fragment step 3 committed, the step-only list and the older-work reading. */
 export interface DeliveryContext extends WrapUpRunInput {
   /** The run's base branch, as `runWrapUp` resolved it once; never resolved again here. */
   readonly base: string;
@@ -598,6 +600,8 @@ export interface DeliveryContext extends WrapUpRunInput {
   readonly fragment: string | null;
   /** The test files red only in a suite step, as `runWrapUp` read them once; each retry lists them. */
   readonly stepOnly: readonly RunStepOnly[];
+  /** The branch's `readOlderWork` reading, as `runWrapUp` read it once for the first wrap-up; each retry's prompt is built over it, with no git read again. */
+  readonly olderWork: OlderWorkReading;
 }
 
 /** The report for a plan that names no issue number to title the pull request with. */
@@ -625,6 +629,7 @@ export function deliverySeamsIn(context: DeliveryContext): PullRequestDeliverySe
       learning: context.wrapUpLearning,
       checkout,
       stepOnly: context.stepOnly,
+      olderWork: context.olderWork,
     }),
     openRunnerPullRequest: async () => {
       const runnerInput = runnerPrInputFor({
