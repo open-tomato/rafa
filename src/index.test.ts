@@ -945,6 +945,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/core/git', ['createGitRunner']],
     ['@open-tomato/rafa/core/loop', ['isPidAlive', 'readSessions']],
     ['@open-tomato/rafa/core/plan', ['plansDirAt', 'stubOfPlanFile']],
+    ['@open-tomato/rafa/preflight/run', ['runShellProbe']],
     ['@open-tomato/rafa/triage/filed-text', ['namedSecrets']],
     ['../../stretch/folder.js', ['stretchFolder']],
     ['../../stretch/launch.js', ['DEFAULT_RAFA_COMMAND', 'lineText']],
@@ -952,6 +953,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['../plan/stretch-rules.js', ['STRETCH_RULES_ENV']],
     ['./item-merge.js', ['afterLoopWait', 'mergeDryRunLines']],
     ['./item-resume.js', ['resumeDryRunLines', 'resumeItem']],
+    ['./item-start-steps.js', ['startSteps']],
     ['./start.js', ['PR_BASE_KEY', 'STRETCH_BRANCH_PREFIX']],
   ]],
   ['./commands/stretch/end.js', [
