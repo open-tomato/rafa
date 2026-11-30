@@ -10,9 +10,9 @@
  * step 3 after it returns, and all three BEFORE the CI gate. A second
  * claim is which directory each of those calls is pointed at.
  *
- * `runWrapUp` itself is driven only for the prompt its session is handed
- * (the last `describe`, over stand-in `claude` and `gh` executables on a
- * scratch PATH): it spawns a real Claude session, a real `git push` and
+ * `runWrapUp` itself is driven only for the prompts its sessions are
+ * handed (the last `describe`, over stand-in `claude` and `gh` executables
+ * on a scratch PATH): it spawns a real Claude session, a real `git push` and
  * the real CI gate with no injected seam, as the wrap-up branch did
  * while it sat in `start.ts`, whose suite explains the same choice. So
  * the wiring is read off the source instead, and read
@@ -103,7 +103,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
+import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { setActiveOutput } from '@open-tomato/rafa/core/output';
+import { sqliteStorePath, withSqliteStore } from '@open-tomato/rafa/store/sqlite';
 import { gitIdentityEnv } from '@open-tomato/rafa/tests/git-identity';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { assumptionsHeading } from '@open-tomato/rafa-board/board/review-stamp';
@@ -113,10 +115,13 @@ import { writeInstinct } from '@open-tomato/rafa-inventory/schema/instinct';
 import { createGhPullRequests } from '@open-tomato/rafa-pr/pr/gh';
 import { createFakePrGh } from '@open-tomato/rafa-pr/pr/gh-fake';
 import { retargetPullRequest } from '@open-tomato/rafa-pr/start/pr-retarget';
+import { readOlderWork } from '@open-tomato/rafa-run/start/claim-catch-up';
 import { bindEventsFile, unbindEventsFile } from '@open-tomato/rafa-run/start/loop-events';
+import { recutLine } from '@open-tomato/rafa-run/start/preflight-claim';
 import { NO_PROVIDER_REASON } from '@open-tomato/rafa-run/start/promoted-check';
 import { carryReleaseIntoPullRequest } from '@open-tomato/rafa-run/start/release-body';
 import { finishRelease } from '@open-tomato/rafa-run/start/release-stage';
+import { buildWrapUpPrompt } from '@open-tomato/rafa-run/start/wrap-up';
 import { DELIVERY_BLOCKED_TAIL, deliverPullRequest, emitPullRequestEvent, planIssueNumber, runnerPrInputFor, runWrapUp } from '@open-tomato/rafa-run/start/wrap-up-run';
 
 import { plantProjectConfig, plantScratchRepo } from '../../cli-capture.js';
@@ -1309,5 +1314,140 @@ describe('runWrapUp over the spawn seam', () => {
     expect(prompt).toContain(`- \`${LESSON_ID}\``);
     expect(ghCalls).toContain('pr list');
     expect(warnings.some((line) => line.includes(NO_PROVIDER_REASON))).toBe(false);
+  });
+
+  /** The id the fixture project's store is minted with, the one its claim commit names. */
+  const STORE_ID = '5e0a7c14-9d2b-4f6a-8b31-0c4d5e6f7a8b';
+
+  /** The arguments of `git commit` for this store's claim, with the real subject and trailers. */
+  const CLAIM: readonly string[] = ['-m', 'claim(rafa-1713): claim', '-m', `Rafa-Claim: claim\nRafa-Claim-Store: ${STORE_ID}`];
+
+  /** What one {@link wrapUpOverBranch} run left. */
+  interface BranchRun {
+    /** The sync bullet of a prompt built over the reading of the branch as it stood before the run. */
+    readonly bulletBefore: string;
+    /** The recut line of that reading, or null for one that is not `older-work`. */
+    readonly recut: string | null;
+    /** The kind that reading had, and the kind a reading made after the run has. */
+    readonly kinds: readonly [before: string, after: string];
+    /** Each prompt a session got, in spawn order. */
+    readonly prompts: readonly string[];
+  }
+
+  /** The lines of `prompt` that tell the session to merge the base, or not to. */
+  function syncBulletsOf(prompt: string): readonly string[] {
+    return prompt.split('\n').filter((line) => line.startsWith('* BEFORE pushing') || line.startsWith('* Do NOT merge'));
+  }
+
+  /**
+   * Runs the wrap-up over a branch holding one empty commit for each of
+   * `commits`, behind an `origin/<base>` that moved after it was cut, in a
+   * project whose store is minted as {@link STORE_ID}. The stand-in `gh`
+   * lists no pull request, so the delivery spawns its retry; the plan
+   * names no issue, so the runner then blocks. The first session MERGES
+   * the base, so a reading made again after it would answer `current`.
+   */
+  async function wrapUpOverBranch(commits: readonly (readonly string[])[]): Promise<BranchRun> {
+    const scratch = plantScratchRepo(tmpdir());
+    scratchRoot = join(scratch.repo, '..');
+    plantProjectConfig(scratch.repo, `pr:\n  provider: gh\n  base: ${BASE}\nrelease:\n  enabled: false\n`);
+    // A store is minted only for a project with a root commit, so one is named.
+    const minted = withSqliteStore(sqliteStorePath(scratch.repo), 'write', true, (db) => db
+      .query<{ store_id: string }, []>('SELECT store_id FROM store_meta WHERE id = 1')
+      .get()?.store_id, {
+      readProject: () => ({ rootCommit: 'a'.repeat(40), remote: null }),
+      newStoreId: () => STORE_ID,
+    });
+    expect(minted).toBe(STORE_ID);
+    const git = (...args: readonly string[]): string => execFileSync('git', args, {
+      cwd: scratch.repo,
+      encoding: 'utf8',
+      stdio: 'pipe',
+      env: { ...process.env, PATH: scratch.path, HOME: scratch.home, GIT_CONFIG_GLOBAL: join(scratch.home, '.gitconfig'), GIT_CONFIG_NOSYSTEM: '1', ...gitIdentityEnv() },
+    }).trim();
+    const commit = (...message: readonly string[]): string => git('commit', '-q', '--allow-empty', ...message);
+    const origin = join(scratch.bin, '..', 'origin.git');
+    git('init', '-q', '--bare', origin);
+    git('checkout', '-q', '-b', BASE);
+    commit('-m', 'chore: start');
+    git('remote', 'add', 'origin', origin);
+    git('checkout', '-q', '-b', 'feat/wrap-up-prompt');
+    for (const message of commits) commit(...message);
+    const head = git('rev-parse', 'HEAD');
+    git('checkout', '-q', BASE);
+    commit('-m', 'chore: the base moves');
+    git('push', '-q', 'origin', BASE);
+    git('checkout', '-q', 'feat/wrap-up-prompt');
+
+    const read = () => readOlderWork(createGitRunner(scratch.repo), 'feat/wrap-up-prompt', BASE, { storeId: STORE_ID, replacedIds: [] });
+    const before = read();
+    const [bulletBefore = ''] = syncBulletsOf(buildWrapUpPrompt('feat/wrap-up-prompt', BASE, '# Plan', 'gh', null, null, [], [], before));
+
+    const promptFile = (session: number): string => join(scratch.bin, `prompt-${String(session)}.txt`);
+    writeFileSync(join(scratch.bin, 'claude'), [
+      '#!/bin/sh',
+      `if [ ! -e '${promptFile(1)}' ]; then`,
+      `  cat > '${promptFile(1)}'`,
+      `  git -c user.name=rafa -c user.email=rafa@example.invalid -c commit.gpgsign=false merge -q --no-edit 'origin/${BASE}'`,
+      `elif [ ! -e '${promptFile(2)}' ]; then`,
+      `  cat > '${promptFile(2)}'`,
+      'fi',
+      'exit 0',
+      '',
+    ].join('\n'), 'utf8');
+    writeFileSync(join(scratch.bin, 'gh'), '#!/bin/sh\n[ "$1 $2" = "pr list" ] || exit 1\necho \'[]\'\n', 'utf8');
+    chmodSync(join(scratch.bin, 'claude'), 0o755);
+    chmodSync(join(scratch.bin, 'gh'), 0o755);
+    process.env.PATH = scratch.path;
+    process.env.HOME = scratch.home;
+    await wrapUpInChild(scratch, head);
+
+    return {
+      bulletBefore,
+      recut: before.kind === 'older-work'
+        ? recutLine(before.catchUp)
+        : null,
+      kinds: [before.kind, read().kind],
+      prompts: [1, 2]
+        .filter((session) => existsSync(promptFile(session)))
+        .map((session) => readFileSync(promptFile(session), 'utf8')),
+    };
+  }
+
+  it('hands the main wrap-up and the retry the one older-work reading, neither naming a git merge (#1696, #1712)', async () => {
+    const run = await wrapUpOverBranch([
+      ['-m', 'rafa-1600: an older stretch\'s work'],
+      CLAIM,
+      ['-m', 'rafa-1713: the task'],
+    ]);
+
+    // The first session merged the base, so a second reading would have kept the merge.
+    expect(run.kinds).toEqual(['older-work', 'current']);
+    expect(run.prompts).toHaveLength(2);
+    const [main = '', retry = ''] = run.prompts;
+    expect(main).not.toContain('The pull request is MISSING');
+    expect(retry).toContain('The pull request is MISSING');
+    expect(run.bulletBefore).toStartWith(`* Do NOT merge \`origin/${BASE}\``);
+    expect(run.recut).not.toBeNull();
+    for (const prompt of run.prompts) {
+      expect(prompt).not.toContain('git merge');
+      expect(syncBulletsOf(prompt)).toEqual([run.bulletBefore]);
+      expect(prompt).toContain(run.recut ?? 'no recut line was read');
+    }
+  });
+
+  it('hands the main wrap-up and the retry the merge bullet for a branch with no claim commit', async () => {
+    const run = await wrapUpOverBranch([
+      ['-m', 'rafa-1713: the first task'],
+      ['-m', 'rafa-1713: the second task'],
+    ]);
+
+    expect(run.kinds[0]).toBe('no-claim');
+    expect(run.prompts).toHaveLength(2);
+    expect(run.prompts[1]).toContain('The pull request is MISSING');
+    expect(run.bulletBefore).toContain(`\`git merge origin/${BASE}\``);
+    for (const prompt of run.prompts) {
+      expect(syncBulletsOf(prompt)).toEqual([run.bulletBefore]);
+    }
   });
 });
