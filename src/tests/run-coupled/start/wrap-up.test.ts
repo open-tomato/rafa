@@ -24,6 +24,11 @@
  * `toContain` from passing on a prompt that emits every bullet
  * unconditionally.
  *
+ * A group covers the branch's catch-up reading (#1696): a `behind`
+ * reading gets one bullet naming the recut line and no `git merge`; a
+ * claims-only one, and every other, today's prompt byte for byte. A
+ * `preserveProgress` case reads a scratch branch behind `origin/main`.
+ *
  * A group of its own covers the base the create bullet names: the
  * run's base as `runWrapUp` resolves it, read here through the same
  * `resolveBaseBranch` under `pr.base: integration` over a repository
@@ -84,6 +89,7 @@ import type { Learning } from '@open-tomato/rafa/ports';
 import type { InstinctRecord } from '@open-tomato/rafa-inventory/learning/index';
 import type { GitRunner } from '@open-tomato/rafa-pr/pr/index';
 import type { ReleasePrepared, ReleaseSkipped } from '@open-tomato/rafa-release/release/prepare';
+import type { ClaimCatchUpReading } from '@open-tomato/rafa-run/start/claim-catch-up';
 import type { WrapUpLearning } from '@open-tomato/rafa-run/start/wrap-up';
 
 import { createHash } from 'node:crypto';
@@ -96,8 +102,10 @@ import { serializeFragment } from '@open-tomato/rafa/release/fragment';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { classifyPromptContent } from '@open-tomato/rafa-effort/effort/classify';
 import { actionHash } from '@open-tomato/rafa-inventory/learning/index';
+import { mechanicalConflictBullet } from '@open-tomato/rafa-pr/pr/conflict-sentence';
 import { createGhPullRequests } from '@open-tomato/rafa-pr/pr/index';
 import { resolveBaseBranch } from '@open-tomato/rafa-run/cleanup/index';
+import { recutLine } from '@open-tomato/rafa-run/start/preflight-claim';
 import { parsePromoted } from '@open-tomato/rafa-run/start/promoted';
 import { NO_PROVIDER_REASON } from '@open-tomato/rafa-run/start/promoted-check';
 import { runStepOnlyOf, STEP_ONLY_HEADING, stepOnlySection } from '@open-tomato/rafa-run/start/step-only-report';
@@ -303,6 +311,62 @@ describe('the wrap-up prompt\'s sync and lockfile bullets', () => {
     // The control: the same call under a `main` base does name it, so the
     // absence above is the base's and the check could have failed.
     expect(buildWrapUpPrompt(BRANCH, 'main', PLAN, 'gh', OPEN_PULL)).toContain('origin/main');
+  });
+});
+
+/** Where the run's branch stands against `origin/integration`, as `readClaimCatchUp` reads it. */
+const STANDING = { branch: BRANCH, base: BASE, behind: 3, ahead: 2, mergeBase: 'a'.repeat(40), baseTip: 'b'.repeat(40) };
+
+/** A claim branch behind its base with an older stretch's commit on it (#1696). */
+const BEHIND: Extract<ClaimCatchUpReading, { kind: 'behind' }> = {
+  kind: 'behind',
+  ...STANDING,
+  workCommits: 1,
+  firstWork: { sha: 'c'.repeat(40), subject: 'feat: an older stretch' },
+  claimCommits: ['d'.repeat(40)],
+};
+
+/** The readings the runner's own catch-up does not refuse: claims only first. */
+const NOT_BEHIND: readonly ClaimCatchUpReading[] = [
+  { kind: 'catch-up', ...STANDING },
+  { kind: 'current', branch: BRANCH, base: BASE },
+  { kind: 'unreadable', branch: BRANCH, base: BASE, reason: 'origin/integration is not known here' },
+];
+
+describe('the wrap-up prompt over the claim branch\'s catch-up reading (#1696)', () => {
+  test('names no `git merge` for a behind branch, and names the recut line once', () => {
+    for (const provider of ['gh', 'none'] as const) {
+      const prompt = buildWrapUpPrompt(BRANCH, BASE, PLAN, provider, null, null, [], [], BEHIND);
+
+      expect(prompt).not.toContain('git merge');
+      expect(prompt).not.toContain(mechanicalConflictBullet());
+      expect(prompt).not.toContain('bun install --frozen-lockfile');
+      expect(prompt.split('\n').filter((line) => line.includes(recutLine(BEHIND)))).toHaveLength(1);
+      expect(classifyPromptContent(prompt)).toBe('wrap-up');
+    }
+
+    // The control: the same call with no reading names the merge.
+    expect(buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null)).toContain('`git merge origin/integration`');
+  });
+
+  test('puts one bullet where the merge, conflict and lockfile bullets stood', () => {
+    const today = buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null).split('\n');
+    const behind = buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], BEHIND).split('\n');
+    const at = today.findIndex((line) => line.startsWith('* BEFORE pushing'));
+    const bullet = behind[at] ?? '';
+
+    expect(behind).toEqual([...today.slice(0, at), bullet, ...today.slice(at + 3)]);
+    expect(bullet).toStartWith('* Do NOT merge `origin/integration` into this branch');
+  });
+
+  test('keeps today\'s bullets word for word for a claims-only branch and every other reading', () => {
+    const today = buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null);
+
+    expect(sha256(today)).toBe(GH_CREATE_PROMPT_SHA);
+    for (const reading of NOT_BEHIND) {
+      expect(buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], reading)).toBe(today);
+    }
+    expect(buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], NOT_BEHIND[0])).toContain('* BEFORE pushing, bring the branch up to date with the base: `git fetch origin integration` then `git merge origin/integration`.');
   });
 });
 
@@ -762,7 +826,7 @@ describe('preserveProgress under the run\'s pull request provider', () => {
    * session exiting 0 and its lookup answering `before` ahead of the
    * session and `after` once it has ended.
    */
-  async function preserveWith(provider: PrProvider, before: number | null, after: number | null): Promise<Preserved> {
+  async function preserveWith(provider: PrProvider, before: number | null, after: number | null, prepare?: (repo: string) => void): Promise<Preserved> {
     const infos: string[] = [];
     const lookups: string[] = [];
     const prompts: string[] = [];
@@ -772,6 +836,7 @@ describe('preserveProgress under the run\'s pull request provider', () => {
       },
     }));
     const scratch = planter.plant({ branch: ON_BRANCH, plan: PLAN_DONE });
+    prepare?.(scratch.repo);
     let ended = false;
     await preserveProgress(PLAN_DONE, ['project'], null, null, null, 'main', scratch.repo, provider, {
       lookup: (_checkout, branch) => {
@@ -836,6 +901,22 @@ describe('preserveProgress under the run\'s pull request provider', () => {
     // And with none open, `gh` is asked to create one into the base.
     const create = await preserveWith('gh', null, null);
     expect(create.prompts[0]).toContain(`* No open PR was found for ${ON_BRANCH}: open one with \`gh pr create --base main\`.`);
+  });
+
+  test('hands the session no `git merge` when its branch reads behind `origin/main` (#1696)', async () => {
+    const run = (repo: string, ...args: string[]): string => Bun.spawnSync(['git', '-C', repo, ...args]).stdout.toString()
+      .trim();
+    const behind = await preserveWith('gh', null, null, (repo) => {
+      const seed = run(repo, 'rev-parse', 'HEAD');
+      run(repo, 'update-ref', 'refs/remotes/origin/main', run(repo, 'commit-tree', `${seed}^{tree}`, '-p', seed, '-m', 'base moved'));
+      run(repo, 'commit', '-q', '--allow-empty', '--no-verify', '-m', 'feat: an older stretch');
+    });
+
+    expect(behind.prompts[0]).not.toContain('git merge');
+    expect(behind.prompts[0]).toContain(`git checkout -B ${ON_BRANCH} origin/main && git push --force-with-lease origin ${ON_BRANCH}`);
+
+    // The control: the checkout with no `origin/main` reads unreadable and keeps the merge.
+    expect((await preserveWith('gh', null, null)).prompts[0]).toContain('`git merge origin/main`');
   });
 
   test('leaves both gh lookups and both gh lines as they were', async () => {

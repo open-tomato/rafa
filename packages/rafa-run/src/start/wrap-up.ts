@@ -6,8 +6,8 @@
  * preparation `start/release-stage.ts` made just before the call; and
  * the session built here, loading settings from those sources,
  * promotes the lessons the learning library names promotable, syncs
- * the branch with main, commits,
- * pushes and opens or updates the PR. `start()` finishes that release
+ * the branch with its base unless the branch reads `behind` it (#1696),
+ * commits, pushes and opens or updates the PR. `start()` finishes that release
  * and then waits on the PR's checks after it returns, once it has read
  * that a PR is open: a session that ended with none is followed by the
  * retry sessions `start/wrap-up-retry.ts` spawns through
@@ -53,6 +53,7 @@
  * `PROMPT_SHAPES` in `effort/classify.ts` names this file as the source
  * its drift guard reads that literal from.
  */
+import type { ClaimCatchUpReading } from './claim-catch-up.js';
 import type { TaskLearning } from './dispatch.js';
 import type { RunStepOnly } from './step-only-report.js';
 import type { ClaudeSettingSource, PrProvider } from '@open-tomato/rafa/core/config/sections';
@@ -75,6 +76,8 @@ import { getCurrentBranch } from '@open-tomato/rafa/utils/git';
 import { serveSession , promotable } from '@open-tomato/rafa-inventory';
 import { createGitRunner, ghPullRequestsIn, mechanicalConflictBullet } from '@open-tomato/rafa-pr';
 
+import { readClaimCatchUp } from './claim-catch-up.js';
+import { recutLine } from './preflight-claim.js';
 import { checkWrapUpAnswer, readHead } from './promoted-check.js';
 import { withStamp } from './stamp.js';
 import { stepOnlySection } from './step-only-report.js';
@@ -165,6 +168,15 @@ import { stepOnlySection } from './step-only-report.js';
  * of them: `stepOnlySection` lists them below the bullets and above the
  * lessons, with the heading the session is asked to put them under.
  * With no such file that section is not written either.
+ *
+ * `catchUp` is what `readClaimCatchUp` (`start/claim-catch-up.ts`)
+ * read of the branch against `origin/<base>` before the session, or
+ * null when nothing was read. A `behind` reading, other commits than
+ * claims past a base that has moved on, swaps the merge, conflict and
+ * lockfile bullets for one bullet that forbids the merge and names the
+ * recut line (#1696); every other reading, and null, leaves the prompt
+ * byte for byte what it was before the argument existed. See
+ * {@link syncBullets}.
  */
 export function buildWrapUpPrompt(
   branch: string,
@@ -175,14 +187,13 @@ export function buildWrapUpPrompt(
   release: ReleasePreparation | null = null,
   lessons: readonly InstinctRecord[] = [],
   stepOnly: readonly RunStepOnly[] = [],
+  catchUp: ClaimCatchUpReading | null = null,
 ): string {
   return [
     '* Read `@progress.txt` in full.',
     '* `@progress.txt` above names the file `progress.txt` at the repo root; the `@` is a reference marker, never part of a path. Do not create or write a file whose name starts with `@`.',
     ...pullRequestNamingBullets(branch, provider),
-    `* BEFORE pushing, bring the branch up to date with the base: \`git fetch origin ${base}\` then \`git merge origin/${base}\`. A branch that conflicts with ${base} gets NO CI run at all — GitHub cannot build \`refs/pull/<n>/merge\` for it — so a conflicted PR is a plan reported finished whose code was never once checked. Resolving here, where the plan's context is still loaded, is the cheapest place it will ever be.`,
-    mechanicalConflictBullet(),
-    `* If the merge touched \`bun.lock\` or any \`package.json\`, run \`bun install --frozen-lockfile\` and require it to pass BEFORE pushing. It is the one-second local reproduction of the CI install step, and it catches a lockfile that no longer matches the merged manifests — the failure mode where every CI job dies at its first step and nothing downstream runs. When it fails, do NOT hand-edit the lockfile: restore the base's copy (\`git checkout origin/${base} -- bun.lock\`), run a plain \`bun install\` so this branch's own dependencies are re-added, and confirm the frozen run then passes.`,
+    ...syncBullets(branch, base, catchUp),
     ...releaseBullets(release),
     `* Commit these changes and push them to the CURRENT branch (${branch}). Never create a branch here: the work under review is this branch's, and a second branch splits one plan across two reviews.`,
     pullRequestStep(branch, base, provider, openPullRequest),
@@ -194,6 +205,37 @@ export function buildWrapUpPrompt(
     '',
     planContent,
   ].join('\n');
+}
+
+/**
+ * The bullets that bring the branch up to date with `origin/<base>`
+ * before the push: the merge, the conflict sentence and the lockfile
+ * check, as every prompt carried them before #1696.
+ *
+ * For a `behind` reading they are one bullet instead, which forbids
+ * the merge and names the recut line {@link recutLine} words for the
+ * claim check's refusal (`./preflight-claim.ts`, #1669). The runner
+ * merges a claim branch only when it holds nothing but claims
+ * (`./claim-catch-up.ts`), and a branch behind with other commits on
+ * it may hold an older stretch's work that a merge would carry into
+ * this pull request. The session is told never to run the recut line
+ * itself: it resets the branch to the base and keeps only the claim
+ * commits, so the run's own task commits would go with it.
+ */
+function syncBullets(branch: string, base: string, catchUp: ClaimCatchUpReading | null): readonly string[] {
+  if (catchUp?.kind === 'behind') {
+    const notClaims = catchUp.workCommits === 1
+      ? '1 of its commits past it is not a claim'
+      : `${String(catchUp.workCommits)} of its commits past it are not claims`;
+    return [
+      `* Do NOT merge \`origin/${base}\` into this branch, and do not rebase it: ${branch} is behind \`origin/${base}\` and ${notClaims}, which may include an older stretch's commits that a merge would carry into this pull request. Push the branch as it stands, and end your final message with the line that recuts it from the base, for the operator to weigh: \`${recutLine(catchUp)}\`. Never run that line yourself: it resets ${branch} to \`origin/${base}\` and keeps only its claim commits, so this run's own work would go with it.`,
+    ];
+  }
+  return [
+    `* BEFORE pushing, bring the branch up to date with the base: \`git fetch origin ${base}\` then \`git merge origin/${base}\`. A branch that conflicts with ${base} gets NO CI run at all — GitHub cannot build \`refs/pull/<n>/merge\` for it — so a conflicted PR is a plan reported finished whose code was never once checked. Resolving here, where the plan's context is still loaded, is the cheapest place it will ever be.`,
+    mechanicalConflictBullet(),
+    `* If the merge touched \`bun.lock\` or any \`package.json\`, run \`bun install --frozen-lockfile\` and require it to pass BEFORE pushing. It is the one-second local reproduction of the CI install step, and it catches a lockfile that no longer matches the merged manifests — the failure mode where every CI job dies at its first step and nothing downstream runs. When it fails, do NOT hand-edit the lockfile: restore the base's copy (\`git checkout origin/${base} -- bun.lock\`), run a plain \`bun install\` so this branch's own dependencies are re-added, and confirm the frozen run then passes.`,
+  ];
 }
 
 /**
@@ -498,7 +540,10 @@ export async function lessonsToPromote(learning: WrapUpLearning | null): Promise
  *
  * `base` is the run's base branch, resolved once by `runWrapUp`
  * (`start/wrap-up-run.ts`) and handed to the prompt's create bullet. It
- * is required for the reason {@link buildWrapUpPrompt} gives.
+ * is required for the reason {@link buildWrapUpPrompt} gives. The branch
+ * is read against `origin/<base>` as it stands, nothing fetched, with
+ * `readClaimCatchUp` in the checkout, and the prompt is handed that
+ * reading: a `behind` branch is told not to merge the base (#1696).
  *
  * `checkout` is the run's checkout, where the session is spawned and
  * every git and `gh` reading above is made; see the module note. It is
@@ -552,8 +597,9 @@ export async function preserveProgress(
   const openPullRequest = hasProvider
     ? await lookup(checkout, branch)
     : null;
+  const catchUp = readClaimCatchUp(createGitRunner(checkout), branch, base);
   return runWrapUpSession({
-    buildPrompt: (lessons) => buildWrapUpPrompt(branch, base, planContent, provider, openPullRequest, release, lessons, extras.stepOnly),
+    buildPrompt: (lessons) => buildWrapUpPrompt(branch, base, planContent, provider, openPullRequest, release, lessons, extras.stepOnly, catchUp),
     settingSources,
     serving,
     learning,
