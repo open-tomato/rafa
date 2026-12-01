@@ -117,15 +117,30 @@
  * existed. A `get` that could not be asked at all is refused there,
  * before any check is read.
  *
- * ## The ending, on the green run alone
+ * ## The ending, on the green run alone, and the merge alone
  *
- * A green wait ends with the one step that follows, which for a pull
- * request whose checks have just passed is the merge (`--no-hint` to
- * turn it off). It is run's `endWithNextStep`, reached through core's
- * service registry (`activeServices().endWithNextStep`, registered by
- * the root `src/service-registry.ts`), since pr may not import run;
- * with nothing registered the call refuses, naming the key and the
- * root. The other four endings get none: each is a `CommandExit`
+ * A green wait ends by offering the merge, and nothing else
+ * (`--no-hint` turns it off). It is run's `endWithNextStep`, reached
+ * through core's service registry (`activeServices().endWithNextStep`,
+ * registered by the root `src/service-registry.ts`), since pr may not
+ * import run; with nothing registered the call refuses, naming the key
+ * and the root.
+ *
+ * The state that ending reads is the whole project's, so the step it
+ * names need not be the merge: a pull request that is green but not
+ * mergeable, or a branch whose pull request has already gone, reads on
+ * to the roadmap, and the question there can be `rafa loop start` or
+ * `rafa plan create`, each a step that runs Claude sessions. `pr wait`
+ * writes nothing and is chained ahead of `pr merge`, whose question has
+ * the same `[y/N]` shape, so an answer meant for the merge would start
+ * a loop (open-tomato/rafa#1566). {@link endWithMergeAlone} therefore
+ * reads the step first, through the service with no terminal and an
+ * output that writes nothing, and runs the ending for real only when
+ * that step is one of {@link MERGE_ACTIONS}, handing it the state the
+ * first call read so the project is read once. Any other step is
+ * neither asked nor printed: the wait ends on its report.
+ *
+ * The other four endings get none: each is a `CommandExit`
  * carrying its own report, and that report already names the rafa
  * command for what it found —
  * `rafa pr triage <n>` for a red one, `rafa pr show <n>` for one with
@@ -198,6 +213,13 @@ export interface PrWaitSeams extends PrSeams {
   /** How the ending hint reaches the state and the terminal. The system's own when left out. */
   readonly ending?: EndingSeams;
 }
+
+/**
+ * The actions of run's next-step table (`packages/rafa-run/src/next/actions.ts`)
+ * the ending may offer: the two that run `pr merge`, which starts no
+ * Claude session. See the module note.
+ */
+export const MERGE_ACTIONS: readonly string[] = Object.freeze(['merge', 'merge-unchecked']);
 
 /** The seams the registered action runs with: the system's own, every one. */
 export const DEFAULT_WAIT_SEAMS: PrWaitSeams = Object.freeze({});
@@ -386,6 +408,56 @@ export async function runWait(context: RafaContext, seams: PrWaitSeams): Promise
   return { ...reading, exitCode: WAIT_EXIT_CODES[waited.verdict], text: renderWait(reading) };
 }
 
+/** An output writing nothing, which the reading ahead of the ending is handed. */
+function silentOutput(): RafaContext['output'] {
+  return Object.freeze({
+    info: () => undefined,
+    warn: () => undefined,
+    error: () => undefined,
+    debug: () => undefined,
+    emit: () => undefined,
+    result: () => undefined,
+  });
+}
+
+/**
+ * The state an ending answered with, when the step it names is the
+ * merge; null for any other step and for an ending that named none.
+ * The service answers `unknown`, run's own shape, so it is read by
+ * structure alone.
+ */
+export function mergeStateOf(ending: unknown): object | null {
+  if (typeof ending !== 'object' || ending === null) return null;
+  const { hint } = ending as { readonly hint?: unknown };
+  if (typeof hint !== 'object' || hint === null) return null;
+  const { state } = hint as { readonly state?: unknown };
+  if (typeof state !== 'object' || state === null) return null;
+  const { action } = state as { readonly action?: unknown };
+  return typeof action === 'string' && MERGE_ACTIONS.includes(action)
+    ? state
+    : null;
+}
+
+/**
+ * Ends a green wait by offering the merge, and no other step; see the
+ * module note. The first call reads the step with no terminal and
+ * prints nothing, and the second, made for a merge alone, is the
+ * ending itself over the state the first one read.
+ */
+export async function endWithMergeAlone(context: RafaContext, ending: EndingSeams = {}): Promise<void> {
+  const services = activeServices();
+  const reading: EndingSeams = { ...ending, isTerminal: () => false };
+  const read = await services.endWithNextStep({ ...context, output: silentOutput() }, reading);
+  const state = mergeStateOf(read);
+  if (state === null) return;
+  // `readState` is run's member, which core's shape leaves out; see `EndingSeams`.
+  const merging: EndingSeams & { readonly readState: () => Promise<object> } = {
+    ...ending,
+    readState: () => Promise.resolve(state),
+  };
+  await services.endWithNextStep(context, merging);
+}
+
 /** The command, reaching the provider, the branch, the clock and the wait through `seams`. */
 export function createPrWaitCommand(seams: PrWaitSeams = DEFAULT_WAIT_SEAMS): RafaCommand {
   const command: RafaCommand = {
@@ -396,7 +468,7 @@ export function createPrWaitCommand(seams: PrWaitSeams = DEFAULT_WAIT_SEAMS): Ra
       if (waited.exitCode !== 0) throw new CommandExit(waited.exitCode, waited.text);
       if (context.outputMode === 'json') context.output.result(waited);
       else context.output.info(waited.text);
-      await activeServices().endWithNextStep(context, seams.ending);
+      await endWithMergeAlone(context, seams.ending);
     },
   };
   return Object.freeze(command);

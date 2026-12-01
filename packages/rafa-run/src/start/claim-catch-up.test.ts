@@ -10,12 +10,19 @@
  * a reader that answered `catch-up` for everything and one that never
  * did both redden.
  *
- * The last block reads a real repository under the temporary directory,
- * a bare remote and its clone, so the argv the table assumes is proven
- * to be argv git accepts, and the catch-up merge rule is read against
- * the merge commit git itself writes.
+ * The `readClaimCatchUp` real-repository block reads a repository under
+ * the temporary directory, a bare remote and its clone, so the argv the
+ * table assumes is proven to be argv git accepts, and the catch-up merge
+ * rule is read against the merge commit git itself writes.
+ *
+ * `readOlderWork` is read the same way, over fixture branches cut from a
+ * `main` that moves after them, whose claim commits are empty and carry
+ * the real subject and trailers: own-only, older-work and no-claim, a
+ * claim of another store, and an unreadable branch. Each reading sits
+ * beside the control it was varied from. Its two listing failures are
+ * read over the stubbed git, which no real repository fails on cue.
  */
-import type { ClaimCatchUpReading } from './claim-catch-up.js';
+import type { ClaimCatchUpReading, DeviceClaimStores, OlderWorkReading } from './claim-catch-up.js';
 import type { GitResult, GitRunner } from '@open-tomato/rafa-pr/pr/index';
 
 import { execFileSync } from 'node:child_process';
@@ -26,7 +33,7 @@ import { join } from 'node:path';
 import { createGitRunner } from '@open-tomato/rafa-pr/pr/index';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
-import { readClaimCatchUp } from './claim-catch-up.js';
+import { readClaimCatchUp, readOlderWork } from './claim-catch-up.js';
 
 /** The branch every stubbed case reads. */
 const BRANCH = 'feat/rafa-631-stale-claim';
@@ -407,5 +414,236 @@ describe('readClaimCatchUp against a real repository', () => {
     const reading = readClaimCatchUp(createGitRunner(project), 'feat/rafa-3-absent', 'main');
 
     expect(reading).toMatchObject({ kind: 'unreadable', reason: 'feat/rafa-3-absent is not known here' });
+  });
+});
+
+/** This device's store ids in every `readOlderWork` case: one minted id and one it replaced. */
+const DEVICE: NonNullable<DeviceClaimStores> = { storeId: 'store-this', replacedIds: ['store-before'] };
+
+/** The `log` argv `readOlderWork` reads the claim commits through, over the stubbed branch. */
+const CLAIM_MESSAGES = `log --format=%H%x1f%B%x1e ${BASE_REF}..${BRANCH_REF}`;
+
+/** One commit of a `CLAIM_MESSAGES` capture: sha and full message. */
+function message(commitSha: string, body: string): string {
+  return `${commitSha}\x1f${body}\n\x1e\n`;
+}
+
+/** The full message of a claim commit of `store`, as `formatClaimMessage` writes one. */
+function claimBody(store: string, issue = 631): string {
+  return `claim(rafa-${String(issue)}): claim\n\nRafa-Claim: claim\nRafa-Claim-Store: ${store}\n`;
+}
+
+describe('readOlderWork over a stubbed git', () => {
+  it('reads a claim-only branch whose newest claim is this store\'s as own-only, listing nothing below it', () => {
+    const stub = world({ [CLAIM_MESSAGES]: ok(message(BRANCH_TIP, claimBody('store-this')) + message(sha(1), claimBody('store-this'))) });
+
+    expect(readOlderWork(stub.git, BRANCH, BASE, DEVICE)).toEqual({
+      kind: 'own-only',
+      branch: BRANCH,
+      base: BASE,
+      claimCommit: BRANCH_TIP,
+    });
+    expect(stub.ran.at(-1)).toBe(CLAIM_MESSAGES);
+  });
+
+  it('answers unreadable quoting git when the claim commits cannot be listed', () => {
+    const stub = world({ [CLAIM_MESSAGES]: failed('fatal: bad object') });
+
+    expect(readOlderWork(stub.git, BRANCH, BASE, DEVICE)).toEqual({
+      kind: 'unreadable',
+      branch: BRANCH,
+      base: BASE,
+      reason: `could not read ${BRANCH}'s claim commits past origin/${BASE}: fatal: bad object`,
+    });
+  });
+
+  it('answers unreadable quoting git when the commits below the claim commit cannot be listed', () => {
+    const below = `log --format=%H%x09%P%x09%s ${BASE_REF}..${sha(1)}`;
+    const stub = world({
+      [OWN_COMMITS]: ok(line(BRANCH_TIP, [sha(1)], 'feat: the work') + line(sha(1), [FORK], 'claim(rafa-631): claim')),
+      [CLAIM_MESSAGES]: ok(message(BRANCH_TIP, 'feat: the work') + message(sha(1), claimBody('store-this'))),
+      [below]: failed('fatal: bad revision'),
+    });
+
+    expect(readOlderWork(stub.git, BRANCH, BASE, DEVICE)).toMatchObject({
+      kind: 'unreadable',
+      reason: `could not list ${BRANCH}'s commits below its claim commit: fatal: bad revision`,
+    });
+    expect(stub.ran.at(-1)).toBe(below);
+  });
+
+  it('reads no claim commit for a store with no id, without listing the claims', () => {
+    const stub = world();
+
+    expect(readOlderWork(stub.git, BRANCH, BASE, null)).toEqual({ kind: 'no-claim', branch: BRANCH, base: BASE });
+    expect(stub.ran).not.toContain(CLAIM_MESSAGES);
+  });
+});
+
+describe('readOlderWork against a real repository', () => {
+  let scratch = '';
+  let project = '';
+  let cut = 0;
+
+  /** Runs git in the project with a fixed identity, under `LC_ALL=C`, and answers its trimmed stdout. */
+  const run = (args: readonly string[]): string => execFileSync(
+    'git',
+    ['-c', 'user.name=rafa', '-c', 'user.email=rafa@example.invalid', ...args],
+    { cwd: project, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } },
+  ).trim();
+
+  /** Commits an empty plain commit, a task's or an older stretch's, and answers its sha. */
+  const work = (subject: string): string => {
+    run(['commit', '-q', '--allow-empty', '-m', subject]);
+    return run(['rev-parse', 'HEAD']);
+  };
+
+  /** Commits an empty claim commit of `store` with the real subject and trailers, and answers its sha. */
+  const claim = (store: string): string => {
+    run(['commit', '-q', '--allow-empty', '-m', 'claim(rafa-1713): claim', '-m', `Rafa-Claim: claim\nRafa-Claim-Store: ${store}`]);
+    return run(['rev-parse', 'HEAD']);
+  };
+
+  /** Cuts a new branch from `main`, runs `build` on it, then moves `origin/main` on by one commit. */
+  const branchOf = (build: () => void): string => {
+    cut += 1;
+    const branch = `feat/rafa-${String(cut)}-fixture`;
+    run(['switch', '-q', '-c', branch, 'main']);
+    build();
+    run(['switch', '-q', 'main']);
+    work(`base moves past ${branch}`);
+    run(['push', '-q', 'origin', 'main']);
+    return branch;
+  };
+
+  /** Reads `branch` against `main` as `device` would. */
+  const read = (branch: string, device: DeviceClaimStores = DEVICE): OlderWorkReading => readOlderWork(
+    createGitRunner(project),
+    branch,
+    'main',
+    device,
+  );
+
+  beforeAll(() => {
+    scratch = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-older-work-')));
+    const remote = join(scratch, 'remote.git');
+    project = join(scratch, 'project');
+    execFileSync('git', ['init', '-q', '--bare', remote], { stdio: 'pipe' });
+    execFileSync('git', ['init', '-q', '-b', 'main', project], { stdio: 'pipe' });
+    work('one');
+    run(['remote', 'add', 'origin', remote]);
+    run(['push', '-q', 'origin', 'main']);
+  });
+
+  afterAll(() => {
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it('reads own-only for this store\'s claim then two task commits, which readClaimCatchUp reads as behind (#1712)', () => {
+    let claimCommit = '';
+    const branch = branchOf(() => {
+      claimCommit = claim('store-this');
+      work('rafa-1713: the first task');
+      work('rafa-1713: the second task');
+    });
+
+    expect(read(branch)).toEqual({ kind: 'own-only', branch, base: 'main', claimCommit });
+    expect(readClaimCatchUp(createGitRunner(project), branch, 'main')).toMatchObject({ kind: 'behind', workCommits: 2 });
+  });
+
+  it('reads older-work for an older stretch\'s commit below the claim, carrying the branch\'s behind reading', () => {
+    let claimCommit = '';
+    const branch = branchOf(() => {
+      work('rafa-1600: an older stretch\'s work');
+      claimCommit = claim('store-this');
+      work('rafa-1713: the task');
+    });
+
+    const reading = read(branch);
+
+    expect(reading).toMatchObject({ kind: 'older-work', claimCommit, olderWork: 1 });
+    expect<unknown>(reading.kind === 'older-work'
+      ? reading.catchUp
+      : null).toEqual(readClaimCatchUp(createGitRunner(project), branch, 'main'));
+    expect(reading).toMatchObject({ catchUp: { kind: 'behind', claimCommits: [claimCommit], workCommits: 2 } });
+  });
+
+  it('reads the claim commit a replaced store id names as this store\'s', () => {
+    const branch = branchOf(() => {
+      work('rafa-1600: an older stretch\'s work');
+      claim('store-before');
+      work('rafa-1713: the task');
+    });
+
+    expect(read(branch)).toMatchObject({ kind: 'older-work', olderWork: 1 });
+  });
+
+  it('reads below the newest of this store\'s claim commits, counting work between two of them', () => {
+    let newest = '';
+    const branch = branchOf(() => {
+      claim('store-this');
+      work('rafa-1600: work between the claims');
+      newest = claim('store-this');
+      work('rafa-1713: the task');
+    });
+
+    expect(read(branch)).toMatchObject({ kind: 'older-work', claimCommit: newest, olderWork: 1 });
+  });
+
+  it('reads no-claim for a branch of plain task commits', () => {
+    const branch = branchOf(() => {
+      work('rafa-1713: the first task');
+      work('rafa-1713: the second task');
+    });
+
+    expect(read(branch)).toEqual({ kind: 'no-claim', branch, base: 'main' });
+  });
+
+  it('reads no-claim for a store with no id, on a branch the same reader reads own-only with one', () => {
+    const branch = branchOf(() => {
+      claim('store-this');
+      work('rafa-1713: the task');
+    });
+
+    expect(read(branch, null)).toEqual({ kind: 'no-claim', branch, base: 'main' });
+    expect(read(branch).kind).toBe('own-only');
+  });
+
+  it('reads a claim commit naming another store as no claim commit, which that store reads as older-work', () => {
+    const branch = branchOf(() => {
+      work('rafa-1600: an older stretch\'s work');
+      claim('store-other');
+      work('rafa-1713: the task');
+    });
+
+    expect(read(branch)).toEqual({ kind: 'no-claim', branch, base: 'main' });
+    expect(read(branch, { storeId: 'store-other', replacedIds: [] })).toMatchObject({ kind: 'older-work', olderWork: 1 });
+  });
+
+  it('reads a claim-only branch of this store as own-only', () => {
+    let claimCommit = '';
+    const branch = branchOf(() => {
+      claimCommit = claim('store-this');
+    });
+
+    expect(read(branch)).toEqual({ kind: 'own-only', branch, base: 'main', claimCommit });
+  });
+
+  it('reads a branch not behind origin/main as current, older work below its claim or not', () => {
+    run(['switch', '-q', '-c', 'feat/rafa-99-current', 'main']);
+    work('rafa-1600: an older stretch\'s work');
+    claim('store-this');
+    run(['switch', '-q', 'main']);
+
+    expect(read('feat/rafa-99-current')).toEqual({ kind: 'current', branch: 'feat/rafa-99-current', base: 'main' });
+  });
+
+  it('reads a branch git does not have as unreadable, naming it', () => {
+    expect(read('feat/rafa-98-absent')).toEqual({
+      kind: 'unreadable',
+      branch: 'feat/rafa-98-absent',
+      base: 'main',
+      reason: 'feat/rafa-98-absent is not known here',
+    });
   });
 });

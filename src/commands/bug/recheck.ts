@@ -28,9 +28,10 @@
  * module note is the authority on one bug: the `Rerun` value read
  * strictly through `readTestReference`, a refused one `manual` with the
  * record's `Reproduce` text, a file outside the checkout `manual` and one
- * not there `stale`; then, off the `local` tracker, the author weighed by
- * `readBoardTrust` once per login, an untrusted one `skipped` with
- * nothing run; and only then `recheckBug` (`./recheck-run.ts`).
+ * not there `stale`; then the platform, a bug filed on another one
+ * `skipped` with nothing run; then, off the `local` tracker, the author
+ * weighed by `readBoardTrust` once per login, an untrusted one `skipped`
+ * with nothing run; and only then `recheckBug` (`./recheck-run.ts`).
  *
  * What this command hands it: the tracker; a lazy `ghBoardTrust` over
  * `gh`, `board.trustedAuthors` and the checkout's repository label; the

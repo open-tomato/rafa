@@ -20,8 +20,9 @@
  * Then `gh pr view` reads the pull request (`viewPull`):
  *
  *   - `OPEN`: `mergePull` of `./item-merge.ts`, the base guard, the
- *     mergeability and checks waits, `rafa pr merge <pr> --yes` and the
- *     read of its merge commit;
+ *     mergeability and checks waits, the second bounded by the
+ *     `checksBound` `./item.ts` hands in as it does for `--wait`,
+ *     `rafa pr merge <pr> --yes` and the read of its merge commit;
  *   - `MERGED` with a merge commit, as after a `pr merge` run by hand:
  *     a base that is no `stretch/*` branch is refused as `mergePull`
  *     refuses it, else `#<pr> is merged already at <sha>; skipping the
@@ -37,12 +38,14 @@
  * ## `--dry-run`
  *
  * {@link resumeDryRunLines}: the read of the log, then the merge half's
- * lines (`mergeDryRunLines`), the merge line marked as skipped when the
- * pull request is merged already. Nothing is read or run.
+ * lines (`mergeDryRunLines`), the checks wait quoting its bound,
+ * the merge line marked as skipped when the pull request is merged
+ * already. Nothing is read or run.
  *
  * Every process goes through `ItemMergeSeams`, so no test runs `rafa`,
  * reaches GitHub or sleeps.
  */
+import type { ChecksBound } from './item-checks.js';
 import type { ItemMergeSeams, ItemRecheckConfig, MergedPull } from './item-merge.js';
 import type { ViewedPull } from './item-pull.js';
 import type { StretchItem } from '../../stretch/items.js';
@@ -100,6 +103,8 @@ export interface ResumeInput {
   readonly env: Readonly<Record<string, string>>;
   /** What the recheck reading of the pit-stop readings judges with, handed on to `finishItem`. */
   readonly recheckConfig: ItemRecheckConfig;
+  /** How long the merge waits for the pull request's checks, and what set it. */
+  readonly checksBound: ChecksBound;
 }
 
 /** A refusal with exit code 1 naming `why`. */
@@ -135,11 +140,11 @@ export function readLogPullRequest(log: string): LogPullRequest {
 }
 
 /** The lines `--resume --dry-run` prints; see the module note. */
-export function resumeDryRunLines(rafa: readonly string[], root: string, n: number, log: string): string[] {
+export function resumeDryRunLines(rafa: readonly string[], root: string, n: number, log: string, checks: ChecksBound): string[] {
   const merge = `${lineText([...rafa, 'pr', 'merge'])} <pr> `;
   return [
     `read the pull request from ${log}`,
-    ...mergeDryRunLines(rafa, root, n).map((line) => (line.startsWith(merge)
+    ...mergeDryRunLines(rafa, root, n, checks).map((line) => (line.startsWith(merge)
       ? `${line}  (skipped when #<pr> is merged already)`
       : line)),
   ];

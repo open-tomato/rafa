@@ -32,10 +32,9 @@
  * A repository LABEL `epic:<slug>` that no issue carries is not a slug in
  * use: it is kept and not created again, which is what a rerun after a
  * failed issue create finds. The repository's labels are read with one
- * `gh label list` (`listBoardLabels`, `packages/rafa-board/src/board/setup.ts`), which reads
- * the first {@link LABEL_LIST_LIMIT}; a label past that is not seen, and
- * the create then fails on it, refused with exit code 1 and nothing
- * else created.
+ * paginated `gh api` call (`listBoardLabels`,
+ * `packages/rafa-board/src/board/setup.ts`), every label the repository
+ * holds; a read that fails is refused, with nothing else created.
  *
  * ## One board listing
  *
@@ -92,7 +91,7 @@
  *    is not checked, and {@link NATIVE_SLUG_WARNING}, opening with the
  *    mode as every native-mode no-op line does, is written as a warning.
  *  - Nothing is asked about labels: no slug-in-use check over the
- *    listing, no `gh label list` and no `gh label create`.
+ *    listing, no labels read and no `gh label create`.
  *  - The issue is created with `type:epic` and `horizon:<horizon>` only
  *    ({@link nativeEpicIssueLabels}), and a failed create names no label
  *    left standing, since none was created.

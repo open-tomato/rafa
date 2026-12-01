@@ -68,15 +68,14 @@
  * exists, which would rewrite a description somebody edited and make
  * every run a write.
  *
- * That listing reads {@link LABEL_LIST_LIMIT} labels. A repository
- * holding more than that can have one of the sixteen fall off the end, and
- * what it costs is a refused part: `gh label create --help` says
- * `--force` is what updates a label that already exists, so the plain
- * form this sends fails, and the failure is reported as the refusal
- * detail with whatever `gh` wrote in it — the words it writes there are
- * not measured anywhere in this repository. Nothing is overwritten and
- * no run is stopped, so the limit is a line an operator may have to read
- * past rather than a failure mode.
+ * That listing reads every label the repository holds, with one
+ * `gh api --paginate` over `repos/{owner}/{repo}/labels`, so no label
+ * of the sixteen falls off the end of a long list (#1702: `type:debt`
+ * sat at index 120 of 122, past the 100 `gh label list --limit` read,
+ * and was reported missing and then refused). `gh api --help` says
+ * `--paginate` makes additional requests until every page is fetched,
+ * and `--jq` is applied to each page, so the answer is one name a line
+ * however many pages the repository takes.
  *
  * ## The roadmap step lives in `./setup-roadmap.ts`
  *
@@ -115,7 +114,7 @@ import { SPEC_BLOCKED_LABEL } from './blocked.js';
 import { SPEC_NEEDS_WORK_LABEL } from './gate.js';
 import { SPEC_LABEL } from './issue.js';
 import { SPEC_READY_LABEL } from './readiness.js';
-import { detailOf, holdsLabel, parseRows, partOf, PREFIX, rowText } from './setup-parts.js';
+import { detailOf, holdsLabel, partOf, PREFIX } from './setup-parts.js';
 import { ROADMAP_LABEL, setUpRoadmap } from './setup-roadmap.js';
 
 export type { BoardOutcome, BoardPart, BoardPartKind } from './setup-parts.js';
@@ -211,12 +210,25 @@ export const BOARD_LABELS: readonly BoardLabel[] = Object.freeze([
 ]);
 
 /**
- * How many labels one `gh label list` reads. Sent because its own
- * default is 30 (`gh label list --help`, `gh` 2.100.0, read 2026-09-19),
- * which a repository can hold more than; see the module note on what a
- * repository holding more than this costs.
+ * The cap the label listing once sent as `gh label list --limit`. The
+ * listing no longer reads it, since {@link listBoardLabels} pages through
+ * every label; it stays exported because
+ * `packages/rafa-board/src/commands/epic/new.ts` imports it.
  */
 export const LABEL_LIST_LIMIT = 100;
+
+/**
+ * The `gh` arguments that read every label name, one a line:
+ * 100 a page, the most the endpoint answers, so 122 labels take two
+ * requests inside the one command.
+ */
+const LABEL_LIST_ARGS: readonly string[] = Object.freeze([
+  'api',
+  'repos/{owner}/{repo}/labels?per_page=100',
+  '--paginate',
+  '--jq',
+  '.[].name',
+]);
 
 /** The path the spec issue template is written to, under the project root. */
 export const SPEC_TEMPLATE_PATH: string = join('.github', 'ISSUE_TEMPLATE', 'spec.md');
@@ -248,21 +260,18 @@ export function boardRefusals(report: BoardSetupReport): readonly BoardPart[] {
 }
 
 /**
- * Every label name the repository holds, read with one
- * `gh label list --limit <n> --json name`.
+ * Every label name the repository holds, read with one paginated
+ * `gh api` call ({@link LABEL_LIST_ARGS}) that answers one name a line.
+ * A blank line carries no name and is skipped.
  *
- * @throws Error naming the command when `gh` failed or answered a shape
- * this does not read.
+ * @throws Error naming the command when `gh` failed.
  */
 export async function listBoardLabels(gh: GhRunner): Promise<readonly string[]> {
-  const limit = String(LABEL_LIST_LIMIT);
-  const args = ['label', 'list', '--limit', limit, '--json', 'name'];
-  const command = `gh label list --limit ${limit} --json name`;
+  const command = `gh ${LABEL_LIST_ARGS.join(' ')}`;
 
-  const result = await gh(args);
+  const result = await gh(LABEL_LIST_ARGS);
   if (!result.ok) throw new Error(`${PREFIX}: ${detailOf(result, command)}`);
-  return Object.freeze(parseRows(result.stdout, command)
-    .map((row, index) => rowText(row, 'name', command, `label ${String(index)}`)));
+  return Object.freeze(result.stdout.split('\n').filter((line) => line.trim() !== ''));
 }
 
 /**

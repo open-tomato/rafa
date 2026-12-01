@@ -1,0 +1,342 @@
+/**
+ * Tests for `rafa ci status --wait` (`status.ts`, "The wait"): the runs
+ * of the head commit read again every `CI_POLL_INTERVAL_MS` until every
+ * workflow has ended, for up to `--timeout` or the `ci.waitTimeout`
+ * config key (`20m` when no layer names it), then the one-shot reading
+ * with its exit code, and a wait cut by its bound naming the bound, what
+ * set it and each workflow still going.
+ *
+ * Every case runs the real command from a project of its own beside a
+ * home of its own under this file's temporary directory
+ * (`tests/cli-capture.ts`), its config the scaffold's text with a
+ * `ci:` block appended where the case names one. No case spawns `gh` or
+ * sleeps: each poll's `run list` is answered by the recorded fake
+ * (`src/ci/runs-fake.ts`) over that poll's runs, `run view --log-failed`
+ * by the captured log under `src/ci/testdata/`, and the sleep moves a
+ * fake clock.
+ *
+ * Controls: the bound read from `ci.waitTimeout: 40m` is read beside the
+ * default bound, so a key the command did not read would show as 20m;
+ * the flag over the key is read beside the key alone; the run that ends
+ * red reads its failed log once, after the wait, beside the polls that
+ * read none; and the line without `--wait` over the same running runs
+ * sleeps not at all.
+ */
+import type { CiStatusReading } from './status.js';
+import type { FakeRun } from '../../ci/runs-fake.js';
+import type { CapturedRun, PlantedProject } from '../../tests/cli-capture.js';
+import type { CliEvent } from '@open-tomato/rafa/ports';
+import type { GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
+
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'bun:test';
+
+import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
+
+import { createFakeRunsGh } from '../../ci/runs-fake.js';
+import { projectConfigText } from '../../project/scaffold.js';
+import { dispatchInProject, eventsOf, plantProject } from '../../tests/cli-capture.js';
+
+import { CI_STATUS_EVENT, CI_STATUS_USAGE, createCiStatusCommand } from './status.js';
+
+/** A temporary directory of this file's own. */
+const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-ci-status-wait-')));
+
+afterAll(() => {
+  rmSync(tempBase, { recursive: true, force: true });
+});
+
+/** The subject the command routes under. */
+const SUBJECTS = [{ name: 'ci', summary: 'continuous integration' }];
+
+/** The branch every case reads, and the two workflows its runs belong to. */
+const BRANCH = 'stretch/9';
+const VERIFY = 'verify';
+const LINT = 'lint';
+
+/** The commit every planted run ran on, and how the text abbreviates it. */
+const SHA = 'c4da2c4c63b2e9d585d3a76ffbda1c49e3ce60d1';
+const SHORT = 'c4da2c4';
+
+/** The captured failed log of run 37190089292: three cases in one file. */
+const THREE_CASES = await Bun.file(new URL('../../ci/testdata/three-cases.log-failed.txt', import.meta.url)).text();
+
+/** The run ids of the two workflows. */
+const VERIFY_ID = 37190089292;
+const LINT_ID = 37190089111;
+
+/** A run of `workflow` on {@link BRANCH} at {@link SHA}, finished green unless `fields` say otherwise. */
+function plantedRun(workflow: string, fields: Partial<FakeRun> = {}): FakeRun {
+  return {
+    databaseId: workflow === VERIFY
+      ? VERIFY_ID
+      : LINT_ID,
+    workflowName: workflow,
+    headBranch: BRANCH,
+    headSha: SHA,
+    status: 'completed',
+    conclusion: 'success',
+    createdAt: workflow === VERIFY
+      ? '2026-10-07T03:00:00Z'
+      : '2026-10-07T02:59:00Z',
+    ...fields,
+  };
+}
+
+/** `verify` still running beside a green `lint`. */
+const RUNNING = [plantedRun(VERIFY, { status: 'in_progress', conclusion: '' }), plantedRun(LINT)];
+
+/** Both workflows ended green. */
+const GREEN = [plantedRun(VERIFY), plantedRun(LINT)];
+
+/** `verify` ended red beside a green `lint`. */
+const RED = [plantedRun(VERIFY, { conclusion: 'failure' }), plantedRun(LINT)];
+
+/** A case's gh and clock: each poll answered by its own runs, the last runs held once the list runs out. */
+interface CaseRun {
+  readonly seams: {
+    readonly gh: (root: string) => GhRunner;
+    readonly now: () => number;
+    readonly sleep: (ms: number) => Promise<void>;
+  };
+  /** Every `gh` call, in order. */
+  readonly calls: () => readonly (readonly string[])[];
+  /** Every sleep asked for, in milliseconds. */
+  readonly sleeps: () => readonly number[];
+  /** The roots a runner was made for. */
+  readonly made: () => readonly string[];
+}
+
+/**
+ * A runner answering poll `n` with `polls[n]`: a `run list` with no
+ * `--commit` opens a poll, the head read's first call, and its second
+ * call is answered from the same runs.
+ */
+function caseRun(polls: readonly (readonly FakeRun[])[]): CaseRun {
+  const calls: (readonly string[])[] = [];
+  const sleeps: number[] = [];
+  const roots: string[] = [];
+  let at = 0;
+  let poll = -1;
+  const gh: GhRunner = (args) => {
+    calls.push([...args]);
+    if (args[0] === 'run' && args[1] === 'view') return Promise.resolve({ ok: true, stdout: THREE_CASES, stderr: '' });
+    if (!args.includes('--commit')) poll += 1;
+    const runs = polls[Math.min(poll, polls.length - 1)] ?? [];
+    return createFakeRunsGh(runs).gh(args);
+  };
+  return {
+    seams: {
+      gh: (root) => {
+        roots.push(root);
+        return gh;
+      },
+      now: () => at,
+      sleep: (ms) => {
+        sleeps.push(ms);
+        at += ms;
+        return Promise.resolve();
+      },
+    },
+    calls: () => [...calls],
+    sleeps: () => [...sleeps],
+    made: () => [...roots],
+  };
+}
+
+/** A project of this case's own, its config the scaffold's text with `extra` appended. */
+function freshProject(extra = ''): PlantedProject {
+  return plantProject(mkdtempSync(join(tempBase, 'case-')), `${projectConfigText()}${extra}`);
+}
+
+/** The `ci` block naming `ci.waitTimeout` as `value`. */
+function ciBlock(value: string): string {
+  return `ci:\n  waitTimeout: ${value}\n`;
+}
+
+/** Dispatches `rafa ci status` over `run`, with `words` after the action. */
+async function ran(run: CaseRun, words: readonly string[], project = freshProject()): Promise<CapturedRun> {
+  return dispatchInProject(['ci', 'status', ...words], SUBJECTS, [createCiStatusCommand(run.seams)], project);
+}
+
+/** The lines a run wrote to stdout, blank ones left out. */
+function linesOf(run: CapturedRun): string[] {
+  return run.stdout.split('\n').filter((line) => line !== '');
+}
+
+/** The `run view` calls among `calls`. */
+function viewCalls(calls: readonly (readonly string[])[]): (readonly string[])[] {
+  return calls.filter((call) => call[1] === 'view');
+}
+
+/** How many polls a wait bounded at `boundMs` makes before it stops: the last falls one interval short of the bound. */
+function pollsWithin(boundMs: number): number {
+  return Math.ceil(boundMs / CI_POLL_INTERVAL_MS);
+}
+
+/** The data of the named `ci-status` event a json run wrote. */
+function readingOf(events: readonly CliEvent[]): CiStatusReading {
+  const event = events.find((held) => (held as { name?: string }).name === CI_STATUS_EVENT);
+  if (event === undefined) throw new Error(`no ${CI_STATUS_EVENT} event among ${JSON.stringify(events)}`);
+  return (event as unknown as { data: CiStatusReading }).data;
+}
+
+describe('rafa ci status --wait, ending on the workflows', () => {
+  it('polls at CI_POLL_INTERVAL_MS until the running workflow ends green, then exits 0 on the one-shot reading', async () => {
+    const run = caseRun([RUNNING, RUNNING, GREEN]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait']);
+
+    expect([captured.exitCode, captured.stderr]).toEqual([0, '']);
+    expect(run.sleeps()).toEqual([CI_POLL_INTERVAL_MS, CI_POLL_INTERVAL_MS]);
+    expect(linesOf(captured)).toEqual([
+      `⏳ waiting for the workflows on ${BRANCH}, up to 20m (ci.waitTimeout)`,
+      '   [0s] 1 of 2 workflows ended',
+      '   [20s] 1 of 2 workflows ended',
+      '   [40s] 2 of 2 workflows ended',
+      `✅ ${BRANCH}: green on ${SHORT}, 2 workflows.`,
+      `   ✅ ${VERIFY} run ${String(VERIFY_ID)} is success.`,
+      `   ✅ ${LINT} run ${String(LINT_ID)} is success.`,
+    ]);
+  });
+
+  it('exits 1 once the running workflow ends red, reading its failed log once after the wait and none during it', async () => {
+    const run = caseRun([RUNNING, RED]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait']);
+
+    expect(captured.exitCode).toBe(1);
+    const lines = linesOf(captured);
+    expect(lines.slice(3, 6)).toEqual([
+      `❌ ${BRANCH}: red on ${SHORT}, 2 workflows.`,
+      `   ❌ ${VERIFY} run ${String(VERIFY_ID)} is failure.`,
+      '     src/tests/task-gate-spawned.test.ts',
+    ]);
+    expect(lines.some((line) => line.includes('had not ended'))).toBe(false);
+    expect(viewCalls(run.calls())).toEqual([['run', 'view', String(VERIFY_ID), '--log-failed']]);
+    expect(run.calls().at(-1)).toEqual(['run', 'view', String(VERIFY_ID), '--log-failed']);
+  });
+
+  it('sleeps not at all without --wait over the same running runs, exiting 3 at once', async () => {
+    const run = caseRun([RUNNING, GREEN]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`]);
+
+    expect(captured.exitCode).toBe(3);
+    expect(run.sleeps()).toEqual([]);
+    expect(linesOf(captured)[0]).toBe(`⏳ ${BRANCH}: running on ${SHORT}, 2 workflows.`);
+  });
+
+  it('ends on its first poll for a branch with no run, exiting 2', async () => {
+    const run = caseRun([[]]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait']);
+
+    expect(captured.exitCode).toBe(2);
+    expect(run.sleeps()).toEqual([]);
+    expect(linesOf(captured).at(-1)).toBe(`⚪ No run on ${BRANCH}.`);
+  });
+});
+
+describe('rafa ci status --wait, ending on its bound', () => {
+  it('stops at the 20m default bound, naming ci.waitTimeout and the workflow still going, and exits 3', async () => {
+    const run = caseRun([RUNNING]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait']);
+
+    expect(captured.exitCode).toBe(3);
+    expect(run.sleeps()).toHaveLength(pollsWithin(20 * 60_000) - 1);
+    const lines = linesOf(captured);
+    expect(lines[0]).toBe(`⏳ waiting for the workflows on ${BRANCH}, up to 20m (ci.waitTimeout)`);
+    expect(lines.slice(-4)).toEqual([
+      `⏳ ${BRANCH}: running on ${SHORT}, 2 workflows.`,
+      `   ⏳ ${VERIFY} run ${String(VERIFY_ID)} is in_progress.`,
+      `   ✅ ${LINT} run ${String(LINT_ID)} is success.`,
+      `⏳ rafa ci status: the workflows on ${BRANCH} had not ended after 20m, the bound ci.waitTimeout sets; still going: ${VERIFY}.`,
+    ]);
+  });
+
+  it('reads a 40-minute bound from ci.waitTimeout: 40m, twice the polls of the default', async () => {
+    const run = caseRun([RUNNING]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait'], freshProject(ciBlock('40m')));
+
+    expect(captured.exitCode).toBe(3);
+    expect(run.sleeps()).toHaveLength(pollsWithin(40 * 60_000) - 1);
+    expect(linesOf(captured)[0]).toBe(`⏳ waiting for the workflows on ${BRANCH}, up to 40m (ci.waitTimeout)`);
+    expect(linesOf(captured).at(-1)).toBe(
+      `⏳ rafa ci status: the workflows on ${BRANCH} had not ended after 40m, the bound ci.waitTimeout sets; still going: ${VERIFY}.`,
+    );
+  });
+
+  it('takes --timeout over the key, naming the flag as what set the bound', async () => {
+    const run = caseRun([RUNNING]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait', '--timeout=90s'], freshProject(ciBlock('40m')));
+
+    expect(captured.exitCode).toBe(3);
+    expect(run.sleeps()).toHaveLength(pollsWithin(90_000) - 1);
+    expect(linesOf(captured)[0]).toBe(`⏳ waiting for the workflows on ${BRANCH}, up to 90s (--timeout)`);
+    expect(linesOf(captured).at(-1)).toBe(
+      `⏳ rafa ci status: the workflows on ${BRANCH} had not ended after 90s, the bound --timeout sets; still going: ${VERIFY}.`,
+    );
+  });
+
+  it('exits 1 at the bound when an ended workflow is red beside one still going, naming the one still going', async () => {
+    const run = caseRun([[plantedRun(VERIFY, { conclusion: 'failure' }), plantedRun(LINT, { status: 'queued', conclusion: '' })]]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait', '--timeout=1m']);
+
+    expect(captured.exitCode).toBe(1);
+    expect(linesOf(captured).at(-1)).toBe(
+      `⏳ rafa ci status: the workflows on ${BRANCH} had not ended after 1m, the bound --timeout sets; still going: ${LINT}.`,
+    );
+  });
+
+  it('writes the wait into the json reading, settled false at the bound', async () => {
+    const run = caseRun([RUNNING]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait', '--timeout=1m', '--output=json']);
+
+    expect(captured.exitCode).toBe(3);
+    const reading = readingOf(eventsOf(captured.stdout).filter((event) => (event as { name?: string }).name === CI_STATUS_EVENT));
+    expect([reading.verdict, reading.exitCode]).toEqual(['running', 3]);
+    expect(reading.wait).toEqual({ settled: false, polls: 3, elapsedMs: 40_000, bound: '1m', setBy: '--timeout', running: [VERIFY] });
+  });
+});
+
+describe('the wait\'s refusals, exit code 4 and no runner', () => {
+  it('refuses --timeout without --wait and one no wait duration spells, beside a valid --timeout that makes a runner', async () => {
+    const refused = caseRun([GREEN]);
+    const accepted = caseRun([GREEN]);
+    const lines: readonly (readonly [readonly string[], string])[] = [
+      [[`--branch=${BRANCH}`, '--timeout=20m'], '--timeout bounds --wait, and the line gives no --wait.'],
+      [[`--branch=${BRANCH}`, '--wait', '--timeout=20'], '--timeout is "20", expected a duration of whole seconds, minutes or hours above zero'],
+      [[`--branch=${BRANCH}`, '--wait', '--timeout=0m'], '--timeout is "0m", expected'],
+      [[`--branch=${BRANCH}`, '--wait=yes'], '--wait takes no value'],
+    ];
+
+    for (const [words, problem] of lines) {
+      const run = await ran(refused, words);
+      expect([run.exitCode, run.stderr]).toEqual([4, expect.stringContaining(problem)]);
+      expect(run.stderr).toContain(`Usage: ${CI_STATUS_USAGE}`);
+    }
+    const control = await ran(accepted, [`--branch=${BRANCH}`, '--wait', '--timeout=20m']);
+
+    expect(refused.made()).toEqual([]);
+    expect([control.exitCode, accepted.made()]).toEqual([0, [expect.any(String)]]);
+  });
+
+  it('refuses a config whose ci.waitTimeout no wait duration spells, naming the key', async () => {
+    const run = caseRun([GREEN]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait'], freshProject(ciBlock('20')));
+
+    expect(captured.exitCode).toBe(4);
+    expect(captured.stderr).toContain('ci.waitTimeout is 20, expected a duration');
+    expect(run.made()).toEqual([]);
+  });
+});

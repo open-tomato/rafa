@@ -72,6 +72,7 @@ import type {
   PullRequests,
   PullRequestSummary,
 } from '@open-tomato/rafa-pr/pr/index';
+import type { NextState } from '@open-tomato/rafa-run/next/state';
 
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -93,7 +94,7 @@ import {
 import { FIRST_CHECK_GRACE_MS, PR_NEEDS_GH } from '@open-tomato/rafa-pr/pr/index';
 
 import { dispatchInProject, eventsOf, plantProject } from '../../../cli-capture.js';
-import { ENDING_LINE, ENDING_QUESTION, endingProbe } from '../../../ending-probe.js';
+import { ENDING_GREEN, ENDING_LINE, ENDING_QUESTION, endingProbe } from '../../../ending-probe.js';
 
 /** A temporary directory of this file's own. */
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-pr-wait-')));
@@ -187,6 +188,22 @@ const NOON = Date.UTC(2026, 9, 12, 12);
 function committed(msBeforeNoon: number): string {
   return new Date(NOON - msBeforeNoon).toISOString();
 }
+
+/**
+ * The state whose step is `rafa loop start`, a step running Claude
+ * sessions, which a green wait's ending never offers (open-tomato/rafa#1566).
+ */
+const LOOP_START: NextState = Object.freeze({
+  id: 'plan-unstarted',
+  action: 'start',
+  reading: '`rafa-63` is planned, with no run and no branch',
+  proposal: 'start the loop on `rafa-63`, creating its branch',
+  pullRequest: null,
+  issue: null,
+  planStub: 'rafa-63',
+  planPath: '/plans/rafa-63.md',
+  problems: [],
+});
 
 /** The line a `none` ending prints under the rows when the head conflicts. */
 const CONFLICT_LINE = '#41 does not merge cleanly, so no run is scheduled for it;'
@@ -743,6 +760,35 @@ describe('the ending it names the next step with', () => {
     expect(run.stdout).not.toContain(ENDING_LINE);
   });
 
+  it('offers the merge where the next step is the merge, asking its question once over one reading', async () => {
+    const probe = endingProbe({ terminal: true, state: ENDING_GREEN });
+    const { run } = await ran(
+      { ...caseSeams(pollingPulls([checksOf([row()], 'green')]).pulls, fakeClock()).seams, ending: probe.seams },
+      freshProject(),
+      ['41'],
+    );
+
+    expect(run.exitCode).toBe(0);
+    expect([probe.reads(), probe.asked()]).toEqual([1, [ENDING_QUESTION]]);
+  });
+
+  it('asks nothing and prints nothing where the next step is loop start, which the merge is asked for', async () => {
+    const loop = endingProbe({ terminal: true, state: LOOP_START });
+    const printed = endingProbe({ state: LOOP_START });
+    const merge = endingProbe({ terminal: true, state: ENDING_GREEN });
+    const green = (): PrWaitSeams => caseSeams(pollingPulls([checksOf([row()], 'green')]).pulls, fakeClock()).seams;
+
+    const asked = await ran({ ...green(), ending: loop.seams }, freshProject(), ['41']);
+    const unasked = await ran({ ...green(), ending: printed.seams }, freshProject(), ['41']);
+    await ran({ ...green(), ending: merge.seams }, freshProject(), ['41']);
+
+    expect([asked.run.exitCode, unasked.run.exitCode]).toEqual([0, 0]);
+    expect([loop.reads(), loop.asked()]).toEqual([1, []]);
+    expect([printed.reads(), unasked.run.stdout.includes('Next:')]).toEqual([1, false]);
+    expect(`${asked.run.stdout}${asked.run.stderr}`.toLowerCase()).not.toContain('start the loop');
+    expect(merge.asked()).toEqual([ENDING_QUESTION]);
+  });
+
   it('reads nothing at all on the four endings that carry their own report', async () => {
     const clock = fakeClock();
     const red = pollingPulls([checksOf([row({ state: 'FAILURE', outcome: 'fail' })], 'red')]);
@@ -795,13 +841,17 @@ describe('the ending service', () => {
     replaced = undefined;
   });
 
-  /** Registers a recording `endWithNextStep` over the active set, as board's `stubEnding` does. */
-  function stubEnding(): readonly EndingCall[] {
+  /**
+   * Registers a recording `endWithNextStep` over the active set, as
+   * board's `stubEnding` does, answering an ending over `state`: the
+   * merge unless the case names another step.
+   */
+  function stubEnding(state: NextState = ENDING_GREEN): readonly EndingCall[] {
     const calls: EndingCall[] = [];
     const stub: RafaServices['endWithNextStep'] = (context, seams) => {
       calls.push({ context, seams });
       context.output.info(STUB_LINE);
-      return Promise.resolve(null);
+      return Promise.resolve({ hint: { kind: 'command', state }, asked: false, ran: false });
     };
     replaced = registerServices({ ...activeServices(), endWithNextStep: stub });
     return calls;
@@ -816,17 +866,33 @@ describe('the ending service', () => {
     return ran({ ...caseSeams(provider.pulls, fakeClock()).seams, ending }, freshProject(), ['41']);
   }
 
-  it('calls the registered ending once on a green wait, with the context of the run and the ending seams it was given', async () => {
+  it('reads the step silently with no terminal, then ends over that state with the run\'s own output for a merge', async () => {
     const stubCalls = stubEnding();
-    const ending: EndingSeams = { isTerminal: () => false };
+    const isTerminal = (): boolean => true;
+    const ending: EndingSeams = { isTerminal };
 
     const { run } = await waited('green', ending);
+    const [reading, merging] = stubCalls;
+    const handed = merging?.seams as (EndingSeams & { readonly readState?: () => Promise<unknown> }) | undefined;
 
     expect(run.exitCode).toBe(0);
-    expect(stubCalls).toHaveLength(1);
-    expect(stubCalls[0]?.seams).toBe(ending);
-    expect(stubCalls[0]?.context.argv).toContain('41');
-    expect(linesOf(run.stdout.trimEnd()).at(-1)).toBe(STUB_LINE);
+    expect(stubCalls).toHaveLength(2);
+    expect([reading?.seams?.isTerminal?.(), handed?.isTerminal]).toEqual([false, isTerminal]);
+    expect(await handed?.readState?.()).toBe(ENDING_GREEN);
+    expect(stubCalls.map((call) => call.context.argv.includes('41'))).toEqual([true, true]);
+    expect(linesOf(run.stdout).filter((line) => line === STUB_LINE)).toHaveLength(1);
+  });
+
+  it('calls the registered ending once, silently, where the step is loop start, which a merge calls twice', async () => {
+    const loopCalls = stubEnding(LOOP_START);
+    const loop = await waited('green', {});
+    restoreServices(replaced ?? null);
+    const mergeCalls = stubEnding();
+    const merge = await waited('green', {});
+
+    expect([loop.run.exitCode, merge.run.exitCode]).toEqual([0, 0]);
+    expect([loopCalls.length, mergeCalls.length]).toEqual([1, 2]);
+    expect([loop.run.stdout.includes(STUB_LINE), merge.run.stdout.includes(STUB_LINE)]).toEqual([false, true]);
   });
 
   it('never calls the registered ending on a red wait, which a green one calls', async () => {
@@ -837,7 +903,7 @@ describe('the ending service', () => {
     const green = await waited('green', {});
 
     expect([red.run.exitCode, green.run.exitCode]).toEqual([1, 0]);
-    expect([redCalls, stubCalls.length]).toEqual([0, 1]);
+    expect([redCalls, stubCalls.length]).toEqual([0, 2]);
     expect([red.run.stdout.includes(STUB_LINE), green.run.stdout.includes(STUB_LINE)]).toEqual([false, true]);
   });
 

@@ -34,11 +34,12 @@
  *
  * ## Why there is a third outcome
  *
- * A reading that failed is `unknown`, not `missing`. `gh label list`
- * that could not reach GitHub says nothing about whether the labels are
- * there, and reporting that silence as `missing` would be a checker
- * inventing a finding; two open Roadmap issues are the same shape of
- * answer, one `./roadmap.ts` already refuses rather than picks. Each
+ * A reading that failed is `unknown`, not `missing`. The labels read
+ * (paginated `gh api`) that could not reach GitHub says nothing about
+ * whether the labels are there, and reporting that silence as `missing`
+ * would be a checker inventing a finding; two open Roadmap issues are the
+ * same shape of answer, one `./roadmap.ts` already refuses rather than
+ * picks. Each
  * `unknown` row carries the sentence that produced it.
  *
  * ## Nothing here writes, and nothing spawns

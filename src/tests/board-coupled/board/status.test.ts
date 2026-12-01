@@ -82,6 +82,19 @@ interface FakeOptions {
   readonly fails?: Readonly<Record<string, string>>;
 }
 
+/** The route of the one paginated call that reads every label. */
+const LABELS_ROUTE = 'api repos/{owner}/{repo}/labels?per_page=100';
+
+/**
+ * 122 label names with `type:debt` at index 120, the board's other
+ * fifteen among the first hundred: the repository #1702 was read on.
+ */
+function manyLabels(): readonly string[] {
+  const others = LABEL_NAMES.filter((name) => name !== 'type:debt');
+  const filler = Array.from({ length: 120 - others.length }, (_, index) => `area:filler-${String(index)}`);
+  return [...others, ...filler, 'type:debt', 'area:last'];
+}
+
 /** A read-only `gh` runner over one imaginary repository; see the module note. */
 function fakeBoard(options: FakeOptions = {}): {
   run: GhRunner;
@@ -99,7 +112,7 @@ function fakeBoard(options: FakeOptions = {}): {
     if (failure !== undefined) return Promise.resolve({ ok: false, stdout: '', stderr: failure });
 
     const ok = (stdout: string): Promise<GhResult> => Promise.resolve({ ok: true, stdout, stderr: '' });
-    if (route === 'label list') return ok(JSON.stringify(labels.map((name) => ({ name }))));
+    if (route === LABELS_ROUTE) return ok(labels.map((name) => `${name}\n`).join(''));
     if (route === 'issue list') {
       const wanted = (args.at(-3) ?? '').split(' ')[0] ?? '';
       return ok(JSON.stringify(issues.filter((issue) => issue.title.toLowerCase().includes(wanted.toLowerCase()))));
@@ -184,7 +197,7 @@ describe('readLabelRows', () => {
         'rafa:claimed',
         'rafa:in-development',
       ]);
-    expect(gh.calls().map((args) => args.slice(0, 2).join(' '))).toEqual(['label list']);
+    expect(gh.calls().map((args) => args.slice(0, 2).join(' '))).toEqual([LABELS_ROUTE]);
   });
 
   it('answers type:debt missing on a board without it and present on one that holds it', async () => {
@@ -200,6 +213,28 @@ describe('readLabelRows', () => {
     expect(outcomes(held)).toEqual(LABEL_NAMES.map(() => 'present'));
   });
 
+  it('reads type:debt at index 120 of 122 labels as present, in rafa doctor\'s rows (#1702)', async () => {
+    const labels = manyLabels();
+    const gh = fakeBoard({ labels });
+
+    const rows = await readLabelRows(gh.run);
+
+    expect(labels).toHaveLength(122);
+    expect(labels.indexOf('type:debt')).toBe(120);
+    expect(rowNamed(rows, 'type:debt')).toMatchObject({ kind: 'label', outcome: 'present' });
+    expect(outcomes(rows)).toEqual(LABEL_NAMES.map(() => 'present'));
+    expect(gh.calls()).toEqual([['api', 'repos/{owner}/{repo}/labels?per_page=100', '--paginate', '--jq', '.[].name']]);
+  });
+
+  it('control: the same board without type:debt past the hundredth reads it missing', async () => {
+    const gh = fakeBoard({ labels: manyLabels().filter((name) => name !== 'type:debt') });
+
+    const rows = await readLabelRows(gh.run);
+
+    expect(rows.filter((row) => row.outcome !== 'present').map((row) => [row.name, row.outcome]))
+      .toEqual([['type:debt', 'missing']]);
+  });
+
   it('reads a label the repository spells in another case as present', async () => {
     const gh = fakeBoard({ labels: LABEL_NAMES.map((name) => name.toUpperCase()) });
 
@@ -209,7 +244,7 @@ describe('readLabelRows', () => {
   });
 
   it('answers unknown for every label when the listing failed, where the same listing answering does not', async () => {
-    const failing = fakeBoard({ fails: { 'label list': 'HTTP 401: Bad credentials' } });
+    const failing = fakeBoard({ fails: { [LABELS_ROUTE]: 'HTTP 401: Bad credentials' } });
     const control = fakeBoard({ labels: [] });
 
     const failed = await readLabelRows(failing.run);
@@ -265,8 +300,8 @@ describe('the roadmap rows', () => {
       outcome: 'present',
       detail: `${ROADMAP_SETTING} names issue #41`,
     });
-    expect(withSetting.calls().map((args) => args.slice(0, 2).join(' '))).toEqual(['label list']);
-    expect(withoutSetting.calls().map((args) => args.slice(0, 2).join(' '))).toEqual(['label list', 'issue list']);
+    expect(withSetting.calls().map((args) => args.slice(0, 2).join(' '))).toEqual([LABELS_ROUTE]);
+    expect(withoutSetting.calls().map((args) => args.slice(0, 2).join(' '))).toEqual([LABELS_ROUTE, 'issue list']);
     expect(searched.roadmapIssue).toBe(41);
   });
 
@@ -338,7 +373,7 @@ describe('the roadmap rows', () => {
 
     expect(rowNamed(status.rows, ROADMAP_ROW_NAME)).toMatchObject({ outcome: 'unknown' });
     expect(rowNamed(status.rows, ROADMAP_SETTING)?.detail).toContain(configPath(root));
-    expect(gh.calls().map((args) => args.slice(0, 2).join(' '))).toEqual(['label list']);
+    expect(gh.calls().map((args) => args.slice(0, 2).join(' '))).toEqual([LABELS_ROUTE]);
   });
 });
 
@@ -357,7 +392,7 @@ describe('readBoardStatus', () => {
     expect(outcomes(status.rows)).toEqual(status.rows.map(() => 'present'));
     expect(boardGaps(status)).toEqual([]);
     expect(status.roadmapIssue).toBe(31);
-    expect(gh.calls().map((args) => args.slice(0, 2).join(' '))).toEqual(['label list']);
+    expect(gh.calls().map((args) => args.slice(0, 2).join(' '))).toEqual([LABELS_ROUTE]);
     expect(snapshot(root)).toEqual(before);
   });
 
@@ -371,7 +406,7 @@ describe('readBoardStatus', () => {
     expect(outcomes(status.rows)).toEqual(status.rows.map(() => 'missing'));
     expect(boardGaps(status)).toHaveLength(19);
     expect(status.roadmapIssue).toBe(null);
-    expect(gh.calls().map((args) => args.slice(0, 2).join(' '))).toEqual(['label list', 'issue list']);
+    expect(gh.calls().map((args) => args.slice(0, 2).join(' '))).toEqual([LABELS_ROUTE, 'issue list']);
     expect(snapshot(root)).toEqual(before);
   });
 

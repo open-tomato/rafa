@@ -16,7 +16,11 @@
  * the run's base as `runWrapUp` resolved it once, with the list of the
  * test files red only in a suite step the first one carried
  * (`start/step-only-report.ts`), since the retry is the session whose
- * pull request body holds it, and one bullet
+ * pull request body holds it, with the branch's older-work reading
+ * `runWrapUp` read once for the first wrap-up and never reads again
+ * (`start/claim-catch-up.ts`, #1712), so a branch holding work older
+ * than the run's claim commit is told not to merge the base on the
+ * retry as on the first session, and one bullet
  * more: {@link missingPullRequestBullet}, saying the pull request is
  * missing and quoting the earlier session's final message.
  *
@@ -60,6 +64,7 @@
  * verifies or commits, and would leave the dirty tree the runner then
  * refuses to open a pull request over (`start/runner-pr.ts`).
  */
+import type { OlderWorkReading } from './claim-catch-up.js';
 import type { RunStepOnly } from './step-only-report.js';
 import type { WrapUpLearning } from './wrap-up.js';
 import type { ClaudeSettingSource, PrProvider } from '@open-tomato/rafa/core/config/sections';
@@ -87,6 +92,8 @@ export interface WrapUpRetryPrompt {
   readonly previousMessage: string;
   /** The test files red only in a suite step, as the first wrap-up was given them; none when left out. */
   readonly stepOnly?: readonly RunStepOnly[];
+  /** The branch's `readOlderWork` reading, as the first wrap-up was given it; none read, keeping the merge, when left out or null. */
+  readonly olderWork?: OlderWorkReading | null;
 }
 
 /** The earlier message, each line quoted and indented under the bullet. */
@@ -118,7 +125,7 @@ export function missingPullRequestBullet(branch: string, previousMessage: string
  * line. The caller stamps it (`start/stamp.ts`), as it does the first.
  */
 export function buildWrapUpRetryPrompt(retry: WrapUpRetryPrompt): string {
-  const first = buildWrapUpPrompt(retry.branch, retry.base, retry.planContent, retry.provider, null, retry.release, retry.lessons, retry.stepOnly);
+  const first = buildWrapUpPrompt(retry.branch, retry.base, retry.planContent, retry.provider, null, retry.release, retry.lessons, retry.stepOnly, retry.olderWork ?? null);
   const [classifierKey, ...rest] = first.split('\n');
   return [
     classifierKey,
@@ -149,6 +156,8 @@ export interface WrapUpRetryRun {
   readonly checkout: string;
   /** The test files red only in a suite step, listed for the pull request body; none when left out. */
   readonly stepOnly?: readonly RunStepOnly[];
+  /** The branch's `readOlderWork` reading, the one `runWrapUp` read once for the first wrap-up; none read, keeping the merge, when left out or null. */
+  readonly olderWork?: OlderWorkReading | null;
   /** The spawner; `spawnClaudeCaptured` when left out. */
   readonly spawn?: CapturingSpawner;
 }
@@ -162,8 +171,9 @@ export interface WrapUpRetryRun {
 export function retryWrapUp(run: WrapUpRetryRun): Promise<string> {
   const { branch, base, planContent, provider, previousMessage } = run;
   const stepOnly = run.stepOnly ?? [];
+  const olderWork = run.olderWork ?? null;
   return runWrapUpSession({
-    buildPrompt: (lessons) => buildWrapUpRetryPrompt({ branch, base, planContent, provider, release: null, lessons, previousMessage, stepOnly }),
+    buildPrompt: (lessons) => buildWrapUpRetryPrompt({ branch, base, planContent, provider, release: null, lessons, previousMessage, stepOnly, olderWork }),
     settingSources: run.settingSources,
     serving: run.serving,
     learning: run.learning,

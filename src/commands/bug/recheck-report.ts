@@ -10,15 +10,26 @@
  * stays `gone`; the text prints it `gone (trigger removed?)`, and its
  * comment says the rerun passes because the trigger was removed, not
  * that the bug is fixed (#1521).
+ *
+ * A bug filed on another platform than the recheck's (`filedOnOf`,
+ * `../../bugs/recheck-verdict.ts`) is a `skipped` row carrying
+ * `filedOn`, the platform it was filed on, and `recheckPlatform`, the
+ * `process.platform` of the recheck, both of which json mode gives as
+ * written; nothing ran for it. The text prints it
+ * `skipped not rechecked here (filed on <platform>)`, read off
+ * `filedOn`, and it gets no comment (#1652).
+ *
  * Pure: nothing here spawns, reads a file or redacts; the caller passes
  * the comment through the record's redaction before it posts it.
  */
-import type { RecheckVerdict } from '../../bugs/recheck-verdict.js';
+import type { Platform, RecheckVerdict } from '../../bugs/recheck-verdict.js';
 import type { RunnableReference } from '../../bugs/test-reference.js';
 import type { IssueTrackerData } from '@open-tomato/rafa-board';
 
-/** What a `gone` row whose trigger was removed prints after its verdict. */
-export const TRIGGER_REMOVED_MARK = '(trigger removed?)';
+import { TRIGGER_REMOVED_MARK } from '../../bugs/recheck-verdict.js';
+
+/** What a `gone` row whose trigger was removed prints after its verdict; defined in `../../bugs/recheck-verdict.ts` so the pit stop reads it too. */
+export { TRIGGER_REMOVED_MARK };
 
 /** The indent of the reproduce text under a `manual` row. */
 const REPRODUCE_INDENT = '    ';
@@ -42,6 +53,10 @@ export interface RecheckRow {
   readonly commented: boolean;
   /** Set on a `gone` row whose bug body holds a `## Trigger removed` section, left out otherwise. */
   readonly triggerRemoved?: true;
+  /** Set on a `skipped` row of a bug filed on another platform than the recheck's: the platform it was filed on. */
+  readonly filedOn?: Platform;
+  /** Set beside {@link RecheckRow.filedOn}: the platform the recheck ran on. */
+  readonly recheckPlatform?: Platform;
 }
 
 /** What a recheck answers, as json mode gives it. */
@@ -64,6 +79,11 @@ export function referenceText(reference: Pick<RunnableReference, 'file' | 'patte
     : `${reference.file} -t "${reference.pattern}"`;
 }
 
+/** The reason of a row whose bug was filed on `filedOn`, not the recheck's platform. */
+export function notRecheckedHere(filedOn: Platform): string {
+  return `not rechecked here (filed on ${filedOn})`;
+}
+
 /** The count note of a row: failed runs on `flaky`, passed runs on `gone`, else empty. */
 function runsNote(row: RecheckRow): string {
   if (row.verdict === 'flaky') return ` (${row.failedRuns ?? 0} of ${row.runs} runs failed)`;
@@ -73,7 +93,10 @@ function runsNote(row: RecheckRow): string {
 
 /** The line or lines of one row. */
 function rowLines(row: RecheckRow): string[] {
-  const detail = row.reason ?? (row.reference === null
+  const reason = row.filedOn === undefined
+    ? row.reason
+    : notRecheckedHere(row.filedOn);
+  const detail = reason ?? (row.reference === null
     ? null
     : referenceText(row.reference));
   const verdict = row.triggerRemoved === true

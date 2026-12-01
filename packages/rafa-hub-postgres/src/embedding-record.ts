@@ -35,11 +35,18 @@
  *
  * ## Another record
  *
- * A hub opened under another record than the one stored re-embeds the
- * project (`reembed-job.ts`): its build is made under the configured
- * record and, in the transaction that swaps it in, writes it over the
- * stored one with {@link replaceEmbeddingRecord}, so the record and the
- * vectors the serving build holds change in one commit.
+ * A hub opened under another record than the one a served project's
+ * metadata holds re-embeds that project (`reembed-job.ts`), every served
+ * project whose schema is there at open each in a job of its own, as it
+ * does one whose serving build holds no vectors: its build is made under
+ * the configured record and, in the transaction that swaps it in, writes
+ * it over the stored one, or where none is stored, with
+ * {@link replaceEmbeddingRecord}, so the record and the vectors the
+ * serving build holds change in one commit. A rebuild of such a project
+ * waits for its job, so it is not refused with
+ * {@link EmbeddingRecordMismatch}; the refusal stays for a vector write
+ * the open did not see coming, such as another hub's on the same
+ * database under another record.
  *
  * The rebuild's `SHARE ROW EXCLUSIVE` lock on the serving pointer makes
  * two rebuilds of one project run one after the other, and a rebuild,

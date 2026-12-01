@@ -82,7 +82,6 @@ import {
   BOARD_LABELS,
   boardChanged,
   boardRefusals,
-  LABEL_LIST_LIMIT,
   missingBoardLabels,
   ROADMAP_LABEL,
   roadmapIssueBody,
@@ -142,6 +141,9 @@ interface FakeOptions {
   readonly createdUrl?: string;
 }
 
+/** The route of the one paginated call that reads every label. */
+const LABELS_ROUTE = 'api repos/{owner}/{repo}/labels?per_page=100';
+
 /** A `gh` runner over one imaginary repository; see the module note. */
 function fakeBoard(options: FakeOptions = {}): {
   run: GhRunner;
@@ -164,9 +166,7 @@ function fakeBoard(options: FakeOptions = {}): {
 
     const ok = (stdout: string): Promise<GhResult> => Promise.resolve({ ok: true, stdout, stderr: '' });
 
-    if (route === 'label list') {
-      return ok(JSON.stringify(labels.map((name) => ({ name }))));
-    }
+    if (route === LABELS_ROUTE) return ok(labels.map((name) => `${name}\n`).join(''));
     if (route === 'label create') {
       const name = args[2] ?? '';
       if (labels.includes(name)) {
@@ -217,8 +217,8 @@ function fakeBoard(options: FakeOptions = {}): {
   };
 }
 
-/** The `gh label list` arguments every run opens with. */
-const LABEL_LIST_CALL = ['label', 'list', '--limit', String(LABEL_LIST_LIMIT), '--json', 'name'];
+/** The paginated `gh api` arguments every run opens with, reading every label. */
+const LABEL_LIST_CALL = ['api', 'repos/{owner}/{repo}/labels?per_page=100', '--paginate', '--jq', '.[].name'];
 
 /** Every call of `calls` whose first two words are `route`. */
 function callsTo(calls: readonly (readonly string[])[], route: string): readonly (readonly string[])[] {
@@ -293,7 +293,7 @@ describe('setUpLabels', () => {
       ['rafa:claimed', 'created'],
       ['rafa:in-development', 'created'],
     ]);
-    expect(callsTo(gh.calls(), 'label list')).toEqual([LABEL_LIST_CALL]);
+    expect(callsTo(gh.calls(), LABELS_ROUTE)).toEqual([LABEL_LIST_CALL]);
     expect(callsTo(gh.calls(), 'label create').map((args) => args[2])).toEqual([
       'type:spec',
       'spec:ready',
@@ -336,13 +336,13 @@ describe('setUpLabels', () => {
   });
 
   it('refuses every label when the list could not be read, and creates none', async () => {
-    const gh = fakeBoard({ fails: { 'label list': 'gh: HTTP 401' } });
+    const gh = fakeBoard({ fails: { [LABELS_ROUTE]: 'gh: HTTP 401' } });
 
     const parts = await setUpLabels(gh.run);
 
     expect(parts).toHaveLength(BOARD_LABELS.length);
     expect(parts.every((part) => part.outcome === 'refused')).toBe(true);
-    expect(parts[0]?.detail).toContain('gh label list --limit');
+    expect(parts[0]?.detail).toContain('gh api repos/{owner}/{repo}/labels');
     expect(parts[0]?.detail).toContain('HTTP 401');
     expect(callsTo(gh.calls(), 'label create')).toEqual([]);
   });
@@ -357,16 +357,17 @@ describe('setUpLabels', () => {
     expect(callsTo(gh.calls(), 'label create')).toHaveLength(BOARD_LABELS.length);
   });
 
-  it('refuses every label when the list answered something that is not JSON', async () => {
+  it('reads one label a line, with or without a closing newline, and skips a blank line', async () => {
     const gh = fakeBoard();
-    const broken: GhRunner = (args) => args[0] === 'label'
-      ? Promise.resolve({ ok: true, stdout: 'not json', stderr: '' })
+    const listing: GhRunner = (args) => args[0] === 'api'
+      ? Promise.resolve({ ok: true, stdout: 'type:spec\n\nTYPE:BUG\nneeds-triage', stderr: '' })
       : gh.run(args);
 
-    const parts = await setUpLabels(broken);
+    const parts = await setUpLabels(listing);
 
-    expect(parts.every((part) => part.outcome === 'refused')).toBe(true);
-    expect(parts[0]?.detail).toContain('wrote output that is not JSON');
+    expect(parts.filter((part) => part.outcome === 'present').map((part) => part.name))
+      .toEqual(['type:spec', 'type:bug', 'needs-triage']);
+    expect(callsTo(gh.calls(), 'label create')).toHaveLength(BOARD_LABELS.length - 3);
   });
 });
 
@@ -774,9 +775,28 @@ describe('setUpBoard', () => {
     expect(callsTo(plain.calls(), 'issue create')[0]?.at(-1)).toContain('the branch `feat/rafa-<n>-<slug>`');
   });
 
+  it('writes nothing for type:debt held at index 120 of 122 labels (#1702)', async () => {
+    const others = BOARD_LABELS.map((label) => label.name).filter((name) => name !== 'type:debt');
+    const filler = Array.from({ length: 120 - others.length }, (_, index) => `area:filler-${String(index)}`);
+    const labels = [...others, ...filler, 'type:debt', 'area:last'];
+    const root = freshRoot('board-many-labels');
+    const gh = fakeBoard({ labels });
+    await setUpBoard({ gh: gh.run, root });
+    const before = gh.calls().length;
+
+    const report = await setUpBoard({ gh: gh.run, root });
+
+    expect([labels.length, labels.indexOf('type:debt')]).toEqual([122, 120]);
+    expect(partNamed(report.parts, 'type:debt')).toMatchObject({ kind: 'label', outcome: 'present' });
+    expect(boardRefusals(report)).toEqual([]);
+    expect(boardChanged(report)).toBe(false);
+    expect(gh.calls().slice(before)).toEqual([LABEL_LIST_CALL]);
+    expect(gh.labels()).toEqual(labels);
+  });
+
   it('carries on past a part it refuses and reports the rest', async () => {
     const root = freshRoot('board-partial');
-    const gh = fakeBoard({ fails: { 'label list': 'gh: HTTP 401' } });
+    const gh = fakeBoard({ fails: { [LABELS_ROUTE]: 'gh: HTTP 401' } });
 
     const report = await setUpBoard({ gh: gh.run, root });
 

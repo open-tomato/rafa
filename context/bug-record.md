@@ -243,12 +243,19 @@ inside the value is `manual`, with the reason "a shell character $
 inside the -t value": a shell would expand it, so the value would not
 mean what it says.
 
-Two gates come before a run. The reference's shape and boundary: its
+Three gates come before a run. The reference's shape and boundary: its
 file is resolved against the checkout's root, by real path, so a
 symlink out is outside too. Outside is `manual`; a file that is not
-there is `stale`. The author's trust: read for a runnable bug only,
-and never on the `local` tracker, which holds no accounts. The author
-is `editable(ref)`'s, weighed once per login by `readBoardTrust`. An
+there is `stale`. The platform (#1652): a bug whose Environment or
+title names only platforms other than the recheck's (`macOS`, `OS X`
+or `darwin`; `Linux`; `Windows` or `win32`, as whole words) is
+`skipped`, printed `skipped not rechecked here (filed on <platform>)`
+with the platform as `process.platform` spells it; `--output=json`
+carries it as `filedOn` beside the recheck's own as `recheckPlatform`,
+no author is read and nothing runs. A bug naming none, or naming the
+recheck's own, goes on. The author's trust: read for a runnable bug
+only, and never on the `local` tracker, which holds no accounts. The
+author is `editable(ref)`'s, weighed once per login by `readBoardTrust`. An
 untrusted author is `skipped`, with "opened by <login>, " and the
 reason from `trustRefusalClause`; nothing runs for it, and the rest of
 a sweep still runs.
@@ -277,9 +284,9 @@ the row's `triggerRemoved: true`, which `--output=json` carries, and a
 row of any other verdict is never marked. Such a bug stays open.
 
 Runs go in the directory rafa runs in, so a machine-dependent test can
-read `gone` here and fail elsewhere. The report names where it ran, and
-`--comment` names the rafa version and the short commit, with
-`-dirty` when the checkout has changes.
+read `gone` here and fail elsewhere when its bug names no platform.
+The report names where it ran, and `--comment` names the rafa version
+and the short commit, with `-dirty` when the checkout has changes.
 
 `--comment` writes only on `gone` and `flaky`, one line through the
 record's redaction, and never closes a bug. A `gone` comment reads

@@ -157,10 +157,10 @@ function plantedGh(planted: Planted = {}): PlantedGh {
         ? failed('error connecting to api.github.com')
         : ok(JSON.stringify(LISTING)));
     }
-    if (noun === 'label' && verb === 'list') {
+    if (noun === 'api' && verb === 'repos/{owner}/{repo}/labels?per_page=100') {
       return Promise.resolve(planted.failLabelList === true
         ? failed('HTTP 401: Bad credentials')
-        : ok(JSON.stringify((planted.labels ?? ['type:epic', 'epic:alpha']).map((name) => ({ name })))));
+        : ok((planted.labels ?? ['type:epic', 'epic:alpha']).map((name) => `${name}\n`).join('')));
     }
     if (noun === 'label' && verb === 'create') {
       return Promise.resolve(planted.failLabelCreate === true

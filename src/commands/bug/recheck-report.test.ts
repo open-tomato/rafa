@@ -2,7 +2,7 @@ import type { RecheckReport, RecheckRow } from './recheck-report.js';
 
 import { describe, expect, test } from 'bun:test';
 
-import { recheckComment, renderRecheck } from './recheck-report.js';
+import { notRecheckedHere, recheckComment, renderRecheck } from './recheck-report.js';
 
 const ROW: RecheckRow = {
   issue: 7,
@@ -102,5 +102,35 @@ describe('a removed trigger (#1521)', () => {
     const row: RecheckRow = { ...ROW, triggerRemoved: true };
     expect(JSON.parse(JSON.stringify(report([row]))).rows[0].triggerRemoved).toBe(true);
     expect(JSON.parse(JSON.stringify(report([ROW]))).rows[0]).not.toHaveProperty('triggerRemoved');
+  });
+});
+
+describe('a bug filed on another platform (#1652)', () => {
+  /** A macOS-only bug's row, as the judge gives it on Linux. */
+  const FILED: RecheckRow = {
+    ...ROW,
+    verdict: 'skipped',
+    runs: 0,
+    reason: 'not rechecked here (filed on darwin)',
+    filedOn: 'darwin',
+    recheckPlatform: 'linux',
+  };
+
+  test('prints not rechecked here, naming the platform it was filed on', () => {
+    expect(renderRecheck(report([FILED])).split('\n')[1]).toBe('#7 skipped not rechecked here (filed on darwin)');
+    // Read off the field, so a row whose reason was lost still says it.
+    expect(renderRecheck(report([{ ...FILED, reason: null }])).split('\n')[1]).toBe('#7 skipped not rechecked here (filed on darwin)');
+    expect(notRecheckedHere('win32')).toBe('not rechecked here (filed on win32)');
+  });
+
+  test('posts no comment on it', () => {
+    expect(recheckComment(FILED, report([FILED]))).toBeNull();
+  });
+
+  test('json mode carries both platforms, and a row read here carries neither', () => {
+    const rows = JSON.parse(JSON.stringify(report([FILED, ROW]))).rows;
+    expect(rows[0]).toMatchObject({ verdict: 'skipped', filedOn: 'darwin', recheckPlatform: 'linux' });
+    expect(rows[1]).not.toHaveProperty('filedOn');
+    expect(rows[1]).not.toHaveProperty('recheckPlatform');
   });
 });

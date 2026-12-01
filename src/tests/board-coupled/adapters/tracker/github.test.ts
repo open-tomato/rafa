@@ -446,7 +446,7 @@ describe('preflight', () => {
 });
 
 describe('reading an issue', () => {
-  it('reads every field back, taking the url gh wrote and the opt of the ref', async () => {
+  it('reads every field back, taking the url gh wrote, the opt of the ref and every label in its order', async () => {
     const { tracker } = overFake();
     const created = await tracker.create(draftFixture({ opt: 260, blockedBy: [12] }));
 
@@ -457,6 +457,7 @@ describe('reading an issue', () => {
       project: null,
       ref: { ...created, opt: 7, url: ISSUE_1_URL },
       state: 'todo',
+      labels: ['module:auth', 'type:bug', 'blocked-by:OPT-12', 'priority:urgent'],
     });
   });
 

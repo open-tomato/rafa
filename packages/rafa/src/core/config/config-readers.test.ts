@@ -24,6 +24,8 @@ import {
   routeTable,
   tierPins,
   trackerKind,
+  waitDuration,
+  waitDurationMs,
 } from './config-readers.js';
 import { flag, text } from './config-sections.js';
 
@@ -221,6 +223,34 @@ describe('branchTemplate', () => {
     expect(BRANCH_STUB).toBe('{stub}');
     expect(DEFAULT_BRANCH_TEMPLATE).toBe('feat/{stub}');
     expect(isBranchTemplate(DEFAULT_BRANCH_TEMPLATE)).toBe(true);
+  });
+});
+
+describe('waitDuration', () => {
+  /** Where every duration case reads its value. */
+  const at: ValueAt = { label: 'F: stretch.checksWait', key: 'stretch.checksWait' };
+
+  /** The refusal's tail, spelled. */
+  const EXPECTED = 'expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h';
+
+  it('accepts whole seconds, minutes and hours, kept as written, and answers their milliseconds', () => {
+    for (const [written, ms] of [['90s', 90_000], ['20m', 1_200_000], ['40m', 2_400_000], ['1h', 3_600_000]] as const) {
+      expect(waitDuration(written, at)).toEqual({ value: written, problems: [], extras: [] });
+      expect(waitDurationMs(written)).toBe(ms);
+    }
+  });
+
+  it('refuses a zero, a fraction, a missing or unknown unit, and a spaced or compound value, naming it', () => {
+    for (const written of ['0m', '1.5m', '20', '20 m', '20M', '20ms', '1h30m', ' 20m', '-5m', '']) {
+      expect(waitDuration(written, at).problems).toEqual([`F: stretch.checksWait is ${JSON.stringify(written)}, ${EXPECTED}`]);
+      expect(waitDurationMs(written)).toBeNull();
+    }
+  });
+
+  it('refuses a number, null and a duration whose milliseconds are no safe integer', () => {
+    expect(waitDuration(20, at).problems).toEqual([`F: stretch.checksWait is 20, ${EXPECTED}`]);
+    expect(waitDuration(null, at).value).toBeUndefined();
+    expect(waitDurationMs(`${'9'.repeat(16)}h`)).toBeNull();
   });
 });
 

@@ -182,6 +182,17 @@
  * sending nothing with `board.project.number` unset. Its lines are
  * warnings, and like the tick it never changes the exit code.
  *
+ * ## The stage labels
+ *
+ * Straight after the roadmap tick, and for the same reason it comes
+ * before the clean-up, the issue whose claim branch was merged loses
+ * `rafa:in-development` and `rafa:claimed` (`./merge-labels.ts`,
+ * `open-tomato/rafa#872`): typed by hand or run as a step of `rafa
+ * next`, a merge takes them off once. A head branch that is no claim
+ * branch under `naming.branch` sends nothing, and a label the board
+ * would not take off is one warning line that leaves the exit code
+ * alone.
+ *
  * ## The ending, on a merge that went through
  *
  * Last of all, after the follow-ups, the command names the one
@@ -235,6 +246,7 @@ import { recordPlanCi } from '@open-tomato/rafa/store/plan-ci';
 import {
   closedIssuesIn,
   commandRetrySeams,
+  createGhIssueBoard,
   createGhRunner,
   epicTickSentence,
   tickSentence,
@@ -251,6 +263,7 @@ import { PR_MERGE_DECLARATION } from './declarations.js';
 import { cleanUpAfterMerge, INDENT, reportFollowUps } from './merge-cleanup.js';
 import { freedAfterMerge } from './merge-freed.js';
 import { guardBeforeMerge } from './merge-guard.js';
+import { unlabelMergedClaim } from './merge-labels.js';
 import { refreshProjectAfterMerge } from './merge-project.js';
 import { refuseFromGit } from './merge-refuse.js';
 import { noBoardListsLine, tickRoadmapAfterMerge } from './merge-tick.js';
@@ -640,6 +653,12 @@ export async function runMerge(context: RafaContext, seams: MergeSeams): Promise
   };
   const commentUrl = await commentIfUnchecked(pr.pulls, detail.number, answer.unchecked, { info, warn });
   const roadmapTicks = await reportTick(context, pr, seams, detail);
+  await unlabelMergedClaim({
+    headRefName: detail.headRefName,
+    branchTemplate: pr.branchTemplate,
+    board: createGhIssueBoard({ gh: openGh(pr, seams) }),
+    warn,
+  });
 
   const { steps, kept } = cleanUpAfterMerge(git, detail, { base: pr.base, keep: pr.cleanupKeep, keepBranch }, { info, warn });
   const board = await reportAfterCleanUp(context, pr, seams, detail);

@@ -131,6 +131,14 @@
  * `hop` or `home` state carrying no step of its own action is a defect
  * of the row and throws, naming the state.
  *
+ * ## After a merge: the stage labels
+ *
+ * `merge` and `merge-unchecked` run `pr merge`'s own function, which
+ * takes `rafa:in-development` and `rafa:claimed` off the issue whose
+ * claim branch it merged (`packages/rafa-pr/src/commands/pr/merge-labels.ts`,
+ * `open-tomato/rafa#872`). Nothing here writes a label, so a merge made
+ * through `rafa next` and one typed by hand send the removal once each.
+ *
  * ## The context an action runs with
  *
  * {@link runAction} builds one off the caller's: the same output, output

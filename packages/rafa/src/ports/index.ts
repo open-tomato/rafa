@@ -298,6 +298,13 @@ export interface IssueDraft {
 export interface Issue extends IssueDraft {
   ref: IssueRef;
   state: IssueState;
+  /**
+   * rafa's own field, absent from the source: every label the issue
+   * carries, in the order the tracker gave them, as the `github`
+   * adapter's `get` reads them in the one `gh issue view` it already
+   * makes. Absent where a tracker holds no labels, as `local` does.
+   */
+  labels?: readonly string[];
 }
 
 /** What `find` narrows by; an absent field narrows by nothing. */
