@@ -17,11 +17,18 @@
  * built under `none` holding no `gh pr` (#977), with the `gh` prompt as
  * its control.
  *
+ * A group covers the branch's older-work reading (#1696, #1712), which
+ * `runWrapUp` reads once and hands the retry through `deliverySeamsIn`:
+ * an `older-work` reading renders a retry prompt with no `git merge`
+ * and the recut line, an `own-only` one the merge bullet, and the
+ * retry with no reading, which keeps the merge, is the control.
+ *
  * `retryWrapUp` is driven through a stand-in spawner with no learning
  * and no serving, so no session, git or `gh` is reached: the cases read
  * the prompt it spawned, the directory it spawned in, and the message it
  * answered.
  */
+import type { ClaimCatchUpReading, OlderWorkReading } from './claim-catch-up.js';
 import type { CapturedSpawnOptions } from '@open-tomato/rafa/core/loop';
 import type { ReleaseSkipped } from '@open-tomato/rafa-release/release/prepare';
 
@@ -30,6 +37,7 @@ import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { classifyPromptContent } from '@open-tomato/rafa-effort/effort/classify';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
+import { recutLine } from './preflight-claim.js';
 import { withStamp } from './stamp.js';
 import { runStepOnlyOf, STEP_ONLY_HEADING, stepOnlySection } from './step-only-report.js';
 import { buildWrapUpRetryPrompt, missingPullRequestBullet, retryWrapUp } from './wrap-up-retry.js';
@@ -235,6 +243,67 @@ describe('the retry wrap-up prompt\'s files red only in a suite step', () => {
   });
 });
 
+/** The branch as `readClaimCatchUp` reads it: behind its base, an older stretch's commit and a task commit on it. */
+const BEHIND: Extract<ClaimCatchUpReading, { kind: 'behind' }> = {
+  kind: 'behind',
+  branch: BRANCH,
+  base: BASE,
+  behind: 3,
+  ahead: 3,
+  mergeBase: 'a'.repeat(40),
+  baseTip: 'b'.repeat(40),
+  workCommits: 2,
+  firstWork: { sha: 'e'.repeat(40), subject: 'rafa-579: the task' },
+  claimCommits: ['d'.repeat(40)],
+};
+
+/** A branch with an older stretch's commit below the run's claim commit (#1696). */
+const OLDER_WORK: OlderWorkReading = { kind: 'older-work', branch: BRANCH, base: BASE, claimCommit: 'd'.repeat(40), olderWork: 1, catchUp: BEHIND };
+
+/** A branch holding only the run's own task commits above its claim commit (#1712). */
+const OWN_ONLY: OlderWorkReading = { kind: 'own-only', branch: BRANCH, base: BASE, claimCommit: 'd'.repeat(40) };
+
+/** The merge bullet every wrap-up prompt carries unless its branch holds older work. */
+const MERGE_BULLET = `* BEFORE pushing, bring the branch up to date with the base: \`git fetch origin ${BASE}\` then \`git merge origin/${BASE}\`.`;
+
+/** The retry prompt over {@link MESSAGE} and the older-work reading `olderWork`. */
+function retryOver(olderWork: OlderWorkReading): string {
+  return buildWrapUpRetryPrompt({ branch: BRANCH, base: BASE, planContent: PLAN, provider: 'gh', release: null, lessons: [], previousMessage: MESSAGE, olderWork });
+}
+
+describe('the retry wrap-up prompt over the branch\'s older-work reading (#1696, #1712)', () => {
+  test('names no `git merge` for an older-work branch, and names the recut line once', () => {
+    const retry = retryOver(OLDER_WORK);
+
+    expect(retry).not.toContain('git merge');
+    expect(retry).toContain('* Do NOT merge `origin/integration` into this branch');
+    expect(retry.split('\n').filter((line) => line.includes(recutLine(BEHIND)))).toHaveLength(1);
+    expect(retry.split('\n')[1]).toStartWith('* The pull request is MISSING.');
+
+    // The control: the same retry with no reading names the merge, so
+    // the absence above is the reading's.
+    expect(retryPrompt()).toContain(MERGE_BULLET);
+  });
+
+  test('keeps the merge bullet for an own-only branch, the retry byte for byte the one with no reading', () => {
+    const retry = retryOver(OWN_ONLY);
+
+    expect(retry).toContain(MERGE_BULLET);
+    expect(retry).not.toContain('Do NOT merge');
+    expect(retry).toBe(retryPrompt());
+  });
+
+  test('is the first wrap-up prompt over the same reading with the bullet inserted', () => {
+    for (const reading of [OLDER_WORK, OWN_ONLY]) {
+      const first = buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], reading);
+      const retryLines = retryOver(reading).split('\n');
+      const bullet = missingPullRequestBullet(BRANCH, MESSAGE);
+
+      expect([retryLines[0], ...retryLines.slice(1 + bullet.length)].join('\n')).toBe(first);
+    }
+  });
+});
+
 /** What one stand-in spawn was handed. */
 interface Spawned {
   readonly prompt: string;
@@ -256,9 +325,12 @@ describe('retryWrapUp', () => {
   });
 
   /** One retry over a stand-in spawner answering `exitCode` and `stdout`. */
-  async function retryWith(exitCode: number, stdout: string): Promise<{ readonly answer: string; readonly spawned: readonly Spawned[] }> {
+  async function retryWith(exitCode: number, stdout: string, olderWork?: OlderWorkReading): Promise<{ readonly answer: string; readonly spawned: readonly Spawned[] }> {
     const spawned: Spawned[] = [];
     const answer = await retryWrapUp({
+      ...(olderWork === undefined
+        ? {}
+        : { olderWork }),
       previousMessage: MESSAGE,
       branch: BRANCH,
       base: BASE,
@@ -286,6 +358,17 @@ describe('retryWrapUp', () => {
     expect(spawned[0]?.prompt).toBe(withStamp(retryPrompt()));
     expect(spawned[0]?.prompt).toContain('  > Merged origin/main and pushed the branch.');
     expect(spawned[0]?.prompt).toContain('`gh pr create --base integration`');
+  });
+
+  test('spawns the prompt over the older-work reading it is handed, with no `git merge`', async () => {
+    const { spawned } = await retryWith(0, 'Opened #601.', OLDER_WORK);
+
+    expect(spawned[0]?.prompt).toBe(withStamp(retryOver(OLDER_WORK)));
+    expect(spawned[0]?.prompt).not.toContain('git merge');
+
+    // The control: an own-only reading reaches the session with the merge.
+    const own = await retryWith(0, 'Opened #601.', OWN_ONLY);
+    expect(own.spawned[0]?.prompt).toContain(MERGE_BULLET);
   });
 
   test('answers its own final message, so the next retry quotes this one', async () => {

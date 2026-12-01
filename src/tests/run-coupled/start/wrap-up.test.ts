@@ -24,10 +24,17 @@
  * `toContain` from passing on a prompt that emits every bullet
  * unconditionally.
  *
- * A group covers the branch's catch-up reading (#1696): a `behind`
- * reading gets one bullet naming the recut line and no `git merge`; a
- * claims-only one, and every other, today's prompt byte for byte. A
- * `preserveProgress` case reads a scratch branch behind `origin/main`.
+ * A group covers the branch's older-work reading (#1696, #1712): an
+ * `older-work` reading gets one bullet naming the recut line and no
+ * `git merge`; `own-only`, `no-claim` and every other reading, today's
+ * prompt byte for byte. A group of its own renders the prompt over
+ * `readOlderWork`'s reading of three fixture branches cut from a `main`
+ * that moves after them, in a scratch repository with a bare `origin`:
+ * this store's claim then two task commits (own-only, merged), an older
+ * stretch's commit below the claim (older-work, not merged) and plain
+ * task commits alone (no-claim, merged). A `preserveProgress` case
+ * holds that the session's prompt follows the reading its caller hands
+ * in, and that it reads no git of its own.
  *
  * A group of its own covers the base the create bullet names: the
  * run's base as `runWrapUp` resolves it, read here through the same
@@ -89,12 +96,16 @@ import type { Learning } from '@open-tomato/rafa/ports';
 import type { InstinctRecord } from '@open-tomato/rafa-inventory/learning/index';
 import type { GitRunner } from '@open-tomato/rafa-pr/pr/index';
 import type { ReleasePrepared, ReleaseSkipped } from '@open-tomato/rafa-release/release/prepare';
-import type { ClaimCatchUpReading } from '@open-tomato/rafa-run/start/claim-catch-up';
+import type { ClaimCatchUpReading, DeviceClaimStores, OlderWorkReading } from '@open-tomato/rafa-run/start/claim-catch-up';
 import type { WrapUpLearning } from '@open-tomato/rafa-run/start/wrap-up';
 
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { createAdapterRegistry, PORT_VERSIONS } from '@open-tomato/rafa/core/adapters';
 import { setActiveOutput } from '@open-tomato/rafa/core/output';
@@ -103,8 +114,9 @@ import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { classifyPromptContent } from '@open-tomato/rafa-effort/effort/classify';
 import { actionHash } from '@open-tomato/rafa-inventory/learning/index';
 import { mechanicalConflictBullet } from '@open-tomato/rafa-pr/pr/conflict-sentence';
-import { createGhPullRequests } from '@open-tomato/rafa-pr/pr/index';
+import { createGhPullRequests, createGitRunner } from '@open-tomato/rafa-pr/pr/index';
 import { resolveBaseBranch } from '@open-tomato/rafa-run/cleanup/index';
+import { readClaimCatchUp, readOlderWork } from '@open-tomato/rafa-run/start/claim-catch-up';
 import { recutLine } from '@open-tomato/rafa-run/start/preflight-claim';
 import { parsePromoted } from '@open-tomato/rafa-run/start/promoted';
 import { NO_PROVIDER_REASON } from '@open-tomato/rafa-run/start/promoted-check';
@@ -315,28 +327,39 @@ describe('the wrap-up prompt\'s sync and lockfile bullets', () => {
 });
 
 /** Where the run's branch stands against `origin/integration`, as `readClaimCatchUp` reads it. */
-const STANDING = { branch: BRANCH, base: BASE, behind: 3, ahead: 2, mergeBase: 'a'.repeat(40), baseTip: 'b'.repeat(40) };
+const STANDING = { branch: BRANCH, base: BASE, behind: 3, ahead: 3, mergeBase: 'a'.repeat(40), baseTip: 'b'.repeat(40) };
 
-/** A claim branch behind its base with an older stretch's commit on it (#1696). */
+/** The same branch as `readClaimCatchUp` reads it: behind, an older stretch's commit and a task commit on it. */
 const BEHIND: Extract<ClaimCatchUpReading, { kind: 'behind' }> = {
   kind: 'behind',
   ...STANDING,
-  workCommits: 1,
-  firstWork: { sha: 'c'.repeat(40), subject: 'feat: an older stretch' },
+  workCommits: 2,
+  firstWork: { sha: 'e'.repeat(40), subject: 'rafa-1713: the task' },
   claimCommits: ['d'.repeat(40)],
 };
 
-/** The readings the runner's own catch-up does not refuse: claims only first. */
-const NOT_BEHIND: readonly ClaimCatchUpReading[] = [
-  { kind: 'catch-up', ...STANDING },
+/** A branch behind its base with an older stretch's commit below the run's claim commit (#1696). */
+const OLDER_WORK: Extract<OlderWorkReading, { kind: 'older-work' }> = {
+  kind: 'older-work',
+  branch: BRANCH,
+  base: BASE,
+  claimCommit: 'd'.repeat(40),
+  olderWork: 1,
+  catchUp: BEHIND,
+};
+
+/** The readings that keep the merge: the run's own task commits above its claim first (#1712). */
+const NO_OLDER_WORK: readonly OlderWorkReading[] = [
+  { kind: 'own-only', branch: BRANCH, base: BASE, claimCommit: 'd'.repeat(40) },
+  { kind: 'no-claim', branch: BRANCH, base: BASE },
   { kind: 'current', branch: BRANCH, base: BASE },
   { kind: 'unreadable', branch: BRANCH, base: BASE, reason: 'origin/integration is not known here' },
 ];
 
-describe('the wrap-up prompt over the claim branch\'s catch-up reading (#1696)', () => {
-  test('names no `git merge` for a behind branch, and names the recut line once', () => {
+describe('the wrap-up prompt over the branch\'s older-work reading (#1696, #1712)', () => {
+  test('names no `git merge` for an older-work branch, and names the recut line once', () => {
     for (const provider of ['gh', 'none'] as const) {
-      const prompt = buildWrapUpPrompt(BRANCH, BASE, PLAN, provider, null, null, [], [], BEHIND);
+      const prompt = buildWrapUpPrompt(BRANCH, BASE, PLAN, provider, null, null, [], [], OLDER_WORK);
 
       expect(prompt).not.toContain('git merge');
       expect(prompt).not.toContain(mechanicalConflictBullet());
@@ -349,24 +372,138 @@ describe('the wrap-up prompt over the claim branch\'s catch-up reading (#1696)',
     expect(buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null)).toContain('`git merge origin/integration`');
   });
 
-  test('puts one bullet where the merge, conflict and lockfile bullets stood', () => {
+  test('puts one bullet where the merge, conflict and lockfile bullets stood, counting the commits below the claim', () => {
     const today = buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null).split('\n');
-    const behind = buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], BEHIND).split('\n');
+    const older = buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], OLDER_WORK).split('\n');
     const at = today.findIndex((line) => line.startsWith('* BEFORE pushing'));
-    const bullet = behind[at] ?? '';
+    const bullet = older[at] ?? '';
 
-    expect(behind).toEqual([...today.slice(0, at), bullet, ...today.slice(at + 3)]);
+    expect(older).toEqual([...today.slice(0, at), bullet, ...today.slice(at + 3)]);
     expect(bullet).toStartWith('* Do NOT merge `origin/integration` into this branch');
+    expect(bullet).toContain(`${BRANCH} is behind \`origin/integration\` and 1 commit below this run's claim commit is not a claim, an older stretch's work`);
+
+    // The control: two older commits are counted as two, and the
+    // reading's own count, not the behind reading's, is the one named.
+    const two = buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], { ...OLDER_WORK, olderWork: 2 });
+    expect(two).toContain('and 2 commits below this run\'s claim commit are not claims, an older stretch\'s work');
+    expect(bullet).not.toContain(`${String(BEHIND.workCommits)} commits below`);
   });
 
-  test('keeps today\'s bullets word for word for a claims-only branch and every other reading', () => {
+  test('keeps today\'s bullets word for word for an own-only branch and every other reading', () => {
     const today = buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null);
 
     expect(sha256(today)).toBe(GH_CREATE_PROMPT_SHA);
-    for (const reading of NOT_BEHIND) {
+    for (const reading of NO_OLDER_WORK) {
       expect(buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], reading)).toBe(today);
     }
-    expect(buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], NOT_BEHIND[0])).toContain('* BEFORE pushing, bring the branch up to date with the base: `git fetch origin integration` then `git merge origin/integration`.');
+    expect(buildWrapUpPrompt(BRANCH, BASE, PLAN, 'gh', null, null, [], [], NO_OLDER_WORK[0])).toContain('* BEFORE pushing, bring the branch up to date with the base: `git fetch origin integration` then `git merge origin/integration`.');
+  });
+});
+
+describe('the wrap-up prompt over readOlderWork\'s reading of fixture branches', () => {
+  /** This device's store ids, as `runWrapUp` hands them to `readOlderWork`. */
+  const DEVICE: NonNullable<DeviceClaimStores> = { storeId: 'store-this', replacedIds: [] };
+
+  let scratch = '';
+  let project = '';
+  let cut = 0;
+
+  /** Runs git in the project with a fixed identity, under `LC_ALL=C`, and answers its trimmed stdout. */
+  const run = (args: readonly string[]): string => execFileSync(
+    'git',
+    ['-c', 'user.name=rafa', '-c', 'user.email=rafa@example.invalid', ...args],
+    { cwd: project, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } },
+  ).trim();
+
+  /** Commits an empty plain commit, a task's or an older stretch's. */
+  const work = (subject: string): void => {
+    run(['commit', '-q', '--allow-empty', '-m', subject]);
+  };
+
+  /** Commits an empty claim commit of this store with the real subject and trailers. */
+  const claim = (): void => {
+    run(['commit', '-q', '--allow-empty', '-m', 'claim(rafa-1713): claim', '-m', `Rafa-Claim: claim\nRafa-Claim-Store: ${DEVICE.storeId}`]);
+  };
+
+  /** Cuts a new branch from `main`, runs `build` on it, then moves `origin/main` on by one commit. */
+  const branchOf = (build: () => void): string => {
+    cut += 1;
+    const branch = `feat/rafa-${String(cut)}-fixture`;
+    run(['switch', '-q', '-c', branch, 'main']);
+    build();
+    run(['switch', '-q', 'main']);
+    work(`base moves past ${branch}`);
+    run(['push', '-q', 'origin', 'main']);
+    return branch;
+  };
+
+  /** The reading `runWrapUp` makes of `branch`, and the prompt built over it. */
+  const promptFor = (branch: string): { readonly reading: OlderWorkReading; readonly prompt: string } => {
+    const reading = readOlderWork(createGitRunner(project), branch, 'main', DEVICE);
+    return { reading, prompt: buildWrapUpPrompt(branch, 'main', PLAN, 'gh', null, null, [], [], reading) };
+  };
+
+  beforeAll(() => {
+    scratch = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-wrap-up-older-work-')));
+    const remote = join(scratch, 'remote.git');
+    project = join(scratch, 'project');
+    execFileSync('git', ['init', '-q', '--bare', remote], { stdio: 'pipe' });
+    execFileSync('git', ['init', '-q', '-b', 'main', project], { stdio: 'pipe' });
+    work('one');
+    run(['remote', 'add', 'origin', remote]);
+    run(['push', '-q', 'origin', 'main']);
+  });
+
+  afterAll(() => {
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  test('keeps the merge for this store\'s claim then two task commits, which readClaimCatchUp reads as behind (#1712)', () => {
+    const branch = branchOf(() => {
+      claim();
+      work('rafa-1713: the first task');
+      work('rafa-1713: the second task');
+    });
+
+    const { reading, prompt } = promptFor(branch);
+
+    expect(reading.kind).toBe('own-only');
+    expect(prompt).toContain('`git fetch origin main` then `git merge origin/main`');
+    expect(prompt).not.toContain('* Do NOT merge');
+    // The control: the reading the prompt took before #1712 reads this
+    // branch as behind, the reading that dropped the merge.
+    expect(readClaimCatchUp(createGitRunner(project), branch, 'main')).toMatchObject({ kind: 'behind', workCommits: 2 });
+  });
+
+  test('names no `git merge` for an older stretch\'s commit below the claim, with the no-merge bullet and the recut line', () => {
+    const branch = branchOf(() => {
+      work('rafa-1600: an older stretch\'s work');
+      claim();
+      work('rafa-1713: the task');
+    });
+
+    const { reading, prompt } = promptFor(branch);
+
+    expect(reading.kind).toBe('older-work');
+    if (reading.kind !== 'older-work') return;
+    expect(prompt).not.toContain('git merge');
+    expect(prompt).toContain(`* Do NOT merge \`origin/main\` into this branch, and do not rebase it: ${branch} is behind \`origin/main\` and 1 commit below this run's claim commit is not a claim`);
+    expect(prompt).toContain(recutLine(reading.catchUp));
+    expect(prompt).toContain(`git checkout -B ${branch} origin/main`);
+  });
+
+  test('keeps the merge for plain task commits with no claim commit', () => {
+    const branch = branchOf(() => {
+      work('rafa-1713: the first task');
+      work('rafa-1713: the second task');
+    });
+
+    const { reading, prompt } = promptFor(branch);
+
+    expect(reading.kind).toBe('no-claim');
+    expect(prompt).toContain('`git fetch origin main` then `git merge origin/main`');
+    expect(prompt).not.toContain('* Do NOT merge');
+    expect(readClaimCatchUp(createGitRunner(project), branch, 'main')).toMatchObject({ kind: 'behind', workCommits: 2 });
   });
 });
 
@@ -824,9 +961,16 @@ describe('preserveProgress under the run\'s pull request provider', () => {
   /**
    * One `preserveProgress` under `provider` over a scratch checkout, its
    * session exiting 0 and its lookup answering `before` ahead of the
-   * session and `after` once it has ended.
+   * session and `after` once it has ended, handed `olderWork` as its
+   * caller's reading of the branch when one is given.
    */
-  async function preserveWith(provider: PrProvider, before: number | null, after: number | null, prepare?: (repo: string) => void): Promise<Preserved> {
+  async function preserveWith(
+    provider: PrProvider,
+    before: number | null,
+    after: number | null,
+    prepare?: (repo: string) => void,
+    olderWork?: OlderWorkReading,
+  ): Promise<Preserved> {
     const infos: string[] = [];
     const lookups: string[] = [];
     const prompts: string[] = [];
@@ -839,6 +983,9 @@ describe('preserveProgress under the run\'s pull request provider', () => {
     prepare?.(scratch.repo);
     let ended = false;
     await preserveProgress(PLAN_DONE, ['project'], null, null, null, 'main', scratch.repo, provider, {
+      ...(olderWork === undefined
+        ? {}
+        : { olderWork }),
       lookup: (_checkout, branch) => {
         lookups.push(`${ended
           ? 'after'
@@ -903,20 +1050,35 @@ describe('preserveProgress under the run\'s pull request provider', () => {
     expect(create.prompts[0]).toContain(`* No open PR was found for ${ON_BRANCH}: open one with \`gh pr create --base main\`.`);
   });
 
-  test('hands the session no `git merge` when its branch reads behind `origin/main` (#1696)', async () => {
+  test('hands the session no `git merge` for the older-work reading its caller hands in (#1696, #1712)', async () => {
+    // The scratch checkout has no `origin/main`: a reading made here
+    // would be unreadable and keep the merge, so its absence is the
+    // handed reading's doing.
+    const older = await preserveWith('gh', null, null, undefined, OLDER_WORK);
+
+    expect(older.prompts[0]).not.toContain('git merge');
+    expect(older.prompts[0]).toContain(recutLine(BEHIND));
+
+    // The control: the same seams handed no reading keep the merge.
+    expect((await preserveWith('gh', null, null)).prompts[0]).toContain('`git merge origin/main`');
+  });
+
+  test('reads no git of its own: a branch behind `origin/main` with no reading handed in keeps the merge', async () => {
     const run = (repo: string, ...args: string[]): string => Bun.spawnSync(['git', '-C', repo, ...args]).stdout.toString()
       .trim();
+    let readsBehind = '';
     const behind = await preserveWith('gh', null, null, (repo) => {
       const seed = run(repo, 'rev-parse', 'HEAD');
       run(repo, 'update-ref', 'refs/remotes/origin/main', run(repo, 'commit-tree', `${seed}^{tree}`, '-p', seed, '-m', 'base moved'));
       run(repo, 'commit', '-q', '--allow-empty', '--no-verify', '-m', 'feat: an older stretch');
+      readsBehind = readClaimCatchUp(createGitRunner(repo), ON_BRANCH, 'main').kind;
     });
 
-    expect(behind.prompts[0]).not.toContain('git merge');
-    expect(behind.prompts[0]).toContain(`git checkout -B ${ON_BRANCH} origin/main && git push --force-with-lease origin ${ON_BRANCH}`);
-
-    // The control: the checkout with no `origin/main` reads unreadable and keeps the merge.
-    expect((await preserveWith('gh', null, null)).prompts[0]).toContain('`git merge origin/main`');
+    // The control: the branch reads behind, the reading that once
+    // dropped the merge when `preserveProgress` made it itself.
+    expect(readsBehind).toBe('behind');
+    expect(behind.prompts[0]).toContain('`git merge origin/main`');
+    expect(behind.prompts[0]).not.toContain('* Do NOT merge');
   });
 
   test('leaves both gh lookups and both gh lines as they were', async () => {
