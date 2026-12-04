@@ -73,7 +73,7 @@
     "playwright": "1.65.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "storybook": "^10.6.7",
+    "storybook": "^11.0.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
     "vite": "^8.3.7"
