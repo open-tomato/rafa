@@ -68,6 +68,9 @@ const LOCAL_TEXT = [
   'Type: bug',
   'Module: cli',
   'Priority: needs-triage',
+  'Labels: none',
+  'Stage: none',
+  'Epic: none',
   '',
   'Seen twice.',
 ];
@@ -102,10 +105,28 @@ describe('the lines rafa issue show writes', () => {
       'Priority: high',
       'Project: board',
       'Blocked by: 4, 5',
+      'Labels: none',
+      'Stage: none',
+      'Epic: none',
       '',
       'First line.',
       '',
       'Third line.',
+    ]);
+  });
+
+  it('writes the stage and epic labels on their own lines after every label, in the order the tracker gave them', () => {
+    const issue: Issue = {
+      ...DRAFT,
+      labels: ['epic:gap-sweep', 'type:bug', 'spec:ready', 'rafa:in-plan', 'epic:other'],
+      ref: { opt: 0, kind: 'github', externalId: '12', url: null },
+      state: 'todo',
+    };
+
+    expect(renderIssue('github', issue).slice(7, 10)).toEqual([
+      'Labels: epic:gap-sweep, type:bug, spec:ready, rafa:in-plan, epic:other',
+      'Stage: spec:ready, rafa:in-plan',
+      'Epic: epic:gap-sweep, epic:other',
     ]);
   });
 
@@ -139,7 +160,10 @@ describe('rafa issue show, dispatched', () => {
       ok: true,
       data: {
         tracker: { kind: 'local', degraded: false, fallbackReason: null },
-        issue: JSON.parse(JSON.stringify(await tracker.get({ opt: 0, kind: 'local', externalId: '1', url: null }))) as unknown,
+        issue: {
+          ...JSON.parse(JSON.stringify(await tracker.get({ opt: 0, kind: 'local', externalId: '1', url: null }))) as object,
+          labels: [],
+        },
       },
     });
   });
@@ -162,12 +186,66 @@ describe('rafa issue show, dispatched', () => {
         'Type: bug',
         'Module: cli',
         'Priority: high',
+        'Labels: module:cli, type:bug, priority:high',
+        'Stage: none',
+        'Epic: none',
         '',
         'Seen twice.',
         '',
       ].join('\n'),
       stderr: '',
     });
+  });
+
+  it('prints the labels, a spec:ready and rafa: stage and an epic of a gh fake issue, reading it in one gh call', async () => {
+    const fake = createFakeGh();
+    await createGithubTracker({ gh: fake.run }).create({ ...DRAFT, priority: 'high' });
+    fake.update('1', (issue) => ({ ...issue, labels: [...issue.labels, 'spec:ready', 'rafa:in-plan', 'epic:gap-sweep'] }));
+    const project = plantProject(mkdtempSync(join(tempBase, 'case-')), GITHUB_CONFIG);
+    const before = fake.calls().length;
+
+    const outcome = await dispatchInProject(['issue', 'show', '1'], SUBJECTS, [createIssueShowCommand({ gh: fake.run })], project);
+    const issueCalls = fake.calls()
+      .slice(before)
+      .filter((call) => call[0] === 'issue');
+
+    expect([outcome.exitCode, outcome.stderr]).toEqual([0, '']);
+    expect(outcome.stdout.split('\n').slice(7, 11)).toEqual([
+      'Priority: high',
+      'Labels: module:cli, type:bug, priority:high, spec:ready, rafa:in-plan, epic:gap-sweep',
+      'Stage: spec:ready, rafa:in-plan',
+      'Epic: epic:gap-sweep',
+    ]);
+    expect(issueCalls.map((call) => call.slice(0, 3))).toEqual([['issue', 'view', '1']]);
+  });
+
+  it('prints none on each label line for a gh fake issue carrying no labels', async () => {
+    const fake = createFakeGh();
+    await createGithubTracker({ gh: fake.run }).create(DRAFT);
+    fake.update('1', (issue) => ({ ...issue, labels: [] }));
+    const project = plantProject(mkdtempSync(join(tempBase, 'case-')), GITHUB_CONFIG);
+
+    const outcome = await dispatchInProject(['issue', 'show', '1'], SUBJECTS, [createIssueShowCommand({ gh: fake.run })], project);
+
+    expect([outcome.exitCode, outcome.stderr]).toEqual([0, '']);
+    expect(outcome.stdout.split('\n').slice(7, 11)).toEqual(['Priority: needs-triage', 'Labels: none', 'Stage: none', 'Epic: none']);
+  });
+
+  it('gives every label of a gh fake issue as the issue labels field in json mode', async () => {
+    const fake = createFakeGh();
+    await createGithubTracker({ gh: fake.run }).create(DRAFT);
+    fake.update('1', (issue) => ({ ...issue, labels: ['spec:ready', 'epic:gap-sweep'] }));
+    const project = plantProject(mkdtempSync(join(tempBase, 'case-')), GITHUB_CONFIG);
+
+    const outcome = await dispatchInProject(
+      ['issue', 'show', '1', '--output=json'],
+      SUBJECTS,
+      [createIssueShowCommand({ gh: fake.run })],
+      project,
+    );
+
+    expect([outcome.exitCode, outcome.stderr]).toEqual([0, '']);
+    expect(eventsOf(outcome.stdout)[1]).toMatchObject({ ok: true, data: { issue: { labels: ['spec:ready', 'epic:gap-sweep'] } } });
   });
 
   it('reads the id on local once github fails its preflight, after the warning, and not the github issue of that number', async () => {

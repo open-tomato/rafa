@@ -414,6 +414,12 @@ interface FakeRepo {
 /** The route the board listing is recorded under, apart from the numbers listing that is also `--state all`. */
 const LISTING_CALL = 'issue list --board';
 
+/** The path the board's label listing pages through. */
+const LABELS_PATH = 'repos/{owner}/{repo}/labels?per_page=100';
+
+/** The route of that listing, the one paginated `gh api` call reading every label. */
+const LABELS_CALL = `api ${LABELS_PATH}`;
+
 /** Which reading a command is, since four of them are `gh issue list`, and an owner lookup is `gh api`. */
 function routeOf(args: readonly string[]): string {
   if (args[0] === 'api') return `api ${args[1] ?? ''}`;
@@ -454,7 +460,7 @@ function fakeGh(repo: FakeRepo = {}): { run: GhRunner; calls: () => readonly str
     const route = routeOf(args);
     calls.push(route);
     const ok = (stdout: string): Promise<GhResult> => Promise.resolve({ ok: true, stdout, stderr: '' });
-    if (route === 'label list') return ok(JSON.stringify((repo.labels ?? []).map((name) => ({ name }))));
+    if (route === LABELS_CALL) return ok((repo.labels ?? []).map((name) => `${name}\n`).join(''));
     if (route === 'issue list --search') return ok(JSON.stringify(repo.issues ?? []));
     if (route === 'issue list --label') return ok(JSON.stringify(repo.blocked ?? []));
     if (route === LISTING_CALL) return ok(JSON.stringify((repo.listed ?? []).map(listedRow)));
@@ -1356,7 +1362,7 @@ describe('the board rows', () => {
       LOCAL_SYNC_LINE,
       aheadLine(ready),
     ]);
-    expect(setUp.calls()).toEqual(['label list', 'issue list --label', LISTING_CALL]);
+    expect(setUp.calls()).toEqual([LABELS_CALL, 'issue list --label', LISTING_CALL]);
   });
 
   it('prints no row and opens no runner where the provider is not gh, where a gh provider opens one', async () => {
@@ -1409,7 +1415,7 @@ describe('the board rows', () => {
       const project = createFakeProjectGh({ projects: [{ owner: 'open-tomato', number: 6, fields: FAKE_TEMPLATE_FIELDS }], owners: ['open-tomato'] });
       return (args) => {
         const line = args.join(' ');
-        if (line === 'auth status --active --json hosts' || line === 'repo view --json nameWithOwner' || args[0] === 'api') sent.push(line);
+        if (line === 'auth status --active --json hosts' || line === 'repo view --json nameWithOwner' || (args[0] === 'api' && args[1] !== LABELS_PATH)) sent.push(line);
         if (line === 'auth status --active --json hosts') {
           const account = { state: 'success', active: true, host: 'github.com', login: 'someone', scopes: 'project, repo' };
           return Promise.resolve({ ok: true, stdout: JSON.stringify({ hosts: { 'github.com': [account] } }), stderr: '' });
@@ -1452,7 +1458,7 @@ describe('the board rows', () => {
   it('reports a row it could not read as unknown, where the same command answering reads it', async () => {
     const world = plantWorld();
     const controlWorld = plantWorld();
-    const failing: DoctorSeams['openGh'] = () => (args) => Promise.resolve(args[0] === 'label'
+    const failing: DoctorSeams['openGh'] = () => (args) => Promise.resolve(`api ${args[1] ?? ''}` === LABELS_CALL
       ? { ok: false, stdout: '', stderr: 'HTTP 401: Bad credentials' }
       : { ok: true, stdout: '[]', stderr: '' });
 
@@ -1461,7 +1467,7 @@ describe('the board rows', () => {
 
     expect(run.exitCode).toBe(0);
     expect(lines(run.stdout)).toContain(
-      '  unknown  label type:spec: board setup: gh label list --limit 100 --json name failed: HTTP 401: Bad credentials',
+      `  unknown  label type:spec: board setup: gh api ${LABELS_PATH} --paginate --jq .[].name failed: HTTP 401: Bad credentials`,
     );
     expect(lines(control.stdout)).toContain('  missing  label type:spec: the repository carries no label of that name');
   });

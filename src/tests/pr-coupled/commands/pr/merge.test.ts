@@ -68,6 +68,7 @@ import { BOARDS_LIST_ARGS } from '@open-tomato/rafa-board/board/boards';
 import { epicTickSentence } from '@open-tomato/rafa-board/board/epic-tick';
 import { BOARD_LISTING_LIMIT, boardListingCommand } from '@open-tomato/rafa-board/board/roadmap-board';
 import { createPrMergeCommand, summaryLine } from '@open-tomato/rafa-pr/commands/pr/merge';
+import { MERGED_STAGE_LABELS } from '@open-tomato/rafa-pr/commands/pr/merge-labels';
 import { noBoardListsLine } from '@open-tomato/rafa-pr/commands/pr/merge-tick';
 import { PR_USAGE } from '@open-tomato/rafa-pr/commands/pr/pr-context';
 import { PR_NEEDS_GH } from '@open-tomato/rafa-pr/pr/index';
@@ -239,7 +240,12 @@ function labelledRows(labelled: Readonly<Record<string, string>>): string {
   })));
 }
 
-/** A `gh` runner over one planted roadmap issue, and the log of every command it was handed. */
+/** True for a stage-label removal `pr merge` sends after a merge (`merge-labels.ts`), which this file's cases do not read. */
+function isStageLabelRemoval(args: readonly string[]): boolean {
+  return args.slice(0, 2).join(' ') === 'issue edit' && args[3] === '--remove-label' && MERGED_STAGE_LABELS.includes(args[4] ?? '');
+}
+
+/** A `gh` runner over one planted roadmap issue, and the log of every command it was handed but the stage-label removals. */
 interface FakeGh {
   readonly gh: (root: string) => GhRunner;
   /** Each command, in order, the arguments joined by a space. */
@@ -266,6 +272,7 @@ function fakeGh(broken = false, board: BoardIssues = {}): FakeGh {
   const ok = (stdout: string): Promise<GhResult> => Promise.resolve({ ok: true, stdout, stderr: '' });
 
   const gh: GhRunner = (args) => {
+    if (isStageLabelRemoval(args)) return ok('');
     ran.push(args.join(' '));
     // Unless a case plants labelled boards no issue carries type:roadmap,
     // so its listing answers empty, broken board or not, and roadmap.issue

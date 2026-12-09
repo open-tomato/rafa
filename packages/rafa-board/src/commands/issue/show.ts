@@ -15,10 +15,23 @@
  * In text mode, {@link renderIssue}'s lines: the tracker, the id, the URL
  * when the tracker gives one, the title, state, type and module, the
  * priority, `needs-triage` while the port holds none, the project and
- * the blocking issues when there are any, then a blank line and the body
- * line by line when it holds more than whitespace. The port carries no
- * comments, so none is shown. In json mode the terminal result's `data`
- * is an {@link IssueShowResult}: the tracker and the issue.
+ * the blocking issues when there are any, then the label lines, then a
+ * blank line and the body line by line when it holds more than
+ * whitespace. The port carries no comments, so none is shown. In json
+ * mode the terminal result's `data` is an {@link IssueShowResult}: the
+ * tracker and the issue, whose `labels` is always there.
+ *
+ * ## Labels
+ *
+ * They come from the issue `get` answers, so reading them costs no call
+ * beyond the one read: the `github` adapter keeps the labels of its one
+ * `gh issue view`. Three lines, each `none` when it holds no label:
+ * `Labels:` every label in the tracker's order, `Stage:` the `spec:*`
+ * and `rafa:*` ones, and `Epic:` the `epic:*` ones, each written whole
+ * and joined by `, `. A tracker holding no labels, such as `local`,
+ * answers none, so its issue shows three `none` lines and json mode an
+ * empty `labels`. They follow the lines written before them, so a
+ * reader of those lines reads the same text up to them.
  *
  * ## Refusals
  *
@@ -47,10 +60,38 @@ const USAGE = 'rafa issue show <id>';
 /** What text mode writes for a priority the port holds none of. */
 const NO_PRIORITY = 'needs-triage';
 
+/** What a label line writes when it holds no label. */
+const NO_LABELS = 'none';
+
+/** The prefixes of the labels the `Stage:` line holds. */
+const STAGE_PREFIXES: readonly string[] = ['spec:', 'rafa:'];
+
+/** The prefix of the labels the `Epic:` line holds. */
+const EPIC_PREFIX = 'epic:';
+
+/** An issue as `show` gives it: its labels always there, empty for none. */
+export type ShownIssue = Issue & { readonly labels: readonly string[] };
+
 /** What json mode gives as the terminal result's `data`. */
 export interface IssueShowResult {
   readonly tracker: IssueTrackerData;
-  readonly issue: Issue;
+  readonly issue: ShownIssue;
+}
+
+/** One label line: its name, then `labels` joined, or `none`. */
+function labelLine(name: string, labels: readonly string[]): string {
+  return `${name}: ${labels.length === 0
+    ? NO_LABELS
+    : labels.join(', ')}`;
+}
+
+/** The `Labels:`, `Stage:` and `Epic:` lines of `labels`; see the module note. */
+export function labelLines(labels: readonly string[]): string[] {
+  return [
+    labelLine('Labels', labels),
+    labelLine('Stage', labels.filter((label) => STAGE_PREFIXES.some((prefix) => label.startsWith(prefix)))),
+    labelLine('Epic', labels.filter((label) => label.startsWith(EPIC_PREFIX))),
+  ];
 }
 
 /** The lines text mode writes for an issue; see the module note. */
@@ -75,6 +116,7 @@ export function renderIssue(kind: TrackerKind, issue: Issue): string[] {
     `Priority: ${issue.priority ?? NO_PRIORITY}`,
     ...project,
     ...blockedBy,
+    ...labelLines(issue.labels ?? []),
     ...body,
   ];
 }
@@ -84,7 +126,7 @@ export async function showIssue(context: RafaContext, seams: IssueSeams): Promis
   const id = expectOneArgument(context.args, USAGE);
   const { tracker, data } = await resolveIssueTracker(context, seams);
   const issue = await onTracker(tracker, `read issue ${id}`, () => tracker.get(issueRef(tracker, id)));
-  return { tracker: data, issue };
+  return { tracker: data, issue: { ...issue, labels: issue.labels ?? [] } };
 }
 
 /** The command, resolving the chain with `seams`; see the module note. */

@@ -99,6 +99,9 @@
     "./config-schema-checks": {
       "types": "./dist/config-schema-checks.d.ts"
     },
+    "./config-schema-ci": {
+      "types": "./dist/config-schema-ci.d.ts"
+    },
     "./config-schema-collaborate": {
       "types": "./dist/config-schema-collaborate.d.ts"
     },
@@ -116,6 +119,9 @@
     },
     "./config-schema-release": {
       "types": "./dist/config-schema-release.d.ts"
+    },
+    "./config-schema-stretch": {
+      "types": "./dist/config-schema-stretch.d.ts"
     },
     "./config-schema-tests": {
       "types": "./dist/config-schema-tests.d.ts"
@@ -159,10 +165,10 @@
     "@open-tomato/rafa-release": "workspace:*",
     "@open-tomato/rafa-run": "workspace:*",
     "@open-tomato/typescript-config": "^0.1.1",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.4.5",
     "@types/node": "^26.6.6",
     "eslint": "^9.39.4",
-    "turbo": "^2.11.11",
+    "turbo": "^2.11.13",
     "typescript": "^5.9.3"
   }
 }

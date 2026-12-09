@@ -21,7 +21,7 @@
  *
  * This module declares core's own top-level keys, the keys of
  * `packages/rafa/src/core/config/core-section.ts`, and composes {@link ConfigShape}
- * from them and the interface each of the sixteen section files
+ * from them and the interface each of the eighteen section files
  * (`packages/rafa/src/config-schema-*.ts`) exports for the keys it
  * writes: `HubShape` for `hub`, `ReleaseShape` for `pr` and `release`,
  * and so on, each extended by {@link ConfigShape}. A namespace two packages share is a
@@ -48,6 +48,7 @@
 import type { BoardProjectLimitsShape } from '@open-tomato/rafa/config-schema-board-project';
 import type { BugsShape } from '@open-tomato/rafa/config-schema-bugs';
 import type { ChecksShape } from '@open-tomato/rafa/config-schema-checks';
+import type { CiShape } from '@open-tomato/rafa/config-schema-ci';
 import type { CollaborateShape } from '@open-tomato/rafa/config-schema-collaborate';
 import type { ErrorsShape } from '@open-tomato/rafa/config-schema-errors';
 import type { FeaturesShape } from '@open-tomato/rafa/config-schema-features';
@@ -58,6 +59,7 @@ import type { LoggerShape } from '@open-tomato/rafa/config-schema-logger';
 import type { LoopContinueShape } from '@open-tomato/rafa/config-schema-loop-continue';
 import type { LoopRetriesShape } from '@open-tomato/rafa/config-schema-loop-retries';
 import type { ReleaseDangerousShape, ReleaseShape } from '@open-tomato/rafa/config-schema-release';
+import type { StretchShape } from '@open-tomato/rafa/config-schema-stretch';
 import type { TestsShape } from '@open-tomato/rafa/config-schema-tests';
 import type { TriageShape } from '@open-tomato/rafa/config-schema-triage';
 import type { WrapUpShape } from '@open-tomato/rafa/config-schema-wrap-up';
@@ -161,6 +163,7 @@ export interface DangerousShape extends ReleaseDangerousShape {
 export interface ConfigShape extends
   BugsShape,
   ChecksShape,
+  CiShape,
   CollaborateShape,
   ErrorsShape,
   FeaturesShape,
@@ -169,6 +172,7 @@ export interface ConfigShape extends
   IssuesShape,
   LoggerShape,
   ReleaseShape,
+  StretchShape,
   TestsShape,
   TriageShape {
   /** `version`: the config format's version. */

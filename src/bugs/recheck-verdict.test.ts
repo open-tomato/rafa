@@ -3,7 +3,7 @@ import type { JunitCase, SuiteResult } from '@open-tomato/rafa/suite/run';
 
 import { describe, expect, it } from 'bun:test';
 
-import { hasTriggerRemoved, runOutcomeOf, triggerRemovedOf, verdictOf } from './recheck-verdict.js';
+import { filedOnOf, hasTriggerRemoved, platformsNamed, runOutcomeOf, triggerRemovedOf, verdictOf } from './recheck-verdict.js';
 
 /** The file every reference below names. */
 const FILE = 'src/x/x.test.ts';
@@ -177,5 +177,33 @@ describe('triggerRemovedOf', () => {
     expect(hasTriggerRemoved('## Trigger removed later\n')).toBe(false);
     expect(hasTriggerRemoved('# Trigger removed\n')).toBe(false);
     expect(hasTriggerRemoved('the trigger removed\n')).toBe(false);
+  });
+});
+
+describe('filedOnOf (#1652)', () => {
+  /** The title of a macOS-only bug, as #708's reads. */
+  const MAC_TITLE = 'bug - a clean clone fails bun test on macOS: TMPDIR';
+
+  it('reads a macOS-only bug rechecked on Linux as filed on darwin', () => {
+    expect(filedOnOf('local', MAC_TITLE, 'linux')).toBe('darwin');
+    expect(filedOnOf('macOS 15, zsh', 'bug - the loop stops', 'linux')).toBe('darwin');
+  });
+
+  it('reads a bug naming no platform as filed nowhere in particular', () => {
+    expect(filedOnOf('local', 'bug - the loop stops after a merge', 'linux')).toBeNull();
+    expect(filedOnOf(null, 'bug - the loop stops after a merge', 'darwin')).toBeNull();
+  });
+
+  it('reads a bug naming the recheck\'s own platform as rechecked here', () => {
+    expect(filedOnOf('local', MAC_TITLE, 'darwin')).toBeNull();
+    expect(filedOnOf('ci, ubuntu linux', 'bug - x', 'linux')).toBeNull();
+    // A bug naming the recheck's platform beside another is not one platform's either.
+    expect(filedOnOf('local', 'bug - fails on macOS and Linux', 'linux')).toBeNull();
+  });
+
+  it('reads the platform words, and not a word that only holds one', () => {
+    expect(platformsNamed('Mac OS X, OS X, darwin')).toEqual(['darwin']);
+    expect(platformsNamed('Windows and win32, then Linux')).toEqual(['linux', 'win32']);
+    expect(platformsNamed('macosity, linuxy, windowsill, the window')).toEqual([]);
   });
 });

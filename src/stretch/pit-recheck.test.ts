@@ -127,6 +127,18 @@ function plantJudge(answer: RecheckRun, authors: Readonly<Record<string, string>
 const GONE: RecheckRun = { verdict: 'gone', runs: 4, failedRuns: null, timedOutRuns: 0 };
 
 describe('readPitRechecks and renderPitRechecks', () => {
+  const goneRow = (issue: number, extra: Partial<PitRecheckRow> = {}): PitRecheckRow => ({
+    issue, verdict: 'gone', runs: 4, failedRuns: null, reason: null, reproduce: null, ...extra,
+  });
+
+  it('renders a gone row carrying triggerRemoved with the trigger-removed mark', () => {
+    expect(renderPitRechecks({ ok: true, value: [goneRow(21, { triggerRemoved: true })] })).toEqual(['Recheck #21: gone (trigger removed?)']);
+  });
+
+  it('renders a gone row without triggerRemoved as plain gone', () => {
+    expect(renderPitRechecks({ ok: true, value: [goneRow(22)] })).toEqual(['Recheck #22: gone']);
+  });
+
   it('renders a prose Rerun manual with its Reproduce text on an indented line', async () => {
     const planted = plantJudge(GONE);
 

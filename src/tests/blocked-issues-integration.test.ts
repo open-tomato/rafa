@@ -60,6 +60,7 @@ import { SPEC_BLOCKED_LABEL } from '@open-tomato/rafa-board/board/blocked';
 import { KNOWN_LIST_LIMIT } from '@open-tomato/rafa-board/board/blocked-issues';
 import { createIssueUnblockCommand } from '@open-tomato/rafa-board/commands/issue/unblock';
 import { createPrMergeCommand } from '@open-tomato/rafa-pr/commands/pr/merge';
+import { MERGED_STAGE_LABELS } from '@open-tomato/rafa-pr/commands/pr/merge-labels';
 
 import { dispatchInProject, plantProject } from './cli-capture.js';
 
@@ -205,7 +206,8 @@ function fakeGh(board: Readonly<Record<string, BoardIssue>>, reading: BoardReadi
       }));
     }
     if (route === 'issue edit') {
-      removed.push(`#${args[2] ?? ''} ${args[4] ?? ''}`);
+      // The merge's stage-label removals (`merge-labels.ts`) are answered and left out of `removed`, the unblock reading's.
+      if (!MERGED_STAGE_LABELS.includes(args[4] ?? '')) removed.push(`#${args[2] ?? ''} ${args[4] ?? ''}`);
       return ok('');
     }
     if (args.includes('--label')) {

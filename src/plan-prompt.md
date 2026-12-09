@@ -53,6 +53,14 @@ on the `open-tomato/rafa` board.
   and plan under your stated assumptions when every gap is non-blocking.
   The block is the LAST thing you write: end the final message with it, after
   the summary, and write nothing after it.
+* First list the spec's Updated blocks, each heading of the shape
+  `**Updated <YYYY-MM-DD>, <reason>:**` that `rafa issue edit --append-file`
+  writes, found with `grep -n '^\*\*Updated ' <spec>`: one line per block
+  with its date and reason, in body order, and read the newest last, so its
+  change wins over the text above it. A spec with none gets the one line
+  `Updated blocks: none`; a block written by hand in another shape is read as
+  ordinary text and named in the review. The list goes in the plan's
+  `## Description`, for the close-out task to carry into its notes.
 * Inspect each definition-of-done item: can it be shown by running a command
   or demonstrating a UI interaction, or is it worded too broadly for a reader
   to measure?

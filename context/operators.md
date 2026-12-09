@@ -99,16 +99,20 @@ the copies, since no new stretch reads them and one started with them may.
 Whether the tmux session stays is open: #598 rejected a tmux session on
 the host, read with capture-pane.
 
-`rafa stretch item <issue> [--wait | --resume] [--dry-run]` handles one
-item from loop start to its pit-stop readings. It takes the integration
-branch from `pr.base` (which must name a `stretch/<n>` branch), runs
-`rafa plan create --issue`, with `RAFA_STRETCH_RULES` naming
-`.rafa/stretch/<n>/rules.md` when that file exists so the stretch's rules
-land in the snapshot, and starts the loop detached with
+`rafa stretch item <issue> [--wait | --resume] [--refresh]
+[--checks-wait=<duration>] [--dry-run]` handles one item from loop start to
+its pit-stop readings. It takes the integration branch from `pr.base` (which
+must name a `stretch/<n>` branch), runs `rafa plan create --issue`, with
+`RAFA_STRETCH_RULES` naming `.rafa/stretch/<n>/rules.md` when that file
+exists so the stretch's rules land in the snapshot, and with `--refresh`
+passed on when the line gives it, so the saved copy of an issue amended
+since it was taken is rebuilt, and starts the loop detached with
 `RAFA_OUTPUT=events`, logging to `.rafa/stretch/<n>/loop-<issue>.log`.
 With `--wait`, it waits on the loop through `rafa loop wait`. Once the loop
 has a pull request, `item` waits for GitHub to compute its mergeability and
-for its checks to pass, merges it with `rafa pr merge <pr> --yes` into the
+for its checks to pass, for up to `stretch.checksWait` (`20m` when no config
+names it; `--checks-wait=40m` overrides it for one line, under `--wait` or
+`--resume`), then merges it with `rafa pr merge <pr> --yes` into the
 integration branch, frees the worktree, and waits for the run on the merge
 commit. It asks for that run by commit (`--commit`), so a newer push to the
 branch that has a run of its own does not make the wait read that run. The
@@ -129,7 +133,7 @@ ended on a refused merge: it starts no plan and no loop, reads the pull
 request from the last `rafa· pr #<n> opened` line of the item's log, and
 runs the same merge half on it. A pull request merged already has its merge
 skipped. It refuses an issue the ledger already holds, and is refused
-beside `--wait`.
+beside `--wait` and beside `--refresh`.
 
 The filed-since line reads `Filed since <time>: <n>.`, where the time is the
 last ledger line's, or the stretch's start when the ledger holds none. Then one

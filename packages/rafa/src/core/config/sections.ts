@@ -53,6 +53,7 @@ export type {
   ReleaseStrategy,
   ReleaseTagMode,
   VersionCollisionMode,
+  WaitDuration,
 } from './config-readers.js';
 export type {
   BoardRelationshipMode,
@@ -106,6 +107,9 @@ export {
   trackerKind,
   VERSION_COLLISION_MODES,
   versionCollisionMode,
+  WAIT_DURATION_EXPECTED,
+  waitDuration,
+  waitDurationMs,
 } from './config-readers.js';
 export {
   below,

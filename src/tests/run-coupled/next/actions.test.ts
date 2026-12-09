@@ -63,6 +63,7 @@
  */
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { ProjectFound } from '@open-tomato/rafa/project/scope';
+import type { NextCommandActionId } from '@open-tomato/rafa-run/next/actions';
 import type { NextState } from '@open-tomato/rafa-run/next/state';
 
 import { join } from 'node:path';
@@ -138,7 +139,7 @@ function stateOf(over: Partial<NextState>): NextState {
 }
 
 /** The state each action is read off, one per action the table holds. */
-const STATES: Readonly<Record<string, NextState>> = Object.freeze({
+const STATES: Readonly<Record<NextCommandActionId, NextState>> = Object.freeze({
   resume: stateOf({ id: 'tracker-open', action: 'resume', planStub: 'rafa-63', planPath: PLAN }),
   wait: stateOf({ id: 'pr-pending', action: 'wait', pullRequest: PR }),
   triage: stateOf({ id: 'pr-red', action: 'triage', pullRequest: PR }),

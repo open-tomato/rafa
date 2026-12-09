@@ -15,6 +15,13 @@
  * resolved against the checkout: a file outside it is `manual`, a file
  * not there `stale`.
  *
+ * Then the platform: a bug whose Environment or title names only
+ * platforms other than {@link JudgeBugsOptions.platform}
+ * (`filedOnOf`, `../../bugs/recheck-verdict.ts`) is a `skipped` row
+ * reading `not rechecked here (filed on <platform>)`, carrying `filedOn`
+ * and `recheckPlatform`; no author is read and nothing runs for it
+ * (#1652).
+ *
  * Then trust, for a runnable bug only, and never on the `local` tracker,
  * which holds no accounts. The author is the one the bug was read with,
  * else `editable(ref).author`, read once per bug, and weighed by
@@ -46,6 +53,7 @@
  */
 import type { RecheckRow } from './recheck-report.js';
 import type { RecheckBugOptions, RecheckRun } from './recheck-run.js';
+import type { Platform } from '../../bugs/recheck-verdict.js';
 import type { SpawnEnv } from '@open-tomato/rafa/core/loop';
 import type { IssueRef, Tracker } from '@open-tomato/rafa/ports';
 import type { NamedSecret } from '@open-tomato/rafa/triage/filed-text';
@@ -61,10 +69,10 @@ import { parseBugRecord } from '@open-tomato/rafa/bugs/record';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { suiteEnv } from '@open-tomato/rafa/suite/run';
 
-import { triggerRemovedOf } from '../../bugs/recheck-verdict.js';
+import { filedOnOf, triggerRemovedOf } from '../../bugs/recheck-verdict.js';
 import { readTestReference, resolveTestReference } from '../../bugs/test-reference.js';
 
-import { referenceText } from './recheck-report.js';
+import { notRecheckedHere, referenceText } from './recheck-report.js';
 
 /** The tracker kind that holds no accounts, so no author is weighed on it. */
 const LOCAL_KIND = 'local';
@@ -105,6 +113,8 @@ export interface JudgeBugsOptions {
   readonly recheck: (options: RecheckBugOptions) => Promise<RecheckRun>;
   /** Where a warning goes. */
   readonly warn: (message: string) => void;
+  /** The platform the recheck runs on, `process.platform` when left out. */
+  readonly platform?: Platform;
 }
 
 /** What {@link judgeBugs} answers: a row per bug in the order given, and the names left out of the child's environment. */
@@ -123,6 +133,7 @@ interface BugContext {
   readonly runs: number;
   readonly timeoutMs: number;
   readonly junitRoot: string;
+  readonly platform: Platform;
   readonly trust: TrustGate;
   readonly recheck: (options: RecheckBugOptions) => Promise<RecheckRun>;
   readonly warn: (message: string) => void;
@@ -190,6 +201,11 @@ async function checkBug(bug: ReadBug, context: BugContext): Promise<RecheckRow> 
   }
   if (resolved.kind === 'missing') return rowOf(bug, { verdict: 'stale', reference, reason: `no file ${read.file} in the checkout` });
 
+  const filedOn = filedOnOf(record.environment, bug.title, context.platform);
+  if (filedOn !== null) {
+    return rowOf(bug, { verdict: 'skipped', reference, reason: notRecheckedHere(filedOn), filedOn, recheckPlatform: context.platform });
+  }
+
   const refused = await context.trust(bug);
   if (refused !== null) return rowOf(bug, { verdict: 'skipped', reference, reason: refused });
 
@@ -237,6 +253,7 @@ export async function judgeBugs(bugs: readonly ReadBug[], options: JudgeBugsOpti
       runs: options.runs,
       timeoutMs: options.timeoutMs,
       junitRoot,
+      platform: options.platform ?? process.platform,
       trust: trustGateOf(options.tracker, options.trust),
       recheck: options.recheck,
       warn: options.warn,

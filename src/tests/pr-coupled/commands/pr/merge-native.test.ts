@@ -27,6 +27,13 @@
  * command's wiring, in both modes: with `board.project.number` set its
  * calls follow the board reading. Every case above sets no number and
  * holds the call list to end at that reading, which is the control.
+ *
+ * The stage labels (`./merge-labels.ts`, `open-tomato/rafa#872`) are
+ * read here too, as the wiring of a `rafa pr merge` typed by hand: the
+ * `gh` runner keeps each stage-label removal in `staged()` rather than
+ * `ran()`, so the call lists above stay the board reading's. The
+ * refused merge is the control: the same run with the provider refusing
+ * removes nothing.
  */
 import type { PlantedProject } from '../../../cli-capture.js';
 import type { Prompter } from '@open-tomato/rafa/core/command';
@@ -48,6 +55,7 @@ import { BOARD_LISTING_LIMIT, boardListingCommand } from '@open-tomato/rafa-boar
 import { createPrMergeCommand } from '@open-tomato/rafa-pr/commands/pr/merge';
 import { INDENT } from '@open-tomato/rafa-pr/commands/pr/merge-cleanup';
 import { freedHeaderLine } from '@open-tomato/rafa-pr/commands/pr/merge-freed';
+import { MERGED_STAGE_LABELS } from '@open-tomato/rafa-pr/commands/pr/merge-labels';
 
 import { dispatchInProject, eventsOf, plantProject } from '../../../cli-capture.js';
 
@@ -139,14 +147,26 @@ const LISTING: readonly object[] = [
 interface FakeGh {
   readonly gh: (root: string) => GhRunner;
   readonly ran: () => readonly string[];
+  /** Each stage-label removal, the arguments joined by a space. */
+  readonly staged: () => readonly string[];
 }
 
-/** A runner answering every call either mode sends; `brokenListing` fails the native listing. */
+/** True for a stage-label removal `pr merge` sends after a merge (`merge-labels.ts`), which this file's cases do not read. */
+function isStageLabelRemoval(args: readonly string[]): boolean {
+  return args.slice(0, 2).join(' ') === 'issue edit' && args[3] === '--remove-label' && MERGED_STAGE_LABELS.includes(args[4] ?? '');
+}
+
+/** A runner answering every call either mode sends, and the stage-label removals unlogged; `brokenListing` fails the native listing. */
 function fakeGh(brokenListing = false): FakeGh {
   const ran: string[] = [];
+  const staged: string[] = [];
   let roadmap = ROADMAP_BODY;
   const ok = (stdout: string): Promise<GhResult> => Promise.resolve({ ok: true, stdout, stderr: '' });
   const gh: GhRunner = (args) => {
+    if (isStageLabelRemoval(args)) {
+      staged.push(args.join(' '));
+      return ok('');
+    }
     const line = args.join(' ');
     ran.push(line);
     if (line === REPO_VIEW) return ok(JSON.stringify({ nameWithOwner: REPOSITORY }));
@@ -163,7 +183,7 @@ function fakeGh(brokenListing = false): FakeGh {
     }
     return Promise.resolve({ ok: false, stdout: '', stderr: `no route for ${line}` });
   };
-  return { gh: () => gh, ran: () => [...ran] };
+  return { gh: () => gh, ran: () => [...ran], staged: () => [...staged] };
 }
 
 /** A pull request detail closing what `body` says. */
@@ -225,6 +245,8 @@ interface CaseOptions {
   readonly json?: boolean;
   readonly brokenListing?: boolean;
   readonly failingGit?: string;
+  /** The provider refuses the merge. */
+  readonly refused?: boolean;
 }
 
 /** What a run left. */
@@ -244,7 +266,9 @@ async function ran(options: CaseOptions): Promise<Ran> {
   const pulls = createPullRequestsDouble({
     get: () => Promise.resolve(detail(options.body ?? 'Closes #20')),
     checks: () => Promise.resolve({ rows: [], verdict: 'green' }),
-    merge: () => Promise.resolve({ merged: true, detail: 'Squashed and merged pull request #41' }),
+    merge: () => Promise.resolve(options.refused === true
+      ? { merged: false, detail: 'Base branch was modified' }
+      : { merged: true, detail: 'Squashed and merged pull request #41' }),
   }, { refusal: 'the stub provider models get, checks and merge alone' });
   const seams: MergeSeams = {
     pullRequests: () => pulls.pulls,
@@ -394,5 +418,39 @@ describe('the project refresh after the board reading (./merge-project.ts)', () 
     expect(run.exitCode).toBe(0);
     expect(calls.slice(0, 7)).toEqual([EPIC_LISTING, BOARDS_LISTING, ROADMAP_READ, ROADMAP_WRITE, BLOCKED_LISTING, EPIC_LISTING, REPO_VIEW]);
     expect(warnings(run.lines)).toEqual([expect.stringMatching(/^The project was not updated for #20: /u)]);
+  });
+});
+
+describe('the stage labels after a merge typed by hand (open-tomato/rafa#872)', () => {
+  it('takes rafa:in-development, then rafa:claimed, off the issue the merged claim branch names', async () => {
+    const run = await ran({ config: LABELS_CONFIG, body: 'Closes #20\nCloses #26' });
+
+    expect(run.exitCode).toBe(0);
+    expect(run.gh.staged()).toEqual([
+      'issue edit 20 --remove-label rafa:in-development',
+      'issue edit 20 --remove-label rafa:claimed',
+    ]);
+    expect(warnings(run.lines)).toEqual([]);
+  });
+
+  it('takes them off before the clean-up, so a clean-up step that failed still leaves them off', async () => {
+    const run = await ran({ config: LABELS_CONFIG, failingGit: `switch ${BASE}` });
+
+    expect(run.exitCode).toBe(1);
+    expect(run.gh.staged()).toHaveLength(2);
+  });
+
+  it('takes nothing off when the head branch is no claim branch under naming.branch', async () => {
+    const run = await ran({ config: `${LABELS_CONFIG}naming:\n  branch: work/{stub}\n` });
+
+    expect(run.exitCode).toBe(0);
+    expect(run.gh.staged()).toEqual([]);
+  });
+
+  it('takes nothing off when the provider would not merge', async () => {
+    const run = await ran({ config: LABELS_CONFIG, refused: true });
+
+    expect(run.exitCode).toBe(1);
+    expect(run.gh.staged()).toEqual([]);
   });
 });

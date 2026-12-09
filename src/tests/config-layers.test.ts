@@ -325,6 +325,10 @@ const PROJECT_TEXT = [
   '  rafa: open-tomato/rafa',
   'hints:',
   '  skills: true',
+  'stretch:',
+  '  checksWait: 40m',
+  'ci:',
+  '  waitTimeout: 45m',
   '',
 ].join('\n');
 
@@ -466,6 +470,8 @@ const PROJECT_VALUES: RafaConfig = {
   featuresRelease: false,
   collaborateRafa: 'open-tomato/rafa',
   hintsSkills: true,
+  stretchChecksWait: '40m',
+  ciWaitTimeout: '45m',
 };
 
 /** A user-scope file naming every setting at a value other than the project's. */
@@ -640,6 +646,10 @@ const USER_TEXT = [
   '  rafa: open-tomato/rafa-user',
   'hints:',
   '  skills: false',
+  'stretch:',
+  '  checksWait: 90s',
+  'ci:',
+  '  waitTimeout: 2h',
   '',
 ].join('\n');
 
@@ -767,6 +777,8 @@ const USER_VALUES: RafaConfig = {
   featuresRelease: true,
   collaborateRafa: 'open-tomato/rafa-user',
   hintsSkills: false,
+  stretchChecksWait: '90s',
+  ciWaitTimeout: '2h',
 };
 
 /** Command-line values, one per setting a flag can name, distinct from both files. */
@@ -1445,6 +1457,16 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'hints.skills', 'hints:\n  skills: yes',
     'hints.skills is "yes", expected true or false',
     'hints:\n  skills: true', 'hintsSkills', true,
+  ],
+  [
+    'stretch.checksWait', 'stretch:\n  checksWait: 40',
+    'stretch.checksWait is 40, expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
+    'stretch:\n  checksWait: 40m', 'stretchChecksWait', '40m',
+  ],
+  [
+    'ci.waitTimeout', 'ci:\n  waitTimeout: 0m',
+    'ci.waitTimeout is "0m", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
+    'ci:\n  waitTimeout: 45m', 'ciWaitTimeout', '45m',
   ],
 ];
 

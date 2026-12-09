@@ -13,8 +13,8 @@
  * publish` and `release list` and `release fragment` since between
  * `release workflows` and `release list`, `bug recheck` since after
  * `bug codes`, `instinct groups` since after `instinct promote`,
- * `instinct pairs` since after `instinct groups`, and `effort sync`
- * since after `effort move`.
+ * `instinct pairs` since after `instinct groups`, `effort sync` since
+ * after `effort move`, and `ci rerun` since after `ci status`.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -37,7 +37,7 @@ const FACADE_IMPORT = /^import \{ ([\w, ]+) \} from '(@open-tomato\/rafa-[a-z]+(
 /** One binding of a facade import taken under an alias, as `command as switchCommand` comes from run's facade. */
 const ALIASED_BINDING = /^(\w+) as (\w+)$/;
 
-/** Command names `bun src/rafa.ts describe` listed at `origin/stretch/102`, `docs plan`, `config show`, `release list`, `release publish`, `release workflows`, `release fragment`, `bug recheck`, `instinct groups`, `instinct pairs` and `effort sync` added:`<subject> <action>`, then top-level names. */
+/** Command names `bun src/rafa.ts describe` listed at `origin/stretch/102`, `docs plan`, `config show`, `release list`, `release publish`, `release workflows`, `release fragment`, `bug recheck`, `instinct groups`, `instinct pairs`, `effort sync` and `ci rerun` added:`<subject> <action>`, then top-level names. */
 const BASE_NAMES: readonly string[] = [
   'plan create',
   'plan list',
@@ -130,6 +130,7 @@ const BASE_NAMES: readonly string[] = [
   'config set',
   'config show',
   'ci status',
+  'ci rerun',
   'stretch start',
   'stretch item',
   'stretch end',
@@ -205,7 +206,7 @@ describe('the commands roster', () => {
     });
   });
 
-  it('lists through `rafa describe` the same command names as at origin/stretch/102, docs plan, config show, release list, release publish, release workflows, release fragment and bug recheck added', () => {
+  it('lists through `rafa describe` the same command names as at origin/stretch/102, docs plan, config show, release list, release publish, release workflows, release fragment, bug recheck, instinct groups, instinct pairs, effort sync and ci rerun added', () => {
     // Arrange
     const spawned = Bun.spawnSync(['bun', 'src/rafa.ts', 'describe'], { cwd: REPO_ROOT, stderr: 'pipe' });
 

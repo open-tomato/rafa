@@ -76,12 +76,49 @@
  * does not hand the exit code on (`../core/git/git.ts`), so an absent
  * ref is asked about first and named in the reason, and an empty failed
  * `merge-base` reads as no shared history.
+ *
+ * ## Work older than the run's claim
+ *
+ * {@link readOlderWork} answers a narrower question for the wrap-up: may
+ * the session merge `origin/<base>` into a branch the run has worked on?
+ * There the run's own task commits sit past the base, so
+ * {@link readClaimCatchUp} reads every such branch whose base moved as
+ * `behind` (#1712). What a merge must not carry into the pull request is
+ * an OLDER stretch's work, the commits below the run's claim commit: the
+ * non-claim commits of `origin/<base>..<claim commit>`, each judged by
+ * the same claim-or-catch-up-merge rule as above.
+ *
+ * The run's CLAIM COMMIT is the newest commit of
+ * `origin/<base>..<branch>` that `../claims/record.ts`'s
+ * `parseClaimMessage` reads as an ownership record, any action, whose
+ * `Rafa-Claim-Store:` names this device's store id or one it replaced,
+ * as `../claims/device.ts`'s `holdsClaim` decides. A claim commit of
+ * another store is passed over, and so is one whose trailers do not
+ * parse. It takes the store ids, not the store: the caller reads them
+ * with `readDeviceStoreId` from the project root and hands `null` when
+ * the store has none (NDJSON, absent or unminted).
+ *
+ * | The branch | Reading |
+ * |---|---|
+ * | not behind `origin/<base>` | `current` |
+ * | behind, no claim commit of this store past the base, or no store id | `no-claim` |
+ * | behind, only claims and catch-up merges below its claim commit | `own-only` |
+ * | behind, one or more other commits below its claim commit | `older-work` |
+ * | what {@link readClaimCatchUp} reads as `unreadable`, or a failed listing | `unreadable` |
+ *
+ * Only `older-work` keeps the session from merging. It carries the
+ * `behind` {@link ClaimCatchUpReading} of the same branch as `catchUp`,
+ * so the recut line `./preflight-claim.ts`'s `recutLine` words reads the
+ * same claim commits it would for the claim check's refusal.
  */
+import type { DeviceStoreIds } from '../claims/device.js';
 import type { GitRunner } from '@open-tomato/rafa-pr';
 
-import { CLAIM_SUBJECT } from '@open-tomato/rafa/claims/record';
+import { CLAIM_SUBJECT, parseClaimMessage } from '@open-tomato/rafa/claims/record';
 import { localRef, REMOTE, remoteTrackingRef } from '@open-tomato/rafa/start/branch-decision';
 import { gitSaid } from '@open-tomato/rafa-pr';
+
+import { holdsClaim } from '../claims/device.js';
 
 /** The fields every reading names: which branch, read against which base. */
 interface ReadingOf {
@@ -231,4 +268,91 @@ export function readClaimCatchUp(git: GitRunner, branch: string, base: string): 
     firstWork: { sha: first.sha, subject: first.subject },
     claimCommits,
   };
+}
+
+/** The `behind` reading of {@link readClaimCatchUp}. */
+type BehindCatchUp = Extract<ClaimCatchUpReading, { kind: 'behind' }>;
+
+/** This device's store ids, as `readDeviceStoreId` answers them; null for a store with none. */
+export type DeviceClaimStores = Pick<DeviceStoreIds, 'storeId' | 'replacedIds'> | null;
+
+/** What {@link readOlderWork} read; see "Work older than the run's claim" in the module note. */
+export type OlderWorkReading =
+  | ({ readonly kind: 'current' | 'no-claim' } & ReadingOf)
+  | ({
+    readonly kind: 'own-only';
+    /** The sha of the run's claim commit, the newest of this store's past `origin/<base>`. */
+    readonly claimCommit: string;
+  } & ReadingOf)
+  | ({
+    readonly kind: 'older-work';
+    /** The sha of the run's claim commit, the newest of this store's past `origin/<base>`. */
+    readonly claimCommit: string;
+    /** The commits of `origin/<base>..<claim commit>` that are neither claims nor catch-up merges, at least one. */
+    readonly olderWork: number;
+    /** The same branch's `behind` reading, the one `recutLine` words. */
+    readonly catchUp: BehindCatchUp;
+  } & ReadingOf)
+  | ({ readonly kind: 'unreadable'; readonly reason: string } & ReadingOf);
+
+/** Ends one commit's fields in a {@link CLAIM_MESSAGE_FORMAT} capture. */
+const FIELD_END = '\x1f';
+
+/** Ends one commit in a {@link CLAIM_MESSAGE_FORMAT} capture. */
+const COMMIT_END = '\x1e';
+
+/** The `log` format of a commit's sha and full message, ended by {@link COMMIT_END}. */
+const CLAIM_MESSAGE_FORMAT = '--format=%H%x1f%B%x1e';
+
+/** The sha of the newest commit in a {@link CLAIM_MESSAGE_FORMAT} capture that is `device`'s claim commit, or null. */
+function newestDeviceClaim(stdout: string, device: NonNullable<DeviceClaimStores>): string | null {
+  for (const entry of stdout.split(COMMIT_END)) {
+    const [sha = '', message = ''] = entry.replace(/^\n/, '').split(FIELD_END);
+    const read = parseClaimMessage(message);
+    if (read.kind === 'ownership' && holdsClaim(device, read.record.store)) return sha;
+  }
+  return null;
+}
+
+/**
+ * Reads whether the local `branch` holds work commits older than the
+ * run's claim commit past `origin/<base>`, through `git`, which runs in
+ * any checkout of the repository; `device` is this device's store ids,
+ * or null when its store has none. Read-only like
+ * {@link readClaimCatchUp}, which it calls first, and never throws on
+ * what git answers. See "Work older than the run's claim" in the module
+ * note for the five readings.
+ */
+export function readOlderWork(
+  git: GitRunner,
+  branch: string,
+  base: string,
+  device: DeviceClaimStores,
+): OlderWorkReading {
+  const named = { branch, base };
+  const remoteBase = `${REMOTE}/${base}`;
+  const catchUp = readClaimCatchUp(git, branch, base);
+  if (catchUp.kind === 'unreadable') return { kind: 'unreadable', ...named, reason: catchUp.reason };
+  if (catchUp.kind === 'current') return { kind: 'current', ...named };
+  if (device === null) return { kind: 'no-claim', ...named };
+
+  const baseRef = remoteTrackingRef(base);
+  const messages = git(['log', CLAIM_MESSAGE_FORMAT, `${baseRef}..${localRef(branch)}`]);
+  if (!messages.ok) {
+    return { kind: 'unreadable', ...named, reason: `could not read ${branch}'s claim commits past ${remoteBase}: ${gitSaid(messages)}` };
+  }
+  const claimCommit = newestDeviceClaim(messages.stdout, device);
+  if (claimCommit === null) return { kind: 'no-claim', ...named };
+  if (catchUp.kind === 'catch-up') return { kind: 'own-only', ...named, claimCommit };
+
+  const below = git(['log', OWN_COMMIT_FORMAT, `${baseRef}..${claimCommit}`]);
+  if (!below.ok) {
+    return { kind: 'unreadable', ...named, reason: `could not list ${branch}'s commits below its claim commit: ${gitSaid(below)}` };
+  }
+  const olderWork = ownCommitsOf(below.stdout)
+    .filter((commit) => !isClaimOnly(git, commit, catchUp.baseTip))
+    .length;
+  return olderWork === 0
+    ? { kind: 'own-only', ...named, claimCommit }
+    : { kind: 'older-work', ...named, claimCommit, olderWork, catchUp };
 }

@@ -23,12 +23,21 @@
  * A filed-since reading that was not read leaves this one not read with
  * the same reason, and the judge is never called. A judge that throws is
  * not read with its message. Neither is ever rendered as none filed.
+ *
+ * ## The trigger-removed mark
+ *
+ * A `gone` row carrying `triggerRemoved: true` prints
+ * `gone (trigger removed?)`, the mark `rafa bug recheck` prints
+ * ({@link TRIGGER_REMOVED_MARK}): the rerun passes because the trigger
+ * was removed, not because the bug is fixed (#1521).
  */
 import type { Reading } from './pit-readings.js';
 import type { RecheckVerdict } from '../bugs/recheck-verdict.js';
 import type { IssueRef } from '@open-tomato/rafa/ports';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
+
+import { TRIGGER_REMOVED_MARK } from '../bugs/recheck-verdict.js';
 
 /** One bug filed since the cut-off, as the judge is handed it. */
 export interface PitRecheckBug {
@@ -56,6 +65,8 @@ export interface PitRecheckRow {
   readonly reason: string | null;
   /** The record's reproduce text, on a `manual` row only, else null. */
   readonly reproduce: string | null;
+  /** Set on a `gone` row whose bug body holds a `## Trigger removed` section, left out otherwise. */
+  readonly triggerRemoved?: true;
 }
 
 /** What judges the bugs: `judgeBugs` bound to its options in production. */
@@ -93,7 +104,10 @@ function detailOf(row: PitRecheckRow): string {
 
 /** The line or lines of one row: `Recheck #<n>: <verdict>`, and the reproduce text under a `manual` one. */
 function rowLines(row: PitRecheckRow): string[] {
-  const head = `Recheck #${String(row.issue)}: ${row.verdict}${detailOf(row)}`;
+  const verdict = row.verdict === 'gone' && row.triggerRemoved === true
+    ? `gone ${TRIGGER_REMOVED_MARK}`
+    : row.verdict;
+  const head = `Recheck #${String(row.issue)}: ${verdict}${detailOf(row)}`;
   if (row.verdict !== 'manual' || row.reproduce === null) return [head];
   return [head, ...row.reproduce.split('\n').map((line) => `${REPRODUCE_INDENT}${line}`)];
 }
