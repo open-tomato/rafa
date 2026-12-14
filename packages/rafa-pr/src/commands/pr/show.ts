@@ -1,8 +1,9 @@
 /**
- * `rafa pr show [<n>]`: one pull request in detail — its title, its
- * author, the branch it is from into the branch it is into, whether it
- * merges, every check with its state and its link, and the last triage
- * made on it.
+ * `rafa pr show [<n>] [--comments [--show-held]]`: one pull request in
+ * detail — its title, its author, the branch it is from into the branch
+ * it is into, whether it merges, every check with its state and its
+ * link, the last triage made on it, and under `--comments` its comments
+ * through the comment gate.
  *
  * ## The reads, and the two that are allowed to fail
  *
@@ -75,22 +76,59 @@
  * request's own repository is read from its URL; where the URL does not
  * name one, every linked issue is taken as the repository's own.
  *
+ * ## Comments
+ *
+ * `--comments` adds a fourth section, read AFTER the three above and
+ * apart from the triage section, which keeps its own read through the
+ * provider's `comments`: the triage reader weighs one marker comment's
+ * author itself (`./triage-trust.ts`), and folding it into the gate
+ * would change what `pr triage` and `pr show` agree the last triage is.
+ * The comments are read with `board/board-comments.ts`'s
+ * `readBoardComments` over a `gh` runner ({@link PrShowSeams.gh}, one
+ * spawning `gh` at the project root when left out) and handed to
+ * `board/comment-gate.ts`'s `gateBoardComments`, the one gate `rafa
+ * issue show --comments` prints through: trust read with `ghBoardTrust`
+ * over `trust.authors` and the repository the pull request's URL names,
+ * and each shown comment filtered with the `trust.linkHosts` lists and
+ * the project's issue template texts. A comment is printed only when it
+ * is not minimized and its author is trusted; every other one is its
+ * gate's stub line, and `--show-held` quotes each held comment's raw
+ * text under its stub with every line prefixed `> `.
+ *
+ * The section opens `comments <count>` or `comments none`, then each
+ * entry after a blank line, oldest first, a shown one followed by its
+ * `Held:` line (`rafa issue show`'s `heldLine`) indented as its text is
+ * when its filter held anything. A read the comment module refused is
+ * DEGRADED as the checks are: `comments could not be read — <detail>`,
+ * which names the gap rather than printing a thread with a hole in it.
+ * Json mode adds `comments`, each entry as the gate answered it or null,
+ * and `commentsProblem`, under `--comments` only, so a line without it
+ * gives the same fields it always did. Neither switch starts a session.
+ *
  * ## Refusals
  *
  * `pr-context.ts`'s — exit 2 for a provider that is not `gh`, exit 1 for
  * a word that is no pull request number, a second word, a config that
  * cannot be used, a branch that cannot be read, a detached HEAD and a
  * branch with no open pull request — and one of its own: exit 1 for a
- * number the repository has no pull request under. A checks read and a
+ * number the repository has no pull request under, and a switch typed
+ * with a value or `--show-held` without `--comments`, both read before
+ * the number so neither reaches the provider. A checks read and a
  * comments read that failed are not refusals; see above.
  */
 import type { LastTriage } from './last-triage.js';
-import type { PrSeams } from './pr-context.js';
+import type { PrContext, PrSeams } from './pr-context.js';
 import type { ChecksReading, ClosingIssue, PullRequestDetail } from '../../pr/index.js';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
+import type { GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
+import type { CommentEntry } from '@open-tomato/rafa-board/board/comment-gate';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { closedIssuesIn } from '@open-tomato/rafa-board';
+import { closedIssuesIn, createGhRunner, ghBoardTrust } from '@open-tomato/rafa-board';
+import { readBoardComments } from '@open-tomato/rafa-board/board/board-comments';
+import { gateBoardComments, SHOWN_INDENT } from '@open-tomato/rafa-board/board/comment-gate';
+import { readIssueTemplateTexts } from '@open-tomato/rafa-board/board/hidden-text';
+import { heldLine } from '@open-tomato/rafa-board/commands/issue/show';
 
 import { formatRows } from '../../pr/index.js';
 
@@ -104,8 +142,10 @@ import {
   openPrContext,
   pickPullRequest,
   PR_USAGE,
+  readBooleanFlag,
   readPullArgument,
 } from './pr-context.js';
+import { repoLabel } from './triage-trust.js';
 
 /** The usage line this action's refusals name. */
 const USAGE = PR_USAGE.show;
@@ -124,6 +164,12 @@ export const KEYWORD_ONLY = 'keyword only, not linked';
 
 /** The mark on a linked issue of another repository, which the body reading cannot place. */
 export const OTHER_REPOSITORY = 'another repository';
+
+/** The switch that reads the pull request's comments through the comment gate. */
+export const COMMENTS_FLAG = 'comments';
+
+/** The switch that quotes each held comment's raw text; refused without {@link COMMENTS_FLAG}. */
+export const SHOW_HELD_FLAG = 'show-held';
 
 /** The `owner/name` a GitHub pull request URL is under. */
 const PULL_URL_REPOSITORY = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+\/?$/u;
@@ -146,6 +192,16 @@ export interface PrShowReading {
   readonly triage: LastTriage | null;
   /** What the comments read said when it failed, and null when it did not. */
   readonly triageProblem: string | null;
+  /** Under `--comments` only: each comment's gated entry, oldest first, or null when they could not be read. */
+  readonly comments?: readonly CommentEntry[] | null;
+  /** Under `--comments` only: what the comment read said when it was refused, and null when it was not. */
+  readonly commentsProblem?: string | null;
+}
+
+/** How `pr show` reaches the provider, the branch and the comment read; see the module note. */
+export interface PrShowSeams extends PrSeams {
+  /** What the comment read and its trust lookups run `gh` through. A runner spawning `gh` at the project root when left out. */
+  readonly gh?: GhRunner;
 }
 
 /** What json mode gives as the terminal result's `data`. */
@@ -287,9 +343,30 @@ function triageLines(reading: PrShowReading): readonly string[] {
 }
 
 /**
- * The whole report for a reading: the pull request, its checks and its
- * last triage, one section each, blank line between. Pure and total; see
- * the module note.
+ * The comments section: its count or `none`, then each entry after a
+ * blank line with a shown one's `Held:` line, or what kept the comments
+ * from being read; see the module note.
+ */
+export function commentsLines(comments: readonly CommentEntry[] | null, problem: string | null): readonly string[] {
+  if (comments === null) {
+    return [`comments could not be read${SEPARATOR}${problem ?? 'the comment read gave no reason'}`];
+  }
+  const entries = comments.flatMap((entry) => [
+    '',
+    ...entry.lines,
+    ...entry.verdict === 'shown'
+      ? heldLine(entry.held).map((held) => `${SHOWN_INDENT}${held}`)
+      : [],
+  ]);
+  return [`comments ${comments.length === 0
+    ? 'none'
+    : String(comments.length)}`, ...entries];
+}
+
+/**
+ * The whole report for a reading: the pull request, its checks, its
+ * last triage and, when the reading carries them, its comments, one
+ * section each, blank line between. Pure and total; see the module note.
  */
 export function renderShow(reading: PrShowReading): string {
   const url = reading.detail.url.trim();
@@ -305,6 +382,9 @@ export function renderShow(reading: PrShowReading): string {
     head.join('\n'),
     checksLines(reading).join('\n'),
     triageLines(reading).join('\n'),
+    ...reading.comments === undefined
+      ? []
+      : [commentsLines(reading.comments, reading.commentsProblem ?? null).join('\n')],
   ].join('\n\n');
 }
 
@@ -323,8 +403,43 @@ async function probe<T>(call: () => Promise<T>): Promise<Probe<T>> {
   }
 }
 
-/** Reads one pull request, its checks and its last triage; see the module note. */
-export async function readShow(context: RafaContext, seams: PrSeams): Promise<PrShowResult> {
+/** What a line asks of `show` beyond the number: the two comment switches; see the module note. */
+export interface PrShowSwitches {
+  /** `--comments`: read the comments through the comment gate. */
+  readonly comments: boolean;
+  /** `--show-held`: quote each held comment's raw text under its stub. */
+  readonly showHeld: boolean;
+}
+
+/** The two switches, refusing `--show-held` without `--comments` with exit code 1; see the module note. */
+export function readShowSwitches(flags: RafaContext['flags']): PrShowSwitches {
+  const comments = readBooleanFlag(flags, COMMENTS_FLAG, USAGE);
+  const showHeld = readBooleanFlag(flags, SHOW_HELD_FLAG, USAGE);
+  if (showHeld && !comments) {
+    throw lineRefusal(`--${SHOW_HELD_FLAG} quotes held comments, so it needs --${COMMENTS_FLAG}`, USAGE);
+  }
+  return { comments, showHeld };
+}
+
+/** The comments of pull request `detail`, gated, or what refused their read; see the module note. */
+async function readComments(
+  pr: PrContext,
+  seams: PrShowSeams,
+  detail: PullRequestDetail,
+  showHeld: boolean,
+): Promise<Pick<PrShowReading, 'comments' | 'commentsProblem'>> {
+  const root = pr.project.root;
+  const gh = seams.gh ?? createGhRunner({ cwd: root });
+  const reading = await readBoardComments({ gh }, detail.number);
+  if (!reading.ok) return { comments: null, commentsProblem: reading.detail };
+  const trust = ghBoardTrust({ gh, trustedAuthors: pr.trustedAuthors, repo: repoLabel(detail.url, null) });
+  const filter = { lists: pr.linkHosts, templateTexts: await readIssueTemplateTexts(root) };
+  return { comments: await gateBoardComments(reading.comments, { trust, filter, showHeld }), commentsProblem: null };
+}
+
+/** Reads one pull request, its checks, its last triage and, asked, its comments; see the module note. */
+export async function readShow(context: RafaContext, seams: PrShowSeams): Promise<PrShowResult> {
+  const switches = readShowSwitches(context.flags);
   const asked = readPullArgument(context.args, USAGE);
   const pr = await openPrContext(context, seams);
   const pick = await pickPullRequest(pr, asked, USAGE);
@@ -343,12 +458,15 @@ export async function readShow(context: RafaContext, seams: PrSeams): Promise<Pr
       ? null
       : readLastTriage(comments.value),
     triageProblem: comments.problem,
+    ...switches.comments
+      ? await readComments(pr, seams, detail, switches.showHeld)
+      : {},
   };
   return { ...reading, text: renderShow(reading) };
 }
 
 /** The command, reaching the provider and the branch through `seams`; see the module note. */
-export function createPrShowCommand(seams: PrSeams = DEFAULT_PR_SEAMS): RafaCommand {
+export function createPrShowCommand(seams: PrShowSeams = DEFAULT_PR_SEAMS): RafaCommand {
   const command: RafaCommand = {
     ...PR_SHOW_DECLARATION,
     run: async (context) => {

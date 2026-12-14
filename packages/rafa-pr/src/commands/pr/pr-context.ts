@@ -134,7 +134,7 @@ export type PrAction =
  */
 export const PR_USAGE: Readonly<Record<PrAction, string>> = Object.freeze({
   current: 'rafa pr current',
-  show: 'rafa pr show [<n>]',
+  show: 'rafa pr show [<n>] [--comments [--show-held]]',
   view: 'rafa pr view [<n>]',
   list: 'rafa pr list',
   merge: 'rafa pr merge [<n>] [--yes] [--skip-checks] [--keep-branch] [--method=squash|merge|rebase]',

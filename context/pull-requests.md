@@ -10,10 +10,12 @@ Ten actions read and control pull requests:
 
 - `pr current` — one line: `#n`, title, state, checks verdict, URL (URL
   alone when that is all `gh` answers)
-- `pr show [<n>]` — details: title, author, branch → base, mergeable, the
-  issues it closes (an issue the provider links that the body does not name,
-  and one the body names by keyword that the provider does not link, are
-  marked), each check with its state and link, last triage comment
+- `pr show [<n>] [--comments [--show-held]]` — details: title, author,
+  branch → base, mergeable, the issues it closes (an issue the provider links
+  that the body does not name, and one the body names by keyword that the
+  provider does not link, are marked), each check with its state and link,
+  last triage comment, and under `--comments` the comments through the
+  comment gate (the TENTH trust reader below)
 - `pr view [<n>]` — open it in the browser
 - `pr list` — open PRs: `#n`, title, branch, age, checks verdict, mergeable, and
   where the release is on the forecast its body carries, marked `(base moved)`
@@ -607,8 +609,10 @@ without its epic: neither the epic's title nor its criteria reach the prompt.
 
 The TENTH is the comment gate (`packages/rafa-board/src/board/comment-gate.ts`'s
 `gateBoardComments`), built for `rafa issue show --comments` and
-`rafa pr show --comments`; `rafa issue show` calls it so far
-(`packages/rafa-board/src/commands/issue/show.ts`). It HOLDS rather than
+`rafa pr show --comments`, and both call it
+(`packages/rafa-board/src/commands/issue/show.ts`,
+`packages/rafa-pr/src/commands/pr/show.ts`; `pr show`'s triage section keeps
+its own read). It HOLDS rather than
 refuses: each comment `board-comments.ts` read is shown, its text filtered,
 only when it is not minimized and `readBoardTrust` passes its author, once per
 login. Every other comment is one stub line, `comment by <login> (not trusted,

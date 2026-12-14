@@ -89,8 +89,9 @@
  *
  * A TENTH is the comment gate (`./comment-gate.ts`'s
  * `gateBoardComments`), built for `rafa issue show --comments` and
- * `rafa pr show --comments` and called by the first so far
- * (`../commands/issue/show.ts`), and it HOLDS rather than refuses: it runs
+ * `rafa pr show --comments` and called by both
+ * (`../commands/issue/show.ts`, `packages/rafa-pr/src/commands/pr/show.ts`),
+ * and it HOLDS rather than refuses: it runs
  * {@link readBoardTrust} once per login over the comments of one item,
  * shows a trusted author's unminimized comment, and prints every other
  * one as a stub line. A failed or rejected lookup is a stub, never a
