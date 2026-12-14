@@ -57,6 +57,24 @@
  * {@link UNNAMED_REPO} when there is neither. A label read off the pull
  * request cannot disagree with the pull request the sentence is about.
  *
+ * ## The follow-up prompt goes through the read-time filter
+ *
+ * The trust check says who wrote the marker comment; it says nothing of
+ * what the follow-up prompt a session is handed carries. That prompt
+ * quotes the pull request's title, its head branch and the failing log,
+ * all of it text off the board or out of a run a pull request's branch
+ * controls, and a trusted author can still carry hidden text or a link
+ * to anywhere, through a compromised account or a careless paste. So the
+ * prompt the triage reading holds, and the one a stopped `--resolve`
+ * prints, goes through `packages/rafa-board/src/board/board-text.ts`'s
+ * `filterBoardText` in {@link filterFollowUpPrompt}, AFTER the marker
+ * comment was read through the gate above: the hidden shapes stripped
+ * and every link to a host on no `trust.linkHosts` list held. The lists
+ * are {@link TriageTrust.linkHosts}, the core defaults when a caller
+ * leaves them out, so the filter never goes unrun for a missing option.
+ * The `rafa:triage` block is parsed RAW, as every structured reader
+ * parses its body; only the text handed on to a session is filtered.
+ *
  * ## Nothing here spawns either
  *
  * The permission lookup arrives as a {@link Permissions} seam, which
@@ -65,7 +83,8 @@
  * literal answer, and none of them reaches GitHub.
  */
 import type { PullRequestComment, PullRequestDetail } from '../../pr/index.js';
-import type { Permissions, TrustReading } from '@open-tomato/rafa-board';
+import type { LinkHostLists, Permissions, TrustReading } from '@open-tomato/rafa-board';
+import type { FilteredBoardText } from '@open-tomato/rafa-board/board/board-text';
 
 import { normalizeRemote } from '@open-tomato/rafa/schema/project-id';
 import {
@@ -75,6 +94,8 @@ import {
   requireTrustedAuthor,
   trustRefusalClause,
 } from '@open-tomato/rafa-board';
+import { filterBoardText } from '@open-tomato/rafa-board/board/board-text';
+import { DEFAULT_LINK_HOST_LISTS } from '@open-tomato/rafa-board/board/plan-spec';
 
 import { DEPENDENCY_BUMP_AUTHORS } from '../../pr/triage/classes.js';
 import { triageComments } from '../../pr/triage/comment.js';
@@ -96,6 +117,12 @@ export interface TriageTrust {
   readonly trustedAuthors: readonly string[];
   /** What a sentence calls the repository; see {@link repoLabel}. */
   readonly repo: string;
+  /**
+   * The `trust.linkHosts` lists as config resolved them, which the
+   * follow-up prompt is filtered with; the core defaults when left out.
+   * See the module note.
+   */
+  readonly linkHosts?: LinkHostLists;
 }
 
 /** One marker comment that was passed over, and why. */
@@ -199,6 +226,19 @@ export async function readTrustedTriageComment(
     });
   }
   return { comment: null, ignored };
+}
+
+/**
+ * The follow-up prompt as a session is handed it: `prompt` through
+ * `filterBoardText` over `trust`'s `trust.linkHosts` lists, the hidden
+ * shapes stripped and every link to an unlisted host held, with the
+ * report of what was held and stripped beside it. See the module note.
+ */
+export function filterFollowUpPrompt(
+  prompt: string,
+  trust: Pick<TriageTrust, 'linkHosts'>,
+): FilteredBoardText {
+  return filterBoardText(prompt, { lists: trust.linkHosts ?? DEFAULT_LINK_HOST_LISTS });
 }
 
 /**

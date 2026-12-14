@@ -609,18 +609,24 @@ without its epic: neither the epic's title nor its criteria reach the prompt.
 author is only a trusted writer, so a reader that hands board text to an agent
 then runs `filterBoardText` (`packages/rafa-board/src/board/board-text.ts`) on
 that text: hidden shapes stripped, every link to a host on no `trust.linkHosts`
-list held. Its callers so far are both `plan create`'s. `plan-spec.ts`'s
-`filterSpecIssue` filters the spec body `inspectSpecIssue` has passed before
-the snapshot is written, so the planning prompt and every later session read
-the filtered copy; the leak and completeness checks read the raw body, and
-`ResolvedSpec.read` keeps the issue as read. The completeness check already
-refuses every HTML comment but a `rafa:` marker, so this caller reads no issue
-template. `epic-context.ts` filters a trusted epic's title and criteria, with
-the project's `.github/ISSUE_TEMPLATE/` comments kept. `inspectRoadmapIssue`
-has no filter: no text of the roadmap reaches the prompt, and its lines are
-parsed raw for the order. The lists are `trust.linkHosts` as the config
-resolved them; a caller that hands none to `resolvePlanSpec` gets the core
-defaults, never an unfiltered body.
+list held. Its callers so far are three, two of them `plan create`'s.
+`plan-spec.ts`'s `filterSpecIssue` filters the spec body `inspectSpecIssue` has
+passed before the snapshot is written, so the planning prompt and every later
+session read the filtered copy; the leak and completeness checks read the raw
+body, and `ResolvedSpec.read` keeps the issue as read. The completeness check
+already refuses every HTML comment but a `rafa:` marker, so this caller reads no
+issue template. `epic-context.ts` filters a trusted epic's title and criteria,
+with the project's `.github/ISSUE_TEMPLATE/` comments kept.
+`inspectRoadmapIssue` has no filter: no text of the roadmap reaches the prompt,
+and its lines are parsed raw for the order. The lists are `trust.linkHosts` as
+the config resolved them; a caller that hands none to `resolvePlanSpec` gets the
+core defaults, never an unfiltered body. The third is `pr triage`'s:
+`packages/rafa-pr/src/commands/pr/triage-trust.ts`'s `filterFollowUpPrompt`
+filters the follow-up prompt a session is handed, once the marker comment was
+read through the gate: the prompt on the triage reading, and the one a stopped
+`--resolve` prints. It reads `trust.linkHosts` off `PrContext.linkHosts`, the
+core defaults when a `TriageTrust` carries none, and the `rafa:triage` block is
+still parsed raw.
 
 One more reader calls `readAuthorTrust` and is no route, since it reads
 no board text: the Providers reading of `rafa doctor --deep`

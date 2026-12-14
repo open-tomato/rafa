@@ -92,7 +92,7 @@
  * A trusted author still means only a trusted WRITER, so a reader that
  * hands board text to an agent runs `./board-text.ts`'s
  * `filterBoardText` on that text AFTER this module's reading, in the
- * same place. Two callers do so far, both `plan create`'s:
+ * same place. Three callers do so far, two of them `plan create`'s:
  *
  *  - `./plan-spec.ts`'s `filterSpecIssue`, on the spec body
  *    `inspectSpecIssue` has passed, before its snapshot is written: the
@@ -101,6 +101,10 @@
  *    text of the roadmap reaches the prompt, and its lines are parsed
  *    raw for the order alone.
  *  - `./epic-context.ts`, on a trusted epic's title and criteria.
+ *  - `packages/rafa-pr/src/commands/pr/triage-trust.ts`'s
+ *    `filterFollowUpPrompt`, on the follow-up prompt `pr triage` hands a
+ *    session once its marker comment was read through the gate: the
+ *    prompt the reading holds and the one a stopped `--resolve` prints.
  *
  * `context/pull-requests.md` carries the roster.
  *

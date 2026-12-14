@@ -94,7 +94,8 @@ import type { RafaContext } from '@open-tomato/rafa/core/command';
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
 import type { BoardRelationshipMode } from '@open-tomato/rafa/core/config/sections';
 import type { ProjectFound } from '@open-tomato/rafa/project/scope';
-import type { RefreshConfig } from '@open-tomato/rafa-board';
+import type { LinkHostLists, RefreshConfig } from '@open-tomato/rafa-board';
+import type { LinkHostSettings } from '@open-tomato/rafa-board/board/link-hosts';
 import type { MergeGuardSettings } from '@open-tomato/rafa-release';
 
 import { execFileSync } from 'node:child_process';
@@ -103,6 +104,7 @@ import { CommandExit } from '@open-tomato/rafa/core/command';
 import { ConfigError } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
+import { linkHostListsOf } from '@open-tomato/rafa-board';
 import { mergeGuardSettings } from '@open-tomato/rafa-release';
 
 import { ghPullRequestsIn, requireGhProvider, resolvePrProvider } from '../../pr/index.js';
@@ -229,6 +231,8 @@ export interface PrContext {
   readonly resolveBudget: number;
   /** `trust.authors`: the logins board text is trusted from without a permission lookup. */
   readonly trustedAuthors: readonly string[];
+  /** The `trust.linkHosts` lists, which the follow-up prompt `pr triage` hands a session is filtered with. */
+  readonly linkHosts: LinkHostLists;
   /** `roadmap.issue`, or null when nobody named one, as `pr merge` ticks it. */
   readonly roadmapIssue: number | null;
   /** `board.relationships`, which picks what `pr merge` reads and writes on the board after the merge. */
@@ -277,6 +281,7 @@ type PrConfig = Pick<
   | 'namingBranch'
   | keyof MergeGuardSettings
   | keyof RefreshConfig
+  | keyof LinkHostSettings
 >;
 
 /** The project the dispatcher resolved, which it resolves for every action of the subject. */
@@ -335,6 +340,7 @@ export async function openPrContext(context: RafaContext, seams: PrSeams = DEFAU
     cleanupKeep: config.cleanupKeep,
     resolveBudget: config.prResolveBudget,
     trustedAuthors: config.trustAuthors,
+    linkHosts: linkHostListsOf(config),
     roadmapIssue: config.roadmapIssue,
     relationships: config.boardRelationships,
     planDir: config.planDir,
