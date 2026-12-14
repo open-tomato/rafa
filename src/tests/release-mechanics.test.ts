@@ -269,7 +269,7 @@ describe('rafa release status and release tag, spawned', () => {
     expect(cellOf(after.stdout, 'untagged')).toBe('none');
   }, RUN_TIMEOUT);
 
-  it('refuses a second tag once one already names the version, which status already read as latest', () => {
+  it('reports a second tag as an outcome once one already names the version, which status already read as latest', () => {
     const scratch = plantReleaseRepo();
     git(scratch.repo, scratch.home, ['tag', RELEASE_TAG, 'HEAD']);
 
@@ -279,8 +279,8 @@ describe('rafa release status and release tag, spawned', () => {
     expect(cellOf(status.stdout, 'untagged')).toBe('none');
 
     const tag = runRafa(scratch, scratch.repo, ['release', 'tag']);
-    expectExit(tag, 1, scratch);
-    expect(tag.stderr).toContain(`${RELEASE_TAG} already names ${RELEASE_VERSION}`);
+    expectExit(tag, 0, scratch);
+    expect(tag.stdout).toContain(`Tagged: ${RELEASE_TAG} already names ${RELEASE_VERSION}`);
     expect(git(scratch.repo, scratch.home, ['tag', '--list']).trim()).toBe(RELEASE_TAG);
   }, RUN_TIMEOUT);
 
