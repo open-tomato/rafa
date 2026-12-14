@@ -66,6 +66,9 @@ export {
   owningBoard,
 } from './src/board/board-owns.js';
 
+export type { FilteredBoardText } from './src/board/board-text.js';
+export { filterBoardText } from './src/board/board-text.js';
+
 export type { DefaultBoard } from './src/board/boards.js';
 export {
   createGhBoardLister,
@@ -151,7 +154,10 @@ export type {
 } from './src/board/issue.js';
 export { createGhSpecIssueReader } from './src/board/issue.js';
 
-export type { LinkHostLists } from './src/board/link-hosts.js';
+export type {
+  LinkHostLists,
+  LinkHostSettings,
+} from './src/board/link-hosts.js';
 export { linkHostListsOf } from './src/board/link-hosts.js';
 
 export { firstNowEpic } from './src/board/now-epic.js';
@@ -184,6 +190,7 @@ export type {
   ReadyOfferRequest,
 } from './src/board/plan-spec.js';
 export {
+  DEFAULT_LINK_HOST_LISTS,
   boardRepoLabel,
   resolvePlanSpec,
 } from './src/board/plan-spec.js';
