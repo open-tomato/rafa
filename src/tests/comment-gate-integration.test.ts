@@ -20,7 +20,9 @@
  *
  * `--show-held` then quotes the raw text of each held one, every line
  * prefixed `> `, and leaves the trusted one as it was. Each command's own
- * file holds its unit cases; this one measures that the two agree.
+ * file holds its unit cases; this one measures that the two agree. The
+ * same four are planted again as the pull request's REVIEWS, which `pr
+ * show --comments` prints after the comments under the same verdicts.
  */
 import type { PlantedProject } from './cli-capture.js';
 import type { GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
@@ -103,7 +105,7 @@ function gateGh(fallback: GhRunner, lookups: string[]): GhRunner {
   return (args, input) => {
     const read = answerCommentsRead(args, [
       { number: ISSUE, kind: 'issue', comments: COMMENTS },
-      { number: PULL, kind: 'pull request', comments: COMMENTS },
+      { number: PULL, kind: 'pull request', comments: COMMENTS, reviews: COMMENTS },
     ]);
     if (read !== null) return Promise.resolve(read);
     const permission = PERMISSION_PATH.exec(args[1] ?? '');
@@ -157,10 +159,21 @@ async function showPull(...flags: string[]) {
   return { run, lookups };
 }
 
-/** The lines from the first comment's stub or header on, trailing blanks dropped. */
+/** The lines from the first comment's stub or header up to the reviews section, trailing blanks dropped. */
 function commentLines(stdout: string): readonly string[] {
   const lines = stdout.trimEnd().split('\n');
-  return lines.slice(lines.findIndex((line) => line.startsWith('comment by')));
+  const reviews = lines.findIndex((line) => line.startsWith('reviews '));
+  const end = reviews === -1
+    ? lines.length
+    : reviews - 1;
+  return lines.slice(lines.findIndex((line) => line.startsWith('comment by')), end);
+}
+
+/** `lines` as the reviews section writes them: a review's words, a shown one's header naming its state. */
+function asReviews(lines: readonly string[]): string[] {
+  return lines.map((line) => line
+    .replace(/^comment by (\S+), /, 'review by $1 (commented), ')
+    .replace(/^comment by /, 'review by '));
 }
 
 const COMMANDS = [
@@ -195,6 +208,23 @@ describe.each(COMMANDS)('%s over an outsider, a minimized, a trusted and a faile
 
   it('asks each login once, none for the minimized comment, and reads a failed lookup as held', async () => {
     const { lookups } = await show('--comments');
+
+    expect(lookups).toEqual(['outsider', 'maintainer', 'flaky']);
+  });
+});
+
+describe('rafa pr show --comments over the same four as reviews', () => {
+  it('prints them after the comments under the same verdicts, in review words', async () => {
+    const { run } = await showPull('--comments', '--show-held');
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    const lines = run.stdout.trimEnd().split('\n');
+    expect(lines.slice(lines.indexOf('reviews 4') + 2)).toEqual(asReviews(QUOTED));
+    expect(run.stdout).not.toContain('\u200B');
+  });
+
+  it('spends no second lookup on a login it already asked about for a comment', async () => {
+    const { lookups } = await showPull('--comments');
 
     expect(lookups).toEqual(['outsider', 'maintainer', 'flaky']);
   });

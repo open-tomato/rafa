@@ -57,6 +57,16 @@
  * filter report is the command's to write, since `rafa issue show`
  * already spells one for the body.
  *
+ * ## Reviews
+ *
+ * A pull request review (`./board-comments.ts`'s `BoardReview`) is gated
+ * as a comment is, under the same verdicts, and only its words differ:
+ * its lines open `review by <login>` where a comment's open `comment by`,
+ * and a shown review's header names its state in lower case,
+ * `review by <login> (changes requested), <createdAt>:`. The entry
+ * carries the state as GitHub spelled it in {@link
+ * CommentEntryBase.state}; a comment's entry has none.
+ *
  * ## Lookups
  *
  * One trust reading per distinct login, however many comments it wrote,
@@ -64,7 +74,7 @@
  * configuration, the clock or the network beyond what the caller's
  * {@link BoardTrust} sends.
  */
-import type { BoardComment } from './board-comments.js';
+import type { BoardComment, BoardReview } from './board-comments.js';
 import type { BoardTextOptions, BoardTextReport } from './board-text.js';
 import type { BoardTrust, TrustReading, TrustSource } from './trust.js';
 
@@ -91,6 +101,9 @@ export const SHOWN_INDENT = '  ';
 /** A line break as a terminal would honour it. */
 const LINE_BREAK = /\r\n|\r|\n/;
 
+/** What a printed line calls the entry: a comment, or a pull request review. */
+export type CommentNoun = 'comment' | 'review';
+
 /** Why a comment was held; see the module note. */
 export type HeldReason = 'minimized' | 'no-write-access' | 'lookup-failed' | 'deleted-author';
 
@@ -108,6 +121,8 @@ interface CommentEntryBase {
   readonly url: string;
   /** The raw body's length in code points. */
   readonly length: number;
+  /** A review's state as GitHub spelled it, such as `APPROVED`; absent on a comment. */
+  readonly state?: string;
   /** What text mode prints for it; see the module note. */
   readonly lines: readonly string[];
 }
@@ -165,17 +180,43 @@ export function quoteHeldText(text: string): string[] {
   return text.split(LINE_BREAK).map((line) => `${QUOTE_PREFIX}${line}`);
 }
 
-/** The stub line of a held comment; see the module note. */
-export function heldCommentLine(author: string | null, reason: HeldReason, minimizedReason: string | null, length: number): string {
+/** True when `comment` is a pull request review, which carries a state. */
+function isReview(comment: BoardComment): comment is BoardReview {
+  return 'state' in comment && typeof comment.state === 'string';
+}
+
+/** What the lines of `comment` call it. */
+function nounOf(comment: BoardComment): CommentNoun {
+  return isReview(comment)
+    ? 'review'
+    : 'comment';
+}
+
+/** The stub line of a held comment or review; see the module note. */
+export function heldCommentLine(
+  author: string | null,
+  reason: HeldReason,
+  minimizedReason: string | null,
+  length: number,
+  noun: CommentNoun = 'comment',
+): string {
   const why = reason === 'minimized'
     ? `minimized: ${(minimizedReason ?? NO_MINIMIZED_REASON).toLowerCase()}`
     : 'not trusted';
-  return `comment by ${commentAuthorLabel(author)} (${why}, ${String(length)} chars): held`;
+  return `${noun} by ${commentAuthorLabel(author)} (${why}, ${String(length)} chars): held`;
+}
+
+/** The header of a shown entry: who wrote it, a review's state, and when. */
+function shownHeader(comment: BoardComment): string {
+  const state = isReview(comment)
+    ? ` (${comment.state.toLowerCase().replaceAll('_', ' ')})`
+    : '';
+  return `${nounOf(comment)} by ${commentAuthorLabel(comment.author)}${state}, ${comment.createdAt}:`;
 }
 
 /** The lines of a shown comment: its header, then its filtered text indented. */
 function shownLines(comment: BoardComment, text: string): string[] {
-  const header = `comment by ${commentAuthorLabel(comment.author)}, ${comment.createdAt}:`;
+  const header = shownHeader(comment);
   const indent = (line: string): string => line === ''
     ? ''
     : `${SHOWN_INDENT}${line}`;
@@ -196,12 +237,15 @@ function baseOf(comment: BoardComment, lines: readonly string[]): CommentEntryBa
     url: comment.url,
     length: lengthOf(comment.body),
     lines,
+    ...isReview(comment)
+      ? { state: comment.state }
+      : {},
   };
 }
 
 /** The held entry of `comment`, with its raw text only under `showHeld`. */
 function heldEntry(comment: BoardComment, reason: HeldReason, showHeld: boolean): HeldCommentEntry {
-  const stub = heldCommentLine(comment.author, reason, comment.minimizedReason, lengthOf(comment.body));
+  const stub = heldCommentLine(comment.author, reason, comment.minimizedReason, lengthOf(comment.body), nounOf(comment));
   const lines = showHeld
     ? [stub, ...quoteHeldText(comment.body)]
     : [stub];

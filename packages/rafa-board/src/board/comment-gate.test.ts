@@ -1,7 +1,8 @@
 /**
  * Tests for the comment gate (`packages/rafa-board/src/board/comment-gate.ts`):
  * each verdict — shown, untrusted, minimized, lookup-failed and deleted
- * author — the quoted raw text under `showHeld`, and one lookup per login.
+ * author — the quoted raw text under `showHeld`, one lookup per login,
+ * and a pull request review gated under the same verdicts.
  *
  * Every case runs over a planted permission lookup or the recorded comment
  * fake (`./board-comments-fake.ts`), so none reaches GitHub. A gate that
@@ -9,7 +10,7 @@
  * control beside it that differs only in what the verdict reads.
  */
 
-import type { BoardComment } from './board-comments.js';
+import type { BoardComment, BoardReview } from './board-comments.js';
 import type { CommentEntry, CommentGateOptions, HeldCommentEntry, ShownCommentEntry } from './comment-gate.js';
 import type { LinkHostLists } from './link-hosts.js';
 import type { BoardTrust, PermissionReading } from './trust.js';
@@ -309,5 +310,53 @@ describe('gateBoardComments over the recorded comment read', () => {
       `comment by ${DELETED_AUTHOR} (not trusted, 4 chars): held`,
     ]);
     expect(entries[0]?.url).toBe(reading.comments[0]?.url ?? '');
+  });
+});
+
+/** A review as the review read answers one: a {@link comment} with its state and a review's URL. */
+function review(author: string | null, body: string, state: string, minimizedReason: string | null = null): BoardReview {
+  const planted = comment(author, body, minimizedReason);
+  return { ...planted, id: planted.id.replace('IC_', 'PRR_'), url: planted.url.replace('issuecomment', 'pullrequestreview'), state };
+}
+
+describe('gateBoardComments: a pull request review', () => {
+  test('shows a trusted review under a review header naming its state, filtered, beside a comment\'s', async () => {
+    const { trust } = plantedTrust({ maintainer: { permission: 'write' } });
+
+    const entries = await gateBoardComments([
+      comment('maintainer', 'a comment'),
+      review('maintainer', 'see https://evil.example/x', 'CHANGES_REQUESTED'),
+      review('maintainer', '', 'APPROVED'),
+    ], options(trust));
+
+    expect(entries.map((entry) => entry.lines[0])).toEqual([
+      'comment by maintainer, 2026-12-14T09:00:00Z:',
+      'review by maintainer (changes requested), 2026-12-14T09:00:00Z:',
+      'review by maintainer (approved), 2026-12-14T09:00:00Z:',
+    ]);
+    expect(shown(entries[1]).text).toBe(`see ${heldLinkMarker('evil.example')}`);
+    expect(entries[2]?.lines).toHaveLength(1);
+    expect(entries.map((entry) => entry.state)).toEqual([undefined, 'CHANGES_REQUESTED', 'APPROVED']);
+  });
+
+  test('holds an outsider\'s review and a minimized one as review stubs, quoting the raw text under showHeld', async () => {
+    const { trust, looked } = plantedTrust({ maintainer: { permission: 'write' } });
+
+    const entries = await gateBoardComments([
+      review('outsider', 'try https://evil.example', 'APPROVED'),
+      review('maintainer', 'old', 'COMMENTED', 'OUTDATED'),
+    ], options(trust, true));
+
+    expect(entries.map((entry) => entry.lines)).toEqual([
+      ['review by outsider (not trusted, 24 chars): held', `${QUOTE_PREFIX}try https://evil.example`],
+      ['review by maintainer (minimized: outdated, 3 chars): held', `${QUOTE_PREFIX}old`],
+    ]);
+    expect(held(entries[0]).reason).toBe('no-write-access');
+    expect(looked).toEqual(['outsider']);
+  });
+
+  test('writes a review stub through heldCommentLine with the review noun', () => {
+    expect(heldCommentLine('outsider', 'no-write-access', null, 4, 'review')).toBe('review by outsider (not trusted, 4 chars): held');
+    expect(heldCommentLine('outsider', 'no-write-access', null, 4)).toBe('comment by outsider (not trusted, 4 chars): held');
   });
 });

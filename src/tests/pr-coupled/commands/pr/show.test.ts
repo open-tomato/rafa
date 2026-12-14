@@ -29,7 +29,7 @@ import type { CapturedRun, PlantedProject } from '../../../cli-capture.js';
 import type { RafaCommand } from '@open-tomato/rafa/core/command';
 import type { CliEvent } from '@open-tomato/rafa/ports';
 import type { GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
-import type { FakeBoardComment } from '@open-tomato/rafa-board/board/board-comments-fake';
+import type { FakeBoardComment, FakeBoardReview } from '@open-tomato/rafa-board/board/board-comments-fake';
 import type { CommentEntry } from '@open-tomato/rafa-board/board/comment-gate';
 import type { PrSeams } from '@open-tomato/rafa-pr/commands/pr/pr-context';
 import type { PrShowReading, PrShowSeams } from '@open-tomato/rafa-pr/commands/pr/show';
@@ -685,6 +685,9 @@ const COMMENT_SECTION = [
   'comment by stranger (not trusted, 6 chars): held',
 ];
 
+/** The reviews section after the comments section, for a pull request with no reviews. */
+const NO_REVIEWS = ['', 'reviews none'];
+
 /** The permission lookup's argv, matched for the login it asks about. */
 const PERMISSION_PATH = /^repos\/\{owner\}\/\{repo\}\/collaborators\/([^/]+)\/permission$/;
 
@@ -695,15 +698,15 @@ interface CommentingGh {
 }
 
 /**
- * A runner answering the comment read over `comments` on pull request
- * 41 and the permission lookup over {@link PERMISSIONS}, refusing every
- * other call, and recording each.
+ * A runner answering the comment and review reads over `comments` and
+ * `reviews` on pull request 41 and the permission lookup over {@link
+ * PERMISSIONS}, refusing every other call, and recording each.
  */
-function commentingGh(comments: readonly FakeBoardComment[] = COMMENTS): CommentingGh {
+function commentingGh(comments: readonly FakeBoardComment[] = COMMENTS, reviews: readonly FakeBoardReview[] = []): CommentingGh {
   const calls: (readonly string[])[] = [];
   const gh: GhRunner = (args) => {
     calls.push([...args]);
-    const read = answerCommentsRead(args, [{ number: 41, kind: 'pull request', comments }]);
+    const read = answerCommentsRead(args, [{ number: 41, kind: 'pull request', comments, reviews }]);
     if (read !== null) return Promise.resolve(read);
     const permission = PERMISSION_PATH.exec(args[1] ?? '');
     if (args[0] !== 'api' || permission === null) {
@@ -780,7 +783,7 @@ describe('rafa pr show --comments, dispatched', () => {
 
     expect([run.exitCode, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toContain('triage none — run rafa pr triage to assess this pull request');
-    expect(afterTriage(run.stdout)).toEqual(COMMENT_SECTION);
+    expect(afterTriage(run.stdout)).toEqual([...COMMENT_SECTION, ...NO_REVIEWS]);
     expect(reads).toEqual(['provider comments']);
   });
 
@@ -810,6 +813,7 @@ describe('rafa pr show --comments, dispatched', () => {
       '',
       'comment by stranger (not trusted, 6 chars): held',
       '> Hello.',
+      ...NO_REVIEWS,
     ]);
   });
 
@@ -828,7 +832,7 @@ describe('rafa pr show --comments, dispatched', () => {
     const { run } = await ran(commentSeams(gh.gh).seams, freshProject(), ['41', '--comments']);
 
     expect([run.exitCode, run.stderr]).toEqual([0, '']);
-    expect(afterTriage(run.stdout)).toEqual(['comments none']);
+    expect(afterTriage(run.stdout)).toEqual(['comments none', ...NO_REVIEWS]);
   });
 
   it('says in the section that a refused comment read could not be read, and still reports the rest', async () => {
@@ -837,8 +841,9 @@ describe('rafa pr show --comments, dispatched', () => {
 
     expect([run.exitCode, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toContain('#41 rafa-20: pull request commands');
-    expect(afterTriage(run.stdout)).toHaveLength(1);
+    expect(afterTriage(run.stdout)).toHaveLength(3);
     expect(afterTriage(run.stdout)[0]).toStartWith('comments could not be read — gh api graphql (comments)');
+    expect(afterTriage(run.stdout)[2]).toStartWith('reviews could not be read — gh api graphql (reviews)');
   });
 
   it('gives each gated entry as comments in json mode, the raw text of a held one only under --show-held', async () => {
@@ -868,6 +873,73 @@ describe('rafa pr show --comments, dispatched', () => {
     expect((dataOf(plain.events) as { text: string }).text).toContain('comments 4');
     expect(dataOf(showing.events)).toMatchObject({
       comments: [{ verdict: 'shown' }, { raw: COMMENTS[1]?.body }, { raw: 'Old note.' }, { raw: 'Hello.' }],
+    });
+  });
+
+  it('prints the reviews after the comments through the same gate, a trusted one filtered under its state', async () => {
+    const reviews: readonly FakeBoardReview[] = [
+      { author: 'maintainer', body: 'Swap https://evil.example/x in.', state: 'CHANGES_REQUESTED' },
+      { author: 'outsider', body: 'LGTM, see evil.example', authorAssociation: 'NONE', state: 'APPROVED' },
+      { author: 'maintainer', body: '', state: 'APPROVED' },
+    ];
+    const gh = commentingGh(COMMENTS, reviews);
+    const { run } = await ran(commentSeams(gh.gh).seams, freshProject(), ['41', '--comments', '--show-held']);
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    const lines = afterTriage(run.stdout);
+    expect(lines.slice(lines.indexOf('reviews 3'))).toEqual([
+      'reviews 3',
+      '',
+      'review by maintainer (changes requested), 2026-12-14T09:00:00Z:',
+      `  Swap ${heldLink('evil.example')} in.`,
+      '  Held: hosts evil.example',
+      '',
+      'review by outsider (not trusted, 22 chars): held',
+      '> LGTM, see evil.example',
+      '',
+      'review by maintainer (approved), 2026-12-14T09:00:00Z:',
+    ]);
+  });
+
+  it('asks a login that wrote a comment and a review its trust once', async () => {
+    const gh = commentingGh(COMMENTS, [{ author: 'outsider', body: 'again' }, { author: 'maintainer', body: 'ok' }]);
+    await ran(commentSeams(gh.gh).seams, freshProject(), ['41', '--comments']);
+
+    const lookups = gh.calls()
+      .filter((call) => call[0] === 'api' && call[1] !== 'graphql')
+      .map((call) => PERMISSION_PATH.exec(call[1] ?? '')?.[1]);
+    expect(lookups).toEqual(['maintainer', 'outsider', 'stranger']);
+  });
+
+  it('prints the comments when only the review read is refused, the reviews section naming why', async () => {
+    const read = commentingGh();
+    const gh: GhRunner = (args) => args.some((arg) => arg.startsWith('query=') && arg.includes('reviews('))
+      ? Promise.resolve({ ok: false, stdout: '', stderr: 'HTTP 502' })
+      : read.gh(args);
+    const { run } = await ran(commentSeams(gh).seams, freshProject(), ['41', '--comments']);
+    const json = await ran(commentSeams(gh).seams, freshProject(), ['41', '--comments', '--output=json']);
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(afterTriage(run.stdout)).toEqual([
+      ...COMMENT_SECTION,
+      '',
+      'reviews could not be read — gh api graphql (reviews) failed: HTTP 502',
+    ]);
+    expect(dataOf(json.events)).toMatchObject({
+      commentsProblem: null,
+      reviews: null,
+      reviewsProblem: 'gh api graphql (reviews) failed: HTTP 502',
+    });
+  });
+
+  it('gives each gated review as reviews in json mode, with its state', async () => {
+    const gh = commentingGh([], [{ author: 'maintainer', body: 'ok', state: 'APPROVED' }]);
+    const { events } = await ran(commentSeams(gh.gh).seams, freshProject(), ['41', '--comments', '--output=json']);
+
+    expect(dataOf(events)).toMatchObject({
+      comments: [],
+      reviewsProblem: null,
+      reviews: [{ verdict: 'shown', author: 'maintainer', state: 'APPROVED', text: 'ok' }],
     });
   });
 

@@ -95,15 +95,26 @@
  * gate's stub line, and `--show-held` quotes each held comment's raw
  * text under its stub with every line prefixed `> `.
  *
- * The section opens `comments <count>` or `comments none`, then each
- * entry after a blank line, oldest first, a shown one followed by its
- * `Held:` line (`rafa issue show`'s `heldLine`) indented as its text is
- * when its filter held anything. A read the comment module refused is
- * DEGRADED as the checks are: `comments could not be read — <detail>`,
- * which names the gap rather than printing a thread with a hole in it.
- * Json mode adds `comments`, each entry as the gate answered it or null,
- * and `commentsProblem`, under `--comments` only, so a line without it
- * gives the same fields it always did. Neither switch starts a session.
+ * The pull request's reviews are read beside them with
+ * `readBoardReviews`, since `issueOrPullRequest` comments answer none,
+ * and gated in the SAME gate call as the comments, so a login that wrote
+ * both is looked up once. They are a fifth section after the comments,
+ * each entry a review's lines (`review by <login> ...`, a shown one's
+ * header naming its state). Only a review's own body is read; the
+ * inline comments on a diff line are not.
+ *
+ * Each section opens `comments <count>` or `comments none` (`reviews
+ * <count>`, `reviews none`), then each entry after a blank line, oldest
+ * first, a shown one followed by its `Held:` line (`rafa issue show`'s
+ * `heldLine`) indented as its text is when its filter held anything. A
+ * read the comment module refused is DEGRADED as the checks are:
+ * `comments could not be read — <detail>` (`reviews could not be read`),
+ * which names the gap rather than printing a thread with a hole in it,
+ * and each of the two reads degrades alone. Json mode adds `comments`
+ * and `reviews`, each entry as the gate answered it or null, and
+ * `commentsProblem` and `reviewsProblem`, under `--comments` only, so a
+ * line without it gives the same fields it always did. Neither switch
+ * starts a session.
  *
  * ## Refusals
  *
@@ -125,7 +136,7 @@ import type { CommentEntry } from '@open-tomato/rafa-board/board/comment-gate';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { closedIssuesIn, createGhRunner, ghBoardTrust } from '@open-tomato/rafa-board';
-import { readBoardComments } from '@open-tomato/rafa-board/board/board-comments';
+import { readBoardComments, readBoardReviews } from '@open-tomato/rafa-board/board/board-comments';
 import { gateBoardComments, SHOWN_INDENT } from '@open-tomato/rafa-board/board/comment-gate';
 import { readIssueTemplateTexts } from '@open-tomato/rafa-board/board/hidden-text';
 import { heldLine } from '@open-tomato/rafa-board/commands/issue/show';
@@ -196,6 +207,10 @@ export interface PrShowReading {
   readonly comments?: readonly CommentEntry[] | null;
   /** Under `--comments` only: what the comment read said when it was refused, and null when it was not. */
   readonly commentsProblem?: string | null;
+  /** Under `--comments` only: each review's gated entry, oldest first, or null when they could not be read. */
+  readonly reviews?: readonly CommentEntry[] | null;
+  /** Under `--comments` only: what the review read said when it was refused, and null when it was not. */
+  readonly reviewsProblem?: string | null;
 }
 
 /** How `pr show` reaches the provider, the branch and the comment read; see the module note. */
@@ -342,14 +357,24 @@ function triageLines(reading: PrShowReading): readonly string[] {
   return foundTriageLines(reading.triage, reading.detail.headRefOid);
 }
 
+/** What a gated section is called: the comments, or the reviews. */
+export type GatedSection = 'comments' | 'reviews';
+
 /**
- * The comments section: its count or `none`, then each entry after a
- * blank line with a shown one's `Held:` line, or what kept the comments
- * from being read; see the module note.
+ * The comments section, or under `section` the reviews section: its
+ * count or `none`, then each entry after a blank line with a shown
+ * one's `Held:` line, or what kept them from being read; see the module note.
  */
-export function commentsLines(comments: readonly CommentEntry[] | null, problem: string | null): readonly string[] {
+export function commentsLines(
+  comments: readonly CommentEntry[] | null,
+  problem: string | null,
+  section: GatedSection = 'comments',
+): readonly string[] {
   if (comments === null) {
-    return [`comments could not be read${SEPARATOR}${problem ?? 'the comment read gave no reason'}`];
+    const read = section === 'comments'
+      ? 'comment'
+      : 'review';
+    return [`${section} could not be read${SEPARATOR}${problem ?? `the ${read} read gave no reason`}`];
   }
   const entries = comments.flatMap((entry) => [
     '',
@@ -358,7 +383,7 @@ export function commentsLines(comments: readonly CommentEntry[] | null, problem:
       ? heldLine(entry.held).map((held) => `${SHOWN_INDENT}${held}`)
       : [],
   ]);
-  return [`comments ${comments.length === 0
+  return [`${section} ${comments.length === 0
     ? 'none'
     : String(comments.length)}`, ...entries];
 }
@@ -385,6 +410,9 @@ export function renderShow(reading: PrShowReading): string {
     ...reading.comments === undefined
       ? []
       : [commentsLines(reading.comments, reading.commentsProblem ?? null).join('\n')],
+    ...reading.reviews === undefined
+      ? []
+      : [commentsLines(reading.reviews, reading.reviewsProblem ?? null, 'reviews').join('\n')],
   ].join('\n\n');
 }
 
@@ -421,20 +449,45 @@ export function readShowSwitches(flags: RafaContext['flags']): PrShowSwitches {
   return { comments, showHeld };
 }
 
-/** The comments of pull request `detail`, gated, or what refused their read; see the module note. */
+/** The comments and reviews of pull request `detail`, gated in one call, or what refused each read; see the module note. */
 async function readComments(
   pr: PrContext,
   seams: PrShowSeams,
   detail: PullRequestDetail,
   showHeld: boolean,
-): Promise<Pick<PrShowReading, 'comments' | 'commentsProblem'>> {
+): Promise<Pick<PrShowReading, 'comments' | 'commentsProblem' | 'reviews' | 'reviewsProblem'>> {
   const root = pr.project.root;
   const gh = seams.gh ?? createGhRunner({ cwd: root });
-  const reading = await readBoardComments({ gh }, detail.number);
-  if (!reading.ok) return { comments: null, commentsProblem: reading.detail };
+  const comments = await readBoardComments({ gh }, detail.number);
+  const reviews = await readBoardReviews({ gh }, detail.number);
+  const read = [
+    ...comments.ok
+      ? comments.comments
+      : [],
+    ...reviews.ok
+      ? reviews.reviews
+      : [],
+  ];
   const trust = ghBoardTrust({ gh, trustedAuthors: pr.trustedAuthors, repo: repoLabel(detail.url, null) });
   const filter = { lists: pr.linkHosts, templateTexts: await readIssueTemplateTexts(root) };
-  return { comments: await gateBoardComments(reading.comments, { trust, filter, showHeld }), commentsProblem: null };
+  const entries = await gateBoardComments(read, { trust, filter, showHeld });
+  const split = comments.ok
+    ? comments.comments.length
+    : 0;
+  return {
+    comments: comments.ok
+      ? entries.slice(0, split)
+      : null,
+    commentsProblem: comments.ok
+      ? null
+      : comments.detail,
+    reviews: reviews.ok
+      ? entries.slice(split)
+      : null,
+    reviewsProblem: reviews.ok
+      ? null
+      : reviews.detail,
+  };
 }
 
 /** Reads one pull request, its checks, its last triage and, asked, its comments; see the module note. */

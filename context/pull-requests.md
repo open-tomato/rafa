@@ -14,8 +14,8 @@ Ten actions read and control pull requests:
   branch → base, mergeable, the issues it closes (an issue the provider links
   that the body does not name, and one the body names by keyword that the
   provider does not link, are marked), each check with its state and link,
-  last triage comment, and under `--comments` the comments through the
-  comment gate (the TENTH trust reader below)
+  last triage comment, and under `--comments` the comments and then the
+  reviews through the comment gate (the TENTH trust reader below)
 - `pr view [<n>]` — open it in the browser
 - `pr list` — open PRs: `#n`, title, branch, age, checks verdict, mergeable, and
   where the release is on the forecast its body carries, marked `(base moved)`
@@ -620,7 +620,14 @@ login. Every other comment is one stub line, `comment by <login> (not trusted,
 held`. A minimized comment spends no lookup, a deleted author (`ghost`) gets
 none, and a lookup that fails or rejects is a stub, never a pass. Under
 `--show-held` a held comment's raw text follows its stub with every line
-prefixed `> `, for a person.
+prefixed `> `, for a person. `pr show --comments` also reads the pull
+request's reviews (`board-comments.ts`'s `readBoardReviews`, one more
+`gh api graphql` over `pullRequest(number:)`, since `issueOrPullRequest`
+comments answer none) and gates them in the same call, so a login that
+wrote both is looked up once. They print as their own `reviews` section
+after the comments, each line opening `review by <login>`, a shown one's
+header naming its state; json mode carries `reviews` and `reviewsProblem`.
+A review's own body is read; the inline comments on a diff line are not.
 
 **The read-time filter runs after the gate, in the same place.** A trusted
 author is only a trusted writer, so a reader that hands board text to an agent

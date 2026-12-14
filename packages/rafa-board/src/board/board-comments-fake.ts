@@ -21,10 +21,17 @@
  * {@link missingItem} is the recorded failure for a number nothing is
  * held under.
  *
+ * The review read is answered the same way by {@link renderReviewsPage}:
+ * `{"data":{"repository":{"pullRequest":{"reviews":{...}}}}}`, each node
+ * the comment node with `state` last, its id opening `PRR_` and its URL
+ * `.../pull/<n>#pullrequestreview-<id>`. An issue's number, or one
+ * nothing is held under, answers {@link missingPullRequest}.
+ *
  * ## Strict
  *
  * {@link answerCommentsRead} answers only the argv
- * `boardCommentsArgs` builds, with that query text exactly, and answers
+ * `boardCommentsArgs` and `boardReviewsArgs` build, with their query
+ * text exactly, and answers
  * null for any other argv so a broader fake can hand it the calls it
  * does not know. {@link createFakeCommentsGh} refuses whatever it is
  * handed that is not the read, with `ok` false and a message opening
@@ -33,7 +40,7 @@
 import type { BoardItemKind } from './trust.js';
 import type { GhResult, GhRunner } from '../adapters/tracker/github.js';
 
-import { BOARD_COMMENTS_QUERY, COMMENT_PAGE_SIZE } from './board-comments.js';
+import { BOARD_COMMENTS_QUERY, BOARD_REVIEWS_QUERY, COMMENT_PAGE_SIZE } from './board-comments.js';
 
 /** The repository the fake answers for when none is given. */
 export const FAKE_COMMENTS_REPOSITORY = 'open-tomato/rafa';
@@ -57,11 +64,19 @@ export interface FakeBoardComment {
   readonly createdAt?: string;
 }
 
+/** One pull request review the fake holds. */
+export interface FakeBoardReview extends FakeBoardComment {
+  /** As GitHub spells it. `COMMENTED` when left out. */
+  readonly state?: string;
+}
+
 /** One issue or pull request the fake holds. */
 export interface FakeCommentedItem {
   readonly number: number;
   readonly kind: BoardItemKind;
   readonly comments: readonly FakeBoardComment[];
+  /** A pull request's reviews, oldest first. None when left out; an issue's are never read. */
+  readonly reviews?: readonly FakeBoardReview[];
 }
 
 /** What the fake is made with. */
@@ -119,6 +134,40 @@ function renderNode(comment: FakeBoardComment, item: FakeCommentedItem, index: n
   };
 }
 
+/** One review node: the comment node with a review's id and URL, and `state` last. */
+function renderReviewNode(review: FakeBoardReview, item: FakeCommentedItem, index: number, repo: string): Record<string, unknown> {
+  const restId = FIRST_REST_ID + index;
+  return {
+    ...renderNode(review, item, index, repo),
+    id: `PRR_kwDOfake${String(item.number)}x${String(index)}`,
+    url: `https://github.com/${repo}/pull/${String(item.number)}#pullrequestreview-${String(restId)}`,
+    state: review.state ?? 'COMMENTED',
+  };
+}
+
+/** The `pageInfo` of a page ending before `end` of `total`. */
+function pageInfoOf(end: number, total: number): Record<string, unknown> {
+  return {
+    hasNextPage: end < total,
+    endCursor: end === 0
+      ? null
+      : commentCursor(end - 1),
+  };
+}
+
+/**
+ * The page of pull request `item`'s reviews that starts at `start`, as
+ * `gh api graphql` writes it: the recorded envelope, no trailing newline.
+ */
+export function renderReviewsPage(item: FakeCommentedItem, start: number, repo: string = FAKE_COMMENTS_REPOSITORY): string {
+  const reviews = item.reviews ?? [];
+  const end = Math.min(start + COMMENT_PAGE_SIZE, reviews.length);
+  const nodes = reviews.slice(start, end).map((review, offset) => renderReviewNode(review, item, start + offset, repo));
+  return JSON.stringify({
+    data: { repository: { pullRequest: { reviews: { pageInfo: pageInfoOf(end, reviews.length), nodes } } } },
+  });
+}
+
 /**
  * The page of `item`'s comments that starts at `start`, as `gh api
  * graphql` writes it: the recorded envelope, no trailing newline.
@@ -141,6 +190,16 @@ export function renderCommentsPage(item: FakeCommentedItem, start: number, repo:
       },
     },
   });
+}
+
+/** The recorded failure of the review read for a number that names no pull request. */
+export function missingPullRequest(number: number): GhResult {
+  const message = `Could not resolve to a PullRequest with the number of ${String(number)}.`;
+  const body = {
+    data: { repository: { pullRequest: null } },
+    errors: [{ type: 'NOT_FOUND', path: ['repository', 'pullRequest'], locations: [{ line: 1, column: 114 }], message }],
+  };
+  return { ok: false, stdout: JSON.stringify(body), stderr: `gh: ${message}\n` };
 }
 
 /** The recorded failure for a number the repository holds nothing under. */
@@ -176,20 +235,36 @@ function fieldsOf(args: readonly string[]): ReadonlyMap<string, string> | null {
   return fields;
 }
 
-/** The comment read's number and cursor out of `fields`, or null when they are not its fields. */
-function readOf(fields: ReadonlyMap<string, string>): { number: number; after: string | null } | null {
+/** Which read, its number and its cursor out of `fields`, or null when they are neither read's fields. */
+function readOf(fields: ReadonlyMap<string, string>): { reviews: boolean; number: number; after: string | null } | null {
   const known = ['-F owner', '-F repo', '-F number', '-f query', '-f after'];
   if ([...fields.keys()].some((key) => !known.includes(key))) return null;
-  if (fields.get('-f query') !== BOARD_COMMENTS_QUERY) return null;
+  const query = fields.get('-f query');
+  if (query !== BOARD_COMMENTS_QUERY && query !== BOARD_REVIEWS_QUERY) return null;
   if (fields.get('-F owner') !== '{owner}' || fields.get('-F repo') !== '{repo}') return null;
   const number = Number(fields.get('-F number'));
   if (!Number.isSafeInteger(number) || number < 1) return null;
-  return { number, after: fields.get('-f after') ?? null };
+  return { reviews: query === BOARD_REVIEWS_QUERY, number, after: fields.get('-f after') ?? null };
+}
+
+/** The answer to the review read of `read.number` over `items`. */
+function answerReviewsRead(
+  read: { number: number; after: string | null },
+  items: readonly FakeCommentedItem[],
+  repo: string,
+): GhResult {
+  const item = items.find((held) => held.number === read.number && held.kind === 'pull request');
+  if (item === undefined) return missingPullRequest(read.number);
+  if (read.after === null) return { ok: true, stdout: renderReviewsPage(item, 0, repo), stderr: '' };
+  const index = indexOfCursor(read.after);
+  if (index === null || index >= (item.reviews ?? []).length) return refused(`no review page after cursor ${read.after}`);
+  return { ok: true, stdout: renderReviewsPage(item, index + 1, repo), stderr: '' };
 }
 
 /**
- * The answer to `args` when it is the comment read, over `items`, or
- * null when it is not, so a broader fake can answer it otherwise.
+ * The answer to `args` when it is the comment read or the review read,
+ * over `items`, or null when it is neither, so a broader fake can answer
+ * it otherwise.
  */
 export function answerCommentsRead(
   args: readonly string[],
@@ -201,6 +276,7 @@ export function answerCommentsRead(
     ? null
     : readOf(fields);
   if (read === null) return null;
+  if (read.reviews) return answerReviewsRead(read, items, repo);
 
   const item = items.find((held) => held.number === read.number);
   if (item === undefined) return missingItem(read.number);
@@ -211,14 +287,14 @@ export function answerCommentsRead(
   return { ok: true, stdout: renderCommentsPage(item, index + 1, repo), stderr: '' };
 }
 
-/** A runner answering the comment read over `options.items` and refusing anything else. */
+/** A runner answering the comment and review reads over `options.items` and refusing anything else. */
 export function createFakeCommentsGh(options: FakeCommentsGhOptions): FakeCommentsGh {
   const repo = options.repository ?? FAKE_COMMENTS_REPOSITORY;
   const calls: (readonly string[])[] = [];
   const gh: GhRunner = (args) => {
     calls.push([...args]);
     const answer = answerCommentsRead(args, options.items, repo)
-      ?? refused(`not the comment read: gh ${args.join(' ').slice(0, COMMENT_PAGE_SIZE)}`);
+      ?? refused(`not the comment or review read: gh ${args.join(' ').slice(0, COMMENT_PAGE_SIZE)}`);
     return Promise.resolve(answer);
   };
   return { gh, calls: () => calls.slice() };
