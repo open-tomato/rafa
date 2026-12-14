@@ -166,7 +166,7 @@ export function runFixSchema(context: RafaContext, seams: FixSchemaCommandSeams)
   expectNoArgument(context.args, FIX_SCHEMA_USAGE);
   const dryRun = readSwitch(DRY_RUN_FLAG, context.flags[DRY_RUN_FLAG], `Usage: ${FIX_SCHEMA_USAGE}`);
   if (context.project === null) throw new Error(`${COMMAND_NAME} runs inside a project, and was handed none`);
-  const root = context.project.root;
+  const root = context.project.stateRoot;
   if (!dryRun) refuseLiveLoop(root, seams.isAlive);
   const now = seams.now ?? ((): Date => new Date());
 

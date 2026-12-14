@@ -165,7 +165,7 @@ module's note is the long form.
 | `src/commands/doctor-tiers.ts` | the skill tier rows of `rafa doctor`, read on every run by `checkDoctorTiers` over the inventory seams `--deep` builds and the session's environment: one `warn` per collision (every holder's path, the pin line as the fix), per rafa-tier or add-on item `provenanceBlock` refuses, and for an installed Claude Code other than `SERVE_CLI_VERSION`, and again for one below `SKILL_USE_CLI_FLOOR`; a `note` per byte-identical copy to delete (the rafa holder kept, a link to the kept file not counted), per user-tier item with no `provenance` while `user` is loaded, for a version that could not be read, and for one at or above `SKILL_USE_CLI_FLOOR` that is not `SKILL_USE_FIXTURE_VERSION`, whose sessions the skill-use collector reads by name as unvouched |
 | `src/commands/doctor-stretch.ts` | the stretch row of `rafa doctor`, wired into `src/commands/doctor.ts` with no more than the row call: warns when `pr.base` names a `stretch/*` branch that no live stretch of the project holds, reading the live stretches through `src/stretch/folder.ts` and the base through the config |
 | `src/commands/self-update.ts` | `rafa self-update [--force]`: the checkout built and installed through `packages/rafa-run/src/runtime/install.ts`, which `scripts/snapshot-runtime.ts` calls too. Before building it refuses with exit code 1 while a loop of the project is live (`liveLoopsOf`, `packages/rafa/src/runtime/live-loops.ts`), naming each loop's branch and pid, unless `dangerous.selfUpdateDuringLoop` is true; `--force` does not override that wait. With no loop live, a plan tracker in `plan.dir` holding an open or blocked task gets one warning and the install goes on. With that key true and a loop live, the install refuses such a tracker unless `--force` is on the line. It refuses a `~/.rafa/runtime/<version>/` already there unless `--force` is on the line |
-| `packages/rafa/src/runtime/live-loops.ts` | `liveLoopsOf(stateRoot, isAlive)`: the loops recorded under `<stateRoot>/.rafa/runs/` that read `running` or `paused` with their pid alive, oldest first. Read by `rafa self-update`, by the install's `liveLoops` seam (over the repo root when left out, so both callers share the rule), and by the follow-ups of `rafa pr merge`; it lives in core, under `packages/rafa/src/runtime/`, so that module never imports from `src/commands/`. It reads only the records under the state root handed in: a loop running in a linked worktree records itself under the main checkout |
+| `packages/rafa/src/runtime/live-loops.ts` | `liveLoopsOf(stateRoot, isAlive)`: the loops recorded under `<stateRoot>/.rafa/runs/` that read `running` or `paused` with their pid alive, oldest first. Read by `rafa self-update`, by the install's `liveLoops` seam (over `InstallSeams.stateRoot`, else the repo root, when left out, so both callers share the rule), and by the follow-ups of `rafa pr merge`; it lives in core, under `packages/rafa/src/runtime/`, so that module never imports from `src/commands/`. It reads only the records under the state root handed in: a loop running in a linked worktree records itself under the main checkout |
 | `src/commands/update/current.ts` | `rafa update current [--dry-run] [--yes]` (#714): the project brought to the installed rafa when `rafa.lock` at the root records the same major and minor, or any older minor while both are below 1.0.0, or adopted when there is no lock; the missing `.rafa/` folders, the missing board labels on a `gh` board, the deprecations step (#718, empty) and the lock, read by `src/project/update-current.ts`, printed, then applied after one question or `--yes`; refusing with exit code 1 with no terminal and no `--yes`, for a newer minor or major or an older installed rafa (semver precedence, so a release candidate over its release is older), and for a label `gh` would not create once the rest is applied; exit code 2 for a `.rafa/` path holding something else, checked before asking, and for a folder or lock write that fails, naming the step and what stays written. The lock is the checkout's the command runs in (`checkoutLockRoot`), so in a linked worktree it lands on that branch, while `.rafa/` stays the main checkout's |
 | `src/commands/update/stub.ts` | `createUpdateStub`, the other `update` actions until their specs land (#713): `self`, `project`, `board`, `next` and `latest`, with `rafa` and `port` hidden spellings of `project`, each refusing with exit code 1 in one line naming its issue |
 | `src/commands/config/set.ts` | `rafa config set <key>=<value>`: the one word split at its first `=`, and the project's `.rafa/config.yaml`, the local layer read over `rafa.config.ts` or `rafa.config.mjs` key by key, edited whether or not a module file sits beside it, the module file never written; the YAML file edited through `withConfigSetting` (`src/config-set.ts`) with every comment kept and read back before it is written, and the key's old and new values printed, `(not set)` for a key the file did not set; a file already reading the value left byte-identical; exit code 1 with nothing written for a malformed argument and each `ConfigSetRefusal`, and, before the file is read, for the key `dangerous` and every `dangerous.*` key where `isAgentShell(context.env)` (`src/utils/agent-shell.ts`, `CLAUDECODE` non-empty) holds, the refusal naming the variable and the line to run in a terminal. Starts no session and declares no `spends` |
@@ -906,9 +906,12 @@ New; it replaces no earlier text. What a row or an action added to
 - **Four wrap a phase 0 command** through `wrapPhaseZeroCommand`:
   `plan create`, `loop start`, `effort collect` and `effort report`.
   The command is handed a fresh copy of `argv`
-  without the global `--output` flag, then the root of the project the
-  dispatcher resolved, and nothing else, so it keeps its own parser and
-  acts on that root where it took the git root before. Each word `parseArgs` reads as `--output` ahead of a `--`
+  without the global `--output` flag, then the two roots of the project
+  the dispatcher resolved, `root` and `stateRoot` (`ProjectFound`), and
+  nothing else, so it keeps its own parser and acts on them where it took
+  the git root before: `loop start` reads both, `plan create` reads
+  `root`, and `effort collect` and `effort report` act on `stateRoot`
+  alone (`onStateRoot`). Each word `parseArgs` reads as `--output` ahead of a `--`
   is dropped, a value typed as the next word included, so
   `rafa effort report --output=json` never reaches a parser refusing the
   words it does not read. A declared `default` or flag alias fills the
@@ -1679,7 +1682,7 @@ New; it replaces no earlier text. What a row or an action added to
   (`src/commands/self-update.ts`), as `bun run snapshot` does: both call
   `installRuntime` (`packages/rafa-run/src/runtime/install.ts`), the script from
   the checkout and the command from the bundle. The command alone first reads
-  the session records under the project root's `.rafa/runs/` and refuses
+  the session records under the state root's `.rafa/runs/` and refuses
   with exit code 1 when a live loop is found reading `running` or `paused`
   with its pid alive, naming each loop's branch, pid and session id so you
   know what is running. With `dangerous.selfUpdateDuringLoop: true` in the
@@ -1688,12 +1691,13 @@ New; it replaces no earlier text. What a row or an action added to
   override the guard.
   In the project root it reads
   `package.json`, refusing one not named `@open-tomato/rafa`, then
-  `plan.dir` as `loop start` resolves the config, then each
+  `plan.dir` as `loop start` resolves the config (a `.rafa/` one under
+  the state root, `InstallSeams.stateRoot`), then each
   `PLAN_TRACKER*.md` directly in `plan.dir`; the project root and
   subdirectories of `plan.dir` are not looked in. A tracker holding an
   open or blocked task holds the install back only while a loop is live,
   read through the `liveLoops` seam of `InstallSeams` (`liveLoopsOf`,
-  `packages/rafa/src/runtime/live-loops.ts`, over the repo root when left out):
+  `packages/rafa/src/runtime/live-loops.ts`, over the state root, else the repo root, when left out):
   with none live it installs with one `warn` line naming each such tracker,
   and with one live, which the command reaches only under
   `dangerous.selfUpdateDuringLoop`, it refuses unless `--force` is on the

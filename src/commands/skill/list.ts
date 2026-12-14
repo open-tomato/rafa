@@ -459,12 +459,13 @@ export async function projectInventory(
   commandName = 'rafa skill list',
 ): Promise<{ readonly inventory: Inventory; readonly settingSources: readonly ClaudeSettingSource[] }> {
   try {
-    const resolved = await loadConfig({ root: project.root, home: project.home });
+    const resolved = await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home });
     const loaded = await loadModules(moduleSettings(resolved, project), seams.modules);
     const { settingSources, tiersRafa, tiersSkills, tiersAgents } = resolved.config;
     const inventory = buildInventory({
       home: project.home,
       projectRoot: project.root,
+      stateRoot: project.stateRoot,
       entry: seams.entry(),
       pathDirs: pathDirectories(context.env['PATH']),
       settingSources,

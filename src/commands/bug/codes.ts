@@ -278,6 +278,7 @@ export async function readProposals(
       config,
       context: {
         repoRoot: project.root,
+        stateRoot: project.stateRoot,
         gh: seams.gh ?? createGhRunner({ cwd: project.root, timeoutMs: PROPOSALS_GH_TIMEOUT_MS }),
       },
       registry: seams.registry,

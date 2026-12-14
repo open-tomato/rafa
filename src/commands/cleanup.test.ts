@@ -832,6 +832,7 @@ describe('rafa cleanup reading', () => {
       home: project.home,
       cwd: '/repo',
       projectRoot: project.root,
+      stateRoot: project.root,
       worktreeDir: join('.rafa', 'worktrees'),
       release: { fragments: '.changes', changelog: 'CHANGELOG.md' },
     });

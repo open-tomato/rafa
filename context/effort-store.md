@@ -165,9 +165,10 @@ in its `SwapFailure`. `SchemaFixRefusal` is its `RebuildRefusal`, and so is
 
 **`rafa effort copy [--to=<dir>]` is how branch code gets real data**
 (`src/commands/effort/copy.ts` over `copyEffortStore`,
-`packages/rafa/src/effort/store/copy.ts`). It copies `<root>/.rafa/effort/` into
-`--to`, read from the project root when relative, or into
-`<root>/.rafa/scratch/effort-<stamp>/`, and prints the directory and the
+`packages/rafa/src/effort/store/copy.ts`). It copies `<stateRoot>/.rafa/effort/` into
+`--to`, placed by `projectPath` when relative (a `.rafa/` path under the
+state root, any other under the project root), or into
+`<stateRoot>/.rafa/scratch/effort-<stamp>/`, and prints the directory and the
 `RAFA_EFFORT_DIR=<dir>` line to put in front of each command on the same
 line. The SQLite file goes through `VACUUM INTO` on a read-only
 connection with the store's busy timeout, the NDJSON files by file copy.

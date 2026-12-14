@@ -607,7 +607,7 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
   const warn = (text: string): void => context.output.warn(text);
   const config = await resolveProjectConfig(project, COMMAND_NAME, warn);
   const n = requireStretchBase(config.prBase);
-  const plans = plansDirAt(root, config.planDir);
+  const plans = plansDirAt(project, config.planDir);
   const recheckConfig: ItemRecheckConfig = {
     bugsRecheckRuns: config.bugsRecheckRuns,
     bugsRecheckTimeoutSeconds: config.bugsRecheckTimeoutSeconds,

@@ -5,7 +5,8 @@
  *
  * ## The held set is `--conflicts`'s
  *
- * The project scope (`<root>/.rafa/instincts`) is read as
+ * The project scope (`<stateRoot>/.rafa/instincts`, under the state root
+ * `ProjectFound.stateRoot`) is read as
  * `rafa instinct list --conflicts` reads it: its clean records through
  * `toHeldRecords` (`adapters/learning/held.ts`), which marks every
  * record on a trigger held with more than one action `flagged`. The
@@ -106,7 +107,7 @@ export function heldGroups(held: readonly InstinctRecord[]): InstinctGroup[] {
 /** The project scope's held set, read as `--conflicts` reads it; see the module note. */
 function projectHeld(context: RafaContext): InstinctRecord[] {
   const project = instinctProject(context, NAME);
-  const listing = readScopes({ home: project.home, projectRoot: project.root })
+  const listing = readScopes({ home: project.home, projectRoot: project.root, stateRoot: project.stateRoot })
     .find((each) => each.scope === 'project');
   const clean = (listing?.records ?? [])
     .map((entry) => entry.instinct)
@@ -168,7 +169,7 @@ export function createInstinctGroupsCommand(): RafaCommand {
         context.output.result(result);
         return Promise.resolve();
       }
-      const root = instinctProject(context, NAME).root;
+      const root = instinctProject(context, NAME).stateRoot;
       for (const line of renderGroups(result, root)) context.output.info(line);
       return Promise.resolve();
     },

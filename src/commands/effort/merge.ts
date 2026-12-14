@@ -5,8 +5,9 @@
  * Starts no Claude session and declares no `spends`.
  *
  * This store is the one every other command would open: under
- * `RAFA_EFFORT_DIR` when it is set, and `<root>/.rafa/effort/effort.sqlite`
- * otherwise. `<file>` is read against the directory the command runs
+ * `RAFA_EFFORT_DIR` when it is set, and `<stateRoot>/.rafa/effort/effort.sqlite`
+ * otherwise (`ProjectFound.stateRoot`, the main checkout's folder in a
+ * linked worktree deferring its state). `<file>` is read against the directory the command runs
  * from, and is only ever read. The merged store is built beside this one
  * as `effort.sqlite.merge-<stamp>`, checked, and swapped in once every
  * row the original holds is copied to
@@ -201,7 +202,7 @@ export async function runMerge(context: RafaContext, seams: MergeCommandSeams): 
   const file = expectOneArgument(context.args, MERGE_USAGE);
   const dryRun = readSwitch(DRY_RUN_FLAG, context.flags[DRY_RUN_FLAG], `Usage: ${MERGE_USAGE}`);
   const project = requireProject(context, COMMAND_NAME);
-  const path = mergeTargetPath(context, project.root);
+  const path = mergeTargetPath(context, project.stateRoot);
   const backend = (await resolveProjectConfig(project, COMMAND_NAME, (message) => context.output.warn(message))).store;
   const now = seams.now ?? ((): Date => new Date());
   const otherPath = resolve((seams.cwd ?? ((): string => process.cwd()))(), file);

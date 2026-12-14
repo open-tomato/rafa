@@ -29,7 +29,10 @@
  *
  * `<dir>` must be a `<base>/.claude/skills`. `<base>` being the home
  * makes it the user scope, writing to `~/.rafa/`; any other `<base>` is
- * a project scope, writing under that project's `.rafa/`. Nothing else
+ * a project scope, writing under that project's `.rafa/`: for the
+ * project the dispatcher found, the `.rafa/` of its state root
+ * (`ProjectFound.stateRoot`), the main checkout's folder in a linked
+ * worktree deferring its state. Nothing else
  * is accepted — the refusal is the reason this command runs INSIDE a
  * project where `rafa skill check` does not: the home is what tells the
  * two scopes apart, and the command reads it off the project the
@@ -165,9 +168,13 @@ function isDirectory(path: string): boolean {
   }
 }
 
-/** The scope `<dir>` is, or exit 1 naming the two shapes that are accepted. */
-export function demotionScopeOf(dir: string, home: string): DemotionScope {
-  const scope = resolveDemotionScope(dir, home);
+/**
+ * The scope `<dir>` is, or exit 1 naming the two shapes that are
+ * accepted. `project`, when handed in, sends a project scope at its
+ * checkout to its state root for the writes (`resolveDemotionScope`).
+ */
+export function demotionScopeOf(dir: string, home: string, project: Pick<ProjectFound, 'root' | 'stateRoot'> | null = null): DemotionScope {
+  const scope = resolveDemotionScope(dir, home, project);
   if (scope === null) {
     throw new CommandExit(
       1,
@@ -315,7 +322,8 @@ function runApply(context: RafaContext, scope: DemotionScope): void {
 function runDemote(context: RafaContext, seams: SkillDemoteSeams): void {
   const apply = readApply(context.flags['apply']);
   const dir = readDemoteDirectory(context.args, seams.cwd);
-  const scope = demotionScopeOf(dir, projectOf(context).home);
+  const project = projectOf(context);
+  const scope = demotionScopeOf(dir, project.home, project);
 
   if (apply) {
     runApply(context, scope);

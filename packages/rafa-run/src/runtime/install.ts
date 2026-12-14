@@ -151,6 +151,7 @@ import {
 } from 'node:fs';
 import { basename, delimiter, dirname, join, relative, resolve } from 'node:path';
 
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { RAFA_PACKAGE_NAME } from '@open-tomato/rafa/core/runtime';
@@ -190,6 +191,14 @@ export interface BuildLines {
 export interface InstallSeams {
   /** The checkout to install: its `package.json`, its config, its trackers and its `dist/`. */
   readonly repoRoot: string;
+  /**
+   * The folder whose `.rafa/` holds the project's state,
+   * `ProjectFound.stateRoot`: the main checkout's folder for a linked
+   * worktree deferring its state. The local YAML config layer, a `.rafa/`
+   * `plan.dir` (`projectPath`) and the live loops are read under it.
+   * `repoRoot` when left out.
+   */
+  readonly stateRoot?: string;
   /** The home the runtime directory, the bin directory and the user config sit under. */
   readonly home: string;
   /** Builds `repoRoot` into its `dist/`, answering the build's exit code. */
@@ -199,10 +208,10 @@ export interface InstallSeams {
   /** Where a config warning goes, and the one line naming the trackers an install goes on beside. */
   readonly warn: (line: string) => void;
   /**
-   * The live loops of `repoRoot`, read only when a tracker has a task
-   * left and the install was not forced; see the module note.
-   * `liveLoopsOf` over the repo root when left out, so neither caller has
-   * to name it.
+   * The live loops of the state root (`stateRoot`, else `repoRoot`),
+   * read only when a tracker has a task left and the install was not
+   * forced; see the module note. `liveLoopsOf` over that root when left
+   * out, so neither caller has to name it.
    */
   readonly liveLoops?: (repoRoot: string) => readonly SessionRecord[];
 }
@@ -559,7 +568,8 @@ async function runInstall(seams: InstallSeams, options: InstallOptions): Promise
   log(`link: ${linkPath}`);
 
   const version = inStage('manifest', () => readManifestVersion(repoRoot));
-  const planDir = await inStageAsync('config', async () => resolve(repoRoot, (await loadConfig({ root: repoRoot, home }, {}, seams.warn)).config.planDir));
+  const roots = { root: repoRoot, stateRoot: seams.stateRoot ?? repoRoot };
+  const planDir = await inStageAsync('config', async () => resolve(projectPath(roots, (await loadConfig({ ...roots, home }, {}, seams.warn)).config.planDir)));
   log(`plan dir: ${planDir}`);
 
   const open = inStage('trackers', () => openTrackers(repoRoot, planDir));
@@ -596,7 +606,7 @@ async function runInstall(seams: InstallSeams, options: InstallOptions): Promise
 /** Whether a loop of the checkout is live, a record that cannot be read a failure at the `loops` step. */
 function loopIsLive(seams: InstallSeams): boolean {
   const read = seams.liveLoops ?? liveLoopsOf;
-  return inStage('loops', () => read(seams.repoRoot)).length > 0;
+  return inStage('loops', () => read(seams.stateRoot ?? seams.repoRoot)).length > 0;
 }
 
 /** Runs one step, answering any throw from it as a failure at that step. */

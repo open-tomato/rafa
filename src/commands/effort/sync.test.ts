@@ -384,7 +384,7 @@ describe('the exit codes of rafa effort sync', () => {
 
     const outcome = await run([], synced(0), [], project);
 
-    expect(outcome.contacts.inputs.map((input) => input.roots)).toEqual([{ root: project.root, home: project.home }]);
+    expect(outcome.contacts.inputs.map((input) => input.roots)).toEqual([{ root: project.root, stateRoot: project.root, home: project.home }]);
   });
 });
 

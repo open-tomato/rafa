@@ -41,8 +41,9 @@
  * The reading is `seen.ts`'s, which runs git at the project root with no
  * fetch and builds no `gh` runner and no pull request provider, so
  * neither half waits on the network. The snapshot file is read and
- * written under the project's state root (`ProjectFound.stateRoot`), the
- * main checkout's folder for a linked worktree that defers its state.
+ * written, and the sessions and run records the reading counts are read,
+ * under the project's state root (`ProjectFound.stateRoot`), the main
+ * checkout's folder for a linked worktree that defers its state.
  */
 import type { SeenConfig, SeenInput, SeenReading, SeenSnapshot } from './seen.js';
 import type { CommandHook } from '../cli/dispatch.js';
@@ -88,7 +89,7 @@ export function createStatusHook(seams: StatusHookSeams = {}): CommandHook {
   const snapshot = async (project: ProjectFound): Promise<SeenSnapshot | null> => {
     const config = await configOf(project);
     if (!config.statusNotice) return null;
-    const reading = await take({ root: project.root, home: project.home, config });
+    const reading = await take({ root: project.root, stateRoot: project.stateRoot, home: project.home, config });
     if (!reading.ok) throw new Error(`the status reading failed: ${reading.detail}`);
     return reading.snapshot;
   };

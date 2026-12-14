@@ -27,7 +27,11 @@
  * They are one command because they share the arithmetic that must not
  * drift: `<dir>` is a `<base>/.claude/skills`, and everything the pass
  * writes outside the skills directory — the proposal files and the
- * backups — goes under that one `<base>/.rafa/backfill/`. Three
+ * backups — goes under that one `<base>/.rafa/backfill/`, `<base>` read
+ * for the `.rafa/` side as the scope's `stateBase`: the state root
+ * (`ProjectFound.stateRoot`) for the skills of the project the dispatcher
+ * found, the main checkout's folder in a linked worktree deferring its
+ * state. Three
  * commands would be three places for `~/.claude/skills` to become
  * `~/.rafa/`, and a disagreement between them would read proposals
  * from a directory no session ever wrote to.
@@ -268,8 +272,8 @@ function isDirectory(path: string): boolean {
 }
 
 /** The scope `<dir>` is, or exit 1 naming the two shapes that are accepted. */
-export function backfillScopeOf(dir: string, home: string): DemotionScope {
-  const scope = resolveDemotionScope(dir, home);
+export function backfillScopeOf(dir: string, home: string, project: Pick<ProjectFound, 'root' | 'stateRoot'> | null = null): DemotionScope {
+  const scope = resolveDemotionScope(dir, home, project);
   if (scope === null) {
     throw new CommandExit(
       1,
@@ -379,7 +383,7 @@ async function runPropose(
 ): Promise<void> {
   const project = projectOf(context);
   const { config } = await loadConfig(
-    { root: project.root, home: project.home },
+    { root: project.root, stateRoot: project.stateRoot, home: project.home },
     {},
     (message) => { context.output.warn(message); },
   );
@@ -495,8 +499,9 @@ async function runBackfill(context: RafaContext, seams: SkillBackfillSeams): Pro
   const mode = readMode(context.flags);
   const dir = readBackfillDirectory(context.args, seams.cwd);
   const projectRoot = readConsumerRoot(context.flags['project'], seams.cwd);
-  const scope = backfillScopeOf(dir, projectOf(context).home);
-  const backfillDir = join(scope.base, BACKFILL_PATH);
+  const project = projectOf(context);
+  const scope = backfillScopeOf(dir, project.home, project);
+  const backfillDir = join(scope.stateBase, BACKFILL_PATH);
 
   if (mode === 'propose') {
     await runPropose(context, scope, backfillDir, seams);

@@ -12,14 +12,16 @@
  *
  *   1. `readBugFixRows` (`@open-tomato/rafa-effort`) reads the bug
  *      findings, their sessions' out-of-scope bugs, the resolved findings
- *      and the `done` task reports of the store under the project root,
+ *      and the `done` task reports of the store under the state root
+ *      (`ProjectFound.stateRoot`, the main checkout's folder in a linked
+ *      worktree deferring its state),
  *      `RAFA_EFFORT_DIR` when that is set;
  *   2. {@link readPlanStageLinks} reads the stages of every plan file in
  *      the `plan.dir` the project's config names;
  *   3. `pairBugFixes` (`@open-tomato/rafa-inventory`) joins them into
  *      pairs and unpaired bugs, each with its reason; and
  *   4. `readLoggedPairs` reads the pair keys the push log of the `local`
- *      library (`.rafa/instincts/` of the root) holds. A pair is logged
+ *      library (`.rafa/instincts/` of the state root) holds. A pair is logged
  *      when its key, `bugFixPairKey`'s issue reference and filing
  *      session, is among them.
  *
@@ -177,12 +179,12 @@ export async function readInstinctPairs(context: RafaContext, seams: InstinctPai
     context.output.warn(message);
   };
   const config = await resolveProjectConfig(project, NAME, warn);
-  const { rows, note } = readBugFixRows(project.root);
+  const { rows, note } = readBugFixRows(project.stateRoot);
   if (note !== null) context.output.info(note);
-  const links = await readPlanStageLinks(plansDirAt(project.root, config.planDir).path, { warn });
+  const links = await readPlanStageLinks(plansDirAt(project, config.planDir).path, { warn });
   const now = (seams.now ?? ((): Date => new Date()))();
   const { pairs, unpaired } = pairBugFixes(rows, links, now);
-  const logged = await readLoggedPairs(localInstinctsDir(project.root));
+  const logged = await readLoggedPairs(localInstinctsDir(project.stateRoot));
   return pairsResult(rows.bugs.length, pairs, unpaired, logged);
 }
 
@@ -253,7 +255,7 @@ export function createInstinctPairsCommand(seams: InstinctPairsSeams = {}): Rafa
         context.output.result(result);
         return;
       }
-      const root = instinctProject(context, NAME).root;
+      const root = instinctProject(context, NAME).stateRoot;
       for (const line of renderPairs(result, root, readUnpairedFlag(context.flags))) context.output.info(line);
     },
   };

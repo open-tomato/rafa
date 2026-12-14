@@ -238,7 +238,7 @@ describe('what rafa status reads', () => {
 
     expect(outcome.exitCode).toBe(0);
     expect(outcome.reads.order).toEqual(['pull', 'read']);
-    expect(outcome.reads.pulls.map((pull) => pull.roots)).toEqual([{ root: project.root, home: project.home }]);
+    expect(outcome.reads.pulls.map((pull) => pull.roots)).toEqual([{ root: project.root, stateRoot: project.root, home: project.home }]);
     expect(lines(outcome.stdout + outcome.stderr)).toEqual([`warn: ${PULL_LINE}`, ...written(ALL_READ)]);
   });
 });

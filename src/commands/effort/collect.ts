@@ -14,6 +14,10 @@
  * pass never throws: a failure is one warning, the line reads zero, and
  * the command still exits 0. A refusal of `collect` ends the command
  * before the pass runs.
+ *
+ * Both act on the project's state root (`ProjectFound.stateRoot`,
+ * through `onStateRoot` in `../wrap.ts`), the main checkout's folder in a
+ * linked worktree deferring its state, so the rows land in that store.
  */
 import type { RafaCommand } from '@open-tomato/rafa/core/command';
 
@@ -24,7 +28,7 @@ import { collect } from '@open-tomato/rafa-effort';
 import { activeOutput } from '@open-tomato/rafa/core/output';
 
 import { runBugFixPass } from '../../learning/bug-fix-pass.js';
-import { wrapPhaseZeroCommand } from '../wrap.js';
+import { onStateRoot, wrapPhaseZeroCommand } from '../wrap.js';
 
 /** The line naming how many bug-fix pairs the pass pushed, aligned with `collect`'s summary. */
 export function bugFixPassLine(pushed: number): string {
@@ -98,5 +102,5 @@ const command: RafaCommand = wrapPhaseZeroCommand({
     },
   ],
   outputs: ['text', 'json'],
-}, collectThenPass);
+}, onStateRoot(collectThenPass));
 export default command;

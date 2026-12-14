@@ -222,6 +222,12 @@ export interface RunDecisionsOptions {
   readonly continueArgs: ContinueArgs;
   /** The project root the criteria path is read from. */
   readonly repoRoot: string;
+  /**
+   * The folder whose `.rafa/` is the project scope
+   * (`ProjectFound.stateRoot`): a `.rafa/` criteria path is read under it
+   * (`projectPath`). `repoRoot` when left out.
+   */
+  readonly stateRoot?: string;
   /** The checkout the decision session runs in. */
   readonly checkout: string;
   /** The plan's tracker, read at each decision and written by a `retry`. */
@@ -433,6 +439,9 @@ export function createRunDecisions(options: RunDecisionsOptions): RunDecisions {
   const promptFor = (subject: DecisionSubject, content: string): string | ContinueDecision => {
     const criteria = resolveContinueCriteria({
       root: options.repoRoot,
+      ...options.stateRoot === undefined
+        ? {}
+        : { stateRoot: options.stateRoot },
       path: options.settings.loopContinueCriteria,
       mode: options.settings.loopContinueCriteriaMode,
     });

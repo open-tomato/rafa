@@ -41,10 +41,15 @@
  * this run's.
  *
  * Two directories, never confused (`start/checkout.ts`). The PROJECT
- * ROOT is the dispatcher's root, the one holding `.rafa/`: the config,
- * the plan and its tracker, `PROMPT.md`, the session record, the
- * preflight, the store, the learning adapter and triage's issues are
- * all read and written there. The CHECKOUT is the working tree the run
+ * ROOT is the dispatcher's state root (`ProjectFound.stateRoot`), the one
+ * holding `.rafa/`: the local config layer, a `.rafa/` plan and its
+ * tracker, the session record, the preflight's rows, the store, the
+ * learning adapter and triage's issues are all read and written there.
+ * The checkout the dispatcher's walk found (`ProjectFound.root`) keeps
+ * the module config, `PROMPT.md`, a `--plan` path and the preflight's
+ * probes and agents; in a main checkout the two are one folder, and
+ * from a linked worktree deferring its state the state root is the main
+ * checkout's folder. The CHECKOUT is the working tree the run
  * was started in, when it is one of the project's own: every git
  * command runs there — the branch read, offered and guarded, each
  * task's commit, the release's files, commit and push, the CI gate and
@@ -438,7 +443,7 @@ import {
 } from '@open-tomato/rafa-run';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { ConfigError } from '@open-tomato/rafa/core/config';
+import { ConfigError, projectPath } from '@open-tomato/rafa/core/config';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { interruptClaudeSessions } from '@open-tomato/rafa/core/loop';
 import { activeOutput } from '@open-tomato/rafa/core/output';
@@ -454,14 +459,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let interrupted = false;
 
 /**
- * Runs the loop over the words of its line, on the project at `repoRoot`:
- * the root the dispatcher resolved from the nearest `.rafa/config.yaml`
- * at or above the working directory, or the main checkout's from a
- * linked worktree with none, handed over by `src/commands/wrap.ts`. The
- * checkout git and the sessions run in is resolved here, once the plan
- * is known to exist; see the module note.
+ * Runs the loop over the words of its line, on the project the
+ * dispatcher found, handed over by `src/commands/wrap.ts`: `repoRoot`,
+ * the checkout its walk found (`ProjectFound.root`), and `stateRoot`, the
+ * folder whose `.rafa/` is the project scope (`ProjectFound.stateRoot`),
+ * the main checkout's folder in a linked worktree deferring its state,
+ * `repoRoot` when left out. The module config, `PROMPT.md`, a `--plan`
+ * path and the run's checkout are read from `repoRoot`; the local YAML
+ * config layer, a `.rafa/` `plan.dir`, the session records, the events
+ * file, the served folder, the store and every other `.rafa/` path the
+ * run reads and writes sit under `stateRoot`, which is the run's project
+ * root from `settleRunCheckout` on (`start/checkout.ts`). The checkout
+ * git and the sessions run in is resolved here, once the plan is known
+ * to exist; see the module note.
  */
-export default async function start(args: string[], repoRoot: string): Promise<void> {
+export default async function start(args: string[], repoRoot: string, stateRoot: string = repoRoot): Promise<void> {
   // Before anything is read: `-d|--detached` is declared, and refused until phase 6.
   refuseDetachedRun(args);
   // Then two flags that each make the plan's branch, one of them in a worktree.
@@ -475,7 +487,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
   // config then has lost the night, where refusing now costs one command.
   let runConfig: ResolvedConfig;
   try {
-    runConfig = await loadRunConfig({ root: repoRoot, home: homedir() }, args);
+    runConfig = await loadRunConfig({ root: repoRoot, stateRoot, home: homedir() }, args);
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     const problems = error.problems.map((problem) => `   ${problem}`);
@@ -489,14 +501,15 @@ export default async function start(args: string[], repoRoot: string): Promise<v
   const { startAt, plan, ciWait, ciTimeoutMin, ciAttempts, roadmap, retry, continueRun } = readRunArgs(args);
   // Under `--continue`, criteria a decision could not be made by refuse
   // the run now rather than at its first decision (`start/continue-args.ts`).
-  refuseUnusableCriteria(continueRun, repoRoot, runConfig.config);
+  refuseUnusableCriteria(continueRun, { root: repoRoot, stateRoot }, runConfig.config);
   // So is a `--decide=retry` on a run with no retry to spend.
   const runRetries = resolveRunRetries(retry, configuredRetries(runConfig.config, continueRun.on));
   refuseRetryWithoutBudget(continueRun, runRetries);
   if (startAt) await deferUntil(startAt);
 
-  // Default plan: PLAN.md in plan.dir, else at the root (`start/plan-path.ts`).
-  const planPath = resolvePlanPath(repoRoot, runConfig.config.planDir, plan);
+  // Default plan: PLAN.md in plan.dir, else at the root (`start/plan-path.ts`);
+  // a `.rafa/` plan.dir sits under the state root (`projectPath`).
+  const planPath = resolvePlanPath(repoRoot, projectPath({ root: repoRoot, stateRoot }, runConfig.config.planDir), plan);
 
   const rootPromptPath = path.join(repoRoot, 'PROMPT.md');
   const promptPath = fs.existsSync(rootPromptPath)
@@ -519,6 +532,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
   // refused by the guard, which asserts a name for every reading below.
   const { checkout, branch } = await settleRunCheckout({
     projectRoot: repoRoot,
+    stateRoot,
     worktreeDir: runConfig.config.loopWorktreeDir,
     worktreeSetup: runConfig.config.loopWorktreeSetup,
     prBase: runConfig.config.prBase,
@@ -560,10 +574,10 @@ export default async function start(args: string[], repoRoot: string): Promise<v
   // straight after and unbound in the `finally`; anything the run throws
   // is written to it as an `error` event before it is rethrown
   // (`start/loop-events.ts`).
-  const session = openRunSession({ repoRoot, planPath, planStub, branch, roadmap, checkout });
-  bindEventsFile(repoRoot, session.id);
+  const session = openRunSession({ repoRoot: stateRoot, planPath, planStub, branch, roadmap, checkout });
+  bindEventsFile(stateRoot, session.id);
   // The doc task's unsettled lines: an issue line each, or the print at the end (`start/stale-docs.ts`).
-  const staleDocs = createStartStaleDocs({ repoRoot, checkout, planPath, config: runConfig.config });
+  const staleDocs = createStartStaleDocs({ repoRoot: stateRoot, checkout, planPath, config: runConfig.config });
   // Set once the run's `--continue` decisions are made, and asked at its
   // end however it ends: a `--decide` no decision point used is named.
   let decisionsAtEnd = (): void => undefined;
@@ -572,7 +586,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
     const promptContent = fs.readFileSync(promptPath, 'utf8');
 
     const injectSource = injectSourceLabel(runConfig);
-    announceRunDirs({ projectRoot: repoRoot, checkout });
+    announceRunDirs({ projectRoot: stateRoot, checkout });
     activeOutput().info(`🧭 Task sessions are handed the plan as \`${injectMode}\` (${injectSource}); the wrap-up is handed all of it.`);
     announcePlanIssues(planContent);
 
@@ -581,6 +595,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
     // any session.
     const { knownMissing } = await runStartPreflight({
       repoRoot,
+      stateRoot,
       planPath,
       settings: runConfig.config,
       newRunId: () => session.id,
@@ -592,14 +607,14 @@ export default async function start(args: string[], repoRoot: string): Promise<v
         home: homedir(),
       },
       sync: { resolved: runConfig, home: homedir() },
-      claim: createStartPreflightClaim(repoRoot, runConfig.config),
-      drift: createStartPreflightDrift(repoRoot, runConfig.config),
+      claim: createStartPreflightClaim(repoRoot, runConfig.config, stateRoot),
+      drift: createStartPreflightDrift(stateRoot, runConfig.config),
     });
 
     // What each session, task and wrap-up alike, is served against: the
     // run's `.rafa/runs/<id>/served/`, refilled before every session
     // (`start/serving.ts`).
-    const serving: SessionServing = { root: repoRoot, run: session.id, home: homedir(), settings: runConfig.config };
+    const serving: SessionServing = { root: stateRoot, run: session.id, home: homedir(), settings: runConfig.config };
 
     // Where each stored report's lessons are pushed: the adapter the run's
     // `learning.adapter` names, resolved per push (`start/dispatch.ts`).
@@ -623,7 +638,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
     // (`start/wrap-up.ts`).
     const wrapUpLearning: WrapUpLearning = {
       ...learning,
-      repoRoot,
+      repoRoot: stateRoot,
       promoteAfter: runConfig.config.learningPromoteAfter,
       promoteMinConfidence: runConfig.config.learningPromoteMinConfidence,
     };
@@ -634,7 +649,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
     // run's session id, so the merge's live-loop guard passes this run's
     // own record and still refuses any other live one.
     const hubContact = createHubContact({
-      root: repoRoot,
+      root: stateRoot,
       home: homedir(),
       resolved: runConfig,
       warn: (message) => activeOutput().warn(message),
@@ -642,12 +657,12 @@ export default async function start(args: string[], repoRoot: string): Promise<v
     });
 
     // Resolves no tracker here: the chain waits for the first public bug.
-    const triageTask = createStartTriage({ repoRoot, checkout, config: runConfig.config, kinds: { checkout, prBase: runConfig.config.prBase, retries: runRetries } });
+    const triageTask = createStartTriage({ repoRoot: stateRoot, checkout, config: runConfig.config, kinds: { checkout, prBase: runConfig.config.prBase, retries: runRetries } });
 
     // The runner's suite steps around the sessions (`start/suite-steps-run.ts`):
     // `bun test` run here, in the checkout, and recorded on the run record.
     const suiteSteps = createRunSuiteSteps({
-      repoRoot,
+      repoRoot: stateRoot,
       checkout,
       trackerPath,
       sessionId: session.id,
@@ -676,6 +691,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
     const decisions = createRunDecisions({
       continueArgs: continueRun,
       repoRoot,
+      stateRoot,
       checkout,
       trackerPath,
       planPath,
@@ -685,12 +701,12 @@ export default async function start(args: string[], repoRoot: string): Promise<v
       retries,
       isInterrupted: () => interrupted,
       seed: continueRun.on
-        ? readPreviousPassOver(repoRoot, runPlace)
+        ? readPreviousPassOver(stateRoot, runPlace)
         : [],
       // A `--decide` must name the task the previous run needed a decision on.
       previousNeeded: continueRun.directive === null
         ? null
-        : readPreviousDecisionNeeded(repoRoot, runPlace),
+        : readPreviousDecisionNeeded(stateRoot, runPlace),
     });
     decisionsAtEnd = decisions.atRunEnd;
 
@@ -712,7 +728,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
     while (true) {
       if (interrupted) break;
       // Holds here while `rafa loop pause` has the record read `paused`.
-      await holdWhilePaused({ repoRoot, sessionId: session.id, isInterrupted: () => interrupted });
+      await holdWhilePaused({ repoRoot: stateRoot, sessionId: session.id, isInterrupted: () => interrupted });
       if (interrupted) break;
 
       const trackerContent = fs.readFileSync(trackerPath, 'utf8');
@@ -757,14 +773,14 @@ export default async function start(args: string[], repoRoot: string): Promise<v
       // Before the session it is for, whichever it is: a task or the wrap-up.
       // Guarded again first: the suite steps ran since the guard above.
       if (haltBeforeSession({ expected, trackerPath, taskInfo })) return;
-      if (!renderProgressForDispatch(repoRoot, planStub, checkout)) return;
+      if (!renderProgressForDispatch(stateRoot, planStub, checkout)) return;
 
       if (!taskInfo) {
         // The wrap-up, the release around it and the CI gate
         // (`start/wrap-up-run.ts`); the loop ends however it returns.
         await runWrapUp({
           session,
-          repoRoot,
+          repoRoot: stateRoot,
           checkout,
           settings: runConfig.config,
           planStub,
@@ -800,7 +816,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
         planContent,
         place: injectionPlace(trackerContent, taskInfo),
         inject: injectMode,
-        repoRoot,
+        repoRoot: stateRoot,
         checkout,
         home: homedir(),
         settingSources,
@@ -835,11 +851,11 @@ export default async function start(args: string[], repoRoot: string): Promise<v
       // Last, the rows are pushed and the other devices' pulled, in the
       // order `effort.syncMerge` names, then the bug-fix pairs.
       const storeReport = async (outcome: FindingOutcome): Promise<boolean> => {
-        const stored = await storeTaskReport({ repoRoot, planStub, dispatch, outcome, learning });
+        const stored = await storeTaskReport({ repoRoot: stateRoot, planStub, dispatch, outcome, learning });
         await triageTask({ trackerPath, lineNum: taskInfo.lineNum, planStub, dispatch, outcome });
         await staleDocs.afterTask({ planStub, dispatch, outcome });
         await hubContact.pushThenPull();
-        await runBugFixPass({ root: repoRoot, home: homedir() }, { config: runConfig.config });
+        await runBugFixPass({ root: repoRoot, stateRoot, home: homedir() }, { config: runConfig.config });
         return stored;
       };
 
@@ -930,7 +946,7 @@ export default async function start(args: string[], repoRoot: string): Promise<v
     staleDocs.atRunEnd();
     // The test files a suite step read red only in the step, which
     // blocked nothing: named once more as the run's last lines.
-    announceRunStepOnly(readRunStepOnly(repoRoot, session.id));
+    announceRunStepOnly(readRunStepOnly(stateRoot, session.id));
     unbindEventsFile();
     session.end();
   }

@@ -421,8 +421,14 @@ export type StartPreflightSettings = PrerequisiteSettings & Partial<Pick<RafaCon
 
 /** What {@link runStartPreflight} checks, and the seams it checks through. */
 export interface StartPreflightOptions {
-  /** The repo root: where each probe runs and the store's rows go. */
+  /** The repo root: where each probe runs and the agents and the provider are read. */
   readonly repoRoot: string;
+  /**
+   * The folder whose `.rafa/` is the project scope
+   * (`ProjectFound.stateRoot`): the store the checks' rows go to, whose
+   * migrations are read and whose sync is checked. `repoRoot` when left out.
+   */
+  readonly stateRoot?: string;
   /** The plan the run executes; its `PREREQUISITES-<stub>.md` is merged in. */
   readonly planPath: string;
   /** The config's prerequisite tiers and provider, as the run resolved them. */
@@ -718,7 +724,7 @@ function announceUnknownMigrations(repoRoot: string): void {
 /** Stores the report's checks, answering why they could not be stored, or null. */
 function storeChecks(options: StartPreflightOptions, runId: string, report: PreflightReport): string | null {
   try {
-    writePreflightChecks(options.repoRoot, { runId, checks: report.checks }, { now: options.now });
+    writePreflightChecks(options.stateRoot ?? options.repoRoot, { runId, checks: report.checks }, { now: options.now });
     return null;
   } catch (error) {
     return messageOf(error);
@@ -749,14 +755,14 @@ function refusalOf(runId: string, halt: string | null, storeProblem: string | nu
  */
 export async function runStartPreflight(options: StartPreflightOptions): Promise<StartPreflight> {
   const runId = (options.newRunId ?? randomUUID)();
-  await refuseUnservedSync(options.repoRoot, options.sync);
+  await refuseUnservedSync(options.repoRoot, options.sync, options.stateRoot);
   refuseUnresolvableAgents(options);
   refuseStoreRuleBreaks(options.planPath);
   const items = await loadItems(options);
   refuseMalformedItems(options.planPath, items);
   const claim = refuseUnownedClaim(options.planPath, options.claim);
   announceReminders(options.planPath, items.reminders);
-  announceUnknownMigrations(options.repoRoot);
+  announceUnknownMigrations(options.stateRoot ?? options.repoRoot);
 
   const startOnly = startTier(options.planPath, items);
   const required = requiredTier(options.planPath, items);

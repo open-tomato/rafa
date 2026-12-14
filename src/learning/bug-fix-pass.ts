@@ -19,6 +19,10 @@
  *      `.rafa/instincts/` of the root, the roots' `home` and
  *      `learning.bless.minConfidence`.
  *
+ * "The project root" above is the roots' state root (`stateRoot`, the
+ * folder whose `.rafa/` is the project scope, `root` when left out): the
+ * main checkout's folder for a linked worktree deferring its state.
+ *
  * It answers how many pairs were pushed, how many the push log already
  * held, and how many bug findings stayed unpaired. A second pass over an
  * unchanged store therefore pushes nothing and skips every pair the
@@ -110,13 +114,14 @@ async function pass(
   if (config.learningAdapter !== PASS_ADAPTER) {
     throw new Error(`learning.adapter is \`${config.learningAdapter}\`, and the pass pushes through \`${PASS_ADAPTER}\` only`);
   }
-  const { rows, note } = readBugFixRows(roots.root);
+  const stateRoot = roots.stateRoot ?? roots.root;
+  const { rows, note } = readBugFixRows(stateRoot);
   if (note !== null) return NOTHING;
-  const links = await readPlanStageLinks(plansDirAt(roots.root, config.planDir).path, { warn });
+  const links = await readPlanStageLinks(plansDirAt({ root: roots.root, stateRoot }, config.planDir).path, { warn });
   const now = (seams.now ?? ((): Date => new Date()))();
   const { pairs, unpaired } = pairBugFixes(rows, links, now);
   const push = await pushBugFixPairs({
-    instinctsDir: localInstinctsDir(roots.root),
+    instinctsDir: localInstinctsDir(stateRoot),
     home: roots.home,
     minConfidence: config.learningBlessMinConfidence,
     warn,
