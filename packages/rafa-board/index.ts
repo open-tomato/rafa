@@ -60,7 +60,10 @@ export {
   invalidateRows,
 } from './src/board/board-cache.js';
 
-export { readBoardComments } from './src/board/board-comments.js';
+export {
+  readBoardComments,
+  readBoardReviews,
+} from './src/board/board-comments.js';
 
 export type { OwnedBoard } from './src/board/board-owns.js';
 export {
