@@ -18,8 +18,12 @@
  *
  * ## The project criteria
  *
- * `loop.continue.criteria` names a project file, read from the project
- * root unless absolute, on every decision, so an edit needs no rebuild.
+ * `loop.continue.criteria` names a project file, read on every
+ * decision, so an edit needs no rebuild. It is placed as `projectPath`
+ * (`core/config/scope.ts`) places a configured path: a relative path
+ * under `.rafa/`, the default `.rafa/continue-criteria.md` among them,
+ * is read from the project's state root, any other relative path from
+ * its root, and an absolute path as written.
  * `loop.continue.criteriaMode` says how it meets the base:
  *
  *   - `extend` (the default) appends it under the base, after
@@ -69,6 +73,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { fenceFor } from '@open-tomato/rafa-board';
 
 /** This module's own directory, where the bundled lookup starts. */
@@ -124,8 +129,10 @@ export type PromptTask = Pick<TaskInfo, 'task' | 'lineNum'>;
 
 /** Where the project criteria are and how they meet the base. */
 export interface CriteriaSettings {
-  /** The project root a relative path is read from. */
+  /** The project root a relative path outside `.rafa/` is read from. */
   readonly root: string;
+  /** The state root a relative path under `.rafa/` is read from; {@link root} when left out. */
+  readonly stateRoot?: string;
   /** `loop.continue.criteria`. */
   readonly path: string;
   /** `loop.continue.criteriaMode`. */
@@ -206,7 +213,7 @@ export function resolveContinueCriteria(
   settings: CriteriaSettings,
   moduleDir: string = MODULE_DIR,
 ): CriteriaReading {
-  const path = resolve(settings.root, settings.path);
+  const path = resolve(projectPath({ root: settings.root, stateRoot: settings.stateRoot ?? settings.root }, settings.path));
   const read = readProjectFile(path);
   if ('refusal' in read) return { ok: false, refusal: read.refusal };
 

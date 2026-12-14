@@ -103,7 +103,8 @@
  * `rafa roadmap` and `rafa epics` take: nothing at all when the root
  * holds no position file, else `resolvePlace` (`packages/rafa-board/src/board/place.ts`) over
  * the one listing, a place that no longer stands falling back by its
- * rule. `rafa next` hands its project root; `rafa status` hands none, so
+ * rule. `rafa next` hands its project's state root, where `.rafa/` is
+ * read from a linked worktree too; `rafa status` hands none, so
  * its walk starts from the default board as before.
  *
  * - No position file, or no root: the default board's checklist is
@@ -337,7 +338,7 @@ export interface NextBoardOptions {
   readonly branchTemplate?: string;
   /** The board listing the walk reads, for a caller that reads it too; `createGhBoardListing` over `gh` when left out. */
   readonly listing?: BoardListing;
-  /** The project root whose position file names the current place; left out, the walk starts from the default board. */
+  /** The state root whose position file names the current place; left out, the walk starts from the default board. */
   readonly root?: string;
   /**
    * Carry the cancelled-epic notice's lines as problems when the walk read
@@ -490,7 +491,7 @@ function nextProject(context: RafaContext): ProjectFound {
 /** The settings the composition reads, or the exit-1 refusal of a config that cannot be used. */
 async function nextConfig(project: ProjectFound, warn: (message: string) => void): Promise<NextConfig> {
   try {
-    return (await loadConfig({ root: project.root, home: project.home }, {}, warn)).config;
+    return (await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn)).config;
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     throw new CommandExit(1, [
@@ -533,7 +534,7 @@ export interface OpenedNextSources extends NextSources {
   readonly release: () => EpicEndRelease;
   /** The settle dry run over `origin/<base>`, read only after a merge step (`./settle-step.ts`). */
   readonly settle: SettleReader;
-  /** The project root and the home the config was read under, which `rafa next` pulls the store under. */
+  /** The project root, the state root and the home the config was read under, which `rafa next` pulls the store under. */
   readonly roots: ConfigRoots;
 }
 
@@ -578,7 +579,7 @@ export async function openNextSources(
     git,
     configured: config.roadmapIssue,
     branchTemplate: config.namingBranch,
-    root: project.root,
+    root: project.stateRoot,
     noticeCancelled: true,
     ...roadmap
       ? { roadmap }
@@ -590,8 +591,8 @@ export async function openNextSources(
   const pulls = (seams.pullRequests ?? ghPullRequestsIn)(project.root);
   const held = {
     base: config.prBase ?? DEFAULT_BASE_BRANCH,
-    plans: plansDirAt(project.root, config.planDir),
-    runs: (): readonly SessionRecord[] => readRecords(project.root, loop),
+    plans: plansDirAt(project, config.planDir),
+    runs: (): readonly SessionRecord[] => readRecords(project.stateRoot, loop),
     git,
     pulls,
     branchTemplate: config.namingBranch,
@@ -606,6 +607,6 @@ export async function openNextSources(
     answer: () => Object.freeze({ ...held, board: board() }),
     release: () => readEpicEndRelease(git, project.root, config.releaseChangelog),
     settle: settleReaderFor({ root: project.root, home: project.home, base: held.base, config }, git),
-    roots: Object.freeze({ root: project.root, home: project.home }),
+    roots: Object.freeze({ root: project.root, stateRoot: project.stateRoot, home: project.home }),
   });
 }

@@ -880,8 +880,10 @@ New; it replaces no earlier text. What a row or an action added to
   only when the blocker names a concrete alternative inside the task's
   own scope, the `approach` saying what to do differently. A project
   adds its own in `loop.continue.criteria`, `.rafa/continue-criteria.md`
-  unless the config names another path, read from the project root on
-  every decision, so an edit needs no rebuild. `loop.continue.criteriaMode:
+  unless the config names another path, read on every decision, so an
+  edit needs no rebuild, and placed as `projectPath` places it: a path
+  under `.rafa/` from the state root, any other relative path from the
+  project root. `loop.continue.criteriaMode:
   extend`, the default, appends it under the base after a
   `### Project criteria` heading, a missing or blank file leaving the
   base alone; `replace` uses it alone, and refuses a run whose file is

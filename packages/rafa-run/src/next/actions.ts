@@ -385,7 +385,7 @@ function hopWorld(caller: RafaContext, state: NextState): HopActionWorld {
     throw new Error(`${PREFIX}: the action "${state.action}" of state "${state.id}" runs inside a project, and was handed none`);
   }
   return {
-    root: caller.project.root,
+    root: caller.project.stateRoot,
     switchTo: (argv) => runRegistered(caller, SWITCH_COMMAND, argv, state.action),
     info: (line) => {
       caller.output.info(line);

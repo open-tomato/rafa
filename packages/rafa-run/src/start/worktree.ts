@@ -184,6 +184,7 @@
  * was left alone, which the `git status --short` readings above are the
  * ground for.
  */
+import type { RunRoots } from './checkout.js';
 import type { ClaimCatchUpReading } from './claim-catch-up.js';
 import type { Sleep } from './worktree-upstream.js';
 import type { BranchPlan, BranchRoute } from '@open-tomato/rafa/start/branch-decision';
@@ -198,6 +199,7 @@ import { branchNameFor, localRef, readBranchOffer, REMOTE, remoteTrackingRef } f
 import { worktreeDirAt } from '@open-tomato/rafa/start/worktree-dir';
 import { createGitRunner, gitSaid, parseWorktrees } from '@open-tomato/rafa-pr';
 
+import { runRootsOf } from './checkout.js';
 import { readClaimCatchUp } from './claim-catch-up.js';
 import { isConfigLockRefusal, setUpstream, upstreamArgv, upstreamRefusal } from './worktree-upstream.js';
 
@@ -209,8 +211,17 @@ const UNTOUCHED = `${INDENT}The main checkout's branch and working tree were not
 
 /** What the run asks a worktree for. */
 export interface WorktreeRequest {
-  /** The main checkout, which git runs in and `worktreeDir` is read from. */
+  /**
+   * The root the dispatcher found, which git runs in and a relative
+   * `worktreeDir` outside `.rafa/` is read from.
+   */
   readonly projectRoot: string;
+  /**
+   * The state root, which a relative `worktreeDir` under `.rafa/`, the
+   * default among them, is read from (`worktreeDirAt`); {@link projectRoot}
+   * when left out.
+   */
+  readonly stateRoot?: string;
   /** `loop.worktreeDir` as the config holds it, before it is resolved. */
   readonly worktreeDir: string;
   /** The plan's stub, or null when the plan path gave none. */
@@ -262,7 +273,7 @@ export type WorktreeRoute = BranchRoute | 'reuse';
 export interface WorktreeOutcome {
   /** The branch the worktree holds, `feat/<stub>`. */
   readonly branch: string;
-  /** The worktree's directory, `loop.worktreeDir/<stub>` under the project root. */
+  /** The worktree's directory, `loop.worktreeDir/<stub>`, placed as {@link worktreePathFor} places it. */
   readonly path: string;
   readonly route: WorktreeRoute;
   /** The steps that ran, in order, all of them having succeeded; none on `reuse`. */
@@ -279,9 +290,13 @@ export interface WorktreeCatchUp {
   readonly reading: ClaimCatchUpReading;
 }
 
-/** The directory the worktree for `stub` is added at. */
-export function worktreePathFor(projectRoot: string, worktreeDir: string, stub: string): string {
-  return join(worktreeDirAt(projectRoot, worktreeDir), stub);
+/**
+ * The directory the worktree for `stub` is added at: `worktreeDir`
+ * placed by `worktreeDirAt` under `at`, the project's two roots or one
+ * folder standing for both, with the stub below it.
+ */
+export function worktreePathFor(at: string | RunRoots, worktreeDir: string, stub: string): string {
+  return join(worktreeDirAt(runRootsOf(at), worktreeDir), stub);
 }
 
 /** The `worktree add` step a route runs; see the module note for the flags. */
@@ -647,7 +662,8 @@ export function addRunWorktree(
     throw new CommandExit(1, `\n❌ Cannot add a worktree for a plan with no stub: its branch would be ${bare} alone.`);
   }
   const branch = branchNameFor(stub, request.branchTemplate);
-  const path = worktreePathFor(request.projectRoot, request.worktreeDir, stub);
+  const roots: RunRoots = { root: request.projectRoot, stateRoot: request.stateRoot ?? request.projectRoot };
+  const path = worktreePathFor(roots, request.worktreeDir, stub);
   const worktreeGit = (): GitRunner => gitIn(path);
   const reused = reuseExisting(git, branch, path);
   if (reused !== null) {

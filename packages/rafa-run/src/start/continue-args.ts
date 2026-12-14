@@ -44,12 +44,14 @@
  * replace` names a missing or blank file, or whose criteria path cannot
  * be read, rather than meeting it on the run's first decision.
  */
+import type { RunRoots } from './checkout.js';
 import type { ContinueDecision, DecisionStrategy } from './decision-parse.js';
 import type { LoopRetries } from '@open-tomato/rafa/config-schema-loop-retries';
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 
+import { runRootsOf } from './checkout.js';
 import { DECISION_STRATEGIES } from './decision-parse.js';
 import { resolveContinueCriteria } from './decision-prompt.js';
 import { NOTHING_DISPATCHED } from './session.js';
@@ -208,20 +210,23 @@ export function refuseRetryWithoutBudget(continueArgs: Pick<ContinueArgs, 'direc
 
 /**
  * Throws `CommandExit` with exit code 1 when a `--continue` run's
- * criteria cannot be read, `root` being the project root the criteria
- * path is read from; returns for a run without `--continue`, whose
+ * criteria cannot be read, `root` being the project's two roots the
+ * criteria path is placed under (`./decision-prompt.ts`), or one folder
+ * standing for both; returns for a run without `--continue`, whose
  * criteria nothing reads. See the module note.
  *
  * @throws Error when `extend` needs the bundled base criteria and it is missing.
  */
 export function refuseUnusableCriteria(
   continueArgs: Pick<ContinueArgs, 'on'>,
-  root: string,
+  root: string | RunRoots,
   config: Pick<RafaConfig, 'loopContinueCriteria' | 'loopContinueCriteriaMode'>,
 ): void {
   if (!continueArgs.on) return;
+  const roots = runRootsOf(root);
   const reading = resolveContinueCriteria({
-    root,
+    root: roots.root,
+    stateRoot: roots.stateRoot,
     path: config.loopContinueCriteria,
     mode: config.loopContinueCriteriaMode,
   });

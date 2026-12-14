@@ -253,7 +253,7 @@ describe('announceRunDirs', () => {
     announceRunDirs({ projectRoot: ROOT, checkout: '/work/beside' });
 
     expect(lines).toEqual([
-      '🌿 Running in the checkout /work/beside; config, plans, runs and the store are read under /work/main.',
+      '🌿 Running in the checkout /work/beside; plans, runs, the store and the local config layer are read under /work/main.',
     ]);
   });
 
