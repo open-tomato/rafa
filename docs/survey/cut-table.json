@@ -4496,9 +4496,9 @@
         }
       ],
       "fileCounts": {
-        "source": 158,
-        "test": 147,
-        "testSupport": 8
+        "source": 159,
+        "test": 148,
+        "testSupport": 9
       },
       "files": [
         "packages/rafa-board/src/adapters/tracker/contract.test.ts",
@@ -4537,6 +4537,9 @@
         "packages/rafa-board/src/board/board-cache-native.ts",
         "packages/rafa-board/src/board/board-cache.test.ts",
         "packages/rafa-board/src/board/board-cache.ts",
+        "packages/rafa-board/src/board/board-comments-fake.ts",
+        "packages/rafa-board/src/board/board-comments.test.ts",
+        "packages/rafa-board/src/board/board-comments.ts",
         "packages/rafa-board/src/board/board-owns.test.ts",
         "packages/rafa-board/src/board/board-owns.ts",
         "packages/rafa-board/src/board/board-text.test.ts",
@@ -4818,7 +4821,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 264,
+        "packages/rafa-board/": 267,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,
