@@ -626,11 +626,14 @@ describe('validateManifest on provides.config', () => {
   });
 
   it('refuses a key equal to a core section name, beside the manifest\'s other problems', () => {
+    // The sections come through the seams: with none named, the reader takes
+    // the registered ones, and a run from this package's folder registers none.
+    const seams: ManifestSeams = { ...SEAMS, coreConfigKeys: ['loop'] };
     const raw = commandsModule({
       provides: { commands: { entry: './src/commands.ts' }, config: { key: 'loop' } },
       source: ' ',
     });
-    expect(problemsOf(raw)).toEqual([
+    expect(problemsOf(raw, seams)).toEqual([
       'rafa.provides.config.key is "loop", a section core reads: a module names a top-level key of its own',
       'rafa.source is " ", expected a non-empty string',
     ]);

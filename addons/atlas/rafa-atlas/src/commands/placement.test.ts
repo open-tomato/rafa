@@ -16,6 +16,13 @@
  * exit 0. Each run's environment is the case's alone, so no variable of
  * the process running the tests reaches it, and the config keys are put
  * back after each run.
+ *
+ * The dispatcher reads core's adapters off `CORE_ADAPTER_REGISTRY`, which
+ * only the root's test preload (`src/tests/preload.ts`) registers; this
+ * folder's preload registers core's config section and no adapter. So the
+ * file registers core's adapters itself, and a run from this folder
+ * places each line as a run from the root does. Under the root's run the
+ * call finds the adapters held already and registers nothing more.
  */
 import type { DispatchOutcome } from '../../../../../src/cli/dispatch.js';
 import type { ModuleCommandEntry } from '../../../../../src/cli/modules.js';
@@ -30,12 +37,15 @@ import { setModuleConfigKeys } from '@open-tomato/rafa-core/core/config/load';
 import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, it } from 'bun:test';
 
+import { registerCoreAdapters } from '../../../../../src/adapter-registry.js';
 import { dispatch } from '../../../../../src/cli/dispatch.js';
 import execCommand from '../../../../../src/commands/module/exec.js';
 import { replicaPathOf } from '../build/index.js';
 import { writeFixtureStore } from '../ingest/testdata/effort-store.fixture.js';
 
 import { MODULE } from './shared.js';
+
+registerCoreAdapters();
 
 const scope = realpathSync(mkdtempSync(join(tmpdir(), 'atlas-placement-')));
 afterAll(() => {
