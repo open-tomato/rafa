@@ -8,9 +8,11 @@
  * shown to be listed by git; a claim read stale sits beside the same
  * claim read an hour old; the labels read as `rafa:claimed` sit beside
  * the same claim with labels unread; and the owner read before a fetch
- * sits beside the new owner read after one.
+ * sits beside the new owner read after one. The device store is planted,
+ * never opened: a row marked as this store's sits beside the same rows
+ * read under another store's id and under a store not read.
  */
-import type { ClaimBranches, ClaimLabels } from './claims.js';
+import type { ClaimBranches, ClaimLabels, ClaimsDevice, ClaimsInput, DeviceStoreReading } from './claims.js';
 import type { StatusConfig, StatusSeams } from './sections.js';
 import type { ClaimRecord } from '@open-tomato/rafa/claims/record';
 import type { BoardIssue } from '@open-tomato/rafa-board/board/roadmap-board';
@@ -26,7 +28,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { fetchClaimBranches, makeOwnershipCommit, pushNewClaimBranch, pushOwnershipCommit } from '@open-tomato/rafa/claims/git';
 import { createGitRunner } from '@open-tomato/rafa-pr/pr/index';
 
-import { readClaimBranches, readClaims } from './claims.js';
+import { readClaimBranches, readClaims, readClaimsDevice } from './claims.js';
 import { readStatusSections } from './sections.js';
 
 const scope = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-status-claims-')));
@@ -199,6 +201,8 @@ describe('readClaims', () => {
         owner: 'store-a',
         handingTo: null,
         releasedBy: null,
+        mine: false,
+        handingToMine: false,
         stage: ['rafa:claimed'],
         state: 'stale-claimed',
         tipCommittedAt: tip.toISOString(),
@@ -245,6 +249,121 @@ describe('readClaims', () => {
     const read = readClaims({ branches: { found: [], notes: [] }, labels: { read: false, problem: 'gh timed out' }, staleAfter: '3d', now: new Date() });
 
     expect(read).toEqual({ claims: [], notes: [] });
+  });
+});
+
+/** A device store read with `storeId`, having replaced `replacedIds`. */
+function deviceOf(storeId: string, replacedIds: readonly string[] = []): Extract<DeviceStoreReading, { readonly ok: true }> {
+  return { ok: true, storeId, replacedIds, mintedAt: '2026-10-12T11:50:49.272Z' };
+}
+
+/** The four claim moves on one clone: own (#7), another store's (#8), handed to `store-a` (#9), released (#10). */
+function plantFour(): ClaimBranches {
+  const trio = plantTrio('device');
+  claim(trio.a, 'feat/rafa-7-own', { action: 'claim', issue: 7, store: 'store-a' });
+  claim(trio.b, 'feat/rafa-8-other', { action: 'claim', issue: 8, store: 'store-b' });
+  claim(trio.b, 'feat/rafa-9-handed', { action: 'claim', issue: 9, store: 'store-b' });
+  move(trio.b, 'feat/rafa-9-handed', { action: 'hand', issue: 9, store: 'store-b', to: 'store-a' });
+  claim(trio.a, 'feat/rafa-10-released', { action: 'claim', issue: 10, store: 'store-a' });
+  move(trio.a, 'feat/rafa-10-released', { action: 'release', issue: 10, store: 'store-a' });
+  must(trio.a, ['fetch', '--quiet', 'origin']);
+  return readClaimBranches(trio.a);
+}
+
+describe('readClaims with this device\'s store', () => {
+  const branches = plantFour();
+  const labels = listed(issue(7, []), issue(8, []), issue(9, []), issue(10, []));
+  const base: ClaimsInput = { branches, labels, staleAfter: 'disabled', now: new Date() };
+
+  /** Each row's issue, owner, handover receiver and releaser, with its two marks. */
+  const marks = (device: ClaimsDevice | undefined): readonly (readonly unknown[])[] => readClaims({ ...base, device }).claims
+    .map((row) => [row.issue, row.owner, row.handingTo, row.releasedBy, row.mine, row.handingToMine]);
+
+  it('marks the own claim and the handover to this store, and neither another store\'s claim nor a released one', () => {
+    const read = readClaims({ ...base, device: deviceOf('store-a') });
+
+    expect(marks(deviceOf('store-a'))).toEqual([
+      [10, null, null, 'store-a', false, false],
+      [7, 'store-a', null, null, true, false],
+      [8, 'store-b', null, null, false, false],
+      [9, 'store-b', 'store-a', null, false, true],
+    ]);
+    expect(read.notes).toEqual([]);
+  });
+
+  it('marks the other rows instead when the store read is store-b, so the mark follows the id', () => {
+    expect(marks(deviceOf('store-b'))).toEqual([
+      [10, null, null, 'store-a', false, false],
+      [7, 'store-a', null, null, false, false],
+      [8, 'store-b', null, null, true, false],
+      [9, 'store-b', 'store-a', null, true, false],
+    ]);
+  });
+
+  it('marks a claim made under an id the store replaced, which an unrelated id does not', () => {
+    const replaced = marks(deviceOf('store-new', ['store-a']));
+    const unrelated = marks(deviceOf('store-new', ['store-z']));
+
+    expect(replaced.filter((row) => row[4] === true || row[5] === true).map((row) => row[0])).toEqual([7, 9]);
+    expect(unrelated.filter((row) => row[4] === true || row[5] === true)).toEqual([]);
+  });
+
+  it('marks nothing and adds no note when no device reading is given, as before the mark', () => {
+    const read = readClaims(base);
+
+    expect(read.claims.map((row) => [row.mine, row.handingToMine])).toEqual([[false, false], [false, false], [false, false], [false, false]]);
+    expect(read.notes).toEqual([]);
+  });
+
+  const unread: readonly ClaimsDevice[] = [
+    { ok: false, cause: 'ndjson', reason: 'the effort store is NDJSON' },
+    { ok: false, cause: 'unminted', reason: 'the effort store has no store id minted yet' },
+    { ok: false, cause: 'absent', reason: 'there is no effort store yet' },
+    readClaimsDevice(() => {
+      throw new Error('database disk image is malformed');
+    }),
+  ];
+
+  for (const device of unread) {
+    const cause = device.ok
+      ? 'read'
+      : device.cause;
+
+    it(`marks nothing and adds one note naming ${cause} when the store was not read (${cause})`, () => {
+      const read = readClaims({ ...base, device });
+
+      expect(read.claims.map((row) => [row.issue, row.mine, row.handingToMine])).toEqual([[10, false, false], [7, false, false], [8, false, false], [9, false, false]]);
+      expect(read.notes).toEqual([
+        `this device's store was not read (${cause}), so no claim is marked as this store's: ${device.ok
+          ? ''
+          : device.reason}`,
+      ]);
+    });
+  }
+
+  it('adds no store note when there is no claim to mark, whatever the store reading', () => {
+    const read = readClaims({ ...base, branches: { found: [], notes: [] }, device: { ok: false, cause: 'absent', reason: 'there is no effort store yet' } });
+
+    expect(read).toEqual({ claims: [], notes: [] });
+  });
+});
+
+describe('readClaimsDevice', () => {
+  it('answers the reading the reader gives, read or not', () => {
+    const read = deviceOf('store-a');
+    const absent: DeviceStoreReading = { ok: false, cause: 'absent', reason: 'there is no effort store yet' };
+
+    expect(readClaimsDevice(() => read)).toEqual(read);
+    expect(readClaimsDevice(() => absent)).toEqual(absent);
+  });
+
+  it('answers unreadable with what a throwing reader said, never a throw', () => {
+    expect(readClaimsDevice(() => {
+      throw new Error('database is locked');
+    })).toEqual({ ok: false, cause: 'unreadable', reason: 'the effort store could not be read: database is locked' });
+    expect(readClaimsDevice(() => {
+      throw 'refused';
+    })).toEqual({ ok: false, cause: 'unreadable', reason: 'the effort store could not be read: refused' });
   });
 });
 

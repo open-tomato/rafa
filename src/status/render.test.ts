@@ -30,6 +30,8 @@ function claimRow(fields: Partial<ClaimRow> = {}): ClaimRow {
     owner: 'store-a',
     handingTo: null,
     releasedBy: null,
+    mine: false,
+    handingToMine: false,
     stage: ['rafa:in-development'],
     state: 'held',
     tipCommittedAt: '2026-09-24T08:00:00.000Z',
