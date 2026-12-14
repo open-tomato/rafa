@@ -4491,8 +4491,8 @@
         }
       ],
       "fileCounts": {
-        "source": 156,
-        "test": 145,
+        "source": 157,
+        "test": 146,
         "testSupport": 8
       },
       "files": [
@@ -4593,6 +4593,8 @@
         "packages/rafa-board/src/board/issue.ts",
         "packages/rafa-board/src/board/leak.test.ts",
         "packages/rafa-board/src/board/leak.ts",
+        "packages/rafa-board/src/board/link-hosts.test.ts",
+        "packages/rafa-board/src/board/link-hosts.ts",
         "packages/rafa-board/src/board/now-epic.test.ts",
         "packages/rafa-board/src/board/now-epic.ts",
         "packages/rafa-board/src/board/owner-resolve.ts",
@@ -4807,7 +4809,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 260,
+        "packages/rafa-board/": 262,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,
