@@ -210,19 +210,11 @@ export const BOARD_LABELS: readonly BoardLabel[] = Object.freeze([
 ]);
 
 /**
- * The cap the label listing once sent as `gh label list --limit`. The
- * listing no longer reads it, since {@link listBoardLabels} pages through
- * every label; it stays exported because
- * `packages/rafa-board/src/commands/epic/new.ts` imports it.
- */
-export const LABEL_LIST_LIMIT = 100;
-
-/**
  * The `gh` arguments that read every label name, one a line:
  * 100 a page, the most the endpoint answers, so 122 labels take two
  * requests inside the one command.
  */
-const LABEL_LIST_ARGS: readonly string[] = Object.freeze([
+export const LABEL_LIST_ARGS: readonly string[] = Object.freeze([
   'api',
   'repos/{owner}/{repo}/labels?per_page=100',
   '--paginate',

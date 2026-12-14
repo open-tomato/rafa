@@ -38,8 +38,21 @@
  *   disagrees with the version still refuses, and so does a `0.0.0`
  *   unit with a changelog or with a tag: something says it was released.
  *
- * `./tag.ts` refuses `tagged` only when every unit is skipped, so a
- * one-package project reads exactly as it did before units.
+ * Each skip keeps its {@link TagSkipReason}, so a line can say which
+ * of the two it is.
+ *
+ * ## Nothing to tag
+ *
+ * A run whose every unit is skipped has nothing to write, and that is a
+ * state, not a misuse (#1532): {@link isNothingToTag} reads it, and
+ * `./tag.ts` answers it with a result, exit 0, rather than the `❌`
+ * lines and usage of a refusal. The result carries {@link NothingToTag},
+ * the `rafa release status` step of the `tagged` case, so
+ * `rafa release settle && rafa release tag --push` ends quietly when
+ * nothing was released. Text mode prints one `Tagged:` line per unit a
+ * tag already holds and one `Skipped:` line per unit never released
+ * (`./tag-output.ts`). Any refusal of any unit still stops the run with
+ * exit 1 before the predicate is read.
  *
  * ## Why the readers live here
  *
@@ -48,6 +61,7 @@
  * module and this module imports nothing of `./tag.ts` but types: the
  * two would otherwise import each other's values.
  */
+import type { ReleaseStepEntry } from './step-cases.js';
 import type { TagDecision, TagInputs, TagReady, TagRefused } from './tag.js';
 import type { WorkspacePackage } from '../../release/workspace-packages.js';
 import type { GitRunner } from '@open-tomato/rafa/core/git';
@@ -98,10 +112,15 @@ export interface ChangelogReading {
 /** A unit's own readings: every one of {@link TagInputs} but the branch, which is read once for the run. */
 export type UnitReadings = Omit<TagInputs, 'releaseBranch' | 'branch'>;
 
+/** Why a unit was passed over: a tag already names its version, or it was never released. */
+export type TagSkipReason = 'tagged' | 'unreleased';
+
 /** A unit whose version a tag already names, or one never released: passed over, not refused; see the module note. */
 export interface TagSkipped {
   /** Tells this apart from a ready or a refused decision. */
   readonly kind: 'skipped';
+  /** Which of the two skips it is; see {@link TagSkipReason}. */
+  readonly reason: TagSkipReason;
   /** The sentence naming the tag that holds the version, or the unit never released, with no marker on the front. */
   readonly message: string;
 }
@@ -221,8 +240,23 @@ function neverReleasedMessage(inputs: UnitReadings): string {
  */
 export function unitDecisionOf(decision: TagDecision, inputs: UnitReadings): UnitDecision {
   if (decision.kind !== 'refused') return decision;
-  if (decision.reason === 'tagged') return { kind: 'skipped', message: decision.message };
+  if (decision.reason === 'tagged') return { kind: 'skipped', reason: 'tagged', message: decision.message };
   return decision.reason === 'changelog' && isNeverReleased(inputs)
-    ? { kind: 'skipped', message: neverReleasedMessage(inputs) }
+    ? { kind: 'skipped', reason: 'unreleased', message: neverReleasedMessage(inputs) }
     : decision;
+}
+
+/** What a run with nothing to tag answers in place of a refusal; see the module note. */
+export interface NothingToTag {
+  /** The steps to run next, the `tagged` case's, as json mode's `next` list carries them. */
+  readonly next: readonly ReleaseStepEntry[];
+}
+
+/**
+ * True when `decisions`, one per unit, hold at least one unit and every
+ * one of them is skipped: no refusal and no tag to write. See the module
+ * note on nothing to tag.
+ */
+export function isNothingToTag(decisions: readonly UnitDecision[]): boolean {
+  return decisions.length > 0 && decisions.every((decision) => decision.kind === 'skipped');
 }

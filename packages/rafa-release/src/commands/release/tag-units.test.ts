@@ -2,8 +2,8 @@
  * Tests for `tag-units.ts`: the version and changelog readers
  * `rafa release tag` decides every unit from, the publishable packages
  * it reads as units, a package's readings from its own folder, the
- * skip a `tagged` refusal becomes, and the skip of a unit never
- * released (#1515).
+ * skip a `tagged` refusal becomes, the skip of a unit never
+ * released (#1515), and the run with nothing to tag (#1532).
  *
  * Controls carried by the cases:
  *
@@ -23,9 +23,13 @@
  *     `1.2.0` package with no changelog all still refuse `changelog`,
  *     so a skip that took every missing changelog would redden; the
  *     planted run then tags the root beside the two it passes over, so
- *     a skip that stopped the run, or took the root too, would show.
+ *     a skip that stopped the run, or took the root too, would show;
+ *   - nothing to tag is read negative first: a refusal of each other
+ *     reason, or one ready unit, beside skipped ones keeps the run from
+ *     reading as nothing to tag, so a predicate that only looked for
+ *     skips would redden.
  */
-import type { UnitReadings } from './tag-units.js';
+import type { TagSkipReason, UnitDecision, UnitReadings } from './tag-units.js';
 import type { TagDecision, TagRefused } from './tag.js';
 import type { WorkspacePackage } from '../../release/workspace-packages.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
@@ -40,7 +44,14 @@ import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { gitIdentityEnv } from '@open-tomato/rafa/tests/git-identity';
 import { afterAll, describe, expect, it } from 'bun:test';
 
-import { readNewestRelease, readTagPackages, readUnitInputs, readVersion, unitDecisionOf } from './tag-units.js';
+import {
+  isNothingToTag,
+  readNewestRelease,
+  readTagPackages,
+  readUnitInputs,
+  readVersion,
+  unitDecisionOf,
+} from './tag-units.js';
 import { decideTag, renderTagged, runTag } from './tag.js';
 
 /** A temporary directory of this file's own. */
@@ -341,8 +352,9 @@ describe('one unit\'s decision', () => {
     return { kind: 'refused', reason, message: `${reason} refused` };
   }
 
-  it('skips a unit whose version a tag already names, keeping the sentence', () => {
-    expect(unitDecisionOf(refusal('tagged'), READINGS)).toEqual({ kind: 'skipped', message: 'tagged refused' });
+  it('skips a unit whose version a tag already names, keeping the sentence and the tagged reason', () => {
+    expect(unitDecisionOf(refusal('tagged'), READINGS))
+      .toEqual({ kind: 'skipped', reason: 'tagged', message: 'tagged refused' });
   });
 
   it('keeps every other refusal a refusal, and a ready unit ready', () => {
@@ -352,6 +364,39 @@ describe('one unit\'s decision', () => {
     for (const reason of ['branch', 'version', 'changelog', 'git', 'receipt'] as const) {
       expect(unitDecisionOf(refusal(reason), READINGS)).toEqual(refusal(reason));
     }
+  });
+});
+
+describe('a run with nothing to tag', () => {
+  /** A unit skipped for `reason`. */
+  function skipped(reason: TagSkipReason): UnitDecision {
+    return { kind: 'skipped', reason, message: `${reason} skipped` };
+  }
+
+  /** A unit ready to tag. */
+  const READY: UnitDecision = { kind: 'ready', version: VERSION, tag: `v${VERSION}`, commit: 'abc', ahead: 0 };
+
+  it('is not read while any unit refuses, every unit else skipped', () => {
+    for (const reason of ['branch', 'behind', 'version', 'changelog', 'git', 'receipt'] as const) {
+      const refused: UnitDecision = { kind: 'refused', reason, message: `${reason} refused` };
+
+      expect(isNothingToTag([skipped('tagged'), refused])).toBe(false);
+    }
+  });
+
+  it('is not read while any unit is ready, beside tagged ones', () => {
+    expect(isNothingToTag([skipped('tagged'), READY, skipped('tagged')])).toBe(false);
+    expect(isNothingToTag([READY])).toBe(false);
+  });
+
+  it('is not read for no unit at all', () => {
+    expect(isNothingToTag([])).toBe(false);
+  });
+
+  it('is read when every unit is skipped, a tag naming its version or never released', () => {
+    expect(isNothingToTag([skipped('tagged')])).toBe(true);
+    expect(isNothingToTag([skipped('tagged'), skipped('tagged')])).toBe(true);
+    expect(isNothingToTag([skipped('tagged'), skipped('unreleased')])).toBe(true);
   });
 });
 
@@ -393,6 +438,10 @@ describe('a unit never released', () => {
     const message = decision.kind === 'skipped'
       ? decision.message
       : '';
+    const reason = decision.kind === 'skipped'
+      ? decision.reason
+      : null;
+    expect(reason).toBe('unreleased');
     expect(message).toContain(`${PLUGIN} has never been released`);
     expect(message).toContain('packages/plugin/CHANGELOG.md');
   });

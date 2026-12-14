@@ -44,10 +44,16 @@
  *      wait's start reach it. Both count AWAKE minutes, so a machine
  *      suspended over a running loop reads as neither.
  *
- * A run with no events file — one from a rafa older than the file, or a
- * run that has emitted nothing yet — is noted once, as a warning, and
- * the wait goes on: only the record, the quiet span and the timeout can
- * answer until the file appears.
+ * A run with no events file is noted once, as a warning, and the wait
+ * goes on: only the record, the quiet span and the timeout can answer
+ * until the file appears. The note says the run has not written the file
+ * yet, as a current run has not before its first event, which comes after
+ * the baseline suite run. It names an older rafa only for a record that
+ * holds a task but no `phase` ({@link isFromOlderRafa}): a rafa that
+ * writes the events file writes the task and the phase `task` in one
+ * change at a task's start (`taskStarted`, `rafa-run`'s
+ * `start/session.ts`), as it emits the `task-start` event that makes the
+ * file, so only a rafa from before both leaves a task without a phase.
  *
  * ## What it prints
  *
@@ -296,11 +302,25 @@ interface Polled {
   readonly found: Found | null;
 }
 
-/** The note a run with no events file is given once. */
-function noEventsNote(following: Following): string {
-  const path = relative(following.root, following.file);
-  return `Session ${following.record.sessionId} has no events file at ${path}: a run from an older rafa writes none,`
-    + ' and no event can answer until one appears.';
+/**
+ * Whether `record` was written by a rafa older than the events file: it
+ * holds a task but no `phase`, which a rafa writing the events file
+ * records with every task it writes. A record with neither, a current
+ * run's before its first task, is not.
+ */
+export function isFromOlderRafa(record: Pick<SessionRecord, 'task' | 'phase'>): boolean {
+  return record.task !== null && record.phase === undefined;
+}
+
+/** The note a run with no events file is given once. See the module note. */
+export function noEventsNote(record: Pick<SessionRecord, 'sessionId' | 'task' | 'phase'>, path: string): string {
+  if (isFromOlderRafa(record)) {
+    return `Session ${record.sessionId} has no events file at ${path}: its record holds a task but no phase,`
+      + ' as a run from an older rafa, which writes none, leaves it; the wait goes on, and no event can answer'
+      + ' until one appears.';
+  }
+  return `Session ${record.sessionId} has not written its events file at ${path} yet: the wait goes on, and no`
+    + ' event can answer until the file appears.';
 }
 
 /** The first of `events` that `until` asks for, with its reason, or null. */
@@ -316,7 +336,7 @@ function firstAsked(events: readonly EventLine[], until: WaitUntil): Found | nul
 function readNewEvents(following: Following, cursor: Cursor, context: RafaContext, seams: ResolvedWaitSeams): Polled {
   const read = readEventsFrom(following.file, cursor.offset);
   if (read.kind === 'absent') {
-    if (!cursor.noted) context.output.warn(noEventsNote(following));
+    if (!cursor.noted) context.output.warn(noEventsNote(following.record, relative(following.root, following.file)));
     return { cursor: { ...cursor, noted: true }, found: null };
   }
   const moved: Cursor = {
@@ -451,8 +471,8 @@ function description(): string {
     + ` ${String(WAIT_NO_SESSION_EXIT)}. Without \`--until\` it waits for \`${DEFAULT_WAIT_UNTIL.reasons.join(',')}\`;`
     + ' `blocked` and `quiet` are never in that set. Quiet minutes and the timeout count time the machine is'
     + ' awake, so a suspended laptop never reads as a stuck loop; on macOS the clock keeps counting through'
-    + ' sleep, so there a long sleep can raise a false `quiet` or an early timeout. A run with no events file,'
-    + ' from an older rafa, is noted once, and only `exit`, `quiet` and the timeout can answer for it. Without'
+    + ' sleep, so there a long sleep can raise a false `quiet` or an early timeout. A run that has not written its'
+    + ' events file yet is noted once, and only `exit`, `quiet` and the timeout can answer until it appears. Without'
     + ' `--session-id` it waits on the session running on the branch checked out at the project root, or the'
     + ' newest one that ran there. With `--output=json` the reason, the event, the session\'s state and the'
     + ` minutes are the data of a \`${WAIT_EVENT}\` event, and of the terminal result when it exits 0.`;

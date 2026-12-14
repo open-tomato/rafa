@@ -26,6 +26,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'bun:test';
 
 import { EPIC_GUARD_PATH } from '@open-tomato/rafa-board/board/epic-guard';
+import { LABEL_LIST_ARGS } from '@open-tomato/rafa-board/board/setup';
 
 import { dispatchCaptured, eventsOf } from '../tests/cli-capture.js';
 
@@ -142,14 +143,18 @@ describe('the epic guard step under board.relationships: native', () => {
 });
 
 /** A `gh` runner answering what the board step sends, recording each route. */
-function fakeGh(): { run: GhRunner; routes: () => readonly string[] } {
+function fakeGh(): { run: GhRunner; routes: () => readonly string[]; labelReads: () => readonly (readonly string[])[] } {
   const routes: string[] = [];
+  const labelReads: (readonly string[])[] = [];
   const labels: string[] = [];
   const run: GhRunner = (args) => {
     const route = args.slice(0, 2).join(' ');
     routes.push(route);
     const ok = (stdout: string) => Promise.resolve({ ok: true, stdout, stderr: '' });
-    if (route === 'label list') return ok(JSON.stringify(labels.map((name) => ({ name }))));
+    if (args.length === LABEL_LIST_ARGS.length && LABEL_LIST_ARGS.every((word, at) => args[at] === word)) {
+      labelReads.push([...args]);
+      return ok(labels.join('\n'));
+    }
     if (route === 'label create') {
       labels.push(args[2] ?? '');
       return ok('');
@@ -159,7 +164,7 @@ function fakeGh(): { run: GhRunner; routes: () => readonly string[] } {
     if (route === 'issue pin') return ok('');
     return Promise.resolve({ ok: false, stdout: '', stderr: `no route for ${route}` });
   };
-  return { run, routes: () => [...routes] };
+  return { run, routes: () => [...routes], labelReads: () => [...labelReads] };
 }
 
 /** A repository whose `.rafa/config.yaml` names `mode`, and a home beside it. */
@@ -216,5 +221,7 @@ describe('rafa init --board --epic-guard reads the mode off the project config',
     expect(labels.result.epicGuard.status).toBe('ran');
     expect(guardUnder(labels.project.repo)).toBe(true);
     expect(native.gh.routes()).toEqual(labels.gh.routes());
+    expect(native.gh.labelReads()).toEqual([[...LABEL_LIST_ARGS]]);
+    expect(labels.gh.labelReads()).toEqual([[...LABEL_LIST_ARGS]]);
   });
 });

@@ -60,6 +60,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'bun:test';
 
 import { plural } from '@open-tomato/rafa/core/plan';
+import { LABEL_LIST_ARGS } from '@open-tomato/rafa-board/board/setup';
 
 import { readDoctorBoard, renderDoctorBoard } from '../commands/doctor-board.js';
 import { markMessage, MARKS_HEADING } from '../commands/doctor-marks.js';
@@ -216,7 +217,7 @@ function boardGh(rows: Map<number, Row>): { readonly run: GhRunner; readonly cal
     const route = args.slice(0, 2).join(' ');
     if (route === 'repo view') return ok(JSON.stringify({ nameWithOwner: REPOSITORY }));
     if (route === 'issue list') return ok(JSON.stringify([...rows.values()].map((current) => rawRow(rows, current))));
-    if (route === 'label list') return ok('[]');
+    if (args.length === LABEL_LIST_ARGS.length && LABEL_LIST_ARGS.every((word, at) => args[at] === word)) return ok('');
     if (route === 'label create') return ok('');
     if (route === 'issue create') return ok(`https://github.com/${REPOSITORY}/issues/${String(ROADMAP_NUMBER)}\n`);
     if (route === 'issue pin') return ok('');
@@ -363,6 +364,7 @@ describe('rafa init --board moving a fixture board from labels to native, and ba
       '  write    link #30 as blocked by #31',
     ]);
     expect(asked).toEqual(['Send the 2 writes above, moving the board from labels to native? [y/N] ']);
+    expect(gh.calls().filter((call) => call[0] === 'api' && call.includes('--paginate'))).toEqual([[...LABEL_LIST_ARGS]]);
     expect(fixtureEdits(gh.calls())).toEqual([]);
     expect(rows.get(1)?.subIssues).toEqual([]);
     expect(rows.get(30)?.blockedBy).toEqual([]);
@@ -387,6 +389,7 @@ describe('rafa init --board moving a fixture board from labels to native, and ba
       'issue edit 10 --remove-label epic:alpha',
       'issue edit 30 --remove-label spec:blocked --body=',
     ]);
+    expect(gh.calls().filter((call) => call[0] === 'api' && call.includes('--paginate'))).toEqual([[...LABEL_LIST_ARGS]]);
     expect(first.asked).toEqual([
       'Send the 2 writes above, moving the board from labels to native? [y/N] ',
       LABELS_MARKS_QUESTION,
