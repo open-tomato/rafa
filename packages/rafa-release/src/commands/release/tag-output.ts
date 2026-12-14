@@ -10,14 +10,17 @@
  * run that tagged gives one `Tagged` line per tag, its `Pushed` line
  * when `--push` pushed it, a `Skipped` line per skipped unit, and a
  * `Next:` heading over every unit's follow-ups
- * (`./tag-follow-ups.ts`), each written `<command> — <why>`.
+ * (`./tag-follow-ups.ts`), each written `<command> — <why>`. A run
+ * with nothing to tag (`./tag-units.ts`) exits 0 with no `❌` line and
+ * no usage: one `Tagged:` line per unit a tag already holds, a
+ * `Skipped:` line per unit never released, and its `Next:` steps.
  *
  * Every step is rendered by `./step-cases.ts`, already placed by
  * `./tag.ts` where it must run. A refusal's steps carry the refusal's
  * case, so under `hints.skills: true` each is followed by its skill
  * line; a follow-up of a run that tagged has no case and never is.
  */
-import type { ReleaseStep } from './step-cases.js';
+import type { ReleaseStep, ReleaseStepEntry } from './step-cases.js';
 import type { ReleaseTagUnit, TagReady } from './tag.js';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
@@ -108,4 +111,27 @@ export function renderTagged(units: readonly ReleaseTagUnit[], branch: string): 
     ? []
     : ['Next:', ...lines];
   return [...units.flatMap((unit) => unitLines(unit, branch)), ...next];
+}
+
+/** The line of one unit of a run with nothing to tag: `Tagged:` when a tag holds its version, `Skipped:` otherwise. */
+function nothingLine(unit: ReleaseTagUnit): readonly string[] {
+  const decision = unit.decision;
+  if (decision.kind !== 'skipped') return [];
+  return decision.reason === 'tagged'
+    ? [`Tagged: ${decision.message}.`]
+    : [`Skipped: ${decision.message}.`];
+}
+
+/**
+ * The lines text mode writes for a run with nothing to tag: one line
+ * per unit in unit order, then the `Next:` heading over `next`, each
+ * step followed by its skill line when json mode's entry names one. No
+ * `❌` line and no usage: the run exits 0.
+ */
+export function renderNothingToTag(units: readonly ReleaseTagUnit[], next: readonly ReleaseStepEntry[]): readonly string[] {
+  const steps = next.flatMap((entry) => renderStep(entry, entry.skill !== null));
+  const heading = steps.length === 0
+    ? []
+    : ['Next:', ...steps];
+  return [...units.flatMap(nothingLine), ...heading];
 }

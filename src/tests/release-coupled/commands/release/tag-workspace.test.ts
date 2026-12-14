@@ -8,7 +8,7 @@
  *
  * A run writes `v0.5.0` and `@scope/plugin@0.2.0` on the release commit
  * and prints two publish lines, the package's in its folder. A second
- * run refuses `tagged`. With the root tagged by hand and the plugin
+ * run finds nothing to tag and exits 0. With the root tagged by hand and the plugin
  * not, a run tags the plugin alone and exits 0. `--push` puts both tags
  * on the bare origin. `rafa release list` and `rafa release status`
  * then read both units with their tags.
@@ -22,7 +22,7 @@
  *   - the by-hand case checks the root tag's commit before and after,
  *     and the plain case sees the same probe move for the root's tag
  *     when it is the run that writes it;
- *   - the second run's refusal is read off the tag list the first run
+ *   - the second run's nothing to tag is read off the tag list the first run
  *     left, which the first run's own case shows holding both tags.
  */
 import type { PlantedProject } from '../../../cli-capture.js';
@@ -151,7 +151,7 @@ describe('rafa release tag over a settled workspace, the run on main', () => {
     expect(run.stdout).toContain(`git push origin ${PLUGIN_TAG}`);
   });
 
-  it('refuses tagged on a second run, writing nothing more', async () => {
+  it('finds nothing to tag on a second run, exiting 0 and writing nothing more', async () => {
     const w = await settledWorld();
     const first = await tag(w);
     expect(first.exitCode).toBe(0);
@@ -160,10 +160,11 @@ describe('rafa release tag over a settled workspace, the run on main', () => {
 
     const second = await tag(w);
 
-    expect(second.exitCode).toBe(1);
-    expect(second.stderr).toContain(`${ROOT_TAG} already names 0.5.0, so there is nothing to tag`);
-    expect(second.stderr).toContain(`${PLUGIN_TAG} already names 0.2.0, so there is nothing to tag`);
+    expect(second.exitCode).toBe(0);
+    expect(second.stdout).toContain(`Tagged: ${ROOT_TAG} already names 0.5.0, so there is nothing to tag.`);
+    expect(second.stdout).toContain(`Tagged: ${PLUGIN_TAG} already names 0.2.0, so there is nothing to tag.`);
     expect(second.stdout).not.toContain('✅');
+    expect(second.stderr).not.toContain('Usage:');
     expect(tagsIn(w, w.project.root)).toEqual(tags);
   });
 });

@@ -24,5 +24,7 @@ names is the one that stops the unit.
 into the next version through `rafa release settle`, so there is nothing to
 tag until then.
 
-A run refuses with this reason only when every unit is skipped. A unit that
-is tagged beside an untagged one is skipped, and the untagged one is tagged.
+A unit that is tagged beside an untagged one is skipped, and the untagged
+one is tagged. When every unit is skipped the run does not refuse: it
+prints a `Tagged:` line per unit, then this step, and exits 0 with no usage
+line.

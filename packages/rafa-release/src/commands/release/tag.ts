@@ -46,10 +46,11 @@
  * `skipped`, not refused, so a run after a hand-tagged root still tags
  * the package. A unit never released — at `0.0.0`, with no changelog
  * file and no tag of its own (#1515) — is `skipped` too, rather than
- * refused for the changelog it has not got yet. The run refuses
- * `tagged` only when every unit is skipped, which is the one refusal a
- * one-package project had before. Any other refusal of any unit stops
- * the run with exit 1 before the first write, one line per refused unit.
+ * refused for the changelog it has not got yet. A run whose every unit
+ * is skipped has nothing to tag: it writes nothing and exits 0 with one
+ * `Tagged:` line per unit and no usage, a result under `--output=json`
+ * (#1532; `./tag-units.ts`). Any other refusal of any unit stops the run
+ * with exit 1 before the first write, one line per refused unit.
  *
  * ## The three refusals, and the two readings that must not pass
  *
@@ -230,7 +231,7 @@ import type { ReleaseStep } from './step-cases.js';
 import type { BehindReading } from './tag-behind.js';
 import type { ReleaseFollowUp } from './tag-follow-ups.js';
 import type { BranchPlace, StepPlacing } from './tag-next-steps.js';
-import type { ChangelogReading, UnitDecision, UnitReadings, VersionReading } from './tag-units.js';
+import type { ChangelogReading, NothingToTag, UnitDecision, UnitReadings, VersionReading } from './tag-units.js';
 import type { ReceiptVerdict } from '../../release/receipt.js';
 import type { TagReading } from '../../release/status-readings.js';
 import type { TagPushed } from '../../release/tag-push.js';
@@ -253,11 +254,13 @@ import { packageTag, versionTag } from '../../release/version-tag.js';
 import { RELEASE_TAG_DECLARATION, RELEASE_TAG_PUSH_FLAG } from './declarations.js';
 import { readReleaseCommit } from './release-commit.js';
 import { DEFAULT_RELEASE_SEAMS } from './status.js';
+import { stepEntry } from './step-cases.js';
 import { commitsOf, readBehind } from './tag-behind.js';
 import { ciPublishSentence, followUpsFor, readPublishTarget } from './tag-follow-ups.js';
 import { nextStepsOf, placedAtRoot, readBranchHolder, stepPlacingOf } from './tag-next-steps.js';
-import { pastReleaseWarning, RELEASE_TAG_USAGE, refusal, renderTagged } from './tag-output.js';
+import { pastReleaseWarning, RELEASE_TAG_USAGE, refusal, renderNothingToTag, renderTagged } from './tag-output.js';
 import {
+  isNothingToTag,
   readNewestRelease,
   readTagPackages,
   readUnitInputs,
@@ -374,7 +377,8 @@ export interface ReleaseTagUnit {
  * What json mode gives as the terminal result's `data`. A refusal
  * never reaches it: every one of them is thrown as a
  * {@link CommandExit}, so a result exists only for a run that wrote at
- * least one tag. `inputs`, `written` and `pushed` are the root's, as
+ * least one tag, or for one with nothing to tag, which carries
+ * `nothing`. `inputs`, `written` and `pushed` are the root's, as
  * they were before units, for json readers that read those keys.
  */
 export interface ReleaseTagResult {
@@ -388,6 +392,8 @@ export interface ReleaseTagResult {
   readonly units: readonly ReleaseTagUnit[];
   /** The push `--push` made of the root's tag; left out of a run without the flag. */
   readonly pushed?: TagPushed;
+  /** Set when every unit was skipped, so nothing was written; left out of a run that wrote a tag. */
+  readonly nothing?: NothingToTag;
 }
 
 /** The branch checked out where `git` runs; see the module note on the detached case. */
@@ -597,21 +603,13 @@ function decideUnits(projectRoot: string, git: GitRunner, root: TagInputs): read
 
 /**
  * The units to write, once every unit is decided: any refusal stops the
- * run, and a run whose every unit is skipped refuses `tagged`. The steps
- * are placed by `placing` and rendered under `skills`, `hints.skills`.
+ * run, its steps placed by `placing` and rendered under `skills`,
+ * `hints.skills`. None for a run with nothing to tag.
  */
 function readyUnits(units: readonly DecidedUnit[], placing: StepPlacing, skills: boolean): readonly ReadyUnit[] {
-  const refused = messagesOf(units, 'refused');
+  const refused = messagesOf(units);
   if (refused.length > 0) throw refusal(refused, unitSteps(units, placing), skills);
-  const ready = units.filter(isReady);
-  if (ready.length === 0) {
-    const root = units[0];
-    const tagged = root === undefined
-      ? []
-      : nextStepsOf({ kind: 'refused', reason: 'tagged', message: '' }, root.inputs, null, placing);
-    throw refusal(messagesOf(units, 'skipped'), tagged, skills);
-  }
-  return ready;
+  return units.filter(isReady);
 }
 
 /** The `Next:` steps of every refused unit, in unit order. */
@@ -630,9 +628,9 @@ function branchPlaceOf(git: GitRunner, config: TagSettings, configFile: string):
   };
 }
 
-/** The sentences of the units decided `kind`, in unit order. */
-function messagesOf(units: readonly DecidedUnit[], kind: 'refused' | 'skipped'): readonly string[] {
-  return units.flatMap(({ decision }) => decision.kind !== 'ready' && decision.kind === kind
+/** The sentences of the refused units, in unit order. */
+function messagesOf(units: readonly DecidedUnit[]): readonly string[] {
+  return units.flatMap(({ decision }) => decision.kind === 'refused'
     ? [decision.message]
     : []);
 }
@@ -729,6 +727,12 @@ export async function runTag(context: RafaContext, seams: ReleaseSeams = DEFAULT
   }
   const decided = decideUnits(project.root, git, inputs);
   const ready = readyUnits(decided, placing, config.hintsSkills);
+  if (isNothingToTag(decided.map((unit) => unit.decision))) {
+    const tagged: TagRefused = { kind: 'refused', reason: 'tagged', message: '' };
+    const next = nextStepsOf(tagged, inputs, null, placing).map((step) => stepEntry(step, config.hintsSkills));
+    const units = decided.map((unit) => unitResult(unit, config, null, null, placing));
+    return { inputs, written: null, followUps: [], units, nothing: { next } };
+  }
 
   writeTags(git, ready);
   const pushed = push
@@ -764,7 +768,10 @@ export function createReleaseTagCommand(seams: ReleaseSeams = DEFAULT_RELEASE_SE
         return;
       }
       // The release branch IS the branch checked out: a run that got here passed the branch check.
-      for (const line of renderTagged(result.units, result.inputs.releaseBranch)) context.output.info(line);
+      const lines = result.nothing === undefined
+        ? renderTagged(result.units, result.inputs.releaseBranch)
+        : renderNothingToTag(result.units, result.nothing.next);
+      for (const line of lines) context.output.info(line);
     },
   };
   return Object.freeze(command);

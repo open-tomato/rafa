@@ -40,8 +40,10 @@ A unit is refused for one of these reasons. Each has its own case file.
 Any refused unit stops the run with exit 1, before anything is written. A
 unit whose version a tag already names is skipped, not refused, so a run
 after a hand-tagged root still tags the package. A package never released,
-at 0.0.0 with no changelog and no tag of its own, is skipped too. The run
-refuses with `tagged` only when every unit is skipped.
+at 0.0.0 with no changelog and no tag of its own, is skipped too. When
+every unit is skipped there is nothing to tag: the run writes nothing,
+prints one `Tagged:` line per unit a tag holds and no usage line, and
+exits 0, so `rafa release settle && rafa release tag --push` ends quietly.
 
 ## After the tags are written
 

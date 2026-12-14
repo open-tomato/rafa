@@ -404,10 +404,17 @@ checked once for the run: a release branch behind the ref it tracks refuses
 release commit without touching the checkout (#1516). Every unit is decided
 before the first tag is written: a unit whose version a tag already names is
 skipped, and so is a unit never released (version `0.0.0`, no changelog file,
-no tag of its own; #1515), printed as one `Skipped:` line naming the package;
-the run refuses `tagged` only when every unit is skipped, and any other refusal
-of any unit exits 1 with nothing written. A `0.0.0` unit with a changelog or a
-tag still refuses. It prints one
+no tag of its own; #1515), printed as one `Skipped:` line naming the package.
+A run whose every unit is skipped has nothing to tag (#1532): it writes nothing
+and exits 0, printing one `Tagged: <tag> already names <version>, so there is
+nothing to tag.` line per unit (`Skipped:` for one never released), then the
+`rafa release status` step, with no `❌` line and no usage, so `rafa release
+settle && rafa release tag --push` ends quietly; json mode gives the result with
+every unit skipped, `written: null` and `nothing.next`, the steps
+(`isNothingToTag`, and `renderNothingToTag` in
+`packages/rafa-release/src/commands/release/tag-output.ts`).
+Any other refusal of any unit exits 1 with nothing written, its `❌` lines and
+the usage. A `0.0.0` unit with a changelog or a tag still refuses. It prints one
 `✅ Tagged <tag> at …` line per tag in unit order, then what to run next: per
 tag, its push and its publish line, a
 package's as `(cd <dir> && <publishCommand>)`. Under `release.publish: ci` the
