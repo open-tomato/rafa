@@ -52,7 +52,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { initHint } from '@open-tomato/rafa/project/scope';
 import { gitIdentityEnv } from '@open-tomato/rafa/tests/git-identity';
 
-import { BLOCK_BEGIN, BLOCK_END } from '../project/gitignore.js';
+import { BLOCK_BEGIN, BLOCK_END, COMMON_ENTRIES, commonEntriesNotice } from '../project/gitignore.js';
 import { PROJECT_TREE, projectConfigText, userConfigText } from '../project/scaffold.js';
 
 import { expectExit, plantScratchRepo, runRafa } from './cli-capture.js';
@@ -191,8 +191,10 @@ describe('rafa init and project scope, spawned in a monorepo fixture under a scr
     expect(run.stderr).toBe('');
     // Starts with, rather than is, because the scratch PATH carries no
     // ~/.rafa/bin: the PATH check's own warning, unrelated to this case,
-    // follows as one more line.
+    // follows as one more line. The common-entry notice of the first
+    // .gitignore write (src/project/gitignore.ts) leads.
     expect(run.stdout).toStartWith([
+      `warn: ${commonEntriesNotice(join(fixture.scratch.repo, '.gitignore'), COMMON_ENTRIES)}`,
       `Initialised a rafa project at ${fixture.scratch.repo} (named by --root).`,
       ...createdLines(fixture),
       '',
@@ -201,7 +203,9 @@ describe('rafa init and project scope, spawned in a monorepo fixture under a scr
     for (const name of PROJECT_TREE) {
       expect(lstatSync(join(fixture.scratch.repo, '.rafa', name)).isDirectory()).toBe(true);
     }
-    expect(readFileSync(join(fixture.scratch.repo, '.gitignore'), 'utf8')).toBe(`${BLOCK_BEGIN}\n.rafa/\n${BLOCK_END}\n`);
+    expect(readFileSync(join(fixture.scratch.repo, '.gitignore'), 'utf8')).toBe(
+      `${BLOCK_BEGIN}\n.rafa/\n${BLOCK_END}\n\n.env\n.env.*\n!.env.example\nnode_modules/\ndist/\n`,
+    );
     expect(readFileSync(join(fixture.scratch.home, '.rafa', 'config.yaml'), 'utf8')).toBe(userConfigText());
     expect(existsSync(join(fixture.mono, '.rafa'))).toBe(false);
   }, RUN_TIMEOUT);

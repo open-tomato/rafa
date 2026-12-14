@@ -1326,7 +1326,9 @@ New; it replaces no earlier text. What a row or an action added to
   scope paths, the config and the `.gitignore` check out. Then it writes
   `.rafa/`, its `config.yaml` with every setting commented out at its
   default, and the tree (`src/project/scaffold.ts`); then the
-  `.gitignore` block and its digest (`applyTracking`); then `~/.rafa/`,
+  `.gitignore` block, below it on the first write the common entries
+  (`COMMON_ENTRIES`) the file lacks, warned as it adds them, and the
+  digest (`applyTracking`); then `~/.rafa/`,
   its `config.yaml` and `instincts/`. Each is written only when missing,
   so a rerun changes no byte and ends with the line `Nothing changed.`
   It warns when `~/.rafa/bin` is not ahead of `~/.bun/bin` on its

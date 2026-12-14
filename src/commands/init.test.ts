@@ -103,7 +103,7 @@ import { readBinPath } from '@open-tomato/rafa/project/bin-path';
 import { rootCandidates } from '@open-tomato/rafa/project/roots';
 import { BOARD_LABELS } from '@open-tomato/rafa-board/board/setup';
 
-import { BLOCK_BEGIN, BLOCK_END } from '../project/gitignore.js';
+import { BLOCK_BEGIN, BLOCK_END, COMMON_ENTRIES, commonEntriesNotice } from '../project/gitignore.js';
 import { candidateLines } from '../project/root-choice.js';
 import { PROJECT_TREE, projectConfigText, userConfigText } from '../project/scaffold.js';
 import { dispatchCaptured, eventsOf, expectExit, plantScratchRepo, runRafa } from '../tests/cli-capture.js';
@@ -325,6 +325,25 @@ function settingUnder(root: string): boolean | 'auto' | null {
   return parseConfigText(readFileSync(path, 'utf8'), path).values.releaseEnabled ?? null;
 }
 
+/**
+ * The text-mode lines of the common-entry notice a first init under
+ * `root` prints when the `.gitignore` lacks `entries`; see
+ * `src/project/gitignore.ts`.
+ */
+function commonNoticeLines(root: string, entries: readonly string[] = COMMON_ENTRIES): readonly string[] {
+  return `warn: ${commonEntriesNotice(join(root, '.gitignore'), entries)}`.split('\n');
+}
+
+/** `stdout` with the common-entry notice for `root` taken out, failing the case when it is not there. */
+function withoutCommonNotice(stdout: string, root: string): string {
+  const notice = `${commonNoticeLines(root).join('\n')}\n`;
+  expect(stdout).toContain(notice);
+  return stdout.replace(notice, '');
+}
+
+/** The `.gitignore` a first init writes into a project that had none, under no tracking flag. */
+const FIRST_GITIGNORE = `${BLOCK_BEGIN}\n.rafa/\n${BLOCK_END}\n\n.env\n.env.*\n!.env.example\nnode_modules/\ndist/\n`;
+
 /** The line the release step prints when nobody was asked; see `init-release.ts`. */
 const RELEASE_UNSET_LINE = `release.enabled is left unset, which reads as auto; run ${RELEASE_FIX} to set it.`;
 
@@ -340,7 +359,7 @@ describe('choosing the root', () => {
 
     expect(run.exitCode).toBe(0);
     expect(run.stderr).toBe('');
-    expect(run.stdout.split('\n')[0]).toBe(`Initialised a rafa project at ${world.repo} (named by --root).`);
+    expect(withoutCommonNotice(run.stdout, world.repo).split('\n')[0]).toBe(`Initialised a rafa project at ${world.repo} (named by --root).`);
     expect(existsSync(join(world.repo, '.rafa', 'config.yaml'))).toBe(true);
     expect(existsSync(join(world.sub, '.rafa'))).toBe(false);
     expect(script.record.asked).toBe(1);
@@ -372,7 +391,7 @@ describe('choosing the root', () => {
 
     expect(run.exitCode).toBe(0);
     expect(run.stdout.split('\n')[0]).toStartWith(`warn: ${join(world.base, 'package.json')} was not read as a monorepo marker (`);
-    expect(run.stdout.split('\n')[1]).toBe(`Initialised a rafa project at ${world.repo} (the git toplevel).`);
+    expect(withoutCommonNotice(run.stdout, world.repo).split('\n')[1]).toBe(`Initialised a rafa project at ${world.repo} (the git toplevel).`);
   });
 
   it('lets --root outrank --yes', async () => {
@@ -572,6 +591,7 @@ describe('what it writes', () => {
 
     expect(run.exitCode).toBe(0);
     expect(run.stdout).toBe([
+      ...commonNoticeLines(world.repo),
       `Initialised a rafa project at ${world.repo} (named by --root).`,
       ...createdLines(world.repo, world.home),
       RELEASE_UNSET_LINE,
@@ -579,7 +599,7 @@ describe('what it writes', () => {
     ].join('\n'));
     expect(readFileSync(join(world.repo, '.rafa', 'config.yaml'), 'utf8')).toBe(projectConfigText());
     expect(PROJECT_TREE.filter((name) => !lstatSync(join(world.repo, '.rafa', name)).isDirectory())).toEqual([]);
-    expect(readFileSync(join(world.repo, '.gitignore'), 'utf8')).toBe(`${BLOCK_BEGIN}\n.rafa/\n${BLOCK_END}\n`);
+    expect(readFileSync(join(world.repo, '.gitignore'), 'utf8')).toBe(FIRST_GITIGNORE);
     expect(readFileSync(join(world.home, '.rafa', 'config.yaml'), 'utf8')).toBe(userConfigText());
     expect(lstatSync(join(world.home, '.rafa', 'instincts')).isDirectory()).toBe(true);
   });
@@ -633,7 +653,8 @@ describe('what it writes', () => {
 
     const run = await init(world, [`--root=${world.repo}`]);
 
-    expect(run.stdout.split('\n').slice(0, 3)).toEqual([
+    expect(withoutCommonNotice(run.stdout, world.repo).split('\n')
+      .slice(0, 3)).toEqual([
       `${world.repo} (named by --root) is already a rafa project: its .rafa/config.yaml is left as it was.`,
       '  created   .rafa/specs/',
       '  created   .rafa/plans/',
@@ -648,7 +669,26 @@ describe('what it writes', () => {
     const run = await init(world, [`--root=${world.repo}`]);
 
     expect(run.stdout).toContain('\n  updated   .gitignore\n');
-    expect(readFileSync(join(world.repo, '.gitignore'), 'utf8')).toBe(`node_modules\n\n${BLOCK_BEGIN}\n.rafa/\n${BLOCK_END}\n`);
+    expect(run.stdout).toStartWith(`${commonNoticeLines(world.repo, ['.env', '.env.*', '!.env.example', 'dist/']).join('\n')}\n`);
+    expect(readFileSync(join(world.repo, '.gitignore'), 'utf8')).toBe(
+      `node_modules\n\n${BLOCK_BEGIN}\n.rafa/\n${BLOCK_END}\n\n.env\n.env.*\n!.env.example\ndist/\n`,
+    );
+  });
+
+  it('puts back no common entry the project deleted after the first init, and prints no notice for it', async () => {
+    const world = plantWorld();
+    const gitignore = join(world.repo, '.gitignore');
+    const first = await init(world, [`--root=${world.repo}`]);
+    expect(first.stdout).toStartWith(`${commonNoticeLines(world.repo).join('\n')}\n`);
+    expect(readFileSync(gitignore, 'utf8')).toBe(FIRST_GITIGNORE);
+    writeFileSync(gitignore, FIRST_GITIGNORE.replace('dist/\n', '').replace('.env.*\n', ''));
+
+    const again = await init(world, [`--root=${world.repo}`]);
+
+    expect(again.exitCode).toBe(0);
+    expect(again.stdout).not.toContain('warn: ');
+    expect(again.stdout).not.toContain('.gitignore');
+    expect(readFileSync(gitignore, 'utf8')).toBe(`${BLOCK_BEGIN}\n.rafa/\n${BLOCK_END}\n\n.env\n!.env.example\nnode_modules/\n`);
   });
 
   it('prints the tracking.all notice once when the user scope sets it, and not on a rerun', async () => {
@@ -1037,13 +1077,14 @@ describe('the PATH check', () => {
 
     const warning = readBinPath(missing.bunBin, missing.home).warning;
     expect(warning).toStartWith(`${missing.rafaBin} is not on PATH;`);
+    expect(warned.stdout).toStartWith(`${commonNoticeLines(missing.repo).join('\n')}\n`);
     expect(warned.stdout).toEndWith([
       `${join(missing.home, '.rafa', 'instincts')}/`,
       RELEASE_UNSET_LINE,
       `warn: ${String(warning)}`,
       '',
     ].join('\n'));
-    expect(quiet.stdout).not.toContain('warn: ');
+    expect(withoutCommonNotice(quiet.stdout, leading.repo)).not.toContain('warn: ');
     expect(warned.exitCode).toBe(0);
   });
 
@@ -1054,8 +1095,9 @@ describe('the PATH check', () => {
 
     const events = eventsOf(run.stdout);
     const result = resultOf(run.stdout);
-    expect(events.map((event) => event.type)).toEqual(['start', 'log', 'result']);
-    expect(JSON.stringify(events[1])).toContain(`${world.rafaBin} is on PATH after ${world.bunBin}`);
+    expect(events.map((event) => event.type)).toEqual(['start', 'log', 'log', 'result']);
+    expect(JSON.stringify(events[1])).toContain(`${join(world.repo, '.gitignore')} did not hold these common entries`);
+    expect(JSON.stringify(events[2])).toContain(`${world.rafaBin} is on PATH after ${world.bunBin}`);
     expect([result.binPath.state, result.binPath.rafaIndex, result.binPath.bunIndex]).toEqual(['behind', 1, 0]);
     expect([result.root, result.start, result.configExisted, result.changed]).toEqual([world.repo, world.sub, false, true]);
     expect(result.writes.filter((write) => !write.path.startsWith(`${tempBase}/`))).toEqual([]);
@@ -1121,8 +1163,8 @@ describe('the agent warning', () => {
     const silent = await init(unknown, [`--root=${unknown.repo}`]);
 
     expect([quiet.exitCode, silent.exitCode]).toEqual([0, 0]);
-    expect(quiet.stdout).not.toContain('warn: ');
-    expect(silent.stdout).not.toContain('warn: ');
+    expect(withoutCommonNotice(quiet.stdout, vendored.repo)).not.toContain('warn: ');
+    expect(withoutCommonNotice(silent.stdout, unknown.repo)).not.toContain('warn: ');
   });
 
   it('warns about nothing on a project whose plan.dir holds no plan, and gives the uses in json mode', async () => {
