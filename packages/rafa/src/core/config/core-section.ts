@@ -60,6 +60,36 @@
  *     (`config-keys.ts`). It keeps its place in the order problems are
  *     reported, ahead of the `board` settings.
  *
+ * ## Link hosts
+ *
+ * The three `trust.linkHosts` lists name the hosts whose links in board
+ * text may reach an agent, as `.rafa/specs/rafa-1635-spec-one-trust-policy.md`
+ * settled them on 2026-12-10. Each is a list and ranks as every list
+ * does: the highest layer giving it answers it whole, so a project's
+ * `wellKnown` replaces the default list rather than adding to it, and a
+ * host the default named and the project's list leaves out is held.
+ *
+ *   - `trust.linkHosts.own` defaults to `github.com`, `docs.github.com`
+ *     and `www.npmjs.com` alone. `gist.github.com`,
+ *     `raw.githubusercontent.com` and `*.github.io` serve text anyone
+ *     with an account can publish, so a project opts into them and no
+ *     default names them.
+ *   - `trust.linkHosts.wellKnown` defaults to `react.dev`, `eslint.org`,
+ *     `bun.sh`, `developer.mozilla.org`, `nodejs.org` and
+ *     `typescriptlang.org`.
+ *   - `trust.linkHosts.private` defaults to EMPTY and is read from the
+ *     user scope's files alone (`userScopeOnly`): a homelab's host named
+ *     in a project's file would sit in a file that may be tracked, so a
+ *     project's file giving the key is refused at load naming it
+ *     (`config-keys.ts`).
+ *
+ * A host is kept as written: an exact host, or `*.` over one for every
+ * host below it. The reader refuses what is not a host at all — a URL
+ * with its scheme, a port, userinfo, a path — so a list cannot hold an
+ * entry no link ever matches. Lowercasing, IDN to punycode and the
+ * refusals a link itself meets are not this reader's: they belong where
+ * a link's host is matched against the lists, not where a list is read.
+ *
  * ## Defaults
  *
  * Every default is spelled once, frozen, with each list in it frozen
@@ -85,7 +115,7 @@ import type {
   PrerequisiteItem,
 } from './config-items.js';
 import type { RafaConfig, SettingSpec } from './config-schema.js';
-import type { ClaudeSettingSource, TierPin } from './config-sections.js';
+import type { ClaudeSettingSource, Reader, TierPin } from './config-sections.js';
 import type { ConfigSection } from './section.js';
 
 import { dirname, join } from 'node:path';
@@ -128,6 +158,7 @@ import {
   projectNumber,
   projectUrl,
   recurrenceCount,
+  refused,
   skillResolverName,
   STORE_BACKENDS,
   subsetOf,
@@ -155,6 +186,22 @@ export const CONFIG_FILE: string = join('.rafa', 'config.yaml');
  * cannot name different directories.
  */
 export const SCOPE_DIR: string = dirname(CONFIG_FILE);
+
+/**
+ * A host a `trust.linkHosts` list names: an exact host or a `*.`
+ * wildcard over one, its labels joined by dots, none of them empty and
+ * none holding whitespace or a character that opens a scheme, a port,
+ * userinfo, a path, a query or a fragment. See "Link hosts" above.
+ */
+const LINK_HOST = /^(?:\*\.)?[^\s/:@?#*.\\]+(?:\.[^\s/:@?#*.\\]+)*$/u;
+
+/** Accepts one host {@link LINK_HOST} takes, kept as written. */
+const linkHost: Reader<string> = (raw, at) => typeof raw === 'string' && LINK_HOST.test(raw)
+  ? { value: raw, problems: [], extras: [] }
+  : refused(at, raw, 'a host name, such as docs.github.com or *.example.org');
+
+/** The reader the three `trust.linkHosts` lists share. */
+const linkHosts: Reader<readonly string[]> = listOf(linkHost, 'host names');
 
 /** The package name core's section is registered under, which every refusal names. */
 const CORE_PACKAGE = 'core';
@@ -193,6 +240,9 @@ export type CoreSetting =
   | 'loopWorktreeDir'
   | 'loopWorktreeSetup'
   | 'trustAuthors'
+  | 'trustLinkHostsOwn'
+  | 'trustLinkHostsWellKnown'
+  | 'trustLinkHostsPrivate'
   | 'boardRelationships'
   | 'boardProjectTemplate'
   | 'boardProjectNumber'
@@ -288,6 +338,14 @@ const CORE_SPECS: CoreSection['settings'] = {
     cli: false,
     deprecatedKey: 'board.trustedAuthors',
   },
+  trustLinkHostsOwn: { key: 'trust.linkHosts.own', read: linkHosts, cli: false },
+  trustLinkHostsWellKnown: { key: 'trust.linkHosts.wellKnown', read: linkHosts, cli: false },
+  trustLinkHostsPrivate: {
+    key: 'trust.linkHosts.private',
+    read: linkHosts,
+    cli: false,
+    userScopeOnly: true,
+  },
   boardRelationships: {
     key: 'board.relationships',
     read: oneOf(BOARD_RELATIONSHIP_MODES),
@@ -364,6 +422,16 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   loopWorktreeDir: join('.rafa', 'worktrees'),
   loopWorktreeSetup: null,
   trustAuthors: Object.freeze([]),
+  trustLinkHostsOwn: Object.freeze(['github.com', 'docs.github.com', 'www.npmjs.com']),
+  trustLinkHostsWellKnown: Object.freeze([
+    'react.dev',
+    'eslint.org',
+    'bun.sh',
+    'developer.mozilla.org',
+    'nodejs.org',
+    'typescriptlang.org',
+  ]),
+  trustLinkHostsPrivate: Object.freeze([]),
   boardRelationships: 'labels',
   boardProjectTemplate: BOARD_PROJECT_TEMPLATE_DEFAULT,
   boardProjectNumber: null,

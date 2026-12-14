@@ -170,6 +170,11 @@
  * `deprecatedKey`. A file giving it alone is read with a warning; a file
  * giving it beside the new key is refused. `config-keys.ts` argues both.
  *
+ * A setting whose spec sets `userScopeOnly`, `trust.linkHosts.private`,
+ * is refused in either of the project's files, naming the key:
+ * {@link resolveConfig} asks `config-keys.ts` of each, as that module's
+ * "Settings of the user scope alone" argues.
+ *
  * Every key here is looked up in the `Map` and the `Set` `section.ts`
  * builds off the registered settings, never with `in` or an object
  * index; the reason is argued there.
@@ -217,7 +222,7 @@ import type {
 
 import { join } from 'node:path';
 
-import { deprecatedKeyWarning, sortKeys } from './config-keys.js';
+import { deprecatedKeyWarning, sortKeys, userScopeOnlyProblems } from './config-keys.js';
 import { originOf } from './config-origins.js';
 import {
   describeValue,
@@ -662,7 +667,9 @@ function unknownKeyWarning(key: string, path: string): string {
  *
  * Pure. Warnings come back as data — one per deprecated key and one per
  * unknown key any file gave, from the bottom layer up — and are never
- * printed here. A command-line value no
+ * printed here. A setting of the user scope alone that either of the
+ * project's files gives throws a {@link ConfigError} first, naming
+ * every one. A command-line value no
  * setting accepts throws a {@link ConfigError} naming every one, and
  * is never downgraded to the file's value: an operator who mistyped a
  * flag asked for something, and running on something else is the
@@ -678,6 +685,10 @@ export function resolveConfig(layers: ConfigLayers = {}): ResolvedConfig {
   const userLocal = layers.userLocal ?? null;
   const user = layers.user ?? null;
   const overrides = layers.cli ?? {};
+  const projectProblems = [local, file].flatMap((layer) => layer === null
+    ? []
+    : userScopeOnlyProblems(layer.values, layer.path));
+  if (projectProblems.length > 0) throw new ConfigError(projectProblems);
   const { layer: cli, problems } = readLayer(
     (setting) => isCommandLineSetting(setting)
       ? overrides[setting]

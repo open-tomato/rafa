@@ -130,6 +130,24 @@ export interface RafaConfig {
    */
   trustAuthors: readonly string[];
   /**
+   * The hosts the project runs, whose links in board text reach an
+   * agent: `github.com`, `docs.github.com` and `www.npmjs.com` by
+   * default. `trust.linkHosts.own`.
+   */
+  trustLinkHostsOwn: readonly string[];
+  /**
+   * The documentation hosts of standard frameworks and tools whose links
+   * reach an agent; a layer giving the list replaces the default whole.
+   * `trust.linkHosts.wellKnown`.
+   */
+  trustLinkHostsWellKnown: readonly string[];
+  /**
+   * Hosts no tracked file may name, a homelab's among them, read from
+   * the user scope's files alone: a project's file giving the key is
+   * refused. `trust.linkHosts.private`.
+   */
+  trustLinkHostsPrivate: readonly string[];
+  /**
    * Where the board's epics and blockers are read and written: `labels`
    * (`epic:` labels, `spec:blocked` and `Blocked by:` lines) or `native`
    * (GitHub's sub-issue parent and blocked-by links).
@@ -265,4 +283,11 @@ export interface SettingSpec<K extends ConfigSetting> {
    * refused naming both (`config.ts`, "Deprecated keys").
    */
   deprecatedKey?: string;
+  /**
+   * Whether the setting is read from the user scope's files alone: a
+   * project's file giving it is refused naming the key, since a project's
+   * files may be tracked (`config-keys.ts`, "Settings of the user scope
+   * alone"). `trust.linkHosts.private` sets it.
+   */
+  userScopeOnly?: true;
 }

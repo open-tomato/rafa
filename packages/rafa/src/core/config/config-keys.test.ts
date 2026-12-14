@@ -2,7 +2,13 @@
  * Tests for `config-keys.ts`'s deprecated keys, read through the module
  * that calls it: `board.trustedAuthors`, the key `trust.authors` moved
  * from, read alone as the same value with one warning naming
- * `trust.authors`, and refused beside `trust.authors` naming both.
+ * `trust.authors`, and refused beside `trust.authors` naming both. Then
+ * its settings of the user scope alone, through `loadConfig` over
+ * scratch scopes: `trust.linkHosts.private` refused at load in the
+ * project's `.rafa/config.yaml` and in its `rafa.config.mjs`, naming the
+ * key, and read from the user scope's file, the control that shows the
+ * refusal is the project's and not the key's; beside them, a project's
+ * `trust.linkHosts.wellKnown` replacing the default list whole.
  *
  * Every case runs over core's section registered alone, put back in
  * `afterAll`, so the file reads the same from the checkout root (whose
@@ -87,6 +93,134 @@ function projectWith(text: string): { root: string; home: string } {
   return { root, home };
 }
 
+/** What each scope's files hold: the project's YAML and module file, and the user scope's YAML file. */
+interface ScopeTexts {
+  readonly project?: string;
+  readonly projectModule?: string;
+  readonly user?: string;
+}
+
+/** A fresh project root and home under the temp directory, each file of `texts` written where it reads from. */
+function scopesWith(texts: ScopeTexts): { root: string; home: string } {
+  const { root, home } = projectWith(texts.project ?? 'version: 1\n');
+  if (texts.projectModule !== undefined) writeFileSync(join(root, 'rafa.config.mjs'), texts.projectModule);
+  if (texts.user !== undefined) {
+    mkdirSync(join(home, '.rafa'), { recursive: true });
+    writeFileSync(join(home, '.rafa', 'config.yaml'), texts.user);
+  }
+  return { root, home };
+}
+
+/** The problems loading `roots` is refused with, or an empty list when it loads. */
+async function loadRefusalOf(roots: { root: string; home: string }): Promise<readonly string[]> {
+  try {
+    await loadConfig(roots, {}, () => undefined);
+    return [];
+  } catch (error) {
+    if (error instanceof ConfigError) return error.problems;
+    throw error;
+  }
+}
+
+/** The refusal of `trust.linkHosts.private` in the project file at `path`. */
+function privateRefusal(path: string): string {
+  return `${path}: trust.linkHosts.private is read from the user scope's files alone `
+    + '(~/.rafa/config.yaml or ~/.rafa/rafa.config.ts) and never from a project\'s, which may be tracked; move it there';
+}
+
+describe('trust.linkHosts.private, read from the user scope alone', () => {
+  it('is refused at load from the project\'s .rafa/config.yaml, naming the key and the file', async () => {
+    const roots = scopesWith({ project: 'trust:\n  linkHosts:\n    private: [nas.home.arpa]\n' });
+
+    expect(await loadRefusalOf(roots)).toEqual([privateRefusal(join(roots.root, '.rafa', 'config.yaml'))]);
+  });
+
+  it('is refused at load from the project\'s module file too, which may be tracked as well', async () => {
+    const roots = scopesWith({
+      projectModule: 'export default { trust: { linkHosts: { private: [\'nas.home.arpa\'] } } };\n',
+    });
+
+    expect(await loadRefusalOf(roots)).toEqual([privateRefusal(join(roots.root, 'rafa.config.mjs'))]);
+  });
+
+  it('is refused in the project\'s file even when the user scope gives it too', async () => {
+    const roots = scopesWith({
+      project: 'trust.linkHosts.private: [grow.home.arpa]\n',
+      user: 'trust:\n  linkHosts:\n    private: [nas.home.arpa]\n',
+    });
+
+    expect(await loadRefusalOf(roots)).toEqual([privateRefusal(join(roots.root, '.rafa', 'config.yaml'))]);
+  });
+
+  it('is read from the user scope\'s file with no refusal and no warning, the control', async () => {
+    const warnings: string[] = [];
+    const roots = scopesWith({ user: 'trust:\n  linkHosts:\n    private: [nas.home.arpa]\n' });
+
+    const resolved = await loadConfig(roots, {}, (message) => warnings.push(message));
+
+    expect([resolved.config.trustLinkHostsPrivate, resolved.sources.trustLinkHostsPrivate]).toEqual([['nas.home.arpa'], 'user']);
+    expect(warnings).toEqual([]);
+  });
+
+  it('lets a project file give the other two lists, and private with no value, which says nothing', async () => {
+    const roots = scopesWith({ project: 'trust:\n  linkHosts:\n    own: [github.com]\n    private:\n' });
+
+    const resolved = await loadConfig(roots, {}, () => undefined);
+
+    expect(resolved.config.trustLinkHostsOwn).toEqual(['github.com']);
+    expect([resolved.config.trustLinkHostsPrivate, resolved.sources.trustLinkHostsPrivate]).toEqual([[], 'default']);
+  });
+
+  it('reads the same project text as a plain file, since a file alone names no scope', () => {
+    const file = parseConfigText('trust:\n  linkHosts:\n    private: [nas.home.arpa]\n', PATH);
+
+    expect(file.values.trustLinkHostsPrivate).toEqual(['nas.home.arpa']);
+    expect(() => resolveConfig({ local: file })).toThrow(privateRefusal(PATH));
+    expect(resolveConfig({ userLocal: file }).config.trustLinkHostsPrivate).toEqual(['nas.home.arpa']);
+  });
+});
+
+describe('trust.linkHosts.wellKnown', () => {
+  it('resolves to the six default hosts when no file gives it', async () => {
+    const resolved = await loadConfig(scopesWith({}), {}, () => undefined);
+
+    expect([resolved.config.trustLinkHostsWellKnown, resolved.sources.trustLinkHostsWellKnown]).toEqual([
+      ['react.dev', 'eslint.org', 'bun.sh', 'developer.mozilla.org', 'nodejs.org', 'typescriptlang.org'],
+      'default',
+    ]);
+  });
+
+  it('is replaced whole by a project value, no default host kept beside it', async () => {
+    const roots = scopesWith({ project: 'trust:\n  linkHosts:\n    wellKnown: [vitejs.dev]\n' });
+
+    const resolved = await loadConfig(roots, {}, () => undefined);
+
+    expect([resolved.config.trustLinkHostsWellKnown, resolved.sources.trustLinkHostsWellKnown]).toEqual([
+      ['vitejs.dev'],
+      'local',
+    ]);
+  });
+
+  it('is replaced whole by a project value over the user scope\'s list, the two never merged', async () => {
+    const roots = scopesWith({
+      project: 'trust:\n  linkHosts:\n    wellKnown: [vitejs.dev]\n',
+      user: 'trust:\n  linkHosts:\n    wellKnown: [react.dev, svelte.dev]\n',
+    });
+
+    const resolved = await loadConfig(roots, {}, () => undefined);
+
+    expect(resolved.config.trustLinkHostsWellKnown).toEqual(['vitejs.dev']);
+  });
+
+  it('takes an empty project list as the answer, holding every documentation host', async () => {
+    const roots = scopesWith({ project: 'trust:\n  linkHosts:\n    wellKnown: []\n' });
+
+    const resolved = await loadConfig(roots, {}, () => undefined);
+
+    expect([resolved.config.trustLinkHostsWellKnown, resolved.sources.trustLinkHostsWellKnown]).toEqual([[], 'local']);
+  });
+});
+
 describe('the deprecated key index', () => {
   it('names trustAuthors under board.trustedAuthors, moved to trust.authors, and no other index holds it', () => {
     expect([...activeDeprecatedKeys()]).toEqual([
@@ -96,7 +230,7 @@ describe('the deprecated key index', () => {
     expect(activeSettingByKey().has('board.trustedAuthors')).toBe(false);
     expect(activeSectionPaths().has('trust')).toBe(true);
     expect(activeKnownKeysAbove('board.nonesuch')[1]).not.toContain('trustedAuthors');
-    expect(activeKnownKeysAbove('trust.nonesuch')).toEqual(['trust', ['authors']]);
+    expect(activeKnownKeysAbove('trust.nonesuch')).toEqual(['trust', ['authors', 'linkHosts']]);
   });
 
   it('refuses a section whose key is another section\'s deprecated key, naming both packages', () => {

@@ -21,7 +21,9 @@
  * each layer it names, which is what lets it fail: a resolver that
  * skipped the file would answer the defaults, never the file's values.
  * {@link FULL} names every setting at a value other than its default,
- * and a case holds it to that. The one case where a layer spells the
+ * and a case holds it to that. A project's layer takes
+ * {@link PROJECT_FULL}, FULL without `trust.linkHosts.private`, which a
+ * project's file is refused for; a user layer takes FULL whole. The one case where a layer spells the
  * default is there to pin the source record, which is the only thing
  * that can tell a file that was read from one that was skipped.
  *
@@ -174,6 +176,9 @@ const SETTINGS: readonly ConfigSetting[] = [
   'prResolveBudget',
   'prVersionCollision',
   'trustAuthors',
+  'trustLinkHostsOwn',
+  'trustLinkHostsWellKnown',
+  'trustLinkHostsPrivate',
   'boardRelationships',
   'boardProjectTemplate',
   'boardProjectNumber',
@@ -298,6 +303,9 @@ const DEFAULTS: RafaConfig = {
   prResolveBudget: 2,
   prVersionCollision: 'report',
   trustAuthors: [],
+  trustLinkHostsOwn: ['github.com', 'docs.github.com', 'www.npmjs.com'],
+  trustLinkHostsWellKnown: ['react.dev', 'eslint.org', 'bun.sh', 'developer.mozilla.org', 'nodejs.org', 'typescriptlang.org'],
+  trustLinkHostsPrivate: [],
   boardRelationships: 'labels',
   boardProjectTemplate: 'https://github.com/orgs/open-tomato/projects/6',
   boardProjectNumber: null,
@@ -385,6 +393,12 @@ const DEFAULTS: RafaConfig = {
 };
 
 /**
+ * The line of {@link FULL} giving `trust.linkHosts.private`, which a
+ * project's file is refused for; {@link PROJECT_FULL} is FULL without it.
+ */
+const PRIVATE_LINE = '    private: [nas.home.arpa]';
+
+/**
  * A file naming every setting, each at a value other than its default
  * but for `version` and `release.strategy`, which accept one value each.
  */
@@ -458,6 +472,10 @@ const FULL = [
   '  versionCollision: refuse',
   'trust:',
   '  authors: ["dependabot[bot]"]',
+  '  linkHosts:',
+  '    own: [github.com]',
+  '    wellKnown: [vitejs.dev]',
+  PRIVATE_LINE,
   'board:',
   '  relationships: native',
   '  project:',
@@ -634,6 +652,9 @@ const FULL_VALUES: RafaConfig = {
   prResolveBudget: 0.5,
   prVersionCollision: 'refuse',
   trustAuthors: ['dependabot[bot]'],
+  trustLinkHostsOwn: ['github.com'],
+  trustLinkHostsWellKnown: ['vitejs.dev'],
+  trustLinkHostsPrivate: ['nas.home.arpa'],
   boardRelationships: 'native',
   boardProjectTemplate: 'https://github.com/orgs/acme/projects/2',
   boardProjectNumber: 6,
@@ -727,6 +748,17 @@ const FULL_RESOLVED: RafaConfig = {
   ]),
 };
 
+/**
+ * {@link FULL} as a project's file may give it: every setting but
+ * `trust.linkHosts.private`, read from the user scope alone.
+ */
+const PROJECT_FULL = FULL.split('\n')
+  .filter((line) => line !== PRIVATE_LINE)
+  .join('\n');
+
+/** What {@link PROJECT_FULL} resolves to: {@link FULL_RESOLVED} with the private hosts at their default. */
+const PROJECT_FULL_RESOLVED: RafaConfig = { ...FULL_RESOLVED, trustLinkHostsPrivate: [] };
+
 /** Parses `text` as a file labelled `path`, {@link PATH} unless named. */
 function fileOf(text: string, path = PATH) {
   return parseConfigText(text, path);
@@ -780,7 +812,7 @@ describe('CONFIG_DEFAULTS', () => {
       .filter((value) => Array.isArray(value));
 
     expect(Object.isFrozen(CONFIG_DEFAULTS)).toBe(true);
-    expect(lists).toHaveLength(24);
+    expect(lists).toHaveLength(27);
     expect(lists.filter((list) => !Object.isFrozen(list))).toEqual([]);
   });
 });
@@ -1166,6 +1198,21 @@ describe('parseConfigText', () => {
         'trust.authors', 'trust:\n  authors: [octo cat]',
         'trust.authors[0] is "octo cat", expected a GitHub login',
         'trust:\n  authors: [octocat]', 'trustAuthors', ['octocat'],
+      ],
+      [
+        'trust.linkHosts.own', 'trust:\n  linkHosts:\n    own: [github.com:443]',
+        'trust.linkHosts.own[0] is "github.com:443", expected a host name, such as docs.github.com or *.example.org',
+        'trust:\n  linkHosts:\n    own: [github.com]', 'trustLinkHostsOwn', ['github.com'],
+      ],
+      [
+        'trust.linkHosts.wellKnown', 'trust:\n  linkHosts:\n    wellKnown: [https://react.dev/learn]',
+        'trust.linkHosts.wellKnown[0] is "https://react.dev/learn", expected a host name, such as docs.github.com or *.example.org',
+        'trust:\n  linkHosts:\n    wellKnown: [react.dev]', 'trustLinkHostsWellKnown', ['react.dev'],
+      ],
+      [
+        'trust.linkHosts.private', 'trust:\n  linkHosts:\n    private: [me@nas.home.arpa]',
+        'trust.linkHosts.private[0] is "me@nas.home.arpa", expected a host name, such as docs.github.com or *.example.org',
+        'trust:\n  linkHosts:\n    private: [nas.home.arpa]', 'trustLinkHostsPrivate', ['nas.home.arpa'],
       ],
       [
         'board.relationships', 'board:\n  relationships: sub-issues',
@@ -1695,11 +1742,11 @@ describe('resolveConfig', () => {
     });
   });
 
-  it('lets the file outrank the default, for every setting', () => {
-    const resolved = resolveConfig({ file: fileOf(FULL) });
+  it('lets the file outrank the default, for every setting a project file may give', () => {
+    const resolved = resolveConfig({ file: fileOf(PROJECT_FULL) });
 
-    expect(resolved.config).toEqual(FULL_RESOLVED);
-    expect(resolved.sources).toEqual(sourcesWith({}, 'file'));
+    expect(resolved.config).toEqual(PROJECT_FULL_RESOLVED);
+    expect(resolved.sources).toEqual(sourcesWith({ trustLinkHostsPrivate: 'default' }, 'file'));
     expect(resolved.path).toBe(PATH);
   });
 
@@ -1756,10 +1803,10 @@ describe('resolveConfig', () => {
       settingSources: 'local',
       taskSkills: 'none',
     };
-    const resolved = resolveConfig({ file: fileOf(FULL), cli });
+    const resolved = resolveConfig({ file: fileOf(PROJECT_FULL), cli });
 
     expect(resolved.config).toEqual({
-      ...FULL_RESOLVED,
+      ...PROJECT_FULL_RESOLVED,
       store: 'sqlite',
       inject: 'task',
       planDir: 'cli-plans',
@@ -1780,6 +1827,7 @@ describe('resolveConfig', () => {
       outputMode: 'cli',
       settingSources: 'cli',
       taskSkills: 'cli',
+      trustLinkHostsPrivate: 'default',
     }, 'file'));
   });
 
@@ -1898,7 +1946,7 @@ describe('resolveConfig', () => {
   });
 
   it('warns about nothing when the file holds only known keys', () => {
-    expect(resolveConfig({ file: fileOf(FULL) }).warnings).toEqual([]);
+    expect(resolveConfig({ file: fileOf(PROJECT_FULL) }).warnings).toEqual([]);
   });
 
   it('answers fresh objects, so one result cannot leak into the next', () => {
@@ -1910,7 +1958,7 @@ describe('resolveConfig', () => {
 
   it('answers frozen lists, from the defaults and from a file alike', () => {
     const fromDefaults = resolveConfig().config.trackerFallback as string[];
-    const fromFile = resolveConfig({ file: fileOf(FULL) }).config.allowList as string[];
+    const fromFile = resolveConfig({ file: fileOf(PROJECT_FULL) }).config.allowList as string[];
 
     expect(() => fromDefaults.push('x')).toThrow(TypeError);
     expect(() => fromFile.push('x')).toThrow(TypeError);
@@ -1948,11 +1996,11 @@ describe('resolveConfig over four files, two per scope', () => {
     ]);
   });
 
-  it('lets the local file alone outrank the default, for every setting', () => {
-    const resolved = resolveConfig({ local: fileOf(FULL) });
+  it('lets the local file alone outrank the default, for every setting a project file may give', () => {
+    const resolved = resolveConfig({ local: fileOf(PROJECT_FULL) });
 
-    expect(resolved.config).toEqual(FULL_RESOLVED);
-    expect(resolved.sources).toEqual(sourcesWith({}, 'local'));
+    expect(resolved.config).toEqual(PROJECT_FULL_RESOLVED);
+    expect(resolved.sources).toEqual(sourcesWith({ trustLinkHostsPrivate: 'default' }, 'local'));
     expect([resolved.path, resolved.localPath, resolved.userPath, resolved.userLocalPath]).toEqual([null, PATH, null, null]);
   });
 

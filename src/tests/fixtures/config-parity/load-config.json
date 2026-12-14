@@ -483,6 +483,29 @@
       "value": [],
       "source": "default"
     },
+    "trustLinkHostsOwn": {
+      "value": [
+        "github.com",
+        "docs.github.com",
+        "www.npmjs.com"
+      ],
+      "source": "default"
+    },
+    "trustLinkHostsPrivate": {
+      "value": [],
+      "source": "default"
+    },
+    "trustLinkHostsWellKnown": {
+      "value": [
+        "react.dev",
+        "eslint.org",
+        "bun.sh",
+        "developer.mozilla.org",
+        "nodejs.org",
+        "typescriptlang.org"
+      ],
+      "source": "default"
+    },
     "version": {
       "value": 1,
       "source": "local"

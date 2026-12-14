@@ -1,7 +1,8 @@
 /**
  * Sorting a parsed config document's keys, for `config.ts`: each key
  * that names a setting, each that names none, each section that holds
- * no mapping, and each deprecated key. Split from `config.ts` when the
+ * no mapping, and each deprecated key; and the refusal of a setting of
+ * the user scope alone given in a project's file. Split from `config.ts` when the
  * deprecated keys came, to keep that module under the 800-line cap of
  * `context/source.md`; moving a name between the two is a refactor.
  *
@@ -19,6 +20,23 @@
  * `board.trustedAuthors` ranks as any two files do, the user file
  * warned about. A refusal or a warning names the deprecated key as the
  * file spells it, dotted, and so does a value its reader refuses.
+ *
+ * ## Settings of the user scope alone
+ *
+ * A setting whose spec sets `userScopeOnly` is read from the user
+ * scope's two files, `~/.rafa/config.yaml` and `~/.rafa/rafa.config.ts`,
+ * and from no project file: `trust.linkHosts.private`, whose hosts must
+ * never sit in a file a repository may track. A project's two files,
+ * its `.rafa/config.yaml` and its `rafa.config.ts`, are both refused for
+ * it, since either may be committed: `tracking.all` leaves the first
+ * unignored, and nothing ignores the second. The refusal names the key
+ * and the file, and says where the key is read from. It is a refusal
+ * and not a value left unread, so a host the person meant to trust is
+ * never dropped in silence. {@link userScopeOnlyProblems} answers it
+ * for one file; `resolveConfig` (`config.ts`) asks it of each project
+ * file, since a file is read with no word of the scope it sits in. A
+ * key giving no value (`private:` alone) says nothing, as everywhere,
+ * and is not refused.
  */
 import type { ConfigSetting } from './config-schema.js';
 import type { ConfigExtra, Mapping } from './config-sections.js';
@@ -29,6 +47,7 @@ import {
   activeDeprecatedKeys,
   activeSectionPaths,
   activeSettingByKey,
+  activeSettings,
 } from './section.js';
 
 /**
@@ -150,4 +169,24 @@ export function sortKeys(document: Mapping, path: string): SortedKeys {
 export function deprecatedKeyWarning(key: string, path: string): string {
   const current = activeDeprecatedKeys().get(key)?.movedTo ?? key;
   return `rafa config: ${key} in ${path} is deprecated and is read as ${current}; rename it to ${current}`;
+}
+
+/**
+ * One problem per setting of the user scope alone that a project's file
+ * gives, naming the key and the file; see "Settings of the user scope
+ * alone" in the module note.
+ *
+ * @param values - The file's value for each setting, undefined where it said nothing.
+ * @param path - The file, as its layer names it.
+ * @returns One refusal sentence per such setting, in registration order.
+ */
+export function userScopeOnlyProblems(
+  values: Readonly<Partial<Record<ConfigSetting, unknown>>>,
+  path: string,
+): string[] {
+  return Object.entries(activeSettings()).flatMap(([setting, spec]) => {
+    if (spec?.userScopeOnly !== true || values[setting as ConfigSetting] === undefined) return [];
+    return [`${path}: ${spec.key} is read from the user scope's files alone (~/.rafa/config.yaml or `
+      + '~/.rafa/rafa.config.ts) and never from a project\'s, which may be tracked; move it there'];
+  });
 }

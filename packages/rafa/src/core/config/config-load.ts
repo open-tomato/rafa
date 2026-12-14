@@ -119,6 +119,11 @@
  *   - `flows` and `steps` in either file of the user scope, naming the
  *     layer and the file: a flow is a project's decision. In the project
  *     scope both are unknown keys until #119 defines them.
+ *   - `trust.linkHosts.private` in either file of the project scope,
+ *     naming the key and the file: its hosts are read from the user
+ *     scope alone, since a project's files may be tracked
+ *     (`config-keys.ts`). `resolveConfig` refuses it, ahead of the
+ *     command line.
  *   - A module file that imports a module it cannot find, naming the
  *     file, the module and the install. A file whose rafa is installed
  *     globally finds no `@open-tomato/rafa` at run time; `import type`

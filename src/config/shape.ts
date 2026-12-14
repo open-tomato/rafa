@@ -138,10 +138,25 @@ export interface BoardProjectShape extends BoardProjectLimitsShape {
   readonly number: number;
 }
 
-/** The `trust` namespace, core's: who board text is trusted from. */
+/**
+ * The `trust.linkHosts` namespace, core's: the hosts whose links in board
+ * text reach an agent, each an exact host or a `*.` wildcard over one.
+ */
+export interface TrustLinkHostsShape {
+  /** `trust.linkHosts.own`: the hosts the project runs. */
+  readonly own: readonly string[];
+  /** `trust.linkHosts.wellKnown`: documentation hosts; a list here replaces the default whole. */
+  readonly wellKnown: readonly string[];
+  /** `trust.linkHosts.private`: hosts no tracked file names, read from the user scope's files alone. */
+  readonly private: readonly string[];
+}
+
+/** The `trust` namespace, core's: who and what board text is trusted from. */
 export interface TrustShape {
   /** `trust.authors`: the GitHub logins whose board items are read without a prompt. */
   readonly authors: readonly string[];
+  /** The `trust.linkHosts` keys. */
+  readonly linkHosts: TrustLinkHostsShape;
 }
 
 /** The `board` namespace, core's, with the shared {@link BoardProjectShape} under `project`. */

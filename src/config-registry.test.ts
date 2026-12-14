@@ -161,6 +161,9 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['prResolveBudget', 'pr.resolveBudget'],
   ['prVersionCollision', 'pr.versionCollision'],
   ['trustAuthors', 'trust.authors'],
+  ['trustLinkHostsOwn', 'trust.linkHosts.own'],
+  ['trustLinkHostsWellKnown', 'trust.linkHosts.wellKnown'],
+  ['trustLinkHostsPrivate', 'trust.linkHosts.private'],
   ['boardRelationships', 'board.relationships'],
   ['boardProjectTemplate', 'board.project.template'],
   ['boardProjectNumber', 'board.project.number'],
@@ -655,6 +658,7 @@ describe('SECTIONS', () => {
       'triage.similarity',
       'triage.similarity.weights',
       'trust',
+      'trust.linkHosts',
     ]);
     expect(SECTIONS.has('modules')).toBe(false);
   });
