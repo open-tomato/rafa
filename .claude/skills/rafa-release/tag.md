@@ -24,7 +24,8 @@ agree.
 
 ## The refusals
 
-A unit is refused for one of these reasons. Each has its own case file.
+A unit is refused for one of these reasons, except `tagged`, which skips it
+(see below). Each has its own case file.
 
 - `branch`: the release branch is not checked out here, or none is. See
   `tag-branch`.

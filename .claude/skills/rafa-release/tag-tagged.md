@@ -4,7 +4,8 @@ case: tag-tagged
 
 # tag-tagged
 
-Key: `tagged`, a `rafa release tag` refusal reason.
+Key: `tagged`, the reason `rafa release tag` gives when a tag already names
+the unit's version. The unit is skipped, not refused.
 
 ## What it means
 
@@ -15,8 +16,8 @@ root tag does not hold a package's.
 
 ## The check
 
-`git tag --list` shows the tags the repository holds. The one the refusal
-names is the one that stops the unit.
+`git tag --list` shows the tags the repository holds. The one the skip
+names is the one that holds the unit back.
 
 ## The step that clears it
 
