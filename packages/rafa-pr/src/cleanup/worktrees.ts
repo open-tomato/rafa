@@ -21,8 +21,10 @@
  * verification run's detached `epic-<n>` (`packages/rafa-board/src/epic/verify-run.ts`), the
  * second left there only when its run could not remove it, and the
  * loop's own `loop.worktreeDir`, `.rafa/worktrees/<stub>` unless a layer
- * names another, resolved from the project root by `worktreeDirAt`
- * (`packages/rafa/src/start/worktree-dir.ts`) as the loop resolves it when it adds one.
+ * names another, placed by `worktreeDirAt`
+ * (`packages/rafa/src/start/worktree-dir.ts`) as the loop places it when it adds
+ * one: a path under `.rafa/`, the default among them, from the project's
+ * state root, any other relative path from the project root.
  * A loop worktree is judged by the same blockers as the other two, so
  * one a live loop session holds, or one with uncommitted work, stays.
  * `<repo>` is the main worktree, the block git lists first, so the
@@ -49,8 +51,8 @@
  *   - **session**: a loop session record reads `running` or `paused`
  *     (`readState`, `packages/rafa/src/core/loop/sessions.ts`: a pid that is gone reads
  *     `stopped`) and is either kept under the worktree's own
- *     `.rafa/runs/`, or kept under the project root's and names the
- *     worktree's branch. The second is the common case: `.rafa/` is
+ *     `.rafa/runs/`, or kept under the project's state root's and names
+ *     the worktree's branch. The second is the common case: `.rafa/` is
  *     untracked, so a loop started inside a `.claude/worktrees/` checkout
  *     walks up to the main checkout's config and records there, and git
  *     checks one branch out in one worktree only, so the branch names
@@ -201,9 +203,15 @@ export interface WorktreeRead {
   readonly home: string;
   /** The directory the command runs from. */
   readonly cwd: string;
-  /** The project root whose `.rafa/runs/` holds the loop's session records. */
+  /** The root the dispatcher found, which a relative `loop.worktreeDir` outside `.rafa/` is read from. */
   readonly projectRoot: string;
-  /** `loop.worktreeDir` as configured, resolved from {@link projectRoot}. */
+  /**
+   * The project's state root, whose `.rafa/runs/` holds the loop's
+   * session records and which a relative `loop.worktreeDir` under
+   * `.rafa/` is read from; {@link projectRoot} when left out.
+   */
+  readonly stateRoot?: string;
+  /** `loop.worktreeDir` as configured, placed by `worktreeDirAt` under the two roots. */
   readonly worktreeDir: string;
   /** `cleanup.worktreeIdleDays`. */
   readonly idleDays: number;
@@ -252,17 +260,18 @@ export function readWorktrees(seams: WorktreeSeams, read: WorktreeRead): Worktre
     return { ok: true, worktrees: [] };
   }
 
+  const stateRoot = read.stateRoot ?? read.projectRoot;
   const roots = [
     ...pathForms(seams, join(main, CLAUDE_WORKTREES_SUBDIR)),
     ...pathForms(seams, join(read.home, WORKTREES_SUBDIR)),
-    ...pathForms(seams, worktreeDirAt(read.projectRoot, read.worktreeDir)),
+    ...pathForms(seams, worktreeDirAt({ root: read.projectRoot, stateRoot }, read.worktreeDir)),
   ];
   const locks = parseLocks(listed.stdout);
   const context: RowContext = {
     seams,
     read,
     cwd: pathForms(seams, read.cwd),
-    projectSessions: readLive(seams, read.projectRoot),
+    projectSessions: readLive(seams, stateRoot),
     merged: new Set(read.mergedBranches),
   };
   const worktrees = entries.slice(1)

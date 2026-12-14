@@ -173,15 +173,18 @@ export interface CleanupSettings {
   readonly home: string;
   /** The directory the command runs from. */
   readonly cwd: string;
-  /** The root the dispatcher found, which the state root falls back to. */
+  /**
+   * The root the dispatcher found, which the state root falls back to
+   * and a relative `loop.worktreeDir` outside `.rafa/` is read from.
+   */
   readonly projectRoot: string;
   /**
    * The state root whose `.rafa/runs/` holds the loop's session records
-   * and the run records listed, and which `loop.worktreeDir` is read
-   * from; {@link projectRoot} when left out.
+   * and the run records listed, and which a relative `loop.worktreeDir`
+   * under `.rafa/` is read from; {@link projectRoot} when left out.
    */
   readonly stateRoot?: string;
-  /** `loop.worktreeDir`, resolved from the state root; the loop's worktrees are listed from it. */
+  /** `loop.worktreeDir`, placed under the two roots by `worktreeDirAt`; the loop's worktrees are listed from it. */
   readonly worktreeDir: string;
   /**
    * `release.fragments` and `release.changelog`, which tell a Merged
@@ -285,7 +288,8 @@ export async function readCleanup(seams: CleanupSeams, settings: CleanupSettings
   const worktrees = readWorktrees(seams, {
     home: settings.home,
     cwd: settings.cwd,
-    projectRoot: stateRoot,
+    projectRoot: settings.projectRoot,
+    stateRoot,
     worktreeDir: settings.worktreeDir,
     idleDays: settings.worktreeIdleDays,
     now: settings.now,

@@ -179,6 +179,7 @@ import type { EndingSeams } from '@open-tomato/rafa/core/services';
 import type { Permissions } from '@open-tomato/rafa-board';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { activeServices } from '@open-tomato/rafa/core/services';
 import { recordPlanCi } from '@open-tomato/rafa/store/plan-ci';
@@ -462,8 +463,8 @@ async function assessOne(options: AssessOptions): Promise<TriageReading> {
   const detail = await detailOf(pr, number);
   const checks = await onProvider(`read the checks of #${number}`, () => pr.pulls.checks(number));
   recordPlanCi({
-    repoRoot: pr.project.root,
-    planDir: pr.planDir,
+    repoRoot: pr.project.stateRoot,
+    planDir: projectPath(pr.project, pr.planDir),
     pullRequest: detail,
     rows: checks.rows,
     warn: options.warn,

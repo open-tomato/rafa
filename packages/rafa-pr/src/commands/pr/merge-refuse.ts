@@ -84,9 +84,16 @@ export function refuseFromGit(merge: MergeAt, detail: PullRequestDetail, checks:
   const listed = (): readonly WorktreeEntry[] => parseWorktrees(gitOrRefuse(git, ['worktree', 'list', '--porcelain'], 'list the worktrees'));
   const held = listed();
   const at = gitOrRefuse(git, ['rev-parse', '--show-toplevel'], 'read the repository root').trim();
-  const place = { worktrees: held, branch: detail.headRefName, mainCheckout: at, worktreeDir: pr.worktreeDir, planDir: pr.planDir };
+  const place = {
+    worktrees: held,
+    branch: detail.headRefName,
+    mainCheckout: at,
+    stateRoot: pr.project.stateRoot,
+    worktreeDir: pr.worktreeDir,
+    planDir: pr.planDir,
+  };
   const loopSeams = { ...defaultLoopWorktreeSeams(at), git, gitAt: seams.git ?? createGitRunner };
-  const freed = freeLoopHolderBeforeMerge(loopSeams, place, { root: pr.project.root, isAlive: seams.isAlive });
+  const freed = freeLoopHolderBeforeMerge(loopSeams, place, { root: pr.project.stateRoot, isAlive: seams.isAlive });
   if (freed.kind === 'refused') throw refusal([`❌ ${freed.message}`]);
   if (freed.kind === 'freed') merge.info(freed.line);
   const worktrees = freed.kind === 'freed'
