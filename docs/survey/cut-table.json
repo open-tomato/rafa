@@ -1974,6 +1974,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/comment-gate-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/commit-refusals.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6519,6 +6524,7 @@
         "src/tests/command-output.test.ts",
         "src/tests/commands-direction.sweep.test.ts",
         "src/tests/commands-entry.sweep.test.ts",
+        "src/tests/comment-gate-integration.test.ts",
         "src/tests/commit-refusals.test.ts",
         "src/tests/config-code-spawned.test.ts",
         "src/tests/config-layers-prose.sweep.test.ts",
