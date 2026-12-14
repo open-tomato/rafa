@@ -59,7 +59,7 @@ back as a `bash` block. Do not answer it with an explanation of what the
 command is.
 
 Where `/rafa-hookify` has installed it, a PreToolUse hook,
-`.claude/hooks/rafa-tooling-hook.ts`, holds these rules where it can. It
+`<project>/.claude/hooks/rafa-tooling-hook.ts`, holds these rules where it can. It
 denies the case 1 commands, the `gh` commands in the mappings below and
 the gated comment reads under "Comments and reviews" below, and it asks
 before a 🪙 command. A denial is final for that command: follow its reason,
@@ -263,7 +263,7 @@ any repository, and its refusal names the `-R` line.
 ## The WebFetch list
 
 Where `/rafa-hookify` has run, `.claude/settings.json` and
-`.claude/settings.local.json` each carry one `WebFetch(domain:<host>)`
+`<project>/.claude/settings.local.json` each carry one `WebFetch(domain:<host>)`
 allow entry per host in `trust.linkHosts`, so a page on one of those hosts
 fetches without a prompt. The `own` and `wellKnown` hosts go in
 `settings.json`; the `private` hosts go in `settings.local.json`, which
