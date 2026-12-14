@@ -4491,8 +4491,8 @@
         }
       ],
       "fileCounts": {
-        "source": 157,
-        "test": 146,
+        "source": 158,
+        "test": 147,
         "testSupport": 8
       },
       "files": [
@@ -4580,6 +4580,8 @@
         "packages/rafa-board/src/board/flags.ts",
         "packages/rafa-board/src/board/gate.test.ts",
         "packages/rafa-board/src/board/gate.ts",
+        "packages/rafa-board/src/board/hidden-text.test.ts",
+        "packages/rafa-board/src/board/hidden-text.ts",
         "packages/rafa-board/src/board/issue-board.test.ts",
         "packages/rafa-board/src/board/issue-board.ts",
         "packages/rafa-board/src/board/issue-edit-body.test.ts",
@@ -4809,7 +4811,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 262,
+        "packages/rafa-board/": 264,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,
