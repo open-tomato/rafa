@@ -122,7 +122,7 @@ export interface ResolvedPlace {
 
 /** What {@link resolvePlace} reads. */
 export interface PlaceOptions {
-  /** The project root whose `.rafa/position.json` is read. */
+  /** The folder whose `.rafa/position.json` is read: a project's state root, the main checkout's from a linked worktree that defers its state. */
   readonly root: string;
   /** The one board listing, already read. */
   readonly listing: readonly BoardIssue[];

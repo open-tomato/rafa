@@ -18,7 +18,10 @@
  * user scope's, over the defaults. It hands
  * `tracker.default` and `tracker.fallback` to `resolveTracker`
  * (`adapters/tracker/resolve.ts`), the chain `loop start`'s triage files
- * through, with the project root as the repository. The chain tries
+ * through, with the project root as the repository and the project's
+ * state root as the folder the `local` adapter's `.rafa/issues/` sits
+ * under, so a linked worktree that defers its state reads the main
+ * checkout's local issues. The chain tries
  * `tracker.default`, then each fallback kind in the order written, each
  * kind once, and lands on the first whose preflight passes. So a line
  * refused for its words reads no config and resolves nothing: no
@@ -243,7 +246,7 @@ export function issueProject(context: Pick<RafaContext, 'project'>): ProjectFoun
  */
 export async function issueSubjectConfig(project: ProjectFound, warn: (message: string) => void): Promise<RafaConfig> {
   try {
-    return (await loadConfig({ root: project.root, home: project.home }, {}, warn)).config;
+    return (await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn)).config;
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     throw new CommandExit(1, ['❌ The config cannot be used:', ...error.problems.map((problem) => `  ${problem}`)].join('\n'));
@@ -269,7 +272,7 @@ export async function resolveIssueTracker(context: RafaContext, seams: IssueSeam
   try {
     resolution = await resolveTracker({
       config,
-      context: { repoRoot: project.root, gh: seams.gh },
+      context: { repoRoot: project.root, stateRoot: project.stateRoot, gh: seams.gh },
       registry: seams.registry,
     });
   } catch (error) {

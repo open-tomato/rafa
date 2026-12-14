@@ -152,7 +152,7 @@ export const EDIT_REFUSAL_EXIT: number = TRUST_REFUSAL_EXIT;
 /** The exit code a `conflict` ends with. */
 export const EDIT_CONFLICT_EXIT = 1;
 
-/** Where a conflict's two bodies are saved, under the project root. */
+/** Where a conflict's two bodies are saved, under the project's state root. */
 export const EDIT_SCRATCH_DIR: string = join('.rafa', 'scratch');
 
 /** The file value that reads standard input. */
@@ -226,7 +226,7 @@ export type EditRefusalName = EditorRefusal | 'text' | 'closed' | 'in-developmen
 /** What one run came to; a refusal throws an {@link EditRefusal} instead. */
 export type EditOutcome = 'appended' | 'replaced' | 'already' | 'stale-copy' | 'conflict';
 
-/** The two bodies a `conflict` saved, as paths under the project root. */
+/** The two bodies a `conflict` saved, as paths under the project's state root. */
 export interface ConflictBodies {
   readonly before: string;
   readonly after: string;
@@ -440,8 +440,14 @@ function holdsEditing(tracker: Tracker): tracker is EditingTracker {
 export interface EditRunOptions {
   readonly request: EditRequest;
   readonly tracker: EditingTracker;
-  /** The project root `specs.dir` and `.rafa/scratch/` are read against. */
+  /** The project root a `specs.dir` outside `.rafa/` is read against. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/` holds the project's state, a found
+   * project's `stateRoot`: `.rafa/scratch/` and a `specs.dir` under
+   * `.rafa/` are read against it. `root` when left out.
+   */
+  readonly stateRoot?: string;
   /** `specs.dir`, where a saved copy is looked for. */
   readonly specsDir: string;
   /**
@@ -591,7 +597,7 @@ function weighState(options: EditRunOptions, found: EditableIssue, gates: Gates)
     title: found.title,
     open: found.open,
     labels: found.labels,
-    savedCopies: findSavedCopies(options.root, options.specsDir, request.issue),
+    savedCopies: findSavedCopies({ root: options.root, stateRoot: options.stateRoot ?? options.root }, options.specsDir, request.issue),
     kind: request.kind,
     whileInDevelopment: request.whileInDevelopment,
     branchTemplate: options.branchTemplate,
@@ -637,21 +643,21 @@ function conflictPaths(issue: number, stamp: string, attempt: number): ConflictB
 
 /**
  * Writes the body read before the write and the body read after it under
- * `<root>/.rafa/scratch/`, answering both paths as they sit under
- * `root`. A pair already there, from a conflict in the same second, is
+ * `<stateRoot>/.rafa/scratch/`, answering both paths as they sit under
+ * `stateRoot`, a project's state root. A pair already there, from a conflict in the same second, is
  * never overwritten: the next free `-<attempt>` suffix is taken.
  */
-export function saveConflictBodies(root: string, issue: number, now: Date, before: string, after: string): ConflictBodies {
-  mkdirSync(join(root, EDIT_SCRATCH_DIR), { recursive: true });
+export function saveConflictBodies(stateRoot: string, issue: number, now: Date, before: string, after: string): ConflictBodies {
+  mkdirSync(join(stateRoot, EDIT_SCRATCH_DIR), { recursive: true });
   const stamp = fileStamp(now);
   let attempt = 1;
   let paths = conflictPaths(issue, stamp, attempt);
-  while (existsSync(join(root, paths.before)) || existsSync(join(root, paths.after))) {
+  while (existsSync(join(stateRoot, paths.before)) || existsSync(join(stateRoot, paths.after))) {
     attempt += 1;
     paths = conflictPaths(issue, stamp, attempt);
   }
-  writeFileSync(join(root, paths.before), before, { flag: 'wx' });
-  writeFileSync(join(root, paths.after), after, { flag: 'wx' });
+  writeFileSync(join(stateRoot, paths.before), before, { flag: 'wx' });
+  writeFileSync(join(stateRoot, paths.after), after, { flag: 'wx' });
   return paths;
 }
 
@@ -755,7 +761,7 @@ export async function runIssueEdit(options: EditRunOptions): Promise<EditReport>
   const reread = await onTracker(tracker, `read ${name} again after the edit was written`, () => tracker.editable(ref));
   if (writeHeld(found, planned, reread)) return done(due, true, outcomeMessage(request, due, branch, name));
 
-  const scratch = saveConflictBodies(options.root, request.issue, now, found.body, reread.body);
+  const scratch = saveConflictBodies(options.stateRoot ?? options.root, request.issue, now, found.body, reread.body);
   return Object.freeze({ ...done('conflict', true, conflictMessage(name, scratch)), scratch });
 }
 
@@ -805,6 +811,7 @@ export async function editIssue(context: RafaContext, seams: EditSeams): Promise
     request,
     tracker: editing,
     root: project.root,
+    stateRoot: project.stateRoot,
     specsDir: config.specsDir,
     branchTemplate: config.namingBranch,
     trust: () => ghBoardTrust({

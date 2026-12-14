@@ -16,7 +16,11 @@
  *
  * One JSON list of names per key under {@link OUTLINE_CACHE_DIR}, which
  * carries the shape version in its last segment, so a later shape reads
- * as no cache rather than as a wrong one. A file is written whole through
+ * as no cache rather than as a wrong one. The folder sits under the
+ * project's state root, while the files outlined are read under its
+ * root: a linked worktree keeps its outlines in the main checkout's
+ * `.rafa/`, and since a key is the content, two checkouts never clash
+ * over one. A file is written whole through
  * a temporary file and a rename. `v1` kept the exported names alone;
  * `v2` keeps every declared name, since a `v1` list read as a `v2` one
  * would answer a module-local name `absent`.
@@ -37,7 +41,7 @@ import { join, resolve } from 'node:path';
 
 import { SCOPE_DIR } from '@open-tomato/rafa/project/scope';
 
-/** Where kept outlines are written, relative to the project root. */
+/** Where kept outlines are written, relative to the project's state root. */
 export const OUTLINE_CACHE_DIR: string = join(SCOPE_DIR, 'cache', 'outline', 'v2');
 
 /** The kept names in `path`, or null when there are none this version can read. */
@@ -76,13 +80,16 @@ function contentKey(root: string, file: string): string | null {
 }
 
 /**
- * `outline` with each answer kept under `root` by the content of the file
- * outlined; null stays null, since there is nothing to keep. See the
- * module note.
+ * `outline` with each answer kept under `stateRoot`'s
+ * {@link OUTLINE_CACHE_DIR} by the content of the file outlined, read
+ * under `root`; null stays null, since there is nothing to keep. `root`
+ * is the checkout whose files are outlined; `stateRoot`, `root` when left
+ * out, is a project's state root, the main checkout from a linked
+ * worktree that defers its state. See the module note.
  */
-export function withOutlineCache(outline: SymbolOutliner | null, root: string): SymbolOutliner | null {
+export function withOutlineCache(outline: SymbolOutliner | null, root: string, stateRoot: string = root): SymbolOutliner | null {
   if (outline === null) return null;
-  const dir = join(root, OUTLINE_CACHE_DIR);
+  const dir = join(stateRoot, OUTLINE_CACHE_DIR);
   return async (file) => {
     const key = contentKey(root, file);
     if (key === null) return outline(file);

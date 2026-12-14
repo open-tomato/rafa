@@ -42,8 +42,10 @@
  *
  * The rows are the Roadmap issue's lines, read by `readRoadmapRows`
  * (`board/roadmap-rows.ts`), which owns every reading on them: which
- * issue is the Roadmap (the current place's board, handed the project
- * root so `.rafa/position.json` is weighed; with no position file the
+ * issue is the Roadmap (the current place's board, handed the project's
+ * state root so its `.rafa/position.json` is weighed, the main
+ * checkout's from a linked worktree that defers its state; with no
+ * position file the
  * default board, `roadmap.issue`, else the lowest-numbered open
  * `type:roadmap` board, else the one open issue titled `Roadmap`), the
  * unticked lines in body order — every line under
@@ -60,7 +62,8 @@
  * The `refs` column is read by `readDoctorRefs` (`../doctor-refs.ts`),
  * the reading behind `rafa doctor`'s references row, narrowed to the
  * selected lines' issues and folded by `roadmapRefsCells`: the saved
- * copies under `specs.dir`, resolved against the project root, each
+ * copies under `specs.dir`, placed as `projectPath` places it (under
+ * the state root when it opens with `.rafa/`, else the project root), each
  * issue a copy names answered from the board listing when it holds it
  * and read once for the run through the same `gh` runner when it does
  * not. It writes nothing. In text mode it is read with `refsWhen:
@@ -87,7 +90,7 @@
  *
  * The board listing is {@link roadmapBoard}'s: asked once for the
  * command and handed to the rows, the epics and the refs column alike.
- * It is kept under `.rafa/cache/board.json` and read incrementally
+ * It is kept under the state root's `.rafa/cache/board.json` and read incrementally
  * (`../../board/board-cache.ts`) — a first read lists the whole board,
  * every later one asks GitHub only for the issues changed since — and
  * `--refresh` reads the whole board again. A case planting `gh` reads
@@ -97,8 +100,8 @@
  * The Roadmap and the board are GitHub's, so `--roadmap` resolves no tracker, runs no preflight
  * and reads the board whatever `tracker.default` names: the config is read for `roadmap.issue`,
  * for `specs.dir`, where the saved copies are, for `plan.dir`, the directory the `plan` mark is
- * read in, resolved against the project root as `resolvePlansDir` (`commands/plan/plan-files.ts`)
- * resolves it, and for `naming.branch`, the one template the branch scan reads a claim under. The
+ * read in, placed as `resolvePlansDir` (`commands/plan/plan-files.ts`) places it, the
+ * default `.rafa/plans` under the state root, and for `naming.branch`, the one template the branch scan reads a claim under. The
  * config is read once, through `issueSubjectConfig`, so its warnings are written once.
  *
  * The other flags narrow AFTER the Roadmap's selection and keep its
@@ -507,7 +510,7 @@ export function renderRoadmapList(
 
 /**
  * The board listing a roadmap reading reads through, asked once for the
- * command: kept under `.rafa/cache/` and read incrementally when `seams`
+ * command: kept under `stateRoot`'s `.rafa/cache/` and read incrementally when `seams`
  * keeps the board (`keepsBoard`), else one full `gh issue list`. See the
  * module note's "One board read". Read with the fields `mode` asks for,
  * `labels` when left out (`boardListFields`, `packages/rafa-board/src/board/roadmap-board.ts`).
@@ -515,12 +518,12 @@ export function renderRoadmapList(
 export function roadmapBoard(
   seams: IssueSeams,
   gh: GhRunner,
-  root: string,
+  stateRoot: string,
   refresh: boolean,
   mode: BoardRelationshipMode = 'labels',
 ): BoardListing {
   return keepListing(keepsBoard(seams)
-    ? createCachedBoardListing({ gh, root, refresh, mode })
+    ? createCachedBoardListing({ gh, root: stateRoot, refresh, mode })
     : createGhBoardListing({ gh, mode }));
 }
 
@@ -552,11 +555,11 @@ export async function listRoadmap(
   const config = await issueSubjectConfig(project, warn);
   const gh = seams.gh ?? createGhRunner({ cwd: project.root });
   const relations = await refusingRoadmap(() => readConfiguredRelations(config, gh));
-  const plans = plansDirAt(project.root, config.planDir);
+  const plans = plansDirAt(project, config.planDir);
   const planNames = (seams.planNames ?? createPlanDirNames)(plans.path);
-  const board = roadmapBoard(seams, gh, project.root, how.refresh === true, relations?.mode);
+  const board = roadmapBoard(seams, gh, project.stateRoot, how.refresh === true, relations?.mode);
   const refs: RoadmapRefs = async (issues) => roadmapRefsCells(await readDoctorRefs(
-    { root: project.root, specsDir: config.specsDir, gh, roster: registryRoster(context.registry), env: context.env, issues, listing: board },
+    { root: project.root, stateRoot: project.stateRoot, specsDir: config.specsDir, gh, roster: registryRoster(context.registry), env: context.env, issues, listing: board },
     { refsVerifier: seams.refsVerifier },
   ));
 
@@ -573,7 +576,7 @@ export async function listRoadmap(
     refs,
     refsWhen: how.refsWhen,
     all,
-    root: project.root,
+    root: project.stateRoot,
     ...relations === undefined
       ? {}
       : { relations },

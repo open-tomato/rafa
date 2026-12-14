@@ -411,7 +411,7 @@ async function openBoard(context: RafaContext, seams: EpicNewSeams): Promise<Ope
 /** The current board's number over `opened`, each notice but the absent-file one written as a warning. */
 async function currentBoard(context: RafaContext, opened: OpenedBoard): Promise<number> {
   const { config, gh, listing, warn } = opened;
-  const resolved = await resolvePlace({ root: issueProject(context).root, listing, defaultBoard: defaultBoardOnce(config, gh, listing) });
+  const resolved = await resolvePlace({ root: issueProject(context).stateRoot, listing, defaultBoard: defaultBoardOnce(config, gh, listing) });
   for (const notice of resolved.notices) {
     if (notice.kind === 'lost' || notice.reason !== 'absent') warn(notice.message);
   }

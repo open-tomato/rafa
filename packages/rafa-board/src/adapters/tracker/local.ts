@@ -347,9 +347,13 @@ async function issueNumbers(issuesDir: string): Promise<number[]> {
     .sort((a, b) => a - b);
 }
 
-/** Where `local` issues live under a repository: `.rafa/issues/`. */
-export function localIssuesDir(repoRoot: string): string {
-  return join(repoRoot, '.rafa', 'issues');
+/**
+ * Where `local` issues live: `.rafa/issues/` under `stateRoot`, a found
+ * project's state root, so a linked worktree that defers its state
+ * reads and writes the main checkout's issues.
+ */
+export function localIssuesDir(stateRoot: string): string {
+  return join(stateRoot, '.rafa', 'issues');
 }
 
 /**
