@@ -156,6 +156,8 @@ export interface IssueTrackerData {
 export interface IssueTracker {
   readonly tracker: Tracker;
   readonly data: IssueTrackerData;
+  /** The config the chain was resolved from, for an action reading another key of it. */
+  readonly config: RafaConfig;
 }
 
 /** The flags of a line, as a command's context holds them. */
@@ -277,7 +279,7 @@ export async function resolveIssueTracker(context: RafaContext, seams: IssueSeam
   }
 
   const { tracker, degraded, fallbackReason } = resolution;
-  return { tracker, data: { kind: tracker.kind, degraded, fallbackReason } };
+  return { tracker, data: { kind: tracker.kind, degraded, fallbackReason }, config };
 }
 
 /** The ref an id names on `tracker`; see the module note. */

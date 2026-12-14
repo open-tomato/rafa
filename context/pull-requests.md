@@ -609,7 +609,7 @@ without its epic: neither the epic's title nor its criteria reach the prompt.
 author is only a trusted writer, so a reader that hands board text to an agent
 then runs `filterBoardText` (`packages/rafa-board/src/board/board-text.ts`) on
 that text: hidden shapes stripped, every link to a host on no `trust.linkHosts`
-list held. Its callers so far are three, two of them `plan create`'s.
+list held. Its callers so far are four, two of them `plan create`'s.
 `plan-spec.ts`'s `filterSpecIssue` filters the spec body `inspectSpecIssue` has
 passed before the snapshot is written, so the planning prompt and every later
 session read the filtered copy; the leak and completeness checks read the raw
@@ -626,7 +626,13 @@ filters the follow-up prompt a session is handed, once the marker comment was
 read through the gate: the prompt on the triage reading, and the one a stopped
 `--resolve` prints. It reads `trust.linkHosts` off `PrContext.linkHosts`, the
 core defaults when a `TriageTrust` carries none, and the `rafa:triage` block is
-still parsed raw.
+still parsed raw. The fourth is `rafa issue show`
+(`packages/rafa-board/src/commands/issue/show.ts`), which filters the body it
+prints, in both modes, over the lists of the config its tracker chain was
+resolved from and the project's issue templates. The tracker port carries no
+author, so no gate runs before it: every body is filtered. A report that is not
+empty is one `Held:` line after the label lines, and json mode carries it as
+`IssueShowResult.held`.
 
 One more reader calls `readAuthorTrust` and is no route, since it reads
 no board text: the Providers reading of `rafa doctor --deep`

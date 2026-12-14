@@ -2134,7 +2134,10 @@ New; it replaces no earlier text. What a row or an action added to
   the query its flags make and reads each ref it answers with `get`, and
   `github`'s `find` refuses every `--state`. `show` reads one issue and
   prints its `Labels:`, `Stage:` and `Epic:` lines, with `labels` in its json
-  data, all from that one `get`; `create` files a draft with default type `code` (changed by `--type`),
+  data, all from that one `get`, and its body through the read-time filter
+  (`board/board-text.ts`), with one `Held:` line naming the held hosts and
+  stripped shapes when the report is not empty and the report as `held` in
+  its json data; `create` files a draft with default type `code` (changed by `--type`),
   module `unassigned` and no priority unless a flag names one. A
   `--type=bug` or `--type=debt` line, a type of `ISSUE_RECORD_TYPES`
   (`issue/declarations-shared.ts`), is filed as a bug record
