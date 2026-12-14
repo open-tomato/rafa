@@ -4496,8 +4496,8 @@
         }
       ],
       "fileCounts": {
-        "source": 159,
-        "test": 148,
+        "source": 160,
+        "test": 149,
         "testSupport": 9
       },
       "files": [
@@ -4549,6 +4549,8 @@
         "packages/rafa-board/src/board/branch-scan.ts",
         "packages/rafa-board/src/board/codeowners.test.ts",
         "packages/rafa-board/src/board/codeowners.ts",
+        "packages/rafa-board/src/board/comment-gate.test.ts",
+        "packages/rafa-board/src/board/comment-gate.ts",
         "packages/rafa-board/src/board/configured-relations.ts",
         "packages/rafa-board/src/board/default-board-once.test.ts",
         "packages/rafa-board/src/board/default-board-once.ts",
@@ -4821,7 +4823,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 267,
+        "packages/rafa-board/": 269,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,

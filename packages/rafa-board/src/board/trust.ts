@@ -87,12 +87,20 @@
  * untrusted author, or one the read cannot name, is a warning and a
  * plan made without the epic; its title and criteria reach no prompt.
  *
+ * A TENTH is the comment gate (`./comment-gate.ts`'s
+ * `gateBoardComments`), built for `rafa issue show --comments` and
+ * `rafa pr show --comments`, and it HOLDS rather than refuses: it runs
+ * {@link readBoardTrust} once per login over the comments of one item,
+ * shows a trusted author's unminimized comment, and prints every other
+ * one as a stub line. A failed or rejected lookup is a stub, never a
+ * pass; a minimized comment and a deleted author spend no lookup.
+ *
  * ## The read-time filter's callers
  *
  * A trusted author still means only a trusted WRITER, so a reader that
  * hands board text to an agent runs `./board-text.ts`'s
  * `filterBoardText` on that text AFTER this module's reading, in the
- * same place. Four callers do so far, two of them `plan create`'s:
+ * same place. Five callers do so far, two of them `plan create`'s:
  *
  *  - `./plan-spec.ts`'s `filterSpecIssue`, on the spec body
  *    `inspectSpecIssue` has passed, before its snapshot is written: the
@@ -109,6 +117,8 @@
  *    `rafa issue show` prints in either mode. The tracker port carries
  *    no author, so no reading of this module's runs first there: every
  *    body is filtered, and what was held is the `Held:` line.
+ *  - `./comment-gate.ts`, on the text of each comment it shows, after
+ *    its author's reading; a held comment is never filtered.
  *
  * `context/pull-requests.md` carries the roster.
  *

@@ -540,7 +540,7 @@ changelog) or the push is rejected.
 ### Trust
 
 Text from the board ends up in an agent's prompt, so its source must be someone
-allowed to change the repo. NINE routes ask the question. Two are
+allowed to change the repo. TEN routes ask the question. Two are
 `packages/rafa-pr/src/commands/pr/triage-trust.ts`'s: the triage marker
 comment's author, and the pull request's author for `pr triage --resolve`. Four
 are `requireTrustedBoardAuthor`'s — the board entry point in
@@ -605,11 +605,23 @@ gate issue, so a login both share spends one lookup. An untrusted author, or a
 read that names none, is one `epic context:` warning, and the spec is planned
 without its epic: neither the epic's title nor its criteria reach the prompt.
 
+The TENTH is the comment gate (`packages/rafa-board/src/board/comment-gate.ts`'s
+`gateBoardComments`), built for `rafa issue show --comments` and
+`rafa pr show --comments`, and no command calls it yet. It HOLDS rather than
+refuses: each comment `board-comments.ts` read is shown, its text filtered,
+only when it is not minimized and `readBoardTrust` passes its author, once per
+login. Every other comment is one stub line, `comment by <login> (not trusted,
+<n> chars): held` or `comment by <login> (minimized: <reason>, <n> chars):
+held`. A minimized comment spends no lookup, a deleted author (`ghost`) gets
+none, and a lookup that fails or rejects is a stub, never a pass. Under
+`--show-held` a held comment's raw text follows its stub with every line
+prefixed `> `, for a person.
+
 **The read-time filter runs after the gate, in the same place.** A trusted
 author is only a trusted writer, so a reader that hands board text to an agent
 then runs `filterBoardText` (`packages/rafa-board/src/board/board-text.ts`) on
 that text: hidden shapes stripped, every link to a host on no `trust.linkHosts`
-list held. Its callers so far are four, two of them `plan create`'s.
+list held. Its callers so far are five, two of them `plan create`'s.
 `plan-spec.ts`'s `filterSpecIssue` filters the spec body `inspectSpecIssue` has
 passed before the snapshot is written, so the planning prompt and every later
 session read the filtered copy; the leak and completeness checks read the raw
@@ -632,7 +644,10 @@ prints, in both modes, over the lists of the config its tracker chain was
 resolved from and the project's issue templates. The tracker port carries no
 author, so no gate runs before it: every body is filtered. A report that is not
 empty is one `Held:` line after the label lines, and json mode carries it as
-`IssueShowResult.held`.
+`IssueShowResult.held`. The fifth is the comment gate (the TENTH route), on the
+text of each comment it shows, after its author's reading; the report travels
+on the entry as `held`. A held comment is never filtered: its stub prints none
+of the text, and `--show-held` quotes it raw, for a person.
 
 One more reader calls `readAuthorTrust` and is no route, since it reads
 no board text: the Providers reading of `rafa doctor --deep`
