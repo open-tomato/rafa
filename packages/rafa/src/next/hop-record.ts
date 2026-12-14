@@ -1,8 +1,11 @@
 /**
- * The hop record: the one per-checkout file that says a `rafa next
+ * The hop record: the one file per project scope that says a `rafa next
  * --roadmap` hop is under way, which issue it works and where home is. It
- * is kept in `<project>/.rafa/hop.json` beside `position.json`, in the
- * project scope directory (`scopeAt(root).dir`).
+ * is kept in `<stateRoot>/.rafa/hop.json` beside `position.json`, in the
+ * project scope directory (`scopeAt(stateRoot).dir`). Every function here
+ * takes that base as `stateRoot`, `ProjectFound.stateRoot`
+ * (`../core/config/scope.ts`): a linked worktree that defers its state to
+ * the main checkout reads and writes the main checkout's record.
  *
  * ## The record
  *
@@ -76,14 +79,14 @@ export type HopReading =
   | { readonly set: true; readonly record: HopRecord }
   | { readonly set: false; readonly reason: HopUnsetReason; readonly detail: string };
 
-/** `<root>/.rafa/hop.json`. */
-export function hopFilePath(root: string): string {
-  return join(scopeAt(root).dir, HOP_FILE);
+/** `<stateRoot>/.rafa/hop.json`. */
+export function hopFilePath(stateRoot: string): string {
+  return join(scopeAt(stateRoot).dir, HOP_FILE);
 }
 
-/** Reads `.rafa/hop.json`; see the module note. */
-export function readHopRecord(root: string): HopReading {
-  const file = hopFilePath(root);
+/** Reads `.rafa/hop.json` under `stateRoot`; see the module note. */
+export function readHopRecord(stateRoot: string): HopReading {
+  const file = hopFilePath(stateRoot);
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
@@ -122,9 +125,9 @@ function ownKeys(record: HopRecord): HopRecord {
   };
 }
 
-/** Writes `record` to `.rafa/hop.json` whole; see the module note. Throws when it cannot. */
-export function writeHopRecord(root: string, record: HopRecord): void {
-  const file = hopFilePath(root);
+/** Writes `record` to `.rafa/hop.json` under `stateRoot` whole; see the module note. Throws when it cannot. */
+export function writeHopRecord(stateRoot: string, record: HopRecord): void {
+  const file = hopFilePath(stateRoot);
   mkdirSync(dirname(file), { recursive: true });
   const temporary = `${file}.${String(process.pid)}.${randomUUID()}.tmp`;
   try {

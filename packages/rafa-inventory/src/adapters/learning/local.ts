@@ -15,7 +15,7 @@
  * ## The files
  *
  * Under the directory the adapter is made with, which
- * {@link localInstinctsDir} answers for a repository:
+ * {@link localInstinctsDir} answers for a project's state root:
  *
  *   - `<id>.md`, one per held instinct: the held set. They are the
  *     files `rafa instinct check|list|show` read, read here through the
@@ -248,7 +248,7 @@ interface HeldFlag {
 
 /** What a local learning adapter is made with. */
 export interface LocalLearningOptions {
-  /** The directory the files live in, as {@link localInstinctsDir} answers it for a repository. */
+  /** The directory the files live in, as {@link localInstinctsDir} answers it for a project's state root. */
   readonly instinctsDir: string;
   /**
    * The home whose `.rafa/instincts` is the user scope a pull reads and
@@ -652,9 +652,14 @@ function pushLogLines(
   });
 }
 
-/** Where `local` instincts live under a repository: `.rafa/instincts/`. */
-export function localInstinctsDir(repoRoot: string): string {
-  return join(repoRoot, RAFA_INSTINCTS_PATH);
+/**
+ * Where `local` instincts live for a project: `.rafa/instincts/` under
+ * `stateRoot`, the folder whose `.rafa/` is the project scope
+ * (`ProjectFound.stateRoot`), the main checkout's folder for a linked
+ * worktree that defers its state to it.
+ */
+export function localInstinctsDir(stateRoot: string): string {
+  return join(stateRoot, RAFA_INSTINCTS_PATH);
 }
 
 /** The user scope a pull reads under a home: `~/.rafa/instincts/`. */

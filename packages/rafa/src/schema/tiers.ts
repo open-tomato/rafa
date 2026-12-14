@@ -44,7 +44,11 @@
  *
  * ## The two instinct scopes
  *
- * `~/.rafa/instincts` and `<root>/.rafa/instincts`. There is no rafa
+ * `~/.rafa/instincts` and `<stateRoot>/.rafa/instincts`. The project's
+ * sits under its state root, not under the checkout its skills are read
+ * from: an instinct is project state, so a linked worktree that defers
+ * its state to the main checkout reads the main checkout's instincts and
+ * its own branch's skills ({@link TierSeams}). There is no rafa
  * scope: an instinct is something a run learned, and rafa ships none.
  * The scopes are named `user` and `project` so a caller that carries
  * both kinds carries one vocabulary ({@link InstinctScope} is a subset
@@ -89,7 +93,7 @@ export type InstinctScope = typeof INSTINCT_SCOPES[number];
 /** The skills directory Claude Code loads, under a project root or the home. */
 export const CLAUDE_SKILLS_PATH: string = join('.claude', 'skills');
 
-/** The instincts directory a scope holds, under a project root or the home. */
+/** The instincts directory a scope holds, under a project's state root or the home. */
 export const RAFA_INSTINCTS_PATH: string = join('.rafa', 'instincts');
 
 /** The directory rafa's own skills sit in, relative to the running `cli.js`. */
@@ -102,8 +106,18 @@ export const BUNDLED_BIN_DIR: string = join('bundled', 'bin');
 export interface TierSeams {
   /** The home directory, an absolute path. */
   readonly home: string;
-  /** The project root, or null when the caller stands in no project. */
+  /**
+   * The project root, the checkout whose `.claude/` holds the project's
+   * skills and agents, or null when the caller stands in no project.
+   */
   readonly projectRoot: string | null;
+  /**
+   * The folder whose `.rafa/` holds the project's instincts,
+   * `ProjectFound.stateRoot` (`core/config/scope.ts`): the main
+   * checkout's folder for a linked worktree that defers its state to it.
+   * `projectRoot` when left out.
+   */
+  readonly stateRoot?: string;
   /** This process's entry, which the rafa tier sits beside. Defaults to `Bun.main`. */
   readonly entry?: string;
 }
@@ -190,12 +204,16 @@ export function resolveSkillTiers(seams: TierSeams): readonly SkillTierLocation[
   return located;
 }
 
-/** The directory `scope` resolves to, or null for the project scope with no project root. */
+/**
+ * The directory `scope` resolves to, or null for the project scope with
+ * no project root. The project scope's sits under `seams.stateRoot`,
+ * `seams.projectRoot` when that is left out.
+ */
 export function instinctScopeDirectory(scope: InstinctScope, seams: TierSeams): string | null {
   if (scope === 'user') return join(seams.home, RAFA_INSTINCTS_PATH);
   return seams.projectRoot === null
     ? null
-    : join(seams.projectRoot, RAFA_INSTINCTS_PATH);
+    : join(seams.stateRoot ?? seams.projectRoot, RAFA_INSTINCTS_PATH);
 }
 
 /** Every instinct scope that has a directory, in {@link INSTINCT_SCOPES} order. */

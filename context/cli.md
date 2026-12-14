@@ -165,7 +165,7 @@ module's note is the long form.
 | `src/commands/doctor-tiers.ts` | the skill tier rows of `rafa doctor`, read on every run by `checkDoctorTiers` over the inventory seams `--deep` builds and the session's environment: one `warn` per collision (every holder's path, the pin line as the fix), per rafa-tier or add-on item `provenanceBlock` refuses, and for an installed Claude Code other than `SERVE_CLI_VERSION`, and again for one below `SKILL_USE_CLI_FLOOR`; a `note` per byte-identical copy to delete (the rafa holder kept, a link to the kept file not counted), per user-tier item with no `provenance` while `user` is loaded, for a version that could not be read, and for one at or above `SKILL_USE_CLI_FLOOR` that is not `SKILL_USE_FIXTURE_VERSION`, whose sessions the skill-use collector reads by name as unvouched |
 | `src/commands/doctor-stretch.ts` | the stretch row of `rafa doctor`, wired into `src/commands/doctor.ts` with no more than the row call: warns when `pr.base` names a `stretch/*` branch that no live stretch of the project holds, reading the live stretches through `src/stretch/folder.ts` and the base through the config |
 | `src/commands/self-update.ts` | `rafa self-update [--force]`: the checkout built and installed through `packages/rafa-run/src/runtime/install.ts`, which `scripts/snapshot-runtime.ts` calls too. Before building it refuses with exit code 1 while a loop of the project is live (`liveLoopsOf`, `packages/rafa/src/runtime/live-loops.ts`), naming each loop's branch and pid, unless `dangerous.selfUpdateDuringLoop` is true; `--force` does not override that wait. With no loop live, a plan tracker in `plan.dir` holding an open or blocked task gets one warning and the install goes on. With that key true and a loop live, the install refuses such a tracker unless `--force` is on the line. It refuses a `~/.rafa/runtime/<version>/` already there unless `--force` is on the line |
-| `packages/rafa/src/runtime/live-loops.ts` | `liveLoopsOf(root, isAlive)`: the loops recorded under `<root>/.rafa/runs/` that read `running` or `paused` with their pid alive, oldest first. Read by `rafa self-update`, by the install's `liveLoops` seam (over the repo root when left out, so both callers share the rule), and by the follow-ups of `rafa pr merge`; it lives in core, under `packages/rafa/src/runtime/`, so that module never imports from `src/commands/`. It reads only the records under the root handed in: a loop running in a linked worktree records itself under the main checkout |
+| `packages/rafa/src/runtime/live-loops.ts` | `liveLoopsOf(stateRoot, isAlive)`: the loops recorded under `<stateRoot>/.rafa/runs/` that read `running` or `paused` with their pid alive, oldest first. Read by `rafa self-update`, by the install's `liveLoops` seam (over the repo root when left out, so both callers share the rule), and by the follow-ups of `rafa pr merge`; it lives in core, under `packages/rafa/src/runtime/`, so that module never imports from `src/commands/`. It reads only the records under the state root handed in: a loop running in a linked worktree records itself under the main checkout |
 | `src/commands/update/current.ts` | `rafa update current [--dry-run] [--yes]` (#714): the project brought to the installed rafa when `rafa.lock` at the root records the same major and minor, or any older minor while both are below 1.0.0, or adopted when there is no lock; the missing `.rafa/` folders, the missing board labels on a `gh` board, the deprecations step (#718, empty) and the lock, read by `src/project/update-current.ts`, printed, then applied after one question or `--yes`; refusing with exit code 1 with no terminal and no `--yes`, for a newer minor or major or an older installed rafa (semver precedence, so a release candidate over its release is older), and for a label `gh` would not create once the rest is applied; exit code 2 for a `.rafa/` path holding something else, checked before asking, and for a folder or lock write that fails, naming the step and what stays written. The lock is the checkout's the command runs in (`checkoutLockRoot`), so in a linked worktree it lands on that branch, while `.rafa/` stays the main checkout's |
 | `src/commands/update/stub.ts` | `createUpdateStub`, the other `update` actions until their specs land (#713): `self`, `project`, `board`, `next` and `latest`, with `rafa` and `port` hidden spellings of `project`, each refusing with exit code 1 in one line naming its issue |
 | `src/commands/config/set.ts` | `rafa config set <key>=<value>`: the one word split at its first `=`, and the project's `.rafa/config.yaml`, the local layer read over `rafa.config.ts` or `rafa.config.mjs` key by key, edited whether or not a module file sits beside it, the module file never written; the YAML file edited through `withConfigSetting` (`src/config-set.ts`) with every comment kept and read back before it is written, and the key's old and new values printed, `(not set)` for a key the file did not set; a file already reading the value left byte-identical; exit code 1 with nothing written for a malformed argument and each `ConfigSetRefusal`, and, before the file is read, for the key `dangerous` and every `dangerous.*` key where `isAgentShell(context.env)` (`src/utils/agent-shell.ts`, `CLAUDECODE` non-empty) holds, the refusal naming the variable and the line to run in a terminal. Starts no session and declares no `spends` |
@@ -982,10 +982,13 @@ New; it replaces no earlier text. What a row or an action added to
 - **The plan readers start no session, and read the configured
   directory.** `plan list` and `plan show` read the directory
   `resolvePlansDir` (`packages/rafa/src/commands/plan/plan-files.ts`) answers:
-  `plan.dir` of the config that resolves for the project, resolved
-  against the project root the dispatcher found, `.rafa/plans` unless a
-  config names another. That is where `plan create` writes and where
-  `loop start` looks for its default plan, and the directory whose plan
+  `plan.dir` of the config that resolves for the project, `.rafa/plans`
+  unless a config names another, placed as `projectPath` places it: a
+  value under `.rafa/` under the state root the dispatcher found, so a
+  linked worktree that defers its state lists the main checkout's plans,
+  and any other relative value under the project root. That is where
+  `plan create` writes and where `loop start` looks for its default
+  plan, and the directory whose plan
   stubs `effort collect` attributes sessions by, so the readers and the
   writers are on one directory whatever `plan.dir` is set to.
   `resolvePlansDir` loads the config itself, so a command that also
@@ -2039,7 +2042,8 @@ New; it replaces no earlier text. What a row or an action added to
   `src/commands/instinct/show.ts`, sharing
   `src/commands/instinct/instinct-records.ts` and reading the scopes
   through `packages/rafa-inventory/src/schema/scope-records.ts`). The scopes are
-  `packages/rafa/src/schema/tiers.ts`'s — `<root>/.rafa/instincts` and
+  `packages/rafa/src/schema/tiers.ts`'s — `<stateRoot>/.rafa/instincts`,
+  the root when a caller hands no state root, and
   `~/.rafa/instincts`, nearest the work first — and both commands run
   INSIDE a project, reading the home and the root off the project the
   dispatcher resolved; `show` declares no flag or seam of its own, and
