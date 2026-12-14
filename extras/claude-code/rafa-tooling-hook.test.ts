@@ -669,7 +669,7 @@ describe('drift from what rafa describe says', () => {
     ['gh pr view 41 --json someFieldRafaLacks', 'let-through', 'rafa issue list --module=cli-gap'],
   ])('definition of done: %s is a %s', (line, decision, text) => {
     const verdict = judgeLine(line, 'open-tomato/rafa');
-    expect(verdict?.decision).toBe(decision as string);
+    expect(verdict?.decision).toBe(decision as 'deny' | 'ask' | 'let-through');
     expect(verdict?.reason).toContain(text);
   });
 
