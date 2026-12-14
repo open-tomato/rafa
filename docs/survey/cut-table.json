@@ -4534,6 +4534,8 @@
         "packages/rafa-board/src/board/board-cache.ts",
         "packages/rafa-board/src/board/board-owns.test.ts",
         "packages/rafa-board/src/board/board-owns.ts",
+        "packages/rafa-board/src/board/board-text.test.ts",
+        "packages/rafa-board/src/board/board-text.ts",
         "packages/rafa-board/src/board/boards.test.ts",
         "packages/rafa-board/src/board/boards.ts",
         "packages/rafa-board/src/board/branch-scan.ts",
