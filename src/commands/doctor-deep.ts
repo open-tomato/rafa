@@ -19,7 +19,8 @@
  *   2. **Settings** (`./doctor-deep-settings.ts`) and **Stack tools**
  *      (`./doctor-deep-needs.ts`), both over ONE set of inventory seams
  *      built as `rafa plan needs` builds its own: the project root and
- *      home, `loop.settingSources`, `tiers.rafa`, `tiers.skills` and
+ *      home, the state root whose `.rafa/` holds the instincts tier
+ *      (`ProjectFound.stateRoot`), `loop.settingSources`, `tiers.rafa`, `tiers.skills` and
  *      `tiers.agents`, the config's loaded modules, the rafa
  *      tier beside the entry, and the `PATH` of step 1's environment,
  *      not the shell's, so a program is looked up where a session looks.
@@ -37,6 +38,11 @@
  * | --- | --- |
  * | the working directory, when it is the project root | `ok` |
  * | the working directory, when it is not | `note` |
+ *
+ * The working directory is compared with the project root, the checkout
+ * whose `.claude/settings.json` a session reads, never with the state
+ * root: a session run in a linked worktree that defers its state to the
+ * main checkout reads `ok`.
  * | the environment, when no key and no `PATH` entry differs | `ok` |
  * | `PATH` losing a directory the shell searches | `warn` |
  * | `PATH` gaining a directory, or searching in another order | `note` |
@@ -127,7 +133,7 @@ export interface DeepReading {
   readonly projectRoot: string;
   /** `loop.settingSources`, which decided every section. */
   readonly settingSources: readonly ClaudeSettingSource[];
-  /** The plan `--plan` names, relative to the project root when under it; null without the flag. */
+  /** The plan `--plan` names, relative to the project root, or else the state root, when under it; null without the flag. */
   readonly plan: string | null;
   readonly environment: DeepSection;
   readonly settings: DeepSection;
@@ -259,6 +265,7 @@ export async function inventorySeams(input: DeepInput, sessionPath: string | und
   return {
     home: project.home,
     projectRoot: project.root,
+    stateRoot: project.stateRoot,
     entry: entry(),
     pathDirs: pathDirectories(sessionPath),
     settingSources: resolved.config.settingSources,
@@ -267,6 +274,18 @@ export async function inventorySeams(input: DeepInput, sessionPath: string | und
     tiersAgents: resolved.config.tiersAgents,
     modules: loaded.modules,
   };
+}
+
+/**
+ * `plan` relative to the project root when under it, or else to the
+ * state root, where a plan under `plan.dir` sits in a linked worktree
+ * deferring its state; absolute under neither.
+ */
+function planLabel(project: Pick<ProjectFound, 'root' | 'stateRoot'>, plan: string): string {
+  const label = labelOf(project.root, plan);
+  return label === plan
+    ? labelOf(project.stateRoot, plan)
+    : label;
 }
 
 /** Every deep section of one run, each read once; see the module note. Never throws for what it reads. */
@@ -295,7 +314,7 @@ export async function readDeep(input: DeepInput, seams: ReadDeepSeams = {}): Pro
   const stack = await readDeepStackTools(needs);
   const plan = input.plan === null
     ? null
-    : { path: input.plan, label: labelOf(project.root, input.plan) };
+    : { path: input.plan, label: planLabel(project, input.plan) };
   const planNeeds = plan === null
     ? null
     : planNeedsSection(await readDeepPlanNeeds(plan.path, plan.label, needs), shown);

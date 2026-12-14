@@ -118,9 +118,13 @@ export type SeenReading =
   | { readonly ok: true; readonly snapshot: SeenSnapshot }
   | { readonly ok: false; readonly detail: string };
 
-/** `<root>/.rafa/status-seen.json`. */
-export function seenFilePath(root: string): string {
-  return join(scopeAt(root).dir, SEEN_FILE);
+/**
+ * `<stateRoot>/.rafa/status-seen.json`, with `stateRoot` a found
+ * project's `stateRoot`: the main checkout's folder for a linked
+ * worktree that defers its state to it.
+ */
+export function seenFilePath(stateRoot: string): string {
+  return join(scopeAt(stateRoot).dir, SEEN_FILE);
 }
 
 /** Per session id under `root`, its state and blocked lines. Throws on a record that cannot be read. */

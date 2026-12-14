@@ -23,7 +23,9 @@
  * `cwd` and `projectRoot` are both the project root, where every probe
  * `rafa doctor` checks runs, not the directory the command was typed
  * in: the counts are the project's, and a run from a subdirectory reads
- * the same ones. The rest are the resolved config's `pr.base`,
+ * the same ones. A `stateRoot` handed in, as `rafa doctor` hands its
+ * project's, is where the run records and a `loop.worktreeDir` under
+ * `.rafa/` are read instead. The rest are the resolved config's `pr.base`,
  * `cleanup.keep`, `cleanup.staleDays` and `cleanup.worktreeIdleDays`,
  * as `rafa cleanup` reads them, and `loop.worktreeDir`, which
  * `rafa status` and the status hook hand in too; a config that lacks it
@@ -40,8 +42,14 @@ import { CONFIG_DEFAULTS } from '../config-registry.js';
 
 /** What a cleanup reading that never fetches reads from. */
 export interface DoctorCleanupInput {
-  /** The project root: git runs here, and its `.rafa/runs/` holds the loop's sessions. */
+  /** The project root: git runs here, and its `.rafa/runs/` holds the loop's sessions unless `stateRoot` is given. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/runs/` holds the loop's sessions, and which a
+   * `loop.worktreeDir` under `.rafa/` is read from: a found project's
+   * `stateRoot`. `root` when left out.
+   */
+  readonly stateRoot?: string;
   /** The home `~/.rafa/worktrees/` is under. */
   readonly home: string;
   /** The resolved config the four settings are read from. */
@@ -64,6 +72,9 @@ export function doctorCleanupSettings(input: DoctorCleanupInput, now: Date): Cle
     home: input.home,
     cwd: input.root,
     projectRoot: input.root,
+    ...(input.stateRoot === undefined
+      ? {}
+      : { stateRoot: input.stateRoot }),
     worktreeDir: config.loopWorktreeDir ?? CONFIG_DEFAULTS.loopWorktreeDir,
   };
 }

@@ -106,6 +106,7 @@ import type { DoctorEpicsReport } from './doctor-epics.js';
 import type { DoctorMarksReport } from './doctor-marks.js';
 import type { DoctorRelationsReport } from './doctor-relations.js';
 import type { BoardRelationshipMode, PrProvider } from '@open-tomato/rafa/core/config/sections';
+import type { ProjectFound } from '@open-tomato/rafa/project/scope';
 import type { BlockedIssuesReport, BoardStatus, GhRunner } from '@open-tomato/rafa-board';
 
 import {
@@ -168,6 +169,9 @@ async function marksOf(modeSet: boolean, options: Parameters<typeof readDoctorMa
  * The board rows, the blocked issues and the epic labels in `labels`
  * mode or the relationships in `native` mode, and the boards, read over
  * `gh` in that order, or all four null when there is no runner.
+ * `at` is the project root, or the root and the state root apart: the
+ * template is read under the root, the position and the local
+ * `roadmap:` setting under the state root.
  * `configured` is `roadmap.issue`, or null when no layer names one;
  * `mode` is `board.relationships`, and `modeSet` true when a config
  * layer sets it, which adds the other mode's marks. The board listing is
@@ -176,7 +180,7 @@ async function marksOf(modeSet: boolean, options: Parameters<typeof readDoctorMa
  */
 export async function readDoctorBoard(
   gh: GhRunner | null,
-  root: string,
+  at: string | Pick<ProjectFound, 'root' | 'stateRoot'>,
   configured: number | null,
   mode: BoardRelationshipMode = 'labels',
   modeSet = false,
@@ -190,17 +194,20 @@ export async function readDoctorBoard(
     answer ??= read();
     return answer;
   };
-  const board = await readBoardStatus({ gh, root });
+  const { root, stateRoot } = typeof at === 'string'
+    ? { root: at, stateRoot: at }
+    : at;
+  const board = await readBoardStatus({ gh, root, stateRoot });
   if (mode === 'native') {
     const relations = await readDoctorRelations({ gh, listing });
     const marks = await marksOf(modeSet, { gh, listing, mode });
-    const boards = await readDoctorBoards({ gh, root, configured, listing });
+    const boards = await readDoctorBoards({ gh, root: stateRoot, configured, listing });
     return Object.freeze({ board, blocked: null, epics: null, relations, ...marks, boards });
   }
   const blocked = await readBlockedIssues({ gh });
   const epics = await readDoctorEpics({ gh, listing });
   const marks = await marksOf(modeSet, { gh, listing, mode });
-  const boards = await readDoctorBoards({ gh, root, configured, listing });
+  const boards = await readDoctorBoards({ gh, root: stateRoot, configured, listing });
   return Object.freeze({ board, blocked, epics, ...marks, boards });
 }
 
