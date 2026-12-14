@@ -9,6 +9,13 @@ a phase is a minor, a fix between phases is a patch. Each released
 version is tagged `v<version>` (`v0.1.0` was never tagged;
 `f9954e2..da0a76c` is its range).
 
+## 0.58.0 — 2026-12-14, Atlas — the eight cards still not wired on the live page
+<!-- rafa:fragments atlas-remaining-cards -->
+
+- modules: A module manifest can declare `provides.config`, the one top-level config key the module reads (a blank key or a core section name is refused), and the module's commands receive that key's value as `context.moduleConfig`.
+- config: A module can add its own top-level key to `rafa.config.ts` by merging into `ModuleSections` from `@open-tomato/rafa/config`; the config load no longer warns about a key a mounted module declares and answers its value from the highest config file that sets it.
+- atlas: The live page now draws every card: the out-of-scope tile, the task pile, work done, the balance radar, the package size rose, the composition sunburst and the import flow by layer read from the replica, and the on-time tile asks for a due date on plans. The replica moves to version 5 (rewritten on the first build), with docs, config and fixture lines per module (snapshots no longer count as tests), each module's layer stamped from the project's `atlas.layers` section, each issue's type from its first `type:` label, and change entries served as `local.changes`; build and serve run in the working directory's project and refuse a layers section that does not parse.
+
 ## 0.57.0 — 2026-12-09, chore(deps): bump the minor-and-patch group with 8 updates; rafa-1703 — Bug sweep 52: eight bugs read at the start of stretch 118; Gap sweep — the stretch-tool gaps; A plan's close-out runs the tests its strings reach; The spec planner lists every Updated block; The wrap-up skips the base merge only for older work below the claim
 <!-- rafa:fragments dependabot-1687 rafa-1703-bug-sweep-52 rafa-1704-gap-sweep rafa-1705-spec-plan-s-close rafa-1706-spec-planner-lists-every rafa-1713-spec-wrap-up-skips -->
 
