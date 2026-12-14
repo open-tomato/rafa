@@ -45,8 +45,12 @@ export interface StaleDocsReading {
 /** The tracker settings the chain is resolved from. */
 export type StaleDocsSettings = Pick<RafaConfig, 'trackerDefault' | 'trackerFallback'>;
 
-/** What of the project the reading needs: its root, where the chain resolves. */
-export type StaleDocsProject = Pick<ProjectFound, 'root'>;
+/**
+ * What of the project the reading needs: its root, where the chain
+ * resolves, and its state root, where the `local` tracker's
+ * `.rafa/issues/` sits (`root` when left out).
+ */
+export type StaleDocsProject = Pick<ProjectFound, 'root'> & Partial<Pick<ProjectFound, 'stateRoot'>>;
 
 /** Reads the stale-docs lines for a project; the seam a test replaces. */
 export type StaleDocsReader = (project: StaleDocsProject, settings: StaleDocsSettings) => Promise<StaleDocsReading>;
@@ -70,7 +74,7 @@ async function landTracker(
   settings: StaleDocsSettings,
 ): Promise<{ tracker: OpenLinesTracker | null; problem: string | null }> {
   try {
-    const resolution = await resolveTracker({ config: settings, context: { repoRoot: project.root } });
+    const resolution = await resolveTracker({ config: settings, context: { repoRoot: project.root, stateRoot: project.stateRoot ?? project.root } });
     return { tracker: resolution.tracker, problem: null };
   } catch (error) {
     return { tracker: null, problem: `no tracker can be read: ${messageOf(error)}`.replace(WHITE_SPACE, ' ').trim() };
