@@ -5,8 +5,8 @@
  * replaces only the files that differ.
  *
  * 1. `.claude/skills/rafa-tooling/SKILL.md` and its `help-tree.ts`.
- * 2. `.claude/hooks/rafa-tooling-hook.ts` and
- *    `.claude/hooks/rafa-session-hook.ts`.
+ * 2. `.claude/hooks/rafa-tooling-hook.ts`, the `board-read-rules.ts` it
+ *    imports beside it, and `.claude/hooks/rafa-session-hook.ts`.
  * 3. In `.claude/settings.json`, the PreToolUse entry for the tooling hook
  *    (matcher `Bash`) and the SessionStart entry for the session hook
  *    (timeout 120 seconds, room for a hub at the longest `hub.timeout`). Each
@@ -52,6 +52,7 @@ const COPIES = [
   { from: 'rafa-tooling-skill.md', to: '.claude/skills/rafa-tooling/SKILL.md' },
   { from: 'help-tree.ts', to: '.claude/skills/rafa-tooling/help-tree.ts' },
   { from: 'rafa-tooling-hook.ts', to: '.claude/hooks/rafa-tooling-hook.ts' },
+  { from: 'board-read-rules.ts', to: '.claude/hooks/board-read-rules.ts' },
   { from: 'rafa-session-hook.ts', to: '.claude/hooks/rafa-session-hook.ts' },
 ];
 /** Seconds Claude Code waits for the session hook's `rafa effort sync`. */

@@ -240,6 +240,7 @@ Each row pairs the verbose command with the rafa line that replaces it.
 |---|---|
 | `gh issue list --label …` | `rafa issue list --type=bug --search=…` |
 | `gh issue view 12` | `rafa issue show 12` |
+| `gh issue view 12 --comments`, `gh api …/issues/12/comments` | `rafa issue show 12 --comments` |
 | `gh issue create --title … --label … --body-file …` | `rafa issue create --title=… --type=… --priority=… --body-file=…` |
 | `gh issue comment 12 --body …` | `rafa issue comment 12 --body=…` |
 | `gh issue close 12`, label edits for state | `rafa issue move 12 done` |
@@ -250,6 +251,7 @@ Each row pairs the verbose command with the rafa line that replaces it.
 | `gh pr view --json … \| jq …` for the current branch | `rafa pr current` |
 | `gh pr view 41 --json closingIssuesReferences`, `gh pr checks 41` | `rafa pr show 41` |
 | `gh pr view 41 --web` | `rafa pr view 41` |
+| `gh pr view 41 --comments`, `gh pr view 41 --json body`, `gh api …/pulls/41/reviews` | `rafa pr show 41 --comments` |
 | `gh pr list` | `rafa pr list` |
 | `gh pr checks 41 --watch` | `rafa pr wait 41` |
 | `gh pr merge 41 --squash --delete-branch` + local branch cleanup | `rafa pr merge 41` |
@@ -269,7 +271,8 @@ When you use `-R` or `--repo` to name another repository, `gh issue` and
 
 Some steps have no rafa action, so use the plain command for them:
 `gh pr create` outside a loop, `gh pr checkout`, `gh run view --log`, and
-`gh api` reads. Plain `git` stays for commits, pushes and rebases.
+`gh api` reads other than comments and reviews. Plain `git` stays for
+commits, pushes and rebases.
 
 ## Finding a command not listed here
 
