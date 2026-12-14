@@ -263,8 +263,11 @@ export const ISSUE_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandD
     + ' issue. Prints the tracker, the id, the URL when there is one, the title, state, type, module and'
     + ' priority, then `Labels:` with every label, `Stage:` with the `spec:*` and `rafa:*` labels and'
     + ' `Epic:` with the `epic:*` labels, each `none` when empty, then the body. The labels come from the'
-    + ' same read. With `--output=json` the tracker and the issue, its `labels` among its fields, are the'
-    + ' data of the terminal result event.',
+    + ' same read. With `--comments`, the comments follow the body: a comment is printed, its links and'
+    + ' hidden text filtered, only when it is not minimized and its author is trusted (`trust.authors` or'
+    + ' write access); every other one is a one-line `held` stub. The `local` tracker holds no comments, so'
+    + ' it prints `Comments: none`. With `--output=json` the tracker and the issue, its `labels` among its'
+    + ' fields, and under `--comments` each comment\'s entry, are the data of the terminal result event.',
   args: [
     {
       name: 'id',
@@ -273,7 +276,21 @@ export const ISSUE_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandD
       required: true,
     },
   ],
-  flags: [],
+  flags: [
+    {
+      name: 'comments',
+      description: 'Print the comments after the body, oldest first: in full and filtered for a trusted author\'s'
+        + ' comment no maintainer minimized, a one-line held stub for every other. `Comments: none` on the'
+        + ' local tracker.',
+      type: 'boolean',
+    },
+    {
+      name: 'show-held',
+      description: 'With --comments, print each held comment\'s raw text under its stub, every line prefixed'
+        + ' `> `, for a person to read. Refused without --comments.',
+      type: 'boolean',
+    },
+  ],
   examples: [
     {
       cmd: 'rafa issue show 12',
@@ -282,6 +299,14 @@ export const ISSUE_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandD
     {
       cmd: 'rafa issue show 12 --output=json',
       note: 'Writes a start event, then a result event whose data holds the tracker and the issue.',
+    },
+    {
+      cmd: 'rafa issue show 12 --comments',
+      note: 'Prints issue 12, then its comments: a trusted author\'s in full, each other one as a held stub.',
+    },
+    {
+      cmd: 'rafa issue show 12 --comments --show-held',
+      note: 'Prints the same, with each held comment\'s raw text quoted under its stub, for a person.',
     },
   ],
   outputs: ['text', 'json'],

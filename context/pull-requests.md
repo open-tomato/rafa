@@ -607,7 +607,8 @@ without its epic: neither the epic's title nor its criteria reach the prompt.
 
 The TENTH is the comment gate (`packages/rafa-board/src/board/comment-gate.ts`'s
 `gateBoardComments`), built for `rafa issue show --comments` and
-`rafa pr show --comments`, and no command calls it yet. It HOLDS rather than
+`rafa pr show --comments`; `rafa issue show` calls it so far
+(`packages/rafa-board/src/commands/issue/show.ts`). It HOLDS rather than
 refuses: each comment `board-comments.ts` read is shown, its text filtered,
 only when it is not minimized and `readBoardTrust` passes its author, once per
 login. Every other comment is one stub line, `comment by <login> (not trusted,
