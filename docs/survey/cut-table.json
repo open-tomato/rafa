@@ -1519,6 +1519,11 @@
     },
     {
       "kind": "test",
+      "path": "src/status/claims-mark.integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/status/claims.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6435,6 +6440,7 @@
         "src/start.ts",
         "src/status/blocked-count.test.ts",
         "src/status/blocked-count.ts",
+        "src/status/claims-mark.integration.test.ts",
         "src/status/claims.test.ts",
         "src/status/claims.ts",
         "src/status/hook.test.ts",
