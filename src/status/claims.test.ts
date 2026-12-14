@@ -380,6 +380,7 @@ describe('the claims section of readStatusSections', () => {
     cleanupWorktreeIdleDays: 7,
     loopWorktreeDir: '.rafa/worktrees',
     namingBranch: 'feat/{stub}',
+    store: 'sqlite',
   };
 
   /** A board with no line left, so the board section asks for nothing more. */
@@ -389,7 +390,11 @@ describe('the claims section of readStatusSections', () => {
     blocking: () => Promise.resolve(null),
   };
 
-  /** Seams over the real clone: `origin` as `remote`, the listing holding `issues`, the clock at `now`. */
+  /**
+   * Seams over the real clone: `origin` as `remote`, the listing holding
+   * `issues`, the clock at `now`, and this device's store planted as
+   * `store-a`, so no case opens or looks for an effort store.
+   */
   function seamsFor(remote: string | null, issues: readonly BoardIssue[], now: Date): StatusSeams {
     return {
       readRemote: () => remote,
@@ -397,6 +402,7 @@ describe('the claims section of readStatusSections', () => {
       board: () => BOARD,
       listing: () => () => Promise.resolve(issues),
       blockedIssues: () => Promise.resolve({ readings: [], faults: [], problem: null, unchecked: null }),
+      deviceStore: () => ({ ok: true, storeId: 'store-a', replacedIds: [], mintedAt: '2026-01-01T00:00:00.000Z' }),
       now: () => now,
       timeoutMs: 2_000,
     };
