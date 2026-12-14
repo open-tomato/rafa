@@ -1,0 +1,153 @@
+/**
+ * Sorting a parsed config document's keys, for `config.ts`: each key
+ * that names a setting, each that names none, each section that holds
+ * no mapping, and each deprecated key. Split from `config.ts` when the
+ * deprecated keys came, to keep that module under the 800-line cap of
+ * `context/source.md`; moving a name between the two is a refactor.
+ *
+ * ## Deprecated keys
+ *
+ * A setting whose key moved names the old spelling as its spec's
+ * `deprecatedKey`: `trust.authors` moved from `board.trustedAuthors`.
+ * A file giving the old key alone is read as though it gave the new
+ * one, the same value through the same reader, and the resolution
+ * carries one warning per such file naming both keys, the new one as
+ * the rename to make. A file giving both is refused naming both, by
+ * the rule that refuses one setting given twice: letting either win
+ * would be a silent choice. The rule is per file, as that one is: a
+ * project file giving `trust.authors` over a user file still giving
+ * `board.trustedAuthors` ranks as any two files do, the user file
+ * warned about. A refusal or a warning names the deprecated key as the
+ * file spells it, dotted, and so does a value its reader refuses.
+ */
+import type { ConfigSetting } from './config-schema.js';
+import type { ConfigExtra, Mapping } from './config-sections.js';
+import type { DeprecatedKey } from './section.js';
+
+import { describeValue, isMapping } from './config-sections.js';
+import {
+  activeDeprecatedKeys,
+  activeSectionPaths,
+  activeSettingByKey,
+} from './section.js';
+
+/**
+ * Every key in `mapping` as a dotted path, descending into each
+ * section that holds a mapping. A section holding anything else is
+ * yielded as itself, for the caller to judge.
+ */
+function* entriesOf(mapping: Mapping, prefix: string, sectionPaths: ReadonlySet<string>): Generator<ConfigExtra> {
+  for (const [name, value] of Object.entries(mapping)) {
+    const key = prefix === ''
+      ? name
+      : `${prefix}.${name}`;
+    if (sectionPaths.has(key) && isMapping(value)) yield* entriesOf(value, key, sectionPaths);
+    else yield { key, value };
+  }
+}
+
+/** `trust.authors` → `['trust']`; `a.b.c` → `['a', 'a.b']`; `store` → `[]`. */
+function prefixesOf(key: string): string[] {
+  const parts = key.split('.');
+  return parts.slice(1).map((_, index) => parts.slice(0, index + 1).join('.'));
+}
+
+/**
+ * The sections a document may open: every registered setting's, and
+ * every deprecated key's, so a key that moved out of a section is still
+ * found under it.
+ */
+function openableSections(deprecated: ReadonlyMap<string, DeprecatedKey>): ReadonlySet<string> {
+  return new Set([...activeSectionPaths(), ...[...deprecated.keys()].flatMap(prefixesOf)]);
+}
+
+/** A document's keys, sorted into what they are. */
+export interface SortedKeys {
+  /** The raw non-null value of each setting the document named. */
+  named: ReadonlyMap<ConfigSetting, unknown>;
+  /** Keys naming no setting and opening no section, retained. */
+  extras: readonly ConfigExtra[];
+  /** Each deprecated key the document gave, once, in the order given. */
+  deprecated: readonly string[];
+  /** The key the document first spelled each named setting with: its own, or its deprecated key. */
+  spelled: ReadonlyMap<ConfigSetting, string>;
+  /** Sections that are not mappings, and settings given twice. */
+  problems: readonly string[];
+}
+
+/**
+ * The sentence refusing a file that gives one setting under `first` and
+ * again under `second`: the deprecated key beside the one it moved to
+ * names both, and one key given twice names it once.
+ */
+function givenTwiceProblem(path: string, first: string, second: string): string {
+  if (first === second) return `${path}: ${first} is given more than once`;
+  const deprecated = activeDeprecatedKeys();
+  const old = deprecated.has(first)
+    ? first
+    : second;
+  const current = deprecated.get(old)?.movedTo ?? first;
+  return `${path}: ${old} and ${current} are both given; ${old} is the deprecated spelling of ${current}, `
+    + `so give ${current} alone`;
+}
+
+/**
+ * Sorts every key of a parsed document: each setting's raw value, by
+ * its key or its deprecated key, the unknown keys retained, the
+ * deprecated keys given, and the problems. See "Unknown keys and
+ * unusable values" in `config.ts`'s module note, and this module's.
+ *
+ * @param document - The parsed document, a mapping.
+ * @param path - The file, as the caller named it; it labels each problem.
+ * @returns The sorted keys.
+ */
+export function sortKeys(document: Mapping, path: string): SortedKeys {
+  const named = new Map<ConfigSetting, unknown>();
+  const seenAs = new Map<ConfigSetting, string>();
+  const extras: ConfigExtra[] = [];
+  const deprecated = new Set<string>();
+  const problems: string[] = [];
+  const settingByKey = activeSettingByKey();
+  const deprecatedKeys = activeDeprecatedKeys();
+  const sectionPaths = openableSections(deprecatedKeys);
+
+  for (const entry of entriesOf(document, '', sectionPaths)) {
+    const setting = settingByKey.get(entry.key) ?? deprecatedKeys.get(entry.key)?.setting;
+    if (setting !== undefined) {
+      const earlier = seenAs.get(setting);
+      if (earlier !== undefined) {
+        problems.push(givenTwiceProblem(path, earlier, entry.key));
+      } else if (entry.value !== null) {
+        named.set(setting, entry.value);
+      }
+      if (deprecatedKeys.has(entry.key)) deprecated.add(entry.key);
+      seenAs.set(setting, entry.key);
+      continue;
+    }
+
+    if (!sectionPaths.has(entry.key)) {
+      extras.push(entry);
+      continue;
+    }
+    // A section reaches here only when it holds no mapping.
+    if (entry.value !== null) {
+      const found = describeValue(entry.value);
+      problems.push(`${path}: ${entry.key} must be a mapping, found ${found}`);
+    }
+  }
+
+  return { named, extras, deprecated: [...deprecated], spelled: seenAs, problems };
+}
+
+/**
+ * The sentence an operator reads about one deprecated key a file gave,
+ * naming the key it moved to as the rename to make.
+ *
+ * @param key - The deprecated key, dotted, as the file gave it.
+ * @param path - The file that gave it.
+ * @returns One warning sentence.
+ */
+export function deprecatedKeyWarning(key: string, path: string): string {
+  const current = activeDeprecatedKeys().get(key)?.movedTo ?? key;
+  return `rafa config: ${key} in ${path} is deprecated and is read as ${current}; rename it to ${current}`;
+}

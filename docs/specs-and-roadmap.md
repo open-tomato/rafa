@@ -263,9 +263,9 @@ check first, and any failure writes no plan:
 
 1. **Who wrote it.** The issue's author must have write access to the
    repository (`admin`, `maintain` or `write`), or be listed under
-   `board.trustedAuthors` in your config. GitHub lets only the author and
-   write-holders edit an issue body, so a trusted author means a trusted
-   body. Comments are never read into a plan. A permission lookup that
+   `trust.authors` in your config (formerly `board.trustedAuthors`).
+   GitHub lets only the author and write-holders edit an issue body, so
+   a trusted author means a trusted body. Comments are never read into a plan. A permission lookup that
    fails is a refusal, not a pass. This applies to public and private
    repositories alike, and to the Roadmap issue and to rafa's own marker
    comments too, so nobody can plant a "triage result" for an agent to

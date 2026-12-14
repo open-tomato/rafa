@@ -27,8 +27,9 @@
  * before any other plan key existed, and `settingSources`.
  *
  * Four readings the spec leaves to this module, then the readings of the
- * two `loop.worktree*` keys added after it; the readings each later
- * section's spec leaves are argued in `config-schema-readings.ts`:
+ * two `loop.worktree*` keys and the move of `trust.authors` added after
+ * it; the readings each later section's spec leaves are argued in
+ * `config-schema-readings.ts`:
  *
  *   - `tracker.default`, `tracker.fallback` and `learning.adapter`
  *     accept any kind name. Whether a kind has an adapter is the adapter
@@ -53,6 +54,11 @@
  *   - `loop.worktreeSetup` defaults to null, which runs nothing; a string
  *     is kept as written, as the shell command a `--as-worktree` run
  *     runs in its worktree. It is no `CommandLineSetting`.
+ *   - `trust.authors` moved from `board.trustedAuthors` and names the
+ *     old key as its `deprecatedKey`: a file giving the old key alone is
+ *     read as the new one with a warning, and one giving both is refused
+ *     (`config-keys.ts`). It keeps its place in the order problems are
+ *     reported, ahead of the `board` settings.
  *
  * ## Defaults
  *
@@ -186,7 +192,7 @@ export type CoreSetting =
   | 'settingSources'
   | 'loopWorktreeDir'
   | 'loopWorktreeSetup'
-  | 'boardTrustedAuthors'
+  | 'trustAuthors'
   | 'boardRelationships'
   | 'boardProjectTemplate'
   | 'boardProjectNumber'
@@ -276,10 +282,11 @@ const CORE_SPECS: CoreSection['settings'] = {
   },
   loopWorktreeDir: { key: 'loop.worktreeDir', read: directory, cli: false },
   loopWorktreeSetup: { key: 'loop.worktreeSetup', read: text('a shell command'), cli: false },
-  boardTrustedAuthors: {
-    key: 'board.trustedAuthors',
+  trustAuthors: {
+    key: 'trust.authors',
     read: listOf(githubLogin, 'GitHub logins'),
     cli: false,
+    deprecatedKey: 'board.trustedAuthors',
   },
   boardRelationships: {
     key: 'board.relationships',
@@ -356,7 +363,7 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   settingSources: Object.freeze<ClaudeSettingSource[]>(['project', 'local']),
   loopWorktreeDir: join('.rafa', 'worktrees'),
   loopWorktreeSetup: null,
-  boardTrustedAuthors: Object.freeze([]),
+  trustAuthors: Object.freeze([]),
   boardRelationships: 'labels',
   boardProjectTemplate: BOARD_PROJECT_TEMPLATE_DEFAULT,
   boardProjectNumber: null,

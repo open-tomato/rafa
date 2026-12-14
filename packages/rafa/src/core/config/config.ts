@@ -57,14 +57,15 @@
  *     shapes, read through the helpers `config-sections.ts` exports.
  *     This module re-exports its types and kind lists, as it did while
  *     they sat in `config-sections.ts`.
- *   - The rules about a KEY sit in three modules. `config-schema.ts`
+ *   - The rules about a KEY sit in four modules. `config-schema.ts`
  *     declares {@link RafaConfig}'s core fields and the setting types,
  *     and exports no value. `core-section.ts` holds core's file keys,
  *     specs and defaults, and {@link CONFIG_FILE}. `section.ts` holds
  *     the registry the sections are handed to, and the setting, section
- *     and known-key indexes it reads off the registered specs. This
- *     module reads each spec, each default and every index off that
- *     registry, and names no section. `src/config-registry.ts`, outside
+ *     and known-key indexes it reads off the registered specs.
+ *     `config-keys.ts` sorts a document's keys over those indexes, the
+ *     deprecated keys among them. This module reads each spec, each
+ *     default and every index off that registry, and names no section. `src/config-registry.ts`, outside
  *     `packages/rafa/src/core/`, lists the sections and exports the merged schema,
  *     `CONFIG_DEFAULTS` and `SETTINGS` among it. The four readings the
  *     spec leaves to the reader — open tracker kinds, empty
@@ -163,6 +164,12 @@
  * one setting in both is refused: they are different YAML keys, so the
  * parser keeps both, and letting one win would be a silent choice.
  *
+ * ## Deprecated keys
+ *
+ * A setting whose key moved keeps the old spelling as its spec's
+ * `deprecatedKey`. A file giving it alone is read with a warning; a file
+ * giving it beside the new key is refused. `config-keys.ts` argues both.
+ *
  * Every key here is looked up in the `Map` and the `Set` `section.ts`
  * builds off the registered settings, never with `in` or an object
  * index; the reason is argued there.
@@ -205,12 +212,12 @@ import type {
 } from './config-schema.js';
 import type {
   ConfigExtra,
-  Mapping,
   ValueAt,
 } from './config-sections.js';
 
 import { join } from 'node:path';
 
+import { deprecatedKeyWarning, sortKeys } from './config-keys.js';
 import { originOf } from './config-origins.js';
 import {
   describeValue,
@@ -222,8 +229,6 @@ import {
   activeChecks,
   activeDefaults,
   activeKnownKeysAbove,
-  activeSectionPaths,
-  activeSettingByKey,
   activeSettings,
 } from './section.js';
 
@@ -312,6 +317,12 @@ export interface ConfigFile {
   values: ConfigLayer;
   /** Every key that names no setting and opens no section. */
   extras: readonly ConfigExtra[];
+  /**
+   * Each deprecated key the file gave, once, in the order given: read as
+   * the setting it moved to, with one warning each ("Deprecated keys" in
+   * the module note). Absent or empty for a file giving none.
+   */
+  deprecated?: readonly string[];
   /**
    * The zero-based entry that last set each setting, for a file of
    * several entries. Absent for a file of one, a YAML file, whose every
@@ -452,67 +463,6 @@ function readLayer(
 }
 
 /**
- * Every key in `mapping` as a dotted path, descending into each
- * section that holds a mapping. A section holding anything else is
- * yielded as itself, for the caller to judge.
- */
-function* entriesOf(mapping: Mapping, prefix: string): Generator<ConfigExtra> {
-  const sectionPaths = activeSectionPaths();
-  for (const [name, value] of Object.entries(mapping)) {
-    const key = prefix === ''
-      ? name
-      : `${prefix}.${name}`;
-    if (sectionPaths.has(key) && isMapping(value)) yield* entriesOf(value, key);
-    else yield { key, value };
-  }
-}
-
-/** A document's keys, sorted into what they are. */
-interface SortedKeys {
-  /** The raw non-null value of each setting the document named. */
-  named: ReadonlyMap<ConfigSetting, unknown>;
-  /** Keys naming no setting and opening no section, retained. */
-  extras: readonly ConfigExtra[];
-  /** Sections that are not mappings, and settings given twice. */
-  problems: readonly string[];
-}
-
-/** Sorts every key of a parsed document. See the module note. */
-function sortKeys(document: Mapping, path: string): SortedKeys {
-  const named = new Map<ConfigSetting, unknown>();
-  const seen = new Set<ConfigSetting>();
-  const extras: ConfigExtra[] = [];
-  const problems: string[] = [];
-  const settingByKey = activeSettingByKey();
-  const sectionPaths = activeSectionPaths();
-
-  for (const entry of entriesOf(document, '')) {
-    const setting = settingByKey.get(entry.key);
-    if (setting !== undefined) {
-      if (seen.has(setting)) {
-        problems.push(`${path}: ${entry.key} is given more than once`);
-      } else if (entry.value !== null) {
-        named.set(setting, entry.value);
-      }
-      seen.add(setting);
-      continue;
-    }
-
-    if (!sectionPaths.has(entry.key)) {
-      extras.push(entry);
-      continue;
-    }
-    // A section reaches here only when it holds no mapping.
-    if (entry.value !== null) {
-      const found = describeValue(entry.value);
-      problems.push(`${path}: ${entry.key} must be a mapping, found ${found}`);
-    }
-  }
-
-  return { named, extras, problems };
-}
-
-/**
  * A line whose leading whitespace holds a tab and whose content after it
  * is neither empty nor a comment. Such a line is a tab-indented one. Its
  * first tab follows spaces only, so no two runs share a character: a
@@ -584,15 +534,18 @@ export function readConfigDocument(parsed: unknown, path: string): ConfigFile {
   const sorted = sortKeys(document, path);
   const read = readLayer(
     (setting) => sorted.named.get(setting),
-    (setting) => ({
-      label: `${path}: ${specOf(setting).key}`,
-      key: specOf(setting).key,
-    }),
+    (setting) => {
+      const key = sorted.spelled.get(setting) ?? specOf(setting).key;
+      return { label: `${path}: ${key}`, key };
+    },
   );
   const all = [...sorted.problems, ...read.problems];
   if (all.length > 0) throw new ConfigError(all);
 
-  return { path, values: read.layer, extras: [...sorted.extras, ...read.extras] };
+  const extras = [...sorted.extras, ...read.extras];
+  return sorted.deprecated.length === 0
+    ? { path, values: read.layer, extras }
+    : { path, values: read.layer, extras, deprecated: sorted.deprecated };
 }
 
 /**
@@ -707,8 +660,9 @@ function unknownKeyWarning(key: string, path: string): string {
  * file that answered it ({@link originOf}), the highest one naming a map
  * setting, so the two user files, both reporting `user`, name their own.
  *
- * Pure. Warnings come back as data — one per unknown key any file
- * retained, from the bottom layer up — and are never printed here. A command-line value no
+ * Pure. Warnings come back as data — one per deprecated key and one per
+ * unknown key any file gave, from the bottom layer up — and are never
+ * printed here. A command-line value no
  * setting accepts throws a {@link ConfigError} naming every one, and
  * is never downgraded to the file's value: an operator who mistyped a
  * flag asked for something, and running on something else is the
@@ -763,6 +717,7 @@ export function resolveConfig(layers: ConfigLayers = {}): ResolvedConfig {
   if (checkProblems.length > 0) throw new ConfigError(checkProblems);
   const rafaLoaded = ranked.find(([setting]) => setting === 'tiersRafa')?.[1].value !== 'off';
   const warnings = [...files].reverse().flatMap(({ layer }) => [
+    ...(layer.deprecated ?? []).map((key) => deprecatedKeyWarning(key, layer.path)),
     ...layer.extras.map((extra) => unknownKeyWarning(extra.key, layer.path)),
     ...(rafaLoaded
       ? []

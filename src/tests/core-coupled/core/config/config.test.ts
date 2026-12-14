@@ -127,7 +127,7 @@ const USER_MODULE_PATH = '/home/someone/.rafa/rafa.config.ts';
 
 /** The known-keys tail of a warning about a top-level unknown key. */
 const KNOWN = '(known keys: version, store, effort, hub, plan, specs, tracker, learning, '
-  + 'output, prerequisites, tracking, modules, allowList, loop, pr, board, '
+  + 'output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, '
   + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)';
 
 /** Every setting, in the order `CONFIG_DEFAULTS` holds them. */
@@ -173,7 +173,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'prBase',
   'prResolveBudget',
   'prVersionCollision',
-  'boardTrustedAuthors',
+  'trustAuthors',
   'boardRelationships',
   'boardProjectTemplate',
   'boardProjectNumber',
@@ -297,7 +297,7 @@ const DEFAULTS: RafaConfig = {
   prBase: null,
   prResolveBudget: 2,
   prVersionCollision: 'report',
-  boardTrustedAuthors: [],
+  trustAuthors: [],
   boardRelationships: 'labels',
   boardProjectTemplate: 'https://github.com/orgs/open-tomato/projects/6',
   boardProjectNumber: null,
@@ -456,8 +456,9 @@ const FULL = [
   '  base: trunk',
   '  resolveBudget: 0.5',
   '  versionCollision: refuse',
+  'trust:',
+  '  authors: ["dependabot[bot]"]',
   'board:',
-  '  trustedAuthors: ["dependabot[bot]"]',
   '  relationships: native',
   '  project:',
   '    template: https://github.com/orgs/acme/projects/2',
@@ -632,7 +633,7 @@ const FULL_VALUES: RafaConfig = {
   prBase: 'trunk',
   prResolveBudget: 0.5,
   prVersionCollision: 'refuse',
-  boardTrustedAuthors: ['dependabot[bot]'],
+  trustAuthors: ['dependabot[bot]'],
   boardRelationships: 'native',
   boardProjectTemplate: 'https://github.com/orgs/acme/projects/2',
   boardProjectNumber: 6,
@@ -1162,9 +1163,9 @@ describe('parseConfigText', () => {
         'pr:\n  versionCollision: ask', 'prVersionCollision', 'ask',
       ],
       [
-        'board.trustedAuthors', 'board:\n  trustedAuthors: [octo cat]',
-        'board.trustedAuthors[0] is "octo cat", expected a GitHub login',
-        'board:\n  trustedAuthors: [octocat]', 'boardTrustedAuthors', ['octocat'],
+        'trust.authors', 'trust:\n  authors: [octo cat]',
+        'trust.authors[0] is "octo cat", expected a GitHub login',
+        'trust:\n  authors: [octocat]', 'trustAuthors', ['octocat'],
       ],
       [
         'board.relationships', 'board:\n  relationships: sub-issues',

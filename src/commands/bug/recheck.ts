@@ -34,7 +34,7 @@
  * with nothing run; and only then `recheckBug` (`./recheck-run.ts`).
  *
  * What this command hands it: the tracker; a lazy `ghBoardTrust` over
- * `gh`, `board.trustedAuthors` and the checkout's repository label; the
+ * `gh`, `trust.authors` and the checkout's repository label; the
  * checkout (`checkoutOf` over the git of the directory rafa runs in);
  * `process.env` and the secrets `namedSecrets` names in it;
  * `bugs.recheck.runs`; `bugs.recheck.timeoutSeconds` in milliseconds;
@@ -259,7 +259,7 @@ export async function runRecheck(context: RafaContext, seams: RecheckSeams): Pro
   const gh = seams.gh ?? createGhRunner({ cwd: project.root });
   let board: BoardTrust | undefined;
   const trust = (): BoardTrust => {
-    board ??= ghBoardTrust({ gh, trustedAuthors: config.boardTrustedAuthors, repo: boardRepoLabel(git) });
+    board ??= ghBoardTrust({ gh, trustedAuthors: config.trustAuthors, repo: boardRepoLabel(git) });
     return board;
   };
 
@@ -310,7 +310,7 @@ export function createRecheckCommand(seams: RecheckSeams = DEFAULT_ISSUE_SEAMS):
       + 'text. A file outside the checkout is `manual`, a file not there `stale`. A first run that fails is '
       + '`reproduces`; one that passes is followed by `bugs.recheck.runs` more, each under '
       + '`bugs.recheck.timeoutSeconds`, and all passing is `gone`, some failing `flaky`. On any tracker but '
-      + '`local`, only a bug opened by a trusted author runs: an author outside `board.trustedAuthors` with no '
+      + '`local`, only a bug opened by a trusted author runs: an author outside `trust.authors` with no '
       + 'write access is `skipped`. The test runs with every named secret left out of its environment. '
       + 'A chain that fell back from `tracker.default` exits 1 before reading any bug. `--comment` posts the '
       + 'verdict on every `gone` and `flaky` bug, redacted, and closes none. With `--output=json` the report is '

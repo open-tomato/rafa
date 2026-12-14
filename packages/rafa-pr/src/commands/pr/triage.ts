@@ -101,7 +101,7 @@
  * the prompt under it is handed to a session — and on a public
  * repository anyone at all can write one. So it is read through
  * `./triage-trust.ts`: the newest marker comment whose AUTHOR holds
- * write access, or is listed in `board.trustedAuthors`. One from
+ * write access, or is listed in `trust.authors`. One from
  * anybody else is passed over, reported on the reading
  * ({@link TriageReading.ignored}) and printed by the report, and
  * nothing in it is read. A permission lookup that FAILED is untrusted

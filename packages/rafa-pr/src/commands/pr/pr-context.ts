@@ -227,7 +227,7 @@ export interface PrContext {
   readonly cleanupKeep: readonly string[];
   /** `pr.resolveBudget`, the US dollars each `pr triage --resolve` session is capped at. */
   readonly resolveBudget: number;
-  /** `board.trustedAuthors`: the logins board text is trusted from without a permission lookup. */
+  /** `trust.authors`: the logins board text is trusted from without a permission lookup. */
   readonly trustedAuthors: readonly string[];
   /** `roadmap.issue`, or null when nobody named one, as `pr merge` ticks it. */
   readonly roadmapIssue: number | null;
@@ -269,7 +269,7 @@ type PrConfig = Pick<
   | 'prBase'
   | 'cleanupKeep'
   | 'prResolveBudget'
-  | 'boardTrustedAuthors'
+  | 'trustAuthors'
   | 'roadmapIssue'
   | 'boardRelationships'
   | 'planDir'
@@ -334,7 +334,7 @@ export async function openPrContext(context: RafaContext, seams: PrSeams = DEFAU
     base: config.prBase,
     cleanupKeep: config.cleanupKeep,
     resolveBudget: config.prResolveBudget,
-    trustedAuthors: config.boardTrustedAuthors,
+    trustedAuthors: config.trustAuthors,
     roadmapIssue: config.roadmapIssue,
     relationships: config.boardRelationships,
     planDir: config.planDir,

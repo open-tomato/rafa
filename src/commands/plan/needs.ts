@@ -396,7 +396,7 @@ async function routedSpec(
     repoRoot: project.root,
     specsDir: config.specsDir,
     roadmapIssue: config.roadmapIssue,
-    trustedAuthors: config.boardTrustedAuthors,
+    trustedAuthors: config.trustAuthors,
     readRules: stretchRulesReader(context.env, project.root),
   }, {
     makeReadyOffer: () => null,

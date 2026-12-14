@@ -3934,8 +3934,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 215,
-        "test": 159,
+        "source": 216,
+        "test": 160,
         "testSupport": 9
       },
       "files": [
@@ -4024,6 +4024,8 @@
         "packages/rafa/src/core/config/branch-template.ts",
         "packages/rafa/src/core/config/config-items.test.ts",
         "packages/rafa/src/core/config/config-items.ts",
+        "packages/rafa/src/core/config/config-keys.test.ts",
+        "packages/rafa/src/core/config/config-keys.ts",
         "packages/rafa/src/core/config/config-load-module.ts",
         "packages/rafa/src/core/config/config-load.ts",
         "packages/rafa/src/core/config/config-origins.test.ts",
@@ -4324,7 +4326,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 383
+        "packages/rafa/": 385
       },
       "folders": [
         "packages/rafa/"

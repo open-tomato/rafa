@@ -23,7 +23,7 @@
  * The one place that reading meets a caller for real is inside
  * `resolvePlanSpec`'s own route, and never a bare call to
  * `inspectRoadmapIssue`, and never either `triage-trust.ts` function at
- * all. So a caller that stopped reading `board.trustedAuthors`, or
+ * all. So a caller that stopped reading `trust.authors`, or
  * whose refusal sentence drifted from another's, could leave every file
  * above green and still be wrong the moment a login's answer comes back
  * through the parsing this file drives for real.
@@ -43,7 +43,7 @@
  *    "has no write access" — the clause `trustRefusalClause` and
  *    `ignoredCommentMessage` share, so a caller that ever merged the
  *    two reasons would be caught here at every site at once.
- *  - a login in `board.trustedAuthors` PASSES WITH NO PERMISSION LOOKUP
+ *  - a login in `trust.authors` PASSES WITH NO PERMISSION LOOKUP
  *    SPENT: `gh` is planted with no permission answer for it at all, so
  *    a site that asked anyway would hit the very 404 the failed-lookup
  *    scenario reads on purpose, and the one assertion at the end reads
@@ -281,7 +281,7 @@ describe('the trust check, across every site it refuses through', () => {
     expect(resolveRefusal.message).not.toContain('has no write access to');
   });
 
-  it('passes a login in board.trustedAuthors at every site, spending no permission lookup anywhere', async () => {
+  it('passes a login in trust.authors at every site, spending no permission lookup anywhere', async () => {
     const author = 'rafa-bot';
     // No permission planted for it at all: a site that asked anyway
     // would read the 404 the case above reads on purpose, and refuse.

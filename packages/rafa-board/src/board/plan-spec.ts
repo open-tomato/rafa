@@ -45,7 +45,7 @@
  *
  *  0. the author's TRUST (`./trust.ts`): whether the login that opened
  *     the issue holds write access to the repository, or is listed in
- *     `board.trustedAuthors`. A failed lookup is a refusal too;
+ *     `trust.authors`. A failed lookup is a refusal too;
  *  1. the `spec:ready` label (`./readiness.ts`), a person's decision.
  *     An issue carrying none is OFFERED `issue ready` when the run
  *     was handed an offer to make ({@link PlanSpecOptions.offerReady}),
@@ -80,7 +80,7 @@
  * `gh api repos/{owner}/{repo}/collaborators/<login>/permission` per
  * LOGIN a run checks, spent before the free checks rather than after,
  * so an unlabelled issue now costs a lookup it did not cost before. A
- * login in `board.trustedAuthors` spends none (`./trust.ts`), and
+ * login in `trust.authors` spends none (`./trust.ts`), and
  * `--spec` spends none because it reads no issue.
  *
  * The check needs a login, and the read carries one:
@@ -452,7 +452,7 @@ export interface PlanSpecOptions {
   readonly specsDir: string;
   /** `roadmap.issue` as config resolved it, or null for the default board `resolveDefaultBoard` ranks. */
   readonly roadmapIssue: number | null;
-  /** `board.trustedAuthors` as config resolved it; check 0's allow-list. */
+  /** `trust.authors` as config resolved it; check 0's allow-list. */
   readonly trustedAuthors: readonly string[];
   /** `board.relationships` as config resolved it, which `--next` walks in; `labels` when left out. See the module note. */
   readonly relationships?: BoardRelationshipMode;

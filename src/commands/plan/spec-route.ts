@@ -170,7 +170,7 @@ export interface SpecRouteOptions {
   readonly specsDir: string;
   /** `roadmap.issue` as config resolved it, or null for the titled issue. */
   readonly roadmapIssue: number | null;
-  /** `board.trustedAuthors` as config resolved it; check 0's allow-list. */
+  /** `trust.authors` as config resolved it; check 0's allow-list. */
   readonly trustedAuthors: readonly string[];
   /** `board.relationships` as config resolved it, which `--next` walks in; `labels` when left out. */
   readonly relationships?: BoardRelationshipMode;

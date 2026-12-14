@@ -125,9 +125,10 @@ export interface RafaConfig {
   loopWorktreeSetup: string | null;
   /**
    * The logins trusted with board text besides the repository's own
-   * write-holders. `board.trustedAuthors`.
+   * write-holders. `trust.authors`, read from the deprecated
+   * `board.trustedAuthors` when a file gives that key alone.
    */
-  boardTrustedAuthors: readonly string[];
+  trustAuthors: readonly string[];
   /**
    * Where the board's epics and blockers are read and written: `labels`
    * (`epic:` labels, `spec:blocked` and `Blocked by:` lines) or `native`
@@ -257,4 +258,11 @@ export interface SettingSpec<K extends ConfigSetting> {
    * value replaces a lower layer's whole.
    */
   map?: true;
+  /**
+   * The key this setting was spelled with before it moved, still read as
+   * the same setting: a file giving it alone is read with one warning
+   * naming {@link key}, and a file giving it beside {@link key} is
+   * refused naming both (`config.ts`, "Deprecated keys").
+   */
+  deprecatedKey?: string;
 }

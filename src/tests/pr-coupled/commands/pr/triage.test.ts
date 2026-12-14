@@ -52,7 +52,7 @@
  * refused, lookup failure refused, allow-list honoured, a planted
  * outsider triage comment ignored and reported" — are measured through
  * this command too: a login the fake has never heard of is a failed
- * lookup rather than `read`, and `board.trustedAuthors` is read off the
+ * lookup rather than `read`, and `trust.authors` is read off the
  * project config this file plants, not handed over as a literal, so the
  * allow-list case measures the actual config wiring
  * (`packages/rafa-pr/src/commands/pr/pr-context.ts`) and not only `board/trust.ts`
@@ -579,11 +579,11 @@ describe('who the stored comment is read from', () => {
       .toEqual(['octocat', FAKE_COMMENT_AUTHOR]);
   });
 
-  it('honours board.trustedAuthors read off the project config, spending no lookup on it', async () => {
+  it('honours trust.authors read off the project config, spending no lookup on it', async () => {
     const fake = plantedFake([RED_41]);
     const head = fake.pull(41)?.headRefOid ?? '';
     fake.update(41, (pull) => ({ ...pull, comments: [plantedTriage('rafa-bot', head)] }));
-    const config = `${GH_CONFIG}board:\n  trustedAuthors: [rafa-bot]\n`;
+    const config = `${GH_CONFIG}trust:\n  authors: [rafa-bot]\n`;
 
     const outcome = await ran(caseSeams(fake).seams, freshProject(config), ['41']);
 

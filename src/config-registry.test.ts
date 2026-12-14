@@ -160,7 +160,7 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['prBase', 'pr.base'],
   ['prResolveBudget', 'pr.resolveBudget'],
   ['prVersionCollision', 'pr.versionCollision'],
-  ['boardTrustedAuthors', 'board.trustedAuthors'],
+  ['trustAuthors', 'trust.authors'],
   ['boardRelationships', 'board.relationships'],
   ['boardProjectTemplate', 'board.project.template'],
   ['boardProjectNumber', 'board.project.number'],
@@ -258,6 +258,7 @@ const TOP = [
   'allowList',
   'loop',
   'pr',
+  'trust',
   'board',
   'roadmap',
   'claims',
@@ -653,6 +654,7 @@ describe('SECTIONS', () => {
       'triage',
       'triage.similarity',
       'triage.similarity.weights',
+      'trust',
     ]);
     expect(SECTIONS.has('modules')).toBe(false);
   });

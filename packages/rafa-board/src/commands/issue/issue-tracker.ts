@@ -9,7 +9,7 @@
  * alone, and `issue ready` takes it beside the project the dispatcher
  * resolved ({@link issueProject}) and the config reader
  * ({@link issueSubjectConfig}), which is where its
- * `board.trustedAuthors` comes from.
+ * `trust.authors` comes from.
  *
  * ## The tracker, through the chain
  *
@@ -238,7 +238,7 @@ export function issueProject(context: Pick<RafaContext, 'project'>): ProjectFoun
  * The whole config and not the chain's two settings, because the
  * subject's actions read different keys off it: the five tracker
  * actions take `tracker.default` and `tracker.fallback`, and
- * `./ready.ts` takes `board.trustedAuthors`. One reader is what keeps
+ * `./ready.ts` takes `trust.authors`. One reader is what keeps
  * the refusal spelled once for the subject.
  */
 export async function issueSubjectConfig(project: ProjectFound, warn: (message: string) => void): Promise<RafaConfig> {

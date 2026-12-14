@@ -4,7 +4,7 @@
  * `--resolve` refuses to act on when its author is not.
  *
  * `packages/rafa-board/src/board/trust.ts` answers WHETHER a login is trusted — the one
- * permission reading, the `board.trustedAuthors` allow-list, and the
+ * permission reading, the `trust.authors` allow-list, and the
  * failed lookup that is a refusal rather than a pass. This module is
  * what the triage command DOES with that answer, which the PR commands
  * spec spells differently for each of its two readings:
@@ -16,7 +16,7 @@
  *   - A pull request `--resolve` would act on is REFUSED when its
  *     author is untrusted, with exit 2 — `TRUST_REFUSAL_EXIT`, the
  *     spec's own code — and `trustRefusalMessage`'s sentence, unless
- *     the author is listed in `board.trustedAuthors` or is a known bump
+ *     the author is listed in `trust.authors` or is a known bump
  *     bot ({@link DEPENDENCY_BUMP_AUTHORS}, which is `dependabot[bot]`
  *     today).
  *
@@ -92,7 +92,7 @@ const PULL_URL = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+/;
 export interface TriageTrust {
   /** The permission lookup; {@link ghPermissionsIn} makes the `gh` one. */
   readonly permissions: Permissions;
-  /** `board.trustedAuthors`: the logins trusted without a lookup. */
+  /** `trust.authors`: the logins trusted without a lookup. */
   readonly trustedAuthors: readonly string[];
   /** What a sentence calls the repository; see {@link repoLabel}. */
   readonly repo: string;
@@ -206,7 +206,7 @@ export async function readTrustedTriageComment(
  * `CommandExit(2, trustRefusalMessage)` when its author is trusted with
  * nothing.
  *
- * The known bump bots are allowed alongside `board.trustedAuthors`,
+ * The known bump bots are allowed alongside `trust.authors`,
  * which is the spec's rule: a dependabot pull request is exactly the
  * one `--resolve` exists for, and the bot holds no write access to
  * report.

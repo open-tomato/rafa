@@ -61,7 +61,7 @@ afterAll(() => {
 /** How long a case may take: a handful of sequential local `gh` and `git` reads, none of them network. */
 const RUN_TIMEOUT = { timeout: 30_000 };
 
-/** The login every planted issue is authored by, and the one `board.trustedAuthors` names. */
+/** The login every planted issue is authored by, and the one `trust.authors` names. */
 const AUTHOR_LOGIN = 'octocat';
 
 /** Board Alpha, the default board (the lowest-numbered open `type:roadmap` one), and its `horizon:now` epic. */
@@ -160,7 +160,7 @@ function writeGhStub(scratch: ScratchRepo, issues: readonly object[]): void {
 
 /** The project config every fixture shares: `gh`, `main` as base, `octocat` trusted. */
 function configText(): string {
-  return `${projectConfigText()}pr:\n  provider: gh\n  base: main\nboard:\n  trustedAuthors:\n    - ${AUTHOR_LOGIN}\n`;
+  return `${projectConfigText()}pr:\n  provider: gh\n  base: main\ntrust:\n  authors:\n    - ${AUTHOR_LOGIN}\n`;
 }
 
 /** One scratch repository, planted, committed and pushed, its `gh` stand-in serving `issues`. */

@@ -608,9 +608,12 @@ first issue a run reads, so `--spec=<file>` spends no `git` for it.
 
 The issue's AUTHOR must hold `admin`, `maintain` or `write` on the
 repository (`gh api repos/{owner}/{repo}/collaborators/{login}/permission`),
-or be listed in `board.trustedAuthors` in config. GitHub lets only the
+or be listed in `trust.authors` in config. GitHub lets only the
 author and write-holders edit an issue body, so a trusted author means a
-trusted body; comments are never read into a plan. Refusal: "issue #<n> was
+trusted body; comments are never read into a plan. The key was
+`board.trustedAuthors`: a config file giving that key alone is still read
+as `trust.authors`, with one warning naming the rename, and a file giving
+both keys is refused naming both. Refusal: "issue #<n> was
 opened by <login>, who has no write access to <repo>; a member must open the
 spec", exit 2, before the body is read any further or snapshotted. A failed
 permission lookup is a refusal, never a pass. Applied on every repository,
@@ -638,8 +641,8 @@ the session check 3 is part of, so a refusal from it spends no session:
 0. Trust (section above): the issue's author must hold write access or be
    listed, checked before the body is read any further or snapshotted. It
    costs one `gh api` per LOGIN a run checks, spent ahead of the free
-   checks, and none at all for a login in `board.trustedAuthors`. A
-   `--next` run checks two authors, the roadmap's and the picked line's,
+   checks, and none at all for a login in `trust.authors`. A `--next`
+   run checks two authors, the roadmap's and the picked line's,
    and the lookup is memoised for the length of one resolution, so one
    person who opened both costs one call.
 1. Label (a person's decision): the issue carries `spec:ready`. Without it:

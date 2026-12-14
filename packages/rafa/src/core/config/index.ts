@@ -120,7 +120,7 @@
  * section, the routing defaults, the item readers, `config.ts`'s two
  * document readers the loader reads a scope through, and the section
  * registry with its key indexes (`CORE_SECTION`, `moduleSource`, `registerConfigSections`,
- * `activeSettingByKey` and thirty-three more), which `src/index.test.ts`
+ * `activeSettingByKey` and thirty-four more), which `src/index.test.ts`
  * spells under `CONFIG_BARREL_ONLY`. Its `CONFIG_DEFAULTS` is
  * `src/config-registry.ts`'s.
  *
@@ -150,6 +150,7 @@ export type {
   ConfigSection,
   ConfigSectionRegistry,
   ConfigTemplateHook,
+  DeprecatedKey,
   SettingsRecord,
 } from './section.js';
 export type {
@@ -181,6 +182,7 @@ export {
   activeConfigLoadHook,
   activeConfigTemplateHook,
   activeDefaults,
+  activeDeprecatedKeys,
   activeKnownKeysAbove,
   activeSectionPaths,
   activeSections,

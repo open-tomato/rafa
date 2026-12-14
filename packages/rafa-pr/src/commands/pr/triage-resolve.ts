@@ -154,7 +154,7 @@
  * (`./triage-trust.ts`): a pull request whose author holds no write
  * access is refused with exit {@link RESOLVE_REFUSE_EXIT} and
  * `trustRefusalMessage`'s sentence, unless the author is listed in
- * `board.trustedAuthors` or is a known bump bot. A resolve run checks
+ * `trust.authors` or is a known bump bot. A resolve run checks
  * out that pull request's branch into a worktree and hands a session a
  * plan over it, so the branch's content is board text in the strongest
  * sense the spec has, and the check comes before the worktree, the plan

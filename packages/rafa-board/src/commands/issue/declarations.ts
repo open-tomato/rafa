@@ -535,7 +535,7 @@ export const ISSUE_EDIT_DECLARATION: CommandDeclaration = Object.freeze<CommandD
   summary: 'append a dated update to an issue body, or replace its body or title, after four gates',
   description: 'Edits one issue on the tracker the chain lands on, after four gates weighed in order, the first'
     + ' refusal ending the run with nothing written and exit code 2: the account editing must have write'
-    + ' access or be in board.trustedAuthors; so must the issue\'s author; the text added must leak nothing,'
+    + ' access or be in trust.authors; so must the issue\'s author; the text added must leak nothing,'
     + ' and a complete spec must stay complete; and the issue must be open, its labels and saved spec copies'
     + ' allowing the edit. An append (`--append-file` or `--append`, with `--reason`) adds a block'
     + ' `**Updated <YYYY-MM-DD>, <reason>:**` below the body, leaving the original part byte for byte; the'

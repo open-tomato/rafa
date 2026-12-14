@@ -74,7 +74,7 @@ afterAll(() => {
 /** How long the probe may take: several sequential local `gh` and `git` reads, and one plan write, none of them network. */
 const RUN_TIMEOUT = { timeout: 30_000 };
 
-/** The login every planted issue is authored by, and the one `board.trustedAuthors` names. */
+/** The login every planted issue is authored by, and the one `trust.authors` names. */
 const AUTHOR_LOGIN = 'octocat';
 
 /** Board Alpha, the default board, and its `horizon:now` epic. */
@@ -350,7 +350,7 @@ interface LoopScratch {
 
 function plantScratch(): LoopScratch {
   const scratch = plantScratchRepo(tempBase, { project: false });
-  plantProjectConfig(scratch.repo, `${projectConfigText()}pr:\n  provider: gh\n  base: main\nboard:\n  trustedAuthors:\n    - ${AUTHOR_LOGIN}\n`);
+  plantProjectConfig(scratch.repo, `${projectConfigText()}pr:\n  provider: gh\n  base: main\ntrust:\n  authors:\n    - ${AUTHOR_LOGIN}\n`);
   gitSetup(scratch);
   plantHomePosition(scratch);
   const prlistFile = join(dirname(scratch.repo), 'data', 'prlist.json');

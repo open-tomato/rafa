@@ -249,7 +249,7 @@ describe('the question and the two readings it follows', () => {
     });
 
     expect(looked).toBe(`#57 was opened by maintainer, who has write access to ${REPO}`);
-    expect(listed).toBe('#57 was opened by dependabot[bot], listed in board.trustedAuthors');
+    expect(listed).toBe('#57 was opened by dependabot[bot], listed in trust.authors');
   });
 
   it('refuses to spell a pass for a reading that is no pass', () => {
@@ -421,7 +421,7 @@ describe('the author check, which runs first', () => {
     expect(passed).toMatchObject({
       status: 'unasked',
       trustedBy: 'allow-list',
-      trust: '#57 was opened by dependabot[bot], listed in board.trustedAuthors',
+      trust: '#57 was opened by dependabot[bot], listed in trust.authors',
     });
     expect(unlisted.lookups()).toEqual(['dependabot[bot]']);
     expect(exit.exitCode).toBe(2);

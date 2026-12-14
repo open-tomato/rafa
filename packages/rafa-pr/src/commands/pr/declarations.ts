@@ -514,7 +514,7 @@ export const PR_TRIAGE_DECLARATION: CommandDeclaration = Object.freeze<CommandDe
     + ' into a release fragment and setting the version file and the changelog back to the merge base\'s in one'
     + ' commit it pushes to the branch, and exits 3 when the conversion or the push is refused.'
     + ' It reads the triage comment only from an author holding write'
-    + ' access to the repository or listed in `board.trustedAuthors`, and ignores and reports one written by'
+    + ' access to the repository or listed in `trust.authors`, and ignores and reports one written by'
     + ' anybody else. A cross-repository pull request, more than one candidate, and under `--resolve` a pull'
     + ' request whose author is neither trusted nor a known dependency-bump bot, are refused with exit code 2;'
     + ' under `--resolve` a head carrying a `rafa.config.ts` or `rafa.config.mjs` that `origin/<base>` does not hold'

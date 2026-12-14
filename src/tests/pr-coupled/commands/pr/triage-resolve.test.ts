@@ -70,7 +70,7 @@
  * remaining legs from `.specs/rafa-20-pr-commands.md`'s "write-holder
  * passes, outsider refused, lookup failure refused, allow-list
  * honoured": a login the fake has planted no permission for is a
- * failed lookup rather than `read`, and `board.trustedAuthors` is read
+ * failed lookup rather than `read`, and `trust.authors` is read
  * off the project config this file plants — not handed over as a
  * literal — so that case measures the config wiring
  * (`packages/rafa-pr/src/commands/pr/pr-context.ts`) reaching this command, and not only
@@ -708,13 +708,13 @@ describe('what --resolve does not run', () => {
     expect(gitLines(outcome.git, 'worktree')).toEqual([]);
   });
 
-  it('runs for an author board.trustedAuthors names, read off the project config, with no lookup spent', async () => {
+  it('runs for an author trust.authors names, read off the project config, with no lookup spent', async () => {
     const outcome = await resolved({
       seeds: [{ ...CONFLICTED_41, author: { login: 'stranger', isBot: false, name: 'A Stranger' } }],
       trusted: [FAKE_COMMENT_AUTHOR],
       // Nothing is planted for `stranger`: only the config allow-list
       // can trust this author, so a lookup spent on it would 404.
-      config: `${GH_CONFIG}board:\n  trustedAuthors: [stranger]\n`,
+      config: `${GH_CONFIG}trust:\n  authors: [stranger]\n`,
       attempt: fixesIt,
     });
 

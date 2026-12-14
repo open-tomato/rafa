@@ -147,7 +147,7 @@
  *
  * ## The allow-list
  *
- * `board.trustedAuthors` is asked FIRST, and a hit spends no lookup. It
+ * `trust.authors` is asked FIRST, and a hit spends no lookup. It
  * exists for the author a permission lookup cannot speak for: a bot
  * account, or a maintainer whose access is held through an organisation
  * the endpoint does not report. Matching is case-insensitive, because
@@ -297,7 +297,7 @@ export interface AuthorTrustOptions {
   readonly login: string;
   /** The permission lookup; {@link createGhPermissions} makes the `gh` one. */
   readonly permissions: Permissions;
-  /** `board.trustedAuthors`: the logins trusted without a lookup. */
+  /** `trust.authors`: the logins trusted without a lookup. */
   readonly trustedAuthors: readonly string[];
 }
 
@@ -323,7 +323,7 @@ export interface GhPermissionsOptions {
 export interface BoardTrust {
   /** The permission lookup; {@link ghBoardTrust} makes the `gh` one. */
   readonly permissions: Permissions;
-  /** `board.trustedAuthors`: the logins trusted without a lookup. */
+  /** `trust.authors`: the logins trusted without a lookup. */
   readonly trustedAuthors: readonly string[];
   /** What a refusal calls the repository: `owner/name`. */
   readonly repo: string;
@@ -333,7 +333,7 @@ export interface BoardTrust {
 export interface GhBoardTrustOptions {
   /** Runs the one `gh api` command a lookup sends. */
   readonly gh: GhRunner;
-  /** `board.trustedAuthors` as the configuration resolved it. */
+  /** `trust.authors` as the configuration resolved it. */
   readonly trustedAuthors: readonly string[];
   /** What a refusal calls the repository: `owner/name`. */
   readonly repo: string;

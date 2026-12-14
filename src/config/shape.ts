@@ -138,10 +138,14 @@ export interface BoardProjectShape extends BoardProjectLimitsShape {
   readonly number: number;
 }
 
+/** The `trust` namespace, core's: who board text is trusted from. */
+export interface TrustShape {
+  /** `trust.authors`: the GitHub logins whose board items are read without a prompt. */
+  readonly authors: readonly string[];
+}
+
 /** The `board` namespace, core's, with the shared {@link BoardProjectShape} under `project`. */
 export interface BoardShape {
-  /** `board.trustedAuthors`: the GitHub logins whose board items are read without a prompt. */
-  readonly trustedAuthors: readonly string[];
   /** `board.relationships`: how a parent and its children are linked. */
   readonly relationships: BoardRelationshipMode;
   /** The `board.project` keys. */
@@ -232,6 +236,8 @@ export interface ConfigShape extends
   readonly allowList: readonly string[];
   /** The `loop` keys. */
   readonly loop: LoopShape;
+  /** The `trust` keys. */
+  readonly trust: TrustShape;
   /** The `board` keys. */
   readonly board: BoardShape;
   /** The `roadmap` keys. */

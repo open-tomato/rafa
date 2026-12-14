@@ -153,7 +153,7 @@ describe('the marker comment a triage may read', () => {
     expect(found.ignored[0]?.reason).toContain('octocat is not a user (HTTP 404)');
   });
 
-  it('honours board.trustedAuthors, case-folded, and spends no lookup on a listed author', async () => {
+  it('honours trust.authors, case-folded, and spends no lookup on a listed author', async () => {
     const { trust, asked } = trustWith({}, ['Rafa-Bot']);
 
     const found = await readTrustedTriageComment([comment('1', 'rafa-bot')], trust);

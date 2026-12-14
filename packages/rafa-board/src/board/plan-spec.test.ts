@@ -524,7 +524,7 @@ describe('the spec an issue is planned from', () => {
     expect(existsSync(join(root, snapshotAt(20)))).toBe(false);
   });
 
-  it('spends no permission lookup on a login board.trustedAuthors names', async () => {
+  it('spends no permission lookup on a login trust.authors names', async () => {
     const board = plantedGh([issueOf(20, { author: 'rafa-bot' })], {});
     const git = plantedGit();
 
@@ -728,7 +728,7 @@ describe('the spec the roadmap picks', () => {
     expect(existsSync(join(root, snapshotAt(20)))).toBe(false);
   });
 
-  it('spends no lookup on a roadmap board.trustedAuthors names, and none on the line it opened', async () => {
+  it('spends no lookup on a roadmap trust.authors names, and none on the line it opened', async () => {
     const board = plantedGh([
       issueOf(ROADMAP, { body: ROADMAP_BODY, labels: [], author: 'rafa-bot' }),
       issueOf(17, { state: 'CLOSED' }),
