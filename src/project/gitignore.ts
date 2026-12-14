@@ -24,15 +24,16 @@
  *     `!.rafa/plans/` for the flags set, in that order.
  *   - `tracking.all`, whatever the other two say: `!/.rafa/`,
  *     `.rafa/triage/private/`, `.rafa/tracking.digest`,
- *     `.rafa/position.json`, `.rafa/hop.json` and `.rafa/cache/`.
+ *     `.rafa/position.json`, `.rafa/hop.json`, `.rafa/cache/` and
+ *     `.rafa/config.local.yaml`.
  *
  * `.rafa/*` ignores every entry of `.rafa/` but not the directory
  * itself, so a `!` line after it re-includes one sub-path. The store
  * (`.rafa/effort/`), `runs/` and the private triage directory
  * therefore stay ignored under either individual flag with no line of
- * their own, and the config file and `instincts/` with them.
+ * their own, and the config files and `instincts/` with them.
  *
- * `tracking.all` keeps five paths ignored. The private triage directory
+ * `tracking.all` keeps six paths ignored. The private triage directory
  * holds security bugs, which the phase 1 plan keeps out of reach of
  * every tracking flag, and the notice does not name them. The digest
  * file is this checkout's record of the notice (below): tracked, it
@@ -46,7 +47,12 @@
  * directory holds what rafa read from GitHub and from `ts-symbols` to
  * spare the next command the reading (`packages/rafa-board/src/board/board-cache.ts`,
  * `packages/rafa-board/src/refs/outline-cache.ts`): tracked, every read would be a diff, and
- * a clone would start from another checkout's reading. A block
+ * a clone would start from another checkout's reading. The private
+ * config file (`PRIVATE_CONFIG_FILE`, `core/config/core-section.ts`)
+ * holds `trust.linkHosts.private`, hosts no tracked file may name:
+ * tracked, a homelab's hosts would be published with the repository,
+ * and the config load reads them from that file on the promise that it
+ * is ignored. A block
  * written before one of those lines existed is rewritten with it on the next
  * {@link writeTrackingGitignore}, as any stale block is.
  *
@@ -158,6 +164,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 
+import { PRIVATE_CONFIG_FILE } from '@open-tomato/rafa/core/config';
 import { describeValue, messageOf } from '@open-tomato/rafa/core/config/sections';
 import { activeOutput } from '@open-tomato/rafa/core/output';
 import { HOP_FILE } from '@open-tomato/rafa/next/hop-record';
@@ -255,6 +262,7 @@ export function trackingEntry(flags: TrackingFlags): readonly string[] {
       `${SCOPE_DIR}/${POSITION_FILE}`,
       `${SCOPE_DIR}/${HOP_FILE}`,
       `${SCOPE_DIR}/${CACHE_DIR}/`,
+      PRIVATE_CONFIG_FILE,
     ];
   }
   const tracked = SUB_PATHS

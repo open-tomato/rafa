@@ -147,7 +147,7 @@ export interface TrustLinkHostsShape {
   readonly own: readonly string[];
   /** `trust.linkHosts.wellKnown`: documentation hosts; a list here replaces the default whole. */
   readonly wellKnown: readonly string[];
-  /** `trust.linkHosts.private`: hosts no tracked file names, read from the user scope's files alone. */
+  /** `trust.linkHosts.private`: hosts no tracked file names, read from `.rafa/config.local.yaml` and the user scope alone. */
   readonly private: readonly string[];
 }
 

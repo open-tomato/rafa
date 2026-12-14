@@ -455,6 +455,7 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'EMPTY_CONFIG_REGISTRY',
   'MODULE_SOURCE_KEYS',
   'OPTIONAL_ITEM_KEYS',
+  'PRIVATE_CONFIG_FILE',
   'REQUIRED_ITEM_KEYS',
   'activeChecks',
   'activeConfigLoadHook',

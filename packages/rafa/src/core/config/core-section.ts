@@ -78,10 +78,11 @@
  *     `bun.sh`, `developer.mozilla.org`, `nodejs.org` and
  *     `typescriptlang.org`.
  *   - `trust.linkHosts.private` defaults to EMPTY and is read from the
- *     user scope's files alone (`userScopeOnly`): a homelab's host named
- *     in a project's file would sit in a file that may be tracked, so a
- *     project's file giving the key is refused at load naming it
- *     (`config-keys.ts`).
+ *     untracked files alone (`userScopeOnly`): the project's gitignored
+ *     `.rafa/config.local.yaml` ({@link PRIVATE_CONFIG_FILE}) and the
+ *     user scope's files. A homelab's host named in a project's other
+ *     files would sit in a file that may be tracked, so either of them
+ *     giving the key is refused at load naming it (`config-keys.ts`).
  *
  * A host is kept as written: an exact host, or `*.` over one for every
  * host below it. The reader refuses what is not a host at all — a URL
@@ -186,6 +187,15 @@ export const CONFIG_FILE: string = join('.rafa', 'config.yaml');
  * cannot name different directories.
  */
 export const SCOPE_DIR: string = dirname(CONFIG_FILE);
+
+/**
+ * The project's PRIVATE file, relative to the project root:
+ * `.rafa/config.local.yaml`. It holds the settings no tracked file may
+ * name, `trust.linkHosts.private` alone, and is kept gitignored under
+ * every `tracking` flag (`src/project/gitignore.ts`); `config-load.ts`
+ * reads it and `config-keys.ts` says what it may hold.
+ */
+export const PRIVATE_CONFIG_FILE: string = join(SCOPE_DIR, 'config.local.yaml');
 
 /**
  * A host a `trust.linkHosts` list names: an exact host or a `*.`

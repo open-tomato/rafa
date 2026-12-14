@@ -3,11 +3,13 @@
  * that calls it: `board.trustedAuthors`, the key `trust.authors` moved
  * from, read alone as the same value with one warning naming
  * `trust.authors`, and refused beside `trust.authors` naming both. Then
- * its settings of the user scope alone, through `loadConfig` over
+ * its settings of the untracked files alone, through `loadConfig` over
  * scratch scopes: `trust.linkHosts.private` refused at load in the
  * project's `.rafa/config.yaml` and in its `rafa.config.mjs`, naming the
- * key, and read from the user scope's file, the control that shows the
- * refusal is the project's and not the key's; beside them, a project's
+ * key, and read from the user scope's file and from the project's
+ * private `.rafa/config.local.yaml`, the controls that show the refusal
+ * is the tracked file's and not the key's; the private file ranked over
+ * the user scope, and refusing every other setting; beside them, a project's
  * `trust.linkHosts.wellKnown` replacing the default list whole.
  *
  * Every case runs over core's section registered alone, put back in
@@ -97,6 +99,7 @@ function projectWith(text: string): { root: string; home: string } {
 interface ScopeTexts {
   readonly project?: string;
   readonly projectModule?: string;
+  readonly projectPrivate?: string;
   readonly user?: string;
 }
 
@@ -104,6 +107,7 @@ interface ScopeTexts {
 function scopesWith(texts: ScopeTexts): { root: string; home: string } {
   const { root, home } = projectWith(texts.project ?? 'version: 1\n');
   if (texts.projectModule !== undefined) writeFileSync(join(root, 'rafa.config.mjs'), texts.projectModule);
+  if (texts.projectPrivate !== undefined) writeFileSync(join(root, '.rafa', 'config.local.yaml'), texts.projectPrivate);
   if (texts.user !== undefined) {
     mkdirSync(join(home, '.rafa'), { recursive: true });
     writeFileSync(join(home, '.rafa', 'config.yaml'), texts.user);
@@ -124,11 +128,17 @@ async function loadRefusalOf(roots: { root: string; home: string }): Promise<rea
 
 /** The refusal of `trust.linkHosts.private` in the project file at `path`. */
 function privateRefusal(path: string): string {
-  return `${path}: trust.linkHosts.private is read from the user scope's files alone `
-    + '(~/.rafa/config.yaml or ~/.rafa/rafa.config.ts) and never from a project\'s, which may be tracked; move it there';
+  return `${path}: trust.linkHosts.private is never read from a project file a repository may track; set it in `
+    + '.rafa/config.local.yaml, which rafa keeps gitignored, or in ~/.rafa/config.yaml or ~/.rafa/rafa.config.ts';
 }
 
-describe('trust.linkHosts.private, read from the user scope alone', () => {
+/** The refusal of `key` in the project's private file at `path`. */
+function privateFileRefusal(path: string, key: string): string {
+  return `${path}: ${key} is not read from this file, which holds trust.linkHosts.private alone; `
+    + 'set it in .rafa/config.yaml or the project\'s module file';
+}
+
+describe('trust.linkHosts.private, read from the untracked files alone', () => {
   it('is refused at load from the project\'s .rafa/config.yaml, naming the key and the file', async () => {
     const roots = scopesWith({ project: 'trust:\n  linkHosts:\n    private: [nas.home.arpa]\n' });
 
@@ -171,12 +181,66 @@ describe('trust.linkHosts.private, read from the user scope alone', () => {
     expect([resolved.config.trustLinkHostsPrivate, resolved.sources.trustLinkHostsPrivate]).toEqual([[], 'default']);
   });
 
+  it('is read from the project\'s private .rafa/config.local.yaml, its origin naming that file', async () => {
+    const warnings: string[] = [];
+    const roots = scopesWith({ projectPrivate: 'trust:\n  linkHosts:\n    private: [nas.home.arpa]\n' });
+
+    const resolved = await loadConfig(roots, {}, (message) => warnings.push(message));
+
+    expect([resolved.config.trustLinkHostsPrivate, resolved.sources.trustLinkHostsPrivate]).toEqual([['nas.home.arpa'], 'local']);
+    expect(resolved.provenance.trustLinkHostsPrivate).toEqual({ file: join(roots.root, '.rafa', 'config.local.yaml'), entry: 0 });
+    expect(warnings).toEqual([]);
+  });
+
+  it('ranks the private file over the user scope\'s, the list replaced whole', async () => {
+    const roots = scopesWith({
+      projectPrivate: 'trust.linkHosts.private: [grow.home.arpa]\n',
+      user: 'trust:\n  linkHosts:\n    private: [nas.home.arpa]\n',
+    });
+
+    const resolved = await loadConfig(roots, {}, () => undefined);
+
+    expect(resolved.config.trustLinkHostsPrivate).toEqual(['grow.home.arpa']);
+  });
+
+  it('refuses any other setting in the private file, naming the key and the file, and leaves the file unread without one', async () => {
+    const path = (root: string): string => join(root, '.rafa', 'config.local.yaml');
+    const other = scopesWith({ projectPrivate: 'trust:\n  linkHosts:\n    own: [github.com]\n    private: [nas.home.arpa]\n' });
+    const templates = scopesWith({ projectPrivate: 'templates: [solo]\n' });
+    const none = scopesWith({ project: 'trust:\n  linkHosts:\n    own: [github.com]\n' });
+
+    expect(await loadRefusalOf(other)).toEqual([privateFileRefusal(path(other.root), 'trust.linkHosts.own')]);
+    expect(await loadRefusalOf(templates)).toEqual([privateFileRefusal(path(templates.root), 'templates')]);
+    expect((await loadConfig(none, {}, () => undefined)).config.trustLinkHostsPrivate).toEqual([]);
+  });
+
+  it('warns about an unknown key in the private file as about one in any file', async () => {
+    const warnings: string[] = [];
+    const roots = scopesWith({ projectPrivate: 'nonesuch: 1\n' });
+
+    await loadConfig(roots, {}, (message) => warnings.push(message));
+
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toStartWith(`rafa config: unknown key "nonesuch" in ${join(roots.root, '.rafa', 'config.local.yaml')} has no effect`);
+  });
+
+  it('refuses a private file that cannot be read rather than reading it as absent', async () => {
+    const roots = scopesWith({});
+    mkdirSync(join(roots.root, '.rafa', 'config.local.yaml'));
+
+    const problems = await loadRefusalOf(roots);
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toStartWith(`${join(roots.root, '.rafa', 'config.local.yaml')}: cannot be read (`);
+  });
+
   it('reads the same project text as a plain file, since a file alone names no scope', () => {
     const file = parseConfigText('trust:\n  linkHosts:\n    private: [nas.home.arpa]\n', PATH);
 
     expect(file.values.trustLinkHostsPrivate).toEqual(['nas.home.arpa']);
     expect(() => resolveConfig({ local: file })).toThrow(privateRefusal(PATH));
     expect(resolveConfig({ userLocal: file }).config.trustLinkHostsPrivate).toEqual(['nas.home.arpa']);
+    expect(resolveConfig({ privateFile: file }).config.trustLinkHostsPrivate).toEqual(['nas.home.arpa']);
   });
 });
 

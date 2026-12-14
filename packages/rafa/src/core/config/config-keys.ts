@@ -1,8 +1,9 @@
 /**
  * Sorting a parsed config document's keys, for `config.ts`: each key
  * that names a setting, each that names none, each section that holds
- * no mapping, and each deprecated key; and the refusal of a setting of
- * the user scope alone given in a project's file. Split from `config.ts` when the
+ * no mapping, and each deprecated key; and the refusals that keep a
+ * setting of the untracked files alone out of a tracked file, and every
+ * other setting out of the project's private file. Split from `config.ts` when the
  * deprecated keys came, to keep that module under the 800-line cap of
  * `context/source.md`; moving a name between the two is a refactor.
  *
@@ -21,28 +22,41 @@
  * warned about. A refusal or a warning names the deprecated key as the
  * file spells it, dotted, and so does a value its reader refuses.
  *
- * ## Settings of the user scope alone
+ * ## Settings of the untracked files alone
  *
- * A setting whose spec sets `userScopeOnly` is read from the user
- * scope's two files, `~/.rafa/config.yaml` and `~/.rafa/rafa.config.ts`,
- * and from no project file: `trust.linkHosts.private`, whose hosts must
- * never sit in a file a repository may track. A project's two files,
- * its `.rafa/config.yaml` and its `rafa.config.ts`, are both refused for
- * it, since either may be committed: `tracking.all` leaves the first
- * unignored, and nothing ignores the second. The refusal names the key
- * and the file, and says where the key is read from. It is a refusal
- * and not a value left unread, so a host the person meant to trust is
- * never dropped in silence. {@link userScopeOnlyProblems} answers it
- * for one file; `resolveConfig` (`config.ts`) asks it of each project
- * file, since a file is read with no word of the scope it sits in. A
- * key giving no value (`private:` alone) says nothing, as everywhere,
- * and is not refused.
+ * A setting whose spec sets `userScopeOnly` is read from the files no
+ * repository tracks: the project's PRIVATE file,
+ * `.rafa/config.local.yaml`, and the user scope's two files,
+ * `~/.rafa/config.yaml` and `~/.rafa/rafa.config.ts`. It is
+ * `trust.linkHosts.private`, whose hosts must never sit in a tracked
+ * file. The private file is kept gitignored under every `tracking` flag
+ * (`src/project/gitignore.ts`), `tracking.all` included. The project's
+ * two other files, its `.rafa/config.yaml` and its `rafa.config.ts`, are
+ * both refused for the setting, since either may be committed:
+ * `tracking.all` leaves the first unignored, and nothing ignores the
+ * second. The refusal names the key and the file, and says where the
+ * key is read from. It is a refusal and not a value left unread, so a
+ * host the person meant to trust is never dropped in silence.
+ * {@link userScopeOnlyProblems} answers it for one file;
+ * `resolveConfig` (`config.ts`) asks it of each of those two files,
+ * since a file is read with no word of the scope it sits in. A key
+ * giving no value (`private:` alone) says nothing, as everywhere, and is
+ * not refused.
+ *
+ * The private file holds those settings and no other:
+ * {@link privateFileProblems} refuses every other setting it gives,
+ * naming the key and the file. Read as a whole layer, it would be a
+ * second untracked `.rafa/config.yaml` whose keys outrank the tracked
+ * one's in silence, so a project's settings would differ between two
+ * clones with no file in the repository saying why. A key naming no
+ * setting is warned about there as in any file.
  */
 import type { ConfigSetting } from './config-schema.js';
 import type { ConfigExtra, Mapping } from './config-sections.js';
 import type { DeprecatedKey } from './section.js';
 
 import { describeValue, isMapping } from './config-sections.js';
+import { CONFIG_FILE, PRIVATE_CONFIG_FILE } from './core-section.js';
 import {
   activeDeprecatedKeys,
   activeSectionPaths,
@@ -172,9 +186,9 @@ export function deprecatedKeyWarning(key: string, path: string): string {
 }
 
 /**
- * One problem per setting of the user scope alone that a project's file
- * gives, naming the key and the file; see "Settings of the user scope
- * alone" in the module note.
+ * One problem per setting of the untracked files alone that a project's
+ * tracked file gives, naming the key and the file; see "Settings of the
+ * untracked files alone" in the module note.
  *
  * @param values - The file's value for each setting, undefined where it said nothing.
  * @param path - The file, as its layer names it.
@@ -186,7 +200,30 @@ export function userScopeOnlyProblems(
 ): string[] {
   return Object.entries(activeSettings()).flatMap(([setting, spec]) => {
     if (spec?.userScopeOnly !== true || values[setting as ConfigSetting] === undefined) return [];
-    return [`${path}: ${spec.key} is read from the user scope's files alone (~/.rafa/config.yaml or `
-      + '~/.rafa/rafa.config.ts) and never from a project\'s, which may be tracked; move it there'];
+    return [`${path}: ${spec.key} is never read from a project file a repository may track; set it in `
+      + `${PRIVATE_CONFIG_FILE}, which rafa keeps gitignored, or in ~/.rafa/config.yaml or ~/.rafa/rafa.config.ts`];
+  });
+}
+
+/**
+ * One problem per setting the project's private file gives that is not
+ * a setting of the untracked files alone, naming the key and the file;
+ * see "Settings of the untracked files alone" in the module note.
+ *
+ * @param values - The private file's value for each setting, undefined where it said nothing.
+ * @param path - The private file, as its layer names it.
+ * @returns One refusal sentence per such setting, in registration order.
+ */
+export function privateFileProblems(
+  values: Readonly<Partial<Record<ConfigSetting, unknown>>>,
+  path: string,
+): string[] {
+  const allowed = Object.values(activeSettings()).flatMap((spec) => spec?.userScopeOnly === true
+    ? [spec.key]
+    : []);
+  return Object.entries(activeSettings()).flatMap(([setting, spec]) => {
+    if (spec === undefined || spec.userScopeOnly === true || values[setting as ConfigSetting] === undefined) return [];
+    return [`${path}: ${spec.key} is not read from this file, which holds ${allowed.join(', ')} alone; `
+      + `set it in ${CONFIG_FILE} or the project's module file`];
   });
 }

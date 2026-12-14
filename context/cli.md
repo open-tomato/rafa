@@ -212,6 +212,14 @@ the project's YAML file, `project` for its module file, `user` for either
 of the user scope's two files, `default` for a setting no file names, and
 `template:<name>` for a setting a template answered, each key with its file.
 
+Over the four sits the project's private file, `.rafa/config.local.yaml`,
+which rafa's `.gitignore` tracking block (`src/project/gitignore.ts`) keeps
+ignored under every `tracking` flag. It holds `trust.linkHosts.private` alone, the hosts no tracked file
+may name: that key is refused in the project's `.rafa/config.yaml` and its
+module file, and any other key in the private file is refused naming it.
+Its value outranks the user scope's and reports `local`, with the private
+file named (`config-keys.ts`, `config-load.ts`).
+
 The dispatcher's `resolveProjectConfig` (`packages/rafa/src/project/scope.ts`) walks upward
 from the start folder. In each directory it probes the three project names in
 that order and stops at the first directory holding any of them; a name that

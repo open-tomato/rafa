@@ -48,8 +48,9 @@
  * `trust.linkHosts.private` is the one setting with no line to
  * uncomment: its line is a comment inside a comment, `# private: []`
  * under `linkHosts`, which uncommenting the file's lines leaves a
- * comment. The key is read from the user scope's files alone and
- * refused in a project's (`core/config/config-keys.ts`), and the
+ * comment. The key is read from the gitignored `.rafa/config.local.yaml`
+ * and the user scope's files alone, and refused in the project's
+ * `.rafa/config.yaml` (`core/config/config-keys.ts`), and the
  * project's file is written from these same lines, so an uncommentable
  * line would make the project's file refuse itself. The tests name it
  * beside the nine.
@@ -204,7 +205,7 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   '#   linkHosts:',
   `#     own: ${hostsLine(CONFIG_DEFAULTS.trustLinkHostsOwn)}  # hosts the project runs, whose links reach an agent`,
   `#     wellKnown: ${hostsLine(CONFIG_DEFAULTS.trustLinkHostsWellKnown)}  # documentation hosts; a list here replaces this one whole`,
-  '#     # private: []              # hosts no tracked file names; read from ~/.rafa/config.yaml alone, refused in a project file',
+  '#     # private: []              # hosts no tracked file names; set in .rafa/config.local.yaml or ~/.rafa/config.yaml, refused here',
   '# board:',
   `#   relationships: ${CONFIG_DEFAULTS.boardRelationships}        # labels | native, where epics and blockers are recorded`,
   '#   project:',

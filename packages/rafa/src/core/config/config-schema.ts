@@ -143,7 +143,8 @@ export interface RafaConfig {
   trustLinkHostsWellKnown: readonly string[];
   /**
    * Hosts no tracked file may name, a homelab's among them, read from
-   * the user scope's files alone: a project's file giving the key is
+   * the project's gitignored `.rafa/config.local.yaml` and the user
+   * scope's files alone: a project's other file giving the key is
    * refused. `trust.linkHosts.private`.
    */
   trustLinkHostsPrivate: readonly string[];
@@ -284,10 +285,13 @@ export interface SettingSpec<K extends ConfigSetting> {
    */
   deprecatedKey?: string;
   /**
-   * Whether the setting is read from the user scope's files alone: a
-   * project's file giving it is refused naming the key, since a project's
-   * files may be tracked (`config-keys.ts`, "Settings of the user scope
-   * alone"). `trust.linkHosts.private` sets it.
+   * Whether the setting is read from untracked files alone, the
+   * project's private `.rafa/config.local.yaml` and the user scope's
+   * files: a project's `.rafa/config.yaml` or module file giving it is
+   * refused naming the key, since either may be tracked
+   * (`config-keys.ts`, "Settings of the untracked files alone"). The
+   * name is the one the flag had before the private file was read.
+   * `trust.linkHosts.private` sets it.
    */
   userScopeOnly?: true;
 }

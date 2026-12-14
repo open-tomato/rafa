@@ -23,6 +23,11 @@
  * {@link ResolvedConfig.provenance}, read off the file that answered,
  * tells the two apart.
  *
+ * Over the four sits the project's PRIVATE file, its gitignored
+ * `.rafa/config.local.yaml`, which answers the settings no tracked file
+ * may name and no other ("Deprecated keys" below closes on it). Its
+ * settings report `local` too, and their origin names it.
+ *
  * A file may name config templates with its `templates` key, and each
  * template's entry sits under that file's own keys and over every lower
  * file: each of the four over its own templates over the next file down,
@@ -171,9 +176,13 @@
  * giving it beside the new key is refused. `config-keys.ts` argues both.
  *
  * A setting whose spec sets `userScopeOnly`, `trust.linkHosts.private`,
- * is refused in either of the project's files, naming the key:
- * {@link resolveConfig} asks `config-keys.ts` of each, as that module's
- * "Settings of the user scope alone" argues.
+ * is refused in either of the project's tracked files, naming the key,
+ * and is read from the project's private file
+ * ({@link ConfigLayers.privateFile}, `.rafa/config.local.yaml`), ranked
+ * over every other file and holding such settings alone: every other
+ * setting it gives is refused. {@link resolveConfig} asks
+ * `config-keys.ts` of each file, as that module's "Settings of the
+ * untracked files alone" argues.
  *
  * Every key here is looked up in the `Map` and the `Set` `section.ts`
  * builds off the registered settings, never with `in` or an object
@@ -222,7 +231,7 @@ import type {
 
 import { join } from 'node:path';
 
-import { deprecatedKeyWarning, sortKeys, userScopeOnlyProblems } from './config-keys.js';
+import { deprecatedKeyWarning, privateFileProblems, sortKeys, userScopeOnlyProblems } from './config-keys.js';
 import { originOf } from './config-origins.js';
 import {
   describeValue,
@@ -354,6 +363,13 @@ export interface TemplateLayer {
 export interface ConfigLayers {
   /** Command-line values. Absent is the same as no flag given. */
   cli?: ConfigOverrides;
+  /**
+   * The project's parsed private file, its gitignored
+   * `.rafa/config.local.yaml`, or null when there is none. It may give
+   * only the settings of the untracked files alone, ranks over every
+   * other file, and its settings report `local`; `provenance` names it.
+   */
+  privateFile?: ConfigFile | null;
   /** The project's parsed local file, its `.rafa/config.yaml`, or null when there is none. */
   local?: ConfigFile | null;
   /** The project's parsed file, or null when there is none. */
@@ -655,7 +671,7 @@ function unknownKeyWarning(key: string, path: string): string {
 
 /**
  * Ranks the layers: for each registered setting, the command line over
- * the project's local file, that over the project's file, that over the
+ * the project's private file, that over the project's local file, that over the project's file, that over the
  * user scope's local file, that over the user scope's file, and that
  * over its registered default (`activeDefaults()` in `section.ts`). A
  * map setting merges by key in the reverse order, each file over the
@@ -667,9 +683,9 @@ function unknownKeyWarning(key: string, path: string): string {
  *
  * Pure. Warnings come back as data — one per deprecated key and one per
  * unknown key any file gave, from the bottom layer up — and are never
- * printed here. A setting of the user scope alone that either of the
- * project's files gives throws a {@link ConfigError} first, naming
- * every one. A command-line value no
+ * printed here. A setting of the untracked files alone that either of
+ * the project's tracked files gives, and any other setting the private
+ * file gives, throws a {@link ConfigError} first, naming every one. A command-line value no
  * setting accepts throws a {@link ConfigError} naming every one, and
  * is never downgraded to the file's value: an operator who mistyped a
  * flag asked for something, and running on something else is the
@@ -680,14 +696,20 @@ function unknownKeyWarning(key: string, path: string): string {
  * any layer, naming the file that chose `service`.
  */
 export function resolveConfig(layers: ConfigLayers = {}): ResolvedConfig {
+  const privateFile = layers.privateFile ?? null;
   const local = layers.local ?? null;
   const file = layers.file ?? null;
   const userLocal = layers.userLocal ?? null;
   const user = layers.user ?? null;
   const overrides = layers.cli ?? {};
-  const projectProblems = [local, file].flatMap((layer) => layer === null
-    ? []
-    : userScopeOnlyProblems(layer.values, layer.path));
+  const projectProblems = [
+    ...(privateFile === null
+      ? []
+      : privateFileProblems(privateFile.values, privateFile.path)),
+    ...[local, file].flatMap((layer) => layer === null
+      ? []
+      : userScopeOnlyProblems(layer.values, layer.path)),
+  ];
   if (projectProblems.length > 0) throw new ConfigError(projectProblems);
   const { layer: cli, problems } = readLayer(
     (setting) => isCommandLineSetting(setting)
@@ -697,7 +719,7 @@ export function resolveConfig(layers: ConfigLayers = {}): ResolvedConfig {
   );
   if (problems.length > 0) throw new ConfigError(problems);
 
-  const order = [[local, 'local'], [file, 'file'], [userLocal, 'user'], [user, 'user']] as const;
+  const order = [[privateFile, 'local'], [local, 'local'], [file, 'file'], [userLocal, 'user'], [user, 'user']] as const;
   const files: readonly RankedFile[] = order.flatMap(([layer, source]) => layer === null
     ? []
     : [{ layer, source }]);

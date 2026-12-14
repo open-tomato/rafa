@@ -750,7 +750,7 @@ const FULL_RESOLVED: RafaConfig = {
 
 /**
  * {@link FULL} as a project's file may give it: every setting but
- * `trust.linkHosts.private`, read from the user scope alone.
+ * `trust.linkHosts.private`, read from the untracked files alone.
  */
 const PROJECT_FULL = FULL.split('\n')
   .filter((line) => line !== PRIVATE_LINE)

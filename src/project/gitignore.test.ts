@@ -279,8 +279,16 @@ describe('trackingEntry', () => {
     ]);
   });
 
-  it('keeps the private triage directory, the digest, the position, the hop record and the cache ignored under all, whatever the other flags say', () => {
-    const all = ['!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/hop.json', '.rafa/cache/'];
+  it('keeps the private triage directory, the digest, the position, the hop record, the cache and the private config file ignored under all, whatever the other flags say', () => {
+    const all = [
+      '!/.rafa/',
+      '.rafa/triage/private/',
+      '.rafa/tracking.digest',
+      '.rafa/position.json',
+      '.rafa/hop.json',
+      '.rafa/cache/',
+      '.rafa/config.local.yaml',
+    ];
     expect(trackingEntry(flagsOf({ trackingAll: true }))).toEqual(all);
     expect(trackingEntry({ trackingSpecs: true, trackingPlans: true, trackingAll: true })).toEqual(all);
   });
@@ -317,12 +325,31 @@ describe('withTrackingBlock', () => {
   it('finds CRLF markers and writes the block with CRLF', () => {
     const text = `dist\r\n${BEGIN}\r\n.rafa/\r\n${END}\r\nout\r\n`;
     const next = withTrackingBlock(text, flagsOf({ trackingAll: true }));
-    const lines = [BEGIN, '!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/hop.json', '.rafa/cache/', END];
+    const lines = [
+      BEGIN,
+      '!/.rafa/',
+      '.rafa/triage/private/',
+      '.rafa/tracking.digest',
+      '.rafa/position.json',
+      '.rafa/hop.json',
+      '.rafa/cache/',
+      '.rafa/config.local.yaml',
+      END,
+    ];
     expect(next).toBe(`dist\r\n${lines.join('\r\n')}\r\nout\r\n`);
   });
 
-  it('rewrites an all block written without the position, the hop or the cache line, as it would one without the digest line', () => {
-    const current = blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/hop.json', '.rafa/cache/');
+  it('rewrites an all block written without the position, the hop, the cache or the private config line, as it would one without the digest line', () => {
+    const current = blockOf(
+      '!/.rafa/',
+      '.rafa/triage/private/',
+      '.rafa/tracking.digest',
+      '.rafa/position.json',
+      '.rafa/hop.json',
+      '.rafa/cache/',
+      '.rafa/config.local.yaml',
+    );
+    const noPrivate = `dist\n${blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/hop.json', '.rafa/cache/')}out\n`;
     const noCache = `dist\n${blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json')}out\n`;
     const noHop = `dist\n${blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/cache/')}out\n`;
     const noPosition = `dist\n${blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest')}out\n`;
@@ -332,6 +359,7 @@ describe('withTrackingBlock', () => {
     expect(withTrackingBlock(noDigest, all)).toBe(`dist\n${current}out\n`);
     expect(withTrackingBlock(noHop, all)).toBe(`dist\n${current}out\n`);
     expect(withTrackingBlock(noCache, all)).toBe(`dist\n${current}out\n`);
+    expect(withTrackingBlock(noPrivate, all)).toBe(`dist\n${current}out\n`);
   });
 
   it('appends with CRLF to a CRLF file holding no block', () => {
@@ -398,6 +426,20 @@ describe('writeTrackingGitignore', () => {
     expect(writeTrackingGitignore(repo, flagsOf({ trackingAll: true }))).toEqual({ file, change: 'updated', added: [] });
     expect(isIgnored(repo, '.rafa/hop.json')).toBe(true);
     expect(isIgnored(repo, '.rafa/position.json')).toBe(true);
+  });
+
+  it('keeps the private config file ignored under every flag, beside the config file that all tracks', () => {
+    const repo = freshRepo();
+    plantFile(join(repo, '.rafa', 'config.yaml'));
+    plantFile(join(repo, '.rafa', 'config.local.yaml'));
+    const shapes = [flagsOf(), flagsOf({ trackingSpecs: true }), flagsOf({ trackingPlans: true }), flagsOf({ trackingAll: true })];
+
+    const readings = shapes.map((flags) => {
+      writeTrackingGitignore(repo, flags);
+      return [isIgnored(repo, '.rafa/config.local.yaml'), isIgnored(repo, '.rafa/config.yaml')];
+    });
+
+    expect(readings).toEqual([[true, true], [true, true], [true, true], [true, false]]);
   });
 
   it('keeps the operator lines of an existing file', () => {
