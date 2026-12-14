@@ -544,7 +544,7 @@ changelog) or the push is rejected.
 Text from the board ends up in an agent's prompt, so its source must be someone
 allowed to change the repo. TEN routes ask the question. Two are
 `packages/rafa-pr/src/commands/pr/triage-trust.ts`'s: the triage marker
-comment's author, and the pull request's author for `pr triage --resolve`. Four
+comment's author, and the pull request's author for `pr triage --resolve`. Three
 are `requireTrustedBoardAuthor`'s — the board entry point in
 `packages/rafa-board/src/board/trust.ts`, over a `BoardTrust` of the lookup, the
 allow-list and the repo label. Two of those are `plan create`'s:
@@ -580,11 +580,13 @@ through the gate's warnings and left alone, and the gaps go in a comment
 posted beside them. The trust is the one check 0 already built, carried on
 `GateIssue` beside the number and the board.
 
-The SEVENTH is `rafa issue edit <n>` (`packages/rafa-board/src/commands/issue/issue-tracker.ts`),
-which amends the issue body in place. It gates on two ownership checks
-through `requireTrustedBoardAuthor`: who edits (the login `gh api user`
-answers) and whose issue (the issue's author). A lookup that fails refuses
-as `ownership-unknown`, exit 2, before the issue is written.
+The SEVENTH is `rafa issue edit <n>` (`packages/rafa-board/src/commands/issue/edit-run.ts`),
+which amends the issue body in place. It gates on two ownership checks over
+the one rule: who edits (the login `gh api user` answers, read through
+`readEditorTrust`) and whose issue (the issue's author, read through
+`readBoardTrust`). Each refuses in its own sentence, and it does not go
+through `requireTrustedBoardAuthor`. A lookup that fails refuses as
+`ownership-unknown`, exit 2, before the issue is written.
 
 The EIGHTH is `rafa bug recheck` (`src/commands/bug/recheck.ts`), which
 runs the test a bug's `Rerun` section names. It IGNORES rather than
@@ -677,10 +679,8 @@ The issue's AUTHOR must hold `admin`, `maintain` or `write` on the
 repository (`gh api repos/{owner}/{repo}/collaborators/{login}/permission`),
 or be listed in `trust.authors` in config. GitHub lets only the
 author and write-holders edit an issue body, so a trusted author means a
-trusted body; comments are never read into a plan. The key was
-`board.trustedAuthors`: a config file giving that key alone is still read
-as `trust.authors`, with one warning naming the rename, and a file giving
-both keys is refused naming both. Refusal: "issue #<n> was
+trusted body; comments are never read into a plan. The key and its deprecated
+spelling are under "Trust keys" below. Refusal: "issue #<n> was
 opened by <login>, who has no write access to <repo>; a member must open the
 spec", exit 2, before the body is read any further or snapshotted. A failed
 permission lookup is a refusal, never a pass. Applied on every repository,
@@ -698,6 +698,55 @@ one warning line. A config module is code the resolve loop imports when it
 starts in the worktree. For marker comments, one from an untrusted author is
 ignored and reported, so a planted triage comment cannot supply the follow-up
 prompt.
+
+#### Agents read comments through the gate
+
+An agent reads a board's comments with `rafa issue show <n> --comments` and
+`rafa pr show <n> --comments`, never `gh issue view --comments` or a raw
+`gh api` read: those skip the gate and the link filter, which exist to hold
+back an untrusted author's text. Each command prints the body or the
+pull request's detail first and the comments after. A comment is either
+shown, its text filtered, or a stub line such as `comment by <login> (not
+trusted, <n> chars): held`, or `(minimized: <reason>, <n> chars): held`.
+`--show-held` is refused without `--comments`; it quotes a held comment's raw
+text under its stub, each line prefixed `> `, and it is for a person. An agent
+does not pass `--show-held`, and a session that needs a held comment's words
+asks a person. In json mode a held entry's `raw` is null unless `--show-held`
+is given. `pr show --comments` also prints the reviews as their own section
+(the TENTH route above).
+
+#### Trust keys
+
+Four `trust.*` settings are read at the project level, from
+`packages/rafa/src/core/config/core-section.ts`:
+
+- `trust.authors`: a list of GitHub logins whose board text is read without a
+  permission lookup. It defaults to empty, so the permission reading alone
+  decides. It is read from the project's tracked `.rafa/config.yaml` and from
+  the user scope. Its deprecated spelling is `board.trustedAuthors`: a file
+  giving that key alone is read as `trust.authors` with one warning,
+  `rafa config: board.trustedAuthors in <path> is deprecated and is read as
+  trust.authors; rename it to trust.authors`. A file giving both keys is
+  refused at load, naming both.
+- `trust.linkHosts.own`: the hosts the project runs. It defaults to
+  `github.com`, `docs.github.com` and `www.npmjs.com`. `gist.github.com`,
+  `raw.githubusercontent.com` and `*.github.io` serve text anyone with an
+  account can publish, so a project opts into them; no default names them.
+- `trust.linkHosts.wellKnown`: documentation hosts. It defaults to `react.dev`,
+  `eslint.org`, `bun.sh`, `developer.mozilla.org`, `nodejs.org` and
+  `typescriptlang.org`. A project's list replaces that default whole.
+- `trust.linkHosts.private`: hosts no tracked file may name, such as a
+  homelab's. It defaults to empty and is read only from the gitignored
+  `.rafa/config.local.yaml` and the user scope's files. The same key in the
+  tracked `.rafa/config.yaml` is refused at load, naming the key and the file.
+  Anything generated from private hosts goes to `.claude/settings.local.json`
+  alone.
+
+Each `trust.linkHosts` entry is a host name, or `*.` and a domain; a scheme
+or a port is refused at load. The lists rank as any list does: the highest
+layer that gives one answers it whole, so a host a default names and a
+project's list leaves out is held. The org level of these keys is not built;
+it waits for #202.
 
 ### The readiness gate
 
