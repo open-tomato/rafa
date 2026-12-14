@@ -8,7 +8,9 @@
  * The line first: no argument, `--roadmap` and `--all` each typed bare,
  * `--state` and `--type` each one of the port's values
  * (`adapters/tracker/issue-values.ts`), `--module` and `--search` any
- * text that is not blank, and `--limit` a positive whole number. Then
+ * text that is not blank, `--label` any such text and typed once per
+ * label, read off the line's words by `readLabelFlag` (`./list-label.ts`)
+ * into the query's `labels`, and `--limit` a positive whole number. Then
  * the tracker, through the chain (`issue-tracker.ts`), and its `find`
  * with a query holding each flag typed, `--search` as `text`.
  * A flag left out narrows by nothing, and with no `--limit` the adapter
@@ -31,7 +33,7 @@
  * call sent, then one `gh issue list` and a `gh issue view` per issue,
  * each naming `--repo <upstream>`, on the `github` tracker made over
  * `upstreamGhRunner`. No chain is resolved and no preflight runs.
- * `--search`, `--type`, `--module` and `--limit` narrow it as they
+ * `--search`, `--type`, `--module`, `--label` and `--limit` narrow it as they
  * narrow a `github` list; a blank `--upstream`, `--roadmap` and `--state`
  * beside it are refused with the usage before the gate. Text mode heads
  * the list `Tracker: github on <upstream>`, and json mode's
@@ -105,9 +107,11 @@
  * order: `--type` and `--module` by the issue's type and module as the
  * board listing read them off its labels, which is the github tracker's
  * own reading; `--search` by the text, case folded, in the issue's title
- * or body, as the `local` tracker reads `text`; and `--limit` keeps the
- * first that many rows left. A row whose issue the board did not answer
- * matches no `--type` and no `--module`, since nothing says what it is,
+ * or body, as the `local` tracker reads `text`; `--label` by every label
+ * named being among the labels the board listing read, as
+ * `carriesEveryLabel` (`./list-label.ts`) compares them; and `--limit`
+ * keeps the first that many rows left. A row whose issue the board did not answer
+ * matches no `--type`, no `--module` and no `--label`, since nothing says what it is,
  * and `--search` reads its line's own text, the one printed as its
  * title.
  *
@@ -258,6 +262,7 @@ import {
   readTextFlag,
   resolveIssueTracker,
 } from './issue-tracker.js';
+import { carriesEveryLabel, readLabelFlag } from './list-label.js';
 import { listUpstreamIssues } from './list-upstream.js';
 import { EPIC_CHECK_EXIT, epicCheckFailure } from './roadmap-check.js';
 import { renderEpicTable } from './roadmap-epic-table.js';
@@ -266,7 +271,7 @@ import { UPSTREAM_FLAG } from './upstream.js';
 
 /** The usage line a refusal names. */
 const USAGE = 'rafa issue list [--roadmap [--all] [--full] [--check] [--labels] [--texts] [--refresh]] [--state=<state>]'
-  + ' [--type=<type>] [--module=<name>]'
+  + ' [--type=<type>] [--module=<name>] [--label=<name>]...'
   + ' [--search=<text>] [--limit=<n>]';
 
 /** What a switch typed with a value is told. */
@@ -353,16 +358,18 @@ function readLimit(flags: LineFlags): number | undefined {
 }
 
 /**
- * The query a line's flags make, each flag left out absent from it; a
+ * The query a line's flags make, each flag left out absent from it, the
+ * labels read off `argv`, the line's words, since `--label` repeats; a
  * refusal with exit code 1 for a value the flag does not take. See the
  * module note.
  */
-export function readIssueQuery(flags: LineFlags): IssueQuery {
+export function readIssueQuery(flags: LineFlags, argv: readonly string[] = []): IssueQuery {
   const narrowed: IssueQuery = {
     state: readChoiceFlag(flags, 'state', ISSUE_STATES, USAGE),
     type: readChoiceFlag(flags, 'type', ISSUE_TYPES, USAGE),
     module: readNonBlankFlag(flags, 'module', USAGE),
     text: readNonBlankFlag(flags, 'search', USAGE),
+    labels: readLabelFlag(flags, argv, USAGE),
     limit: readLimit(flags),
   };
   // Every key dropped is one whose value is undefined, so the rest keep their types.
@@ -466,6 +473,7 @@ function matchesFilter(row: RoadmapRow, filter: RoadmapFilter): boolean {
   const { issue } = row;
   if (filter.type !== undefined && issue?.type !== filter.type) return false;
   if (filter.module !== undefined && issue?.module !== filter.module) return false;
+  if (!carriesEveryLabel(issue?.labels, filter.labels)) return false;
   if (filter.text === undefined) return true;
   const text = issue === null
     ? row.line.why
@@ -613,7 +621,7 @@ async function refusingRoadmap<T>(read: () => Promise<T>): Promise<T> {
 /** Lists the issues a line asks for; see the module note. */
 export async function listIssues(context: RafaContext, seams: IssueSeams): Promise<IssueListResult> {
   expectNoArgument(context.args, USAGE);
-  const query = readIssueQuery(context.flags);
+  const query = readIssueQuery(context.flags, context.argv);
   const { tracker, data } = await resolveIssueTracker(context, seams);
   const refs = await onTracker(tracker, 'list issues', () => tracker.find(query));
   const issues = await onTracker(tracker, 'read the issues listed', () => Promise.all(refs.map((ref) => tracker.get(ref))));
@@ -653,7 +661,7 @@ async function runUpstreamList(context: RafaContext, seams: IssueSeams, line: Is
     throw lineRefusal('--roadmap reads this board\'s Roadmap, so it cannot be typed with --upstream', USAGE);
   }
   expectNoArgument(context.args, USAGE);
-  const { state, ...query } = readIssueQuery(context.flags);
+  const { state, ...query } = readIssueQuery(context.flags, context.argv);
   if (state !== undefined) {
     throw lineRefusal(
       '--state cannot narrow --upstream: the upstream board is GitHub\'s, which holds an issue open or closed and so'
@@ -694,7 +702,7 @@ export async function runIssueList(context: RafaContext, seams: IssueSeams): Pro
   }
 
   expectNoArgument(context.args, USAGE);
-  const filter: RoadmapFilter = readIssueQuery(context.flags);
+  const filter: RoadmapFilter = readIssueQuery(context.flags, context.argv);
   const { result, epics, states, memberBlockers } = await listRoadmap(context, seams, {
     all: line.all,
     refresh: line.refresh,

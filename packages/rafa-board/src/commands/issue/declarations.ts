@@ -35,7 +35,7 @@
  * So a constant a declaration spells and a module also reads lives
  * here, and the module imports it from here: `ISSUE_LIST_FLAGS`
  * (`list.ts`, and `src/commands/roadmap.ts`, which declares most of
- * them), `PRIORITY_FLAG` (`edit-priority.ts`), `TYPE_FLAG`
+ * them), `ISSUE_LIST_LABEL_FLAG` (`list-label.ts`), `PRIORITY_FLAG` (`edit-priority.ts`), `TYPE_FLAG`
  * (`edit-type.ts`, which reads `ISSUE_RECORD_TYPES` from here too),
  * `STAMP_FLAG` (`check.ts`), `READY_YES_FLAG` and `READY_DRY_RUN_FLAG`
  * (`ready.ts`),
@@ -186,6 +186,20 @@ export const ISSUE_LIST_FLAGS: readonly RafaFlagSpec[] = Object.freeze([
   },
 ]);
 
+/**
+ * `issue list`'s `--label`, typed once per label: the issues carrying
+ * every label named. Declared past {@link ISSUE_LIST_FLAGS}, as
+ * `--upstream` is, so `rafa roadmap`, which reuses that list, does not
+ * declare it. Its help names how it differs from `--labels`, a switch
+ * that prints labels and narrows nothing.
+ */
+export const ISSUE_LIST_LABEL_FLAG: RafaFlagSpec = Object.freeze<RafaFlagSpec>({
+  name: 'label',
+  description: 'Only issues carrying this label. Repeat it to name more, and an issue must carry every one named.'
+    + ' Unlike --labels, which only prints each Roadmap line\'s labels, it narrows the list.',
+  type: 'string',
+});
+
 /** `issue list`, less its `run`. */
 export const ISSUE_LIST_DECLARATION: CommandDeclaration = Object.freeze<CommandDeclaration>({
   name: 'issue list',
@@ -212,12 +226,14 @@ export const ISSUE_LIST_DECLARATION: CommandDeclaration = Object.freeze<CommandD
     + ' its row, and the lines naming no epic as the table. The board listing is kept under .rafa/cache/ and'
     + ' read for what changed since; `--refresh` reads the whole board again. `--check` exits 1 when any'
     + ' type:epic issue\'s stored state'
-    + ' disagrees with its computed one. `--type`, `--module`, `--search` and `--limit` then narrow the spec rows, keeping their'
+    + ' disagrees with its computed one. `--type`, `--module`, `--label`, `--search` and `--limit` then narrow the spec rows,'
+    + ' keeping their'
     + ' order, and an unreachable board is warned about with the rows still printed. With `--output=json`'
     + ' the tracker, the query and every issue, or under `--roadmap` the roadmap, the rows, the epics and the'
-    + ' warnings, are the data of the terminal result event.',
+    + ' warnings, are the data of the terminal result event. `--label` repeats, and keeps the issues carrying every'
+    + ' label named; `--labels` is a switch that prints labels under `--roadmap` and narrows nothing.',
   args: [],
-  flags: [...ISSUE_LIST_FLAGS, issueUpstreamFlagSpec('List the issues')],
+  flags: [...ISSUE_LIST_FLAGS, ISSUE_LIST_LABEL_FLAG, issueUpstreamFlagSpec('List the issues')],
   examples: [
     {
       cmd: 'rafa issue list',
@@ -226,6 +242,10 @@ export const ISSUE_LIST_DECLARATION: CommandDeclaration = Object.freeze<CommandD
     {
       cmd: 'rafa issue list --type=bug --search=timeout',
       note: 'Lists the bugs whose title or body holds the word timeout, in the columns id, state, module, action and summary.',
+    },
+    {
+      cmd: 'rafa issue list --label=type:bug --label=module:board',
+      note: 'Lists the issues carrying both labels, type:bug and module:board.',
     },
     {
       cmd: 'rafa issue list --limit=5 --output=json',
