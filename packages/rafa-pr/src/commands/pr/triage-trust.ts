@@ -25,8 +25,9 @@
  * The triage comment is a STORE and not only a report
  * (`packages/rafa-pr/src/pr/triage/comment.ts`): its `head` decides whether the pull
  * request is assessed again, its `attempts` is the resolve counter, and
- * the `<details>` under it carries a follow-up prompt a session is
- * handed as it stands. All three are text off the board, and on a public
+ * the `<details>` under it carries a follow-up prompt for a person to
+ * copy, which no code reads back: `pr triage` builds that prompt again
+ * on each run. Both read-back fields are text off the board, and on a public
  * repository anyone at all can write a comment carrying the marker. So
  * the reader asks who wrote one before anything in it is read, and
  * `readTriageBlock` is never reached for a comment this module dropped.

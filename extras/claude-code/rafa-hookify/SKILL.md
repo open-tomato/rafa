@@ -35,8 +35,11 @@ nothing.
    `.rafa/`, with no `rafa` on `PATH`, or with a private host while git
    does not ignore `.claude/settings.local.json`. Report its message and
    stop.
-2. When the list has an `added`, `updated` or `removed` row, run the same line
-   without `--dry-run`.
+2. When the list has an `added`, `updated` or `removed` row, run the same
+   line without `--dry-run`. In the rafa repository itself, do not: its
+   `.claude/skills/rafa-tooling/SKILL.md` carries sections the template lacks
+   (the subject skills, the merge rules and the epic guard), and the installer
+   replaces the file with the template, so those sections would be lost.
 3. Check the hook answers. This prints a JSON line with
    `"permissionDecision":"deny"`:
 

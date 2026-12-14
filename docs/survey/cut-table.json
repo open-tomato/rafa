@@ -3944,7 +3944,7 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 216,
+        "source": 218,
         "test": 160,
         "testSupport": 9
       },
@@ -3988,6 +3988,7 @@
         "packages/rafa/src/config-schema-board-project.ts",
         "packages/rafa/src/config-schema-bugs.ts",
         "packages/rafa/src/config-schema-checks.ts",
+        "packages/rafa/src/config-schema-ci.ts",
         "packages/rafa/src/config-schema-collaborate.test.ts",
         "packages/rafa/src/config-schema-collaborate.ts",
         "packages/rafa/src/config-schema-errors.ts",
@@ -4000,6 +4001,7 @@
         "packages/rafa/src/config-schema-loop-retries.ts",
         "packages/rafa/src/config-schema-readings.ts",
         "packages/rafa/src/config-schema-release.ts",
+        "packages/rafa/src/config-schema-stretch.ts",
         "packages/rafa/src/config-schema-tests.ts",
         "packages/rafa/src/config-schema-triage.ts",
         "packages/rafa/src/config-schema-wrap-up.ts",
@@ -4336,7 +4338,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 385
+        "packages/rafa/": 387
       },
       "folders": [
         "packages/rafa/"
@@ -4501,8 +4503,8 @@
         }
       ],
       "fileCounts": {
-        "source": 160,
-        "test": 149,
+        "source": 161,
+        "test": 150,
         "testSupport": 9
       },
       "files": [
@@ -4828,7 +4830,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 269,
+        "packages/rafa-board/": 311,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,

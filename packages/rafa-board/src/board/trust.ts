@@ -60,7 +60,7 @@
  * reading refuses is passed over, reported and left alone, and the
  * readiness gate posts its gaps beside it.
  *
- * A SEVENTH caller reads no board text, and so is no route of the
+ * A caller that reads no board text is no route of the
  * roster: the Providers reading of `rafa doctor --deep`
  * (`src/commands/doctor-deep-providers.ts`) runs {@link readAuthorTrust}
  * with an empty allow-list over the login `gh` is authenticated as, to
@@ -127,8 +127,8 @@
  * ## What a planted spec-review comment can take
  *
  * The spec-review reader is a caller for a DIFFERENT reason from the
- * other five, and this note said for a while that it was no caller at
- * all. Nothing in that comment is read back into a prompt —
+ * five callers above, and this note said for a while that it was no
+ * caller at all. Nothing in that comment is read back into a prompt —
  * `readTrustedSpecReviewComment` takes a comment's id and its author
  * and nothing else — so no text of a stranger's reaches a session
  * through it, and that much is still true.
@@ -232,7 +232,7 @@
  *
  * ## The editor check
  *
- * `rafa issue edit <n>` asks a question the six routes above do not:
+ * `rafa issue edit <n>` asks a question the nine routes above do not:
  * not who WROTE a body, but who is about to WRITE one. Its first gate
  * reads the login `gh` is authenticated as — {@link createGhEditorLogin},
  * one `gh api user`, whose `login` field it takes — and weighs it with

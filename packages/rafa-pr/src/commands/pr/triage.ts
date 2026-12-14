@@ -98,7 +98,7 @@
  *
  * The marker comment is a store — its head decides whether the pull
  * request is assessed again, its `attempts` is the resolve counter, and
- * the prompt under it is handed to a session — and on a public
+ * the `<details>` under it holds a prompt a person may copy, and on a public
  * repository anyone at all can write one. So it is read through
  * `./triage-trust.ts`: the newest marker comment whose AUTHOR holds
  * write access, or is listed in `trust.authors`. One from
