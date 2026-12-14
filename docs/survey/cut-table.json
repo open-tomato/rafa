@@ -2949,6 +2949,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/plan-spec-filter-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/plan-format-source.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6704,6 +6709,7 @@
         "src/tests/plan-claim-race-spawned.test.ts",
         "src/tests/plan-create-refs-gate-integration.test.ts",
         "src/tests/plan-create-store-rules-integration.test.ts",
+        "src/tests/plan-spec-filter-integration.test.ts",
         "src/tests/plan-format-source.test.ts",
         "src/tests/plan-injection.test.ts",
         "src/tests/plan-needs.test.ts",
