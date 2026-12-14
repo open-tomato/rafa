@@ -27,6 +27,8 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
+import { LABEL_LIST_ARGS } from '@open-tomato/rafa-board/board/setup';
+
 import { dispatchCaptured, eventsOf } from '../tests/cli-capture.js';
 
 import {
@@ -410,13 +412,17 @@ describe('the relationships move from native to labels', () => {
 });
 
 /** A `gh` runner answering what the board step and the move send, recording each argv. */
-function commandGh(): { run: GhRunner; calls: () => readonly (readonly string[])[] } {
+function commandGh(): { run: GhRunner; calls: () => readonly (readonly string[])[]; labelReads: () => readonly (readonly string[])[] } {
   const board = fakeGh(LABELS_BOARD);
   const labels: string[] = [];
+  const labelReads: (readonly string[])[] = [];
   const run: GhRunner = (args) => {
     const route = args.slice(0, 2).join(' ');
     const ok = (stdout: string): Promise<GhResult> => Promise.resolve({ ok: true, stdout, stderr: '' });
-    if (route === 'label list') return ok(JSON.stringify(labels.map((name) => ({ name }))));
+    if (args.length === LABEL_LIST_ARGS.length && LABEL_LIST_ARGS.every((word, at) => args[at] === word)) {
+      labelReads.push([...args]);
+      return ok(labels.join('\n'));
+    }
     if (route === 'label create') {
       labels.push(args[2] ?? '');
       return ok('');
@@ -425,7 +431,7 @@ function commandGh(): { run: GhRunner; calls: () => readonly (readonly string[])
     if (route === 'issue pin') return ok('');
     return board.run(args);
   };
-  return { run, calls: board.calls };
+  return { run, calls: board.calls, labelReads: () => [...labelReads] };
 }
 
 /** A repository whose `.rafa/config.yaml` holds `config`, and a home beside it. */
@@ -477,5 +483,7 @@ describe('rafa init --board reads board.relationships off the project config', (
     expect(set.result.relationsMove?.status).toBe('unasked');
     expect(set.gh.calls().filter(nativeListing)).toHaveLength(1);
     expect(edits(set.gh.calls())).toEqual([]);
+    expect(unset.gh.labelReads()).toEqual([[...LABEL_LIST_ARGS]]);
+    expect(set.gh.labelReads()).toEqual([[...LABEL_LIST_ARGS]]);
   });
 });

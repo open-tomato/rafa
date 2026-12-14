@@ -214,7 +214,7 @@ export const BOARD_LABELS: readonly BoardLabel[] = Object.freeze([
  * 100 a page, the most the endpoint answers, so 122 labels take two
  * requests inside the one command.
  */
-const LABEL_LIST_ARGS: readonly string[] = Object.freeze([
+export const LABEL_LIST_ARGS: readonly string[] = Object.freeze([
   'api',
   'repos/{owner}/{repo}/labels?per_page=100',
   '--paginate',
