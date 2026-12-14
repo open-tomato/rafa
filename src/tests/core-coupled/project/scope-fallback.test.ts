@@ -201,6 +201,7 @@ describe('resolveScope from a linked worktree on disk', () => {
     expect(resolution).toEqual({
       found: true,
       root: main,
+      stateRoot: main,
       home,
       project: { dir: join(main, '.rafa'), configFile: join(main, '.rafa', 'config.yaml') },
       user: { dir: join(home, '.rafa'), configFile: join(home, '.rafa', 'config.yaml') },

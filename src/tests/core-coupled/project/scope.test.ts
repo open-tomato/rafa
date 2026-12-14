@@ -225,6 +225,7 @@ describe('resolveScope over the three lookup names', () => {
     expect(resolution).toEqual({
       found: true,
       root: '/srv/app',
+      stateRoot: '/srv/app',
       home: '/home/op',
       project: { dir: '/srv/app/.rafa', configFile: '/srv/app/rafa.config.ts' },
       user: { dir: '/home/op/.rafa', configFile: '/home/op/.rafa/config.yaml' },
@@ -292,6 +293,7 @@ describe('resolveScope on disk', () => {
     expect(resolution).toEqual({
       found: true,
       root,
+      stateRoot: root,
       home,
       project: { dir: join(root, '.rafa'), configFile: join(root, '.rafa', 'config.yaml') },
       user: { dir: join(home, '.rafa'), configFile: join(home, '.rafa', 'config.yaml') },

@@ -488,5 +488,5 @@ export function resolveScope(start: string, seams: ScopeSeams): ScopeResolution 
       : homeSpelled(walk.passedHomeFile, realHome, home);
     return { found: false, start, home, user, hint: initHint(start, passed, fallback.probed) };
   }
-  return { found: true, root, home, project: scopeAt(root, file), user };
+  return { found: true, root, stateRoot: root, home, project: scopeAt(root, file), user };
 }

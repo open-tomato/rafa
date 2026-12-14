@@ -22,7 +22,7 @@
  * indexes are `src/config-registry.ts`'s, outside `packages/rafa/src/core/`, and the
  * first case holds that none of them is here.
  *
- * Eleven names are held by name, so a reading that came back empty, or one
+ * Twelve names are held by name, so a reading that came back empty, or one
  * that saw runtime names alone, fails rather than agreeing with itself:
  * `SettingSpec`, a type of `config-schema.ts` that `config.ts` does not
  * re-export; `ConfigLayers`, a type of `config.ts`;
@@ -35,8 +35,8 @@
  * `InjectMode`, a type `config.ts` re-exports from `config-sections.ts`,
  * which is the control that the subtraction removes something; and
  * `runWithDangerousPhrases`, the one name of `dangerous.ts` a file
- * outside `packages/rafa/src/core/` imports, the dispatcher; and `scopeAt` and
- * `ProjectFound`, a value and a type of `scope.ts`.
+ * outside `packages/rafa/src/core/` imports, the dispatcher; and `scopeAt`,
+ * `projectPath` and `ProjectFound`, two values and a type of `scope.ts`.
  * `HubContext` is held absent from `config.ts`: the hub's types are
  * `packages/rafa/src/config-schema-hub.ts`'s, which no file under `packages/rafa/src/core/` imports.
  */
@@ -180,7 +180,7 @@ describe('the config barrel', () => {
     expect(Object.keys(config)).not.toContain('activeSettingByKey');
     expect(expected).toContain('activeSettingByKey');
     expect(expected).toContain('runWithDangerousPhrases');
-    expect(Object.keys(scope)).toEqual(['scopeAt']);
+    expect(Object.keys(scope)).toEqual(['projectPath', 'scopeAt']);
     for (const merged of ['SETTINGS', 'CONFIG_DEFAULTS', 'SETTING_NAMES', 'SETTING_BY_KEY', 'SECTIONS', 'knownKeysAbove']) {
       expect([merged, merged in barrel]).toEqual([merged, false]);
     }
@@ -234,7 +234,7 @@ describe('the config barrel', () => {
     expect(Object.keys(config)).not.toContain('ConfigLayers');
     expect(expected).not.toContain('InjectMode');
     expect(names[DANGEROUS]).toContain('DangerousPhrases');
-    expect(names[SCOPE]).toEqual(['ProjectFound', 'Scope', 'scopeAt']);
+    expect(names[SCOPE]).toEqual(['ProjectFound', 'Scope', 'projectPath', 'scopeAt']);
     expect(names[ROUTING]).toEqual(['DEFAULT_ROUTES', 'DEFAULT_ROUTING', 'Route']);
     expect(names[BARREL]).toEqual(expected);
   });

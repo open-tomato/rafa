@@ -454,8 +454,9 @@ const REEXPORTS: readonly (readonly [string, unknown, unknown])[] = [
 /**
  * The runtime names the config barrel holds and the root does not
  * publish: core's section, the routing defaults, the item readers and
- * the section registry with its key indexes and its load hook, and the
- * laying of a file's templates under its keys.
+ * the section registry with its key indexes and its load hook, the
+ * laying of a file's templates under its keys, and `projectPath`, which
+ * packages reach through the `core/config` subpath.
  */
 const CONFIG_BARREL_ONLY: readonly string[] = [
   'CORE_SECTION',
@@ -483,6 +484,7 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'moduleSource',
   'optionalPrerequisite',
   'parseConfigDocument',
+  'projectPath',
   'readConfigDocument',
   'registerConfigSections',
   'registeredDefaults',

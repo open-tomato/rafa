@@ -100,7 +100,7 @@ function plantProject(config: string): ProjectFound {
   mkdirSync(home, { recursive: true });
   writeFileSync(join(root, '.rafa', 'config.yaml'), config);
   writeFileSync(join(root, 'package.json'), `${JSON.stringify({ name: PACKAGE, version: '0.1.0' })}\n`);
-  return { found: true, root, home, project: scopeAt(root), user: scopeAt(home) };
+  return { found: true, root, stateRoot: root, home, project: scopeAt(root), user: scopeAt(home) };
 }
 
 /** A body holding the checkout's path, the secret, this board's name and the package's. */
