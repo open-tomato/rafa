@@ -1110,10 +1110,12 @@ New; it replaces no earlier text. What a row or an action added to
   `noSourceMessage`. The two board routes read the issue through
   `gh issue view <n> --json number,title,body,state,labels`, refuse a
   closed one and one without `type:spec`, run the checks below, and write
-  the body, with `<specs.dir>/rafa-<n>-notes.md` appended under
-  "Local notes", to `<specs.dir>/rafa-<n>-<slug>.md`. The planner reads
-  that snapshot, so the stub, the prompt, the session and the classifier
-  keys are `--spec`'s own; a snapshot already there whose issue body
+  the body through the read-time filter (`filterSpecIssue`: hidden text
+  stripped and links to hosts on no `trust.linkHosts` list held; see
+  `context/pull-requests.md`), with `<specs.dir>/rafa-<n>-notes.md`
+  appended under "Local notes", to `<specs.dir>/rafa-<n>-<slug>.md`. The
+  planner reads that snapshot, so the stub, the prompt, the session and
+  the classifier keys are `--spec`'s own; a snapshot already there whose issue body
   differs is refused without `--refresh`, one whose local notes alone
   differ is rebuilt, and every rebuild first moves the old copy to
   `<specs.dir>/previous/`. The file `RAFA_STRETCH_RULES` names

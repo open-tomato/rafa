@@ -287,6 +287,8 @@ interface StubEpic {
   readonly number: number;
   readonly title: string;
   readonly body: string;
+  /** Who opened it, answered to the epic context's author read; a login a planted issue carries, so check 0's own answer covers it. */
+  readonly author: string;
 }
 
 /** What one scratch repository's stand-in `gh` answers. */
@@ -316,6 +318,13 @@ function writeGhStub(bin: string, table: GhTable): void {
       labels: issue.labels.map((name) => ({ name })),
       author: { login: issue.author },
     })}'`);
+    lines.push('  exit 0');
+    lines.push('fi');
+  }
+  if (table.epic !== undefined) {
+    // The epic context's author read, `gh issue view <epic> --json author`.
+    lines.push(`if [ "$1" = "issue" ] && [ "$2" = "view" ] && [ "$3" = "${String(table.epic.number)}" ]; then`);
+    lines.push(`  printf '%s' '${shellQuoted({ author: { login: table.epic.author } })}'`);
     lines.push('  exit 0');
     lines.push('fi');
   }
@@ -572,7 +581,7 @@ describe('plan create --next, carrying the epic context into the prompt', () => 
   /** The epic's acceptance criteria, as its body's own section holds them. */
   const EPIC_CRITERIA = '- The planner sees the epic.\n- A member closed as not planned is never done.';
   const EPIC_BODY = ['## Acceptance criteria', '', ...EPIC_CRITERIA.split('\n'), ''].join('\n');
-  const EPIC: StubEpic = { slug: EPIC_SLUG, number: 244, title: 'Epics group issues', body: EPIC_BODY };
+  const EPIC: StubEpic = { slug: EPIC_SLUG, number: 244, title: 'Epics group issues', body: EPIC_BODY, author: 'octocat' };
 
   const ROADMAP_BODY = '- [ ] #20 — the board routes\n';
   const ROADMAP = issueOf({ number: 31, title: 'Roadmap', body: ROADMAP_BODY });

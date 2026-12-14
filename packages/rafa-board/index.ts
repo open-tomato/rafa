@@ -139,6 +139,8 @@ export {
   readGateFlags,
 } from './src/board/gate.js';
 
+export { readIssueTemplateTexts } from './src/board/hidden-text.js';
+
 export type { IssueBoard } from './src/board/issue-board.js';
 export { createGhIssueBoard } from './src/board/issue-board.js';
 
@@ -148,6 +150,9 @@ export type {
   StretchRules,
 } from './src/board/issue.js';
 export { createGhSpecIssueReader } from './src/board/issue.js';
+
+export type { LinkHostLists } from './src/board/link-hosts.js';
+export { linkHostListsOf } from './src/board/link-hosts.js';
 
 export { firstNowEpic } from './src/board/now-epic.js';
 

@@ -540,7 +540,7 @@ changelog) or the push is rejected.
 ### Trust
 
 Text from the board ends up in an agent's prompt, so its source must be someone
-allowed to change the repo. EIGHT routes ask the question. Two are
+allowed to change the repo. NINE routes ask the question. Two are
 `packages/rafa-pr/src/commands/pr/triage-trust.ts`'s: the triage marker
 comment's author, and the pull request's author for `pr triage --resolve`. Four
 are `requireTrustedBoardAuthor`'s — the board entry point in
@@ -558,7 +558,8 @@ is `SpecIssue.author`, which `packages/rafa-board/src/board/issue.ts`'s
 `ISSUE_VIEW_FIELDS` fetches.
 
 **Every body a `plan create` run reads is checked**: the issue `--issue=<n>`
-names, the roadmap a `--next` walk reads, and the line that walk picks. The
+names, the roadmap a `--next` walk reads, the line that walk picks, and the
+epic the spec belongs to (the NINTH route, below). The
 roadmap runs check 0 alone — it carries no `spec:ready` label and fills no
 template, and what a planted line in it takes is the ORDER, not a prompt.
 Its refusal is the shared sentence, so it names the roadmap as `issue #<n>`
@@ -593,6 +594,33 @@ author the tracker does not name is `skipped` with no lookup. No board text
 reaches a prompt or a shell through it: the `Rerun` value is parsed, never
 passed on, and the argv is built here. Nothing is spawned for either, and
 the exit code stays 0.
+
+The NINTH is the epic context `plan create` hands the planner
+(`packages/rafa-board/src/board/epic-context.ts`'s `readEpicContext`, through
+`src/plan.ts`), and it IGNORES rather than refuses. Once an epic is found, in
+either relationships mode, its author is read with one
+`gh issue view <epic> --json author` and weighed with `readBoardTrust` over the
+trust the spec issue's check 0 was read through, carried on the resolution's
+gate issue, so a login both share spends one lookup. An untrusted author, or a
+read that names none, is one `epic context:` warning, and the spec is planned
+without its epic: neither the epic's title nor its criteria reach the prompt.
+
+**The read-time filter runs after the gate, in the same place.** A trusted
+author is only a trusted writer, so a reader that hands board text to an agent
+then runs `filterBoardText` (`packages/rafa-board/src/board/board-text.ts`) on
+that text: hidden shapes stripped, every link to a host on no `trust.linkHosts`
+list held. Its callers so far are both `plan create`'s. `plan-spec.ts`'s
+`filterSpecIssue` filters the spec body `inspectSpecIssue` has passed before
+the snapshot is written, so the planning prompt and every later session read
+the filtered copy; the leak and completeness checks read the raw body, and
+`ResolvedSpec.read` keeps the issue as read. The completeness check already
+refuses every HTML comment but a `rafa:` marker, so this caller reads no issue
+template. `epic-context.ts` filters a trusted epic's title and criteria, with
+the project's `.github/ISSUE_TEMPLATE/` comments kept. `inspectRoadmapIssue`
+has no filter: no text of the roadmap reaches the prompt, and its lines are
+parsed raw for the order. The lists are `trust.linkHosts` as the config
+resolved them; a caller that hands none to `resolvePlanSpec` gets the core
+defaults, never an unfiltered body.
 
 One more reader calls `readAuthorTrust` and is no route, since it reads
 no board text: the Providers reading of `rafa doctor --deep`

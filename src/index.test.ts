@@ -581,6 +581,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/core/plan', ['isFile', 'plural']],
   ]],
   ['./commands/plan/needs.js', [
+    ['@open-tomato/rafa-board', ['linkHostListsOf']],
     ['@open-tomato/rafa-inventory', ['pathDirectories']],
     ['@open-tomato/rafa-run', ['DEFAULT_PLAN_FILE', 'resolvePlanPath']],
     ['@open-tomato/rafa/commands/plan/plan-files', ['expectAtMostOneArgument', 'readSwitch', 'requireProject']],

@@ -112,6 +112,34 @@
  * wrote: the lookup is memoised for the length of one resolution
  * ({@link memoisePermissions}).
  *
+ * ## The read-time filter, after the gate
+ *
+ * A trusted author can still carry hidden text or a link to anywhere,
+ * through a compromised account or a careless paste, so the spec body
+ * the planning prompt is handed goes through `./board-text.ts`'s
+ * `filterBoardText` too, in {@link filterSpecIssue}: the hidden shapes
+ * stripped and every link to a host on no `trust.linkHosts` list held.
+ * It runs on the SNAPSHOT, the text the planner session reads and every
+ * later session reads the spec from, through `./spec-source.ts`'s
+ * `filter` seam: after {@link inspectSpecIssue}, so a body whose author
+ * is refused never reaches it, and after the `--dry-run` stop, which
+ * writes nothing. The checks themselves read the RAW body: the leak and
+ * completeness refusals refuse what the issue holds, hidden or not,
+ * and the saved copy's `rafa:refs` block is rafa's own and is carried
+ * over, not filtered.
+ *
+ * The lists are {@link PlanSpecOptions.linkHosts}, the core defaults
+ * when a caller leaves them out, so the filter never goes unrun for a
+ * missing option. No issue template is read for it: the completeness
+ * refusal (check 2) already refuses every HTML comment but a `rafa:`
+ * marker, template guidance included, so no comment a template would
+ * exempt survives to the filter, and the marker is exempt on its own.
+ *
+ * The ROADMAP gets the gate and no filter: none of its text reaches the
+ * planning prompt. Its lines are parsed raw for the order, as every
+ * structured reader parses its body, and what a planted line takes is
+ * that order, which check 0 alone guards.
+ *
  * ## The offer check 1 makes
  *
  * An issue nobody has marked `spec:ready` used to end the run with one
@@ -254,9 +282,11 @@
  *   `--issue=<n>` send no such read.
  */
 import type { AlternativeOffer } from './blocked-line.js';
+import type { BoardTextOptions } from './board-text.js';
 import type { GateIssue } from './gate.js';
 import type { IssueBoard } from './issue-board.js';
 import type { SpecIssue, StretchRules } from './issue.js';
+import type { LinkHostLists } from './link-hosts.js';
 import type { RefreshConfig } from './project/refresh.js';
 import type { RefreshOffer } from './snapshot-settle.js';
 import type { ResolvedSpec, SpecSourceRequest, SpecSourceStop } from './spec-source.js';
@@ -266,17 +296,20 @@ import type { BoardRelationshipMode } from '@open-tomato/rafa/core/config/sectio
 import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { Output } from '@open-tomato/rafa/ports';
 
+import { CORE_SECTION } from '@open-tomato/rafa/core/config';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { activeOutput } from '@open-tomato/rafa/core/output';
 import { normalizeRemote } from '@open-tomato/rafa/schema/project-id';
 
 import { createGhRunner } from '../adapters/tracker/github.js';
 
+import { filterBoardText } from './board-text.js';
 import { createGhBoardLister } from './boards.js';
 import { readConfiguredRelations } from './configured-relations.js';
 import { createGhIssueBoard } from './issue-board.js';
 import { createGhSpecIssueReader } from './issue.js';
 import { requireNoLeak } from './leak.js';
+import { linkHostListsOf } from './link-hosts.js';
 import { createRefreshingGhIssueBoard } from './project/issue-board-refresh.js';
 import { hasSpecReadyLabel, requireCompleteSpec, requireSpecReadyLabel } from './readiness.js';
 import { createGhBoardListing } from './roadmap-board.js';
@@ -418,6 +451,19 @@ export async function inspectRoadmapIssue(issue: SpecIssue, trust: BoardTrust): 
 }
 
 /**
+ * The issue as its snapshot is written, and so as the planning prompt
+ * is handed it: the body through `filterBoardText` over `text`, and
+ * every other field as read. Run on an issue {@link inspectSpecIssue}
+ * has passed and on no other; see the module note.
+ */
+export function filterSpecIssue(issue: SpecIssue, text: BoardTextOptions): SpecIssue {
+  return Object.freeze({ ...issue, body: filterBoardText(issue.body, text).text });
+}
+
+/** The `trust.linkHosts` lists a resolution filters with when its caller hands none: the core defaults. */
+export const DEFAULT_LINK_HOST_LISTS: LinkHostLists = linkHostListsOf(CORE_SECTION.defaults);
+
+/**
  * `permissions` reading each login at most once, for the length of one
  * resolution: a `--next` run checks two authors, the roadmap's and the
  * picked line's, and they are usually one person whose access cannot
@@ -454,6 +500,12 @@ export interface PlanSpecOptions {
   readonly roadmapIssue: number | null;
   /** `trust.authors` as config resolved it; check 0's allow-list. */
   readonly trustedAuthors: readonly string[];
+  /**
+   * The `trust.linkHosts` lists as config resolved them, which the spec
+   * body is filtered with before it is written;
+   * {@link DEFAULT_LINK_HOST_LISTS} when left out. See the module note.
+   */
+  readonly linkHosts?: LinkHostLists;
   /** `board.relationships` as config resolved it, which `--next` walks in; `labels` when left out. See the module note. */
   readonly relationships?: BoardRelationshipMode;
   /** Where `--spec` looks for its file; `src/commands/plan/spec-route.ts`'s own candidate rule. */
@@ -559,6 +611,10 @@ export async function resolvePlanSpec(options: PlanSpecOptions): Promise<PlanSpe
     return board;
   };
 
+  // What the read-time filter reads beside the body; see the module
+  // note for why no issue template is among it.
+  const boardText: BoardTextOptions = { lists: options.linkHosts ?? DEFAULT_LINK_HOST_LISTS };
+
   // The offer check 1 makes, with everything but the issue bound. A
   // `--dry-run` run is handed none: its contract is that it writes
   // nothing, and the label swap behind the question is a write.
@@ -595,6 +651,7 @@ export async function resolvePlanSpec(options: PlanSpecOptions): Promise<PlanSpe
     findSpec: options.findSpec,
     issues: createGhSpecIssueReader({ gh }),
     inspect: (issue) => inspectSpecIssue(issue, trust(), offer),
+    filter: (issue) => Promise.resolve(filterSpecIssue(issue, boardText)),
     offerRefresh,
     roadmap: {
       configured: options.roadmapIssue,

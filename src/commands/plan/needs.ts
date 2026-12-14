@@ -92,6 +92,7 @@ import type { ProjectFound } from '@open-tomato/rafa/project/scope';
 
 import { isAbsolute, relative, resolve } from 'node:path';
 
+import { linkHostListsOf } from '@open-tomato/rafa-board';
 import { pathDirectories } from '@open-tomato/rafa-inventory';
 import { DEFAULT_PLAN_FILE, resolvePlanPath } from '@open-tomato/rafa-run';
 
@@ -397,6 +398,7 @@ async function routedSpec(
     specsDir: config.specsDir,
     roadmapIssue: config.roadmapIssue,
     trustedAuthors: config.trustAuthors,
+    linkHosts: linkHostListsOf(config),
     readRules: stretchRulesReader(context.env, project.root),
   }, {
     makeReadyOffer: () => null,

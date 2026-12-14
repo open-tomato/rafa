@@ -23,7 +23,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { BOARDS_LIST_ARGS, BOARDS_LIST_COMMAND, boardsListArgs, createGhBoardLister } from '@open-tomato/rafa-board/board/boards';
-import { epicContextArgs, readEpicContext } from '@open-tomato/rafa-board/board/epic-context';
+import { epicAuthorArgs, epicContextArgs, readEpicContext } from '@open-tomato/rafa-board/board/epic-context';
 import { LABELS_READS } from '@open-tomato/rafa-board/board/relations/labels';
 import { createNativeRelations } from '@open-tomato/rafa-board/board/relations/native';
 import {
@@ -74,11 +74,16 @@ function nativeRow(): Record<string, unknown> {
 /** A runner answering `rows` to every command, recording each. */
 function planted(rows: readonly unknown[]): { run: GhRunner; calls: () => readonly (readonly string[])[] } {
   const answer: GhResult = { ok: true, stdout: JSON.stringify(rows), stderr: '' };
+  // The epic context's author read, the one `issue view` sent here, names
+  // the login the `readEpicContext` cases list.
+  const author: GhResult = { ok: true, stdout: JSON.stringify({ author: { login: 'octocat' } }), stderr: '' };
   let calls: readonly (readonly string[])[] = [];
   return {
     run: (args) => {
       calls = [...calls, Object.freeze([...args])];
-      return Promise.resolve(answer);
+      return Promise.resolve(args[1] === 'view'
+        ? author
+        : answer);
     },
     calls: () => calls,
   };
@@ -162,6 +167,12 @@ describe('createGhBoardLister', () => {
 });
 
 describe('readEpicContext', () => {
+  /** The author gate and filter lists the lookup reads through: the planted author is listed, so no lookup is spent. */
+  const EPIC_GATE = {
+    trust: { permissions: () => Promise.reject(new Error('no lookup is planted')), trustedAuthors: ['octocat'], repo: 'acme/board' },
+    text: { lists: { own: ['github.com'], wellKnown: [], private: [] } },
+  } as const;
+
   /** The labels-mode argv for slug `auth`, written out. */
   const LABELS_ARGS = [
     'issue', 'list', '--state', 'all', '--label', 'type:epic', '--label', 'epic:auth',
@@ -192,7 +203,7 @@ describe('readEpicContext', () => {
         warnings.push(message);
       },
     });
-    const base = { issue: 7, labels: ['epic:auth'], gh: gh.run, output };
+    const base = { issue: 7, labels: ['epic:auth'], gh: gh.run, output, ...EPIC_GATE };
     const relations = relationsFor(mode, gh.run);
     const context = await readEpicContext(relations === undefined
       ? base
@@ -204,7 +215,7 @@ describe('readEpicContext', () => {
     expect(epicContextArgs('auth')).toEqual(LABELS_ARGS);
     for (const mode of [undefined, 'labels'] as const) {
       const read = await lookUp([labelsRow()], mode);
-      expect(read).toEqual({ calls: [LABELS_ARGS], found: 31, warnings: [] });
+      expect(read).toEqual({ calls: [LABELS_ARGS, epicAuthorArgs(31)], found: 31, warnings: [] });
     }
   });
 
@@ -214,7 +225,7 @@ describe('readEpicContext', () => {
     // #31's first `type:` label is `type:roadmap`, so it is typed epic here only by relabelling it.
     const epic = { ...nativeRow(), labels: [{ name: 'type:epic' }] };
     const read = await lookUp([epic, child], 'native');
-    expect(read).toEqual({ calls: [NATIVE_LISTING_ARGS], found: 31, warnings: [] });
+    expect(read).toEqual({ calls: [NATIVE_LISTING_ARGS, epicAuthorArgs(31)], found: 31, warnings: [] });
   });
 
   it('warns and answers null for a labels-shaped answer in the native mode', async () => {

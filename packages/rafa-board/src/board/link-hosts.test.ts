@@ -19,6 +19,7 @@ import {
   checkRedirectChain,
   hostIsListed,
   isShortenerHost,
+  linkHostListsOf,
   normaliseHost,
   URL_SHORTENER_HOSTS,
 } from './link-hosts.js';
@@ -30,6 +31,17 @@ const LISTS: LinkHostLists = {
 };
 
 const EMPTY: LinkHostLists = { own: [], wellKnown: [], private: [] };
+
+describe('linkHostListsOf', () => {
+  test('reads each resolved field into its own list, none crossed', () => {
+    const lists = linkHostListsOf({
+      trustLinkHostsOwn: ['github.com'],
+      trustLinkHostsWellKnown: ['bun.sh'],
+      trustLinkHostsPrivate: ['lab.example'],
+    });
+    expect(lists).toEqual({ own: ['github.com'], wellKnown: ['bun.sh'], private: ['lab.example'] });
+  });
+});
 
 describe('normaliseHost', () => {
   test('lowercases, converts to punycode and drops one trailing dot', () => {

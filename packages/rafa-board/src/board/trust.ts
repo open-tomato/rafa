@@ -39,9 +39,10 @@
  * refusal, so an untrusted body is refused before a byte of it is
  * snapshotted. `inspectRoadmapIssue` runs the same refusal over the
  * ROADMAP issue `plan create --next` reads its order off, before a
- * line is parsed out of it. Between them, every body a `plan create`
- * run reads is checked: the issue `--issue=<n>` names, the roadmap a
- * `--next` walk reads, and the line that walk picks.
+ * line is parsed out of it. With the NINTH below, every body a
+ * `plan create` run reads is checked: the issue `--issue=<n>` names,
+ * the roadmap a `--next` walk reads, the line that walk picks, and the
+ * epic the spec belongs to.
  *
  * A FIFTH is `rafa issue ready <n>`
  * (`packages/rafa-board/src/commands/issue/ready.ts`), the command that ADDS the
@@ -74,6 +75,32 @@
  * `skipped` row carrying {@link trustRefusalClause}'s reason, so a
  * sweep over every open bug still runs the rest. No board text reaches
  * a prompt or a shell through it.
+ *
+ * A NINTH is the epic context `plan create` hands the planner
+ * (`./epic-context.ts`'s `readEpicContext`, through `src/plan.ts`), and
+ * it IGNORES rather than refuses, like the spec-review comment and
+ * `bug recheck`: once an epic
+ * is found it reads the epic's author with one
+ * `gh issue view <epic> --json author` and weighs it with
+ * {@link readBoardTrust} over the trust the spec issue's own check was
+ * read through, so a login both issues share spends one lookup. An
+ * untrusted author, or one the read cannot name, is a warning and a
+ * plan made without the epic; its title and criteria reach no prompt.
+ *
+ * ## The read-time filter's callers
+ *
+ * A trusted author still means only a trusted WRITER, so a reader that
+ * hands board text to an agent runs `./board-text.ts`'s
+ * `filterBoardText` on that text AFTER this module's reading, in the
+ * same place. Two callers do so far, both `plan create`'s:
+ *
+ *  - `./plan-spec.ts`'s `filterSpecIssue`, on the spec body
+ *    `inspectSpecIssue` has passed, before its snapshot is written: the
+ *    snapshot is the text the planning prompt, and every later session,
+ *    reads the spec from. `inspectRoadmapIssue` has no caller here: no
+ *    text of the roadmap reaches the prompt, and its lines are parsed
+ *    raw for the order alone.
+ *  - `./epic-context.ts`, on a trusted epic's title and criteria.
  *
  * `context/pull-requests.md` carries the roster.
  *

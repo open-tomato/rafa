@@ -80,6 +80,26 @@ export interface LinkHostLists {
   readonly private: readonly string[];
 }
 
+/** The three resolved `trust.linkHosts` fields of the root config, as {@link linkHostListsOf} reads them. */
+export interface LinkHostSettings {
+  readonly trustLinkHostsOwn: readonly string[];
+  readonly trustLinkHostsWellKnown: readonly string[];
+  readonly trustLinkHostsPrivate: readonly string[];
+}
+
+/**
+ * The three lists as the config resolved them, under the names this
+ * module reads: the one place the resolved field names are spelled for
+ * a reader of board text.
+ */
+export function linkHostListsOf(settings: LinkHostSettings): LinkHostLists {
+  return Object.freeze({
+    own: settings.trustLinkHostsOwn,
+    wellKnown: settings.trustLinkHostsWellKnown,
+    private: settings.trustLinkHostsPrivate,
+  });
+}
+
 /**
  * The URL shorteners refused whatever the lists hold, each matched
  * exactly and as a parent of any host below it. Built in rather than a

@@ -409,6 +409,7 @@ function issueRun(options: {
   readonly refresh?: boolean;
   readonly dryRun?: boolean;
   readonly inspect?: (issue: SpecIssue) => Promise<void>;
+  readonly filter?: (issue: SpecIssue) => Promise<SpecIssue>;
   readonly offerRefresh?: RefreshOffer | null;
   readonly output?: ReturnType<typeof sinkOutput>;
 }): Promise<SpecSourceResolution> {
@@ -421,10 +422,67 @@ function issueRun(options: {
     findSpec: () => 'never',
     issues: plantedIssues(options.issues ?? boardIssues()).read,
     inspect: options.inspect,
+    ...options.filter === undefined
+      ? {}
+      : { filter: options.filter },
     offerRefresh: options.offerRefresh,
     output: options.output ?? capture().output,
   });
 }
+
+describe('resolveSpecSource: the filter seam', () => {
+  /** A filter that records the order it ran in and answers the body upper-cased. */
+  function shouting(order: string[]): (issue: SpecIssue) => Promise<SpecIssue> {
+    return (issue) => {
+      order.push('filter');
+      return Promise.resolve({ ...issue, body: issue.body.toUpperCase() });
+    };
+  }
+
+  /** A check that records its turn and passes. */
+  function passing(order: string[]): (issue: SpecIssue) => Promise<void> {
+    return () => {
+      order.push('inspect');
+      return Promise.resolve();
+    };
+  }
+
+  it('writes the snapshot from what the filter answers, after the checks, and answers the issue as read', async () => {
+    const order: string[] = [];
+
+    const resolution = await issueRun({ issue: 20, inspect: passing(order), filter: shouting(order) });
+
+    expect(order).toEqual(['inspect', 'filter']);
+    expect(readFileSync(join(root, snapshotAt(20)), 'utf8')).toBe(issueOf(20).body.toUpperCase());
+    if (resolution.outcome !== 'spec') throw new Error(`the resolution stopped: ${resolution.reason}`);
+    expect(resolution.spec.read).toEqual(issueOf(20));
+    // The control: with no filter the same issue is written as read.
+    root = mkdtempSync(join(parent, 'case-'));
+    await issueRun({ issue: 20 });
+    expect(readFileSync(join(root, snapshotAt(20)), 'utf8')).toBe(issueOf(20).body);
+  });
+
+  it('never runs the filter on an issue the checks refuse', async () => {
+    const order: string[] = [];
+
+    await refusal(() => issueRun({
+      issue: 33,
+      inspect: () => Promise.reject(new CommandExit(ISSUE_REFUSAL_EXIT, 'the checks said no')),
+      filter: shouting(order),
+    }));
+
+    expect(order).toEqual([]);
+  });
+
+  it('never runs the filter under --dry-run, which writes nothing', async () => {
+    const order: string[] = [];
+
+    const resolution = await issueRun({ issue: 63, issues: [issueOf(63)], dryRun: true, inspect: passing(order), filter: shouting(order) });
+
+    expect(resolution).toEqual({ outcome: 'stopped', reason: 'dry-run' });
+    expect(order).toEqual(['inspect']);
+  });
+});
 
 describe('resolveSpecSource over --issue', () => {
   it('snapshots the body under specs.dir and answers that file', async () => {
