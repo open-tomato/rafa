@@ -27,8 +27,9 @@
  * before any other plan key existed, and `settingSources`.
  *
  * Four readings the spec leaves to this module, then the readings of the
- * two `loop.worktree*` keys added after it; the readings each later
- * section's spec leaves are argued in `config-schema-readings.ts`:
+ * two `loop.worktree*` keys and the move of `trust.authors` added after
+ * it; the readings each later section's spec leaves are argued in
+ * `config-schema-readings.ts`:
  *
  *   - `tracker.default`, `tracker.fallback` and `learning.adapter`
  *     accept any kind name. Whether a kind has an adapter is the adapter
@@ -53,6 +54,42 @@
  *   - `loop.worktreeSetup` defaults to null, which runs nothing; a string
  *     is kept as written, as the shell command a `--as-worktree` run
  *     runs in its worktree. It is no `CommandLineSetting`.
+ *   - `trust.authors` moved from `board.trustedAuthors` and names the
+ *     old key as its `deprecatedKey`: a file giving the old key alone is
+ *     read as the new one with a warning, and one giving both is refused
+ *     (`config-keys.ts`). It keeps its place in the order problems are
+ *     reported, ahead of the `board` settings.
+ *
+ * ## Link hosts
+ *
+ * The three `trust.linkHosts` lists name the hosts whose links in board
+ * text may reach an agent, as `.rafa/specs/rafa-1635-spec-one-trust-policy.md`
+ * settled them on 2026-12-10. Each is a list and ranks as every list
+ * does: the highest layer giving it answers it whole, so a project's
+ * `wellKnown` replaces the default list rather than adding to it, and a
+ * host the default named and the project's list leaves out is held.
+ *
+ *   - `trust.linkHosts.own` defaults to `github.com`, `docs.github.com`
+ *     and `www.npmjs.com` alone. `gist.github.com`,
+ *     `raw.githubusercontent.com` and `*.github.io` serve text anyone
+ *     with an account can publish, so a project opts into them and no
+ *     default names them.
+ *   - `trust.linkHosts.wellKnown` defaults to `react.dev`, `eslint.org`,
+ *     `bun.sh`, `developer.mozilla.org`, `nodejs.org` and
+ *     `typescriptlang.org`.
+ *   - `trust.linkHosts.private` defaults to EMPTY and is read from the
+ *     untracked files alone (`userScopeOnly`): the project's gitignored
+ *     `.rafa/config.local.yaml` ({@link PRIVATE_CONFIG_FILE}) and the
+ *     user scope's files. A homelab's host named in a project's other
+ *     files would sit in a file that may be tracked, so either of them
+ *     giving the key is refused at load naming it (`config-keys.ts`).
+ *
+ * A host is kept as written: an exact host, or `*.` over one for every
+ * host below it. The reader refuses what is not a host at all — a URL
+ * with its scheme, a port, userinfo, a path — so a list cannot hold an
+ * entry no link ever matches. Lowercasing, IDN to punycode and the
+ * refusals a link itself meets are not this reader's: they belong where
+ * a link's host is matched against the lists, not where a list is read.
  *
  * ## Defaults
  *
@@ -79,7 +116,7 @@ import type {
   PrerequisiteItem,
 } from './config-items.js';
 import type { RafaConfig, SettingSpec } from './config-schema.js';
-import type { ClaudeSettingSource, TierPin } from './config-sections.js';
+import type { ClaudeSettingSource, Reader, TierPin } from './config-sections.js';
 import type { ConfigSection } from './section.js';
 
 import { dirname, join } from 'node:path';
@@ -122,6 +159,7 @@ import {
   projectNumber,
   projectUrl,
   recurrenceCount,
+  refused,
   skillResolverName,
   STORE_BACKENDS,
   subsetOf,
@@ -149,6 +187,31 @@ export const CONFIG_FILE: string = join('.rafa', 'config.yaml');
  * cannot name different directories.
  */
 export const SCOPE_DIR: string = dirname(CONFIG_FILE);
+
+/**
+ * The project's PRIVATE file, relative to the project root:
+ * `.rafa/config.local.yaml`. It holds the settings no tracked file may
+ * name, `trust.linkHosts.private` alone, and is kept gitignored under
+ * every `tracking` flag (`src/project/gitignore.ts`); `config-load.ts`
+ * reads it and `config-keys.ts` says what it may hold.
+ */
+export const PRIVATE_CONFIG_FILE: string = join(SCOPE_DIR, 'config.local.yaml');
+
+/**
+ * A host a `trust.linkHosts` list names: an exact host or a `*.`
+ * wildcard over one, its labels joined by dots, none of them empty and
+ * none holding whitespace or a character that opens a scheme, a port,
+ * userinfo, a path, a query or a fragment. See "Link hosts" above.
+ */
+const LINK_HOST = /^(?:\*\.)?[^\s/:@?#*.\\]+(?:\.[^\s/:@?#*.\\]+)*$/u;
+
+/** Accepts one host {@link LINK_HOST} takes, kept as written. */
+const linkHost: Reader<string> = (raw, at) => typeof raw === 'string' && LINK_HOST.test(raw)
+  ? { value: raw, problems: [], extras: [] }
+  : refused(at, raw, 'a host name, such as docs.github.com or *.example.org');
+
+/** The reader the three `trust.linkHosts` lists share. */
+const linkHosts: Reader<readonly string[]> = listOf(linkHost, 'host names');
 
 /** The package name core's section is registered under, which every refusal names. */
 const CORE_PACKAGE = 'core';
@@ -186,7 +249,10 @@ export type CoreSetting =
   | 'settingSources'
   | 'loopWorktreeDir'
   | 'loopWorktreeSetup'
-  | 'boardTrustedAuthors'
+  | 'trustAuthors'
+  | 'trustLinkHostsOwn'
+  | 'trustLinkHostsWellKnown'
+  | 'trustLinkHostsPrivate'
   | 'boardRelationships'
   | 'boardProjectTemplate'
   | 'boardProjectNumber'
@@ -276,10 +342,19 @@ const CORE_SPECS: CoreSection['settings'] = {
   },
   loopWorktreeDir: { key: 'loop.worktreeDir', read: directory, cli: false },
   loopWorktreeSetup: { key: 'loop.worktreeSetup', read: text('a shell command'), cli: false },
-  boardTrustedAuthors: {
-    key: 'board.trustedAuthors',
+  trustAuthors: {
+    key: 'trust.authors',
     read: listOf(githubLogin, 'GitHub logins'),
     cli: false,
+    deprecatedKey: 'board.trustedAuthors',
+  },
+  trustLinkHostsOwn: { key: 'trust.linkHosts.own', read: linkHosts, cli: false },
+  trustLinkHostsWellKnown: { key: 'trust.linkHosts.wellKnown', read: linkHosts, cli: false },
+  trustLinkHostsPrivate: {
+    key: 'trust.linkHosts.private',
+    read: linkHosts,
+    cli: false,
+    userScopeOnly: true,
   },
   boardRelationships: {
     key: 'board.relationships',
@@ -356,7 +431,17 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   settingSources: Object.freeze<ClaudeSettingSource[]>(['project', 'local']),
   loopWorktreeDir: join('.rafa', 'worktrees'),
   loopWorktreeSetup: null,
-  boardTrustedAuthors: Object.freeze([]),
+  trustAuthors: Object.freeze([]),
+  trustLinkHostsOwn: Object.freeze(['github.com', 'docs.github.com', 'www.npmjs.com']),
+  trustLinkHostsWellKnown: Object.freeze([
+    'react.dev',
+    'eslint.org',
+    'bun.sh',
+    'developer.mozilla.org',
+    'nodejs.org',
+    'typescriptlang.org',
+  ]),
+  trustLinkHostsPrivate: Object.freeze([]),
   boardRelationships: 'labels',
   boardProjectTemplate: BOARD_PROJECT_TEMPLATE_DEFAULT,
   boardProjectNumber: null,

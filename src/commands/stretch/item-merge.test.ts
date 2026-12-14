@@ -641,7 +641,7 @@ describe('rafa stretch item --wait, the effort collect and the rechecks', () => 
   });
 
   it('judges a runnable bug with the config\'s runs, deadline and trusted authors, its secrets left out, an untrusted one skipped', async () => {
-    const config = `${STRETCH_CONFIG}bugs:\n  recheck:\n    runs: 4\n    timeoutSeconds: 30\nboard:\n  trustedAuthors: [alice]\n`;
+    const config = `${STRETCH_CONFIG}bugs:\n  recheck:\n    runs: 4\n    timeoutSeconds: 30\ntrust:\n  authors: [alice]\n`;
     const body = ['## Reproduce', '', 'run the gate', '', '## Rerun', '', '```', `bun test ${GATE_FILE}`, '```', ''].join('\n');
     const filed = (id: string, at: string): OpenIssue => ({ ...bug(id, `runnable ${id}`, at), body });
     const planted = plant({

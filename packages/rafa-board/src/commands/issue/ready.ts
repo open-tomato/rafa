@@ -106,7 +106,7 @@
  *     question, so an outsider's issue is refused without an operator
  *     being asked anything, and no heading off that body reaches a
  *     printed sentence. It costs one `gh api` per run, none for a login
- *     in `board.trustedAuthors`;
+ *     in `trust.authors`;
  *  2. the body's COMPLETENESS, through `requireCompleteSpec`
  *     (`packages/rafa-board/src/board/readiness.ts`): exit 2 naming every gap with its
  *     heading, which is the same sentence `plan create` refuses an
@@ -294,7 +294,7 @@ export function trustPassLine(issue: number, repo: string, reading: TrustReading
     throw new TypeError(`issue ready: ${reading.login} is not trusted, and has no pass to name`);
   }
   const because = reading.source === 'allow-list'
-    ? 'listed in board.trustedAuthors'
+    ? 'listed in trust.authors'
     : `who has write access to ${repo}`;
   return `#${String(issue)} was opened by ${reading.login}, ${because}`;
 }
@@ -491,7 +491,7 @@ export const DEFAULT_READY_SEAMS: ReadySeams = Object.freeze({});
 
 /**
  * Runs the marking a line asks for: the line, the project's
- * `board.trustedAuthors`, the repository label off `origin`, and the
+ * `trust.authors`, the repository label off `origin`, and the
  * question through the prompter when there is a terminal and the line
  * typed neither `--yes` nor `--dry-run`. `--yes` with `--dry-run` is a
  * refusal with exit code 1, read before anything is opened. Its board refreshes the issue it labels on the
@@ -520,7 +520,7 @@ export async function markIssueReady(context: RafaContext, seams: ReadySeams): P
   const gh = openGh(project.root);
   const trust = ghBoardTrust({
     gh,
-    trustedAuthors: config.boardTrustedAuthors,
+    trustedAuthors: config.trustAuthors,
     repo: boardRepoLabel(openGit(project.root)),
   });
   const prompter = lazyPrompter(openPrompter);

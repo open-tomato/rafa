@@ -9,16 +9,16 @@ Usage:
 Description:
   Edits one issue on the tracker the chain lands on, after four gates weighed in
   order, the first refusal ending the run with nothing written and exit code 2:
-  the account editing must have write access or be in board.trustedAuthors; so
-  must the issue's author; the text added must leak nothing, and a complete spec
-  must stay complete; and the issue must be open, its labels and saved spec
-  copies allowing the edit. An append (`--append-file` or `--append`, with
-  `--reason`) adds a block `**Updated <YYYY-MM-DD>, <reason>:**` below the body,
-  leaving the original part byte for byte; the same block already closing the
-  body answers `already`. `--replace-file` replaces the body and `--title` the
-  title. `--priority` sets the priority, removes every other and takes the issue
-  out of triage in one write, alone or beside `--title`, weighed by the gates as
-  a title change; a priority the issue already holds alone answers `already`.
+  the account editing must have write access or be in trust.authors; so must the
+  issue's author; the text added must leak nothing, and a complete spec must
+  stay complete; and the issue must be open, its labels and saved spec copies
+  allowing the edit. An append (`--append-file` or `--append`, with `--reason`)
+  adds a block `**Updated <YYYY-MM-DD>, <reason>:**` below the body, leaving the
+  original part byte for byte; the same block already closing the body answers
+  `already`. `--replace-file` replaces the body and `--title` the title.
+  `--priority` sets the priority, removes every other and takes the issue out of
+  triage in one write, alone or beside `--title`, weighed by the gates as a
+  title change; a priority the issue already holds alone answers `already`.
   `--type` moves an issue between the record types, bug and debt, keeping its
   other labels and its body, alone or beside `--title`, weighed as a title
   change; an issue of any other type is refused with exit code 1, and one

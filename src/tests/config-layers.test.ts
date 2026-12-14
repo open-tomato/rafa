@@ -12,10 +12,13 @@
  *
  * Two full config texts, `PROJECT_TEXT` and `USER_TEXT`, name every
  * setting at a value that differs from the other's — `version` and
- * `release.strategy` are the exceptions, since each accepts one value. Loading them
+ * `release.strategy` are the exceptions, since each accepts one value,
+ * and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private`, which only
+ * `USER_TEXT` names, since a project's file giving it is refused. Loading them
  * together through `loadConfig` and reading `PROJECT_VALUES` back off
  * every setting, every source labelled `local` (a project's
- * `.rafa/config.yaml` is its local layer), is what shows the project
+ * `.rafa/config.yaml` is its local layer) but that one's, `user`, is
+ * what shows the project
  * file outranks the user's key by key rather than by accident; the
  * paired control loads the user file alone, under the same home, and
  * reads `USER_VALUES` back, every source `user`. A third set of values,
@@ -34,7 +37,9 @@
  * caught here. The problem strings and the usable values are the same
  * ones `config.test.ts` proves the readers accept and refuse; what this
  * table adds is that `loadConfig` passes them through unchanged, prefixed
- * with the real path of the scratch project file it read.
+ * with the real path of the scratch project file it read. The accepting
+ * control of {@link USER_SCOPE_ONLY}'s row is read from the user scope's
+ * file instead, sourced `user`: in a project's file it is refused.
  */
 import type {
   ConfigOverrides,
@@ -133,6 +138,13 @@ async function refusal(run: () => Promise<unknown>): Promise<ConfigError> {
 /** Every setting name, read off {@link CONFIG_DEFAULTS}; see the module note. */
 const ALL_SETTINGS = Object.keys(CONFIG_DEFAULTS) as ConfigSetting[];
 
+/**
+ * The setting a project's file is refused for, read from the user scope
+ * alone; see the module note. Its value in {@link PROJECT_VALUES} is the
+ * user's, answered by `user`.
+ */
+const USER_SCOPE_ONLY: ConfigSetting = 'trustLinkHostsPrivate';
+
 /** Every setting answered by `rest`, except those `named` answers. */
 function sourcesWith(
   named: Partial<Record<ConfigSetting, ConfigSource>>,
@@ -211,8 +223,12 @@ const PROJECT_TEXT = [
   '  base: trunk',
   '  resolveBudget: 0.5',
   '  versionCollision: refuse',
+  'trust:',
+  '  authors: [octocat]',
+  '  linkHosts:',
+  '    own: [github.com]',
+  '    wellKnown: [vitejs.dev]',
   'board:',
-  '  trustedAuthors: [octocat]',
   '  relationships: native',
   '  project:',
   '    template: https://github.com/orgs/acme/projects/2',
@@ -389,7 +405,10 @@ const PROJECT_VALUES: RafaConfig = {
   prBase: 'trunk',
   prResolveBudget: 0.5,
   prVersionCollision: 'refuse',
-  boardTrustedAuthors: ['octocat'],
+  trustAuthors: ['octocat'],
+  trustLinkHostsOwn: ['github.com'],
+  trustLinkHostsWellKnown: ['vitejs.dev'],
+  trustLinkHostsPrivate: ['nas.home.arpa'],
   boardRelationships: 'native',
   boardProjectTemplate: 'https://github.com/orgs/acme/projects/2',
   boardProjectNumber: 6,
@@ -537,8 +556,13 @@ const USER_TEXT = [
   '  base: develop',
   '  resolveBudget: 3',
   '  versionCollision: ask',
+  'trust:',
+  '  authors: ["dependabot[bot]", hubot]',
+  '  linkHosts:',
+  '    own: [github.com, gist.github.com]',
+  '    wellKnown: [react.dev, svelte.dev]',
+  '    private: [nas.home.arpa]',
   'board:',
-  '  trustedAuthors: ["dependabot[bot]", hubot]',
   '  relationships: labels',
   '  project:',
   '    template: https://github.com/users/markost/projects/3',
@@ -700,7 +724,10 @@ const USER_VALUES: RafaConfig = {
   prBase: 'develop',
   prResolveBudget: 3,
   prVersionCollision: 'ask',
-  boardTrustedAuthors: ['dependabot[bot]', 'hubot'],
+  trustAuthors: ['dependabot[bot]', 'hubot'],
+  trustLinkHostsOwn: ['github.com', 'gist.github.com'],
+  trustLinkHostsWellKnown: ['react.dev', 'svelte.dev'],
+  trustLinkHostsPrivate: ['nas.home.arpa'],
   boardRelationships: 'labels',
   boardProjectTemplate: 'https://github.com/users/markost/projects/3',
   boardProjectNumber: 9,
@@ -800,7 +827,7 @@ describe('loadConfig across the whole schema', () => {
     const resolved = await loadConfig(roots, {}, quiet);
 
     expect(resolved.config).toEqual(PROJECT_VALUES);
-    expect(resolved.sources).toEqual(sourcesWith({}, 'local'));
+    expect(resolved.sources).toEqual(sourcesWith({ [USER_SCOPE_ONLY]: 'user' }, 'local'));
 
     // The control: the same home with no project file to outrank it
     // answers the user's own values, so the project's above was a real
@@ -836,13 +863,14 @@ describe('loadConfig across the whole schema', () => {
       outputMode: 'cli',
       settingSources: 'cli',
       taskSkills: 'cli',
+      [USER_SCOPE_ONLY]: 'user',
     }, 'local'));
 
     // The control: the same roots with no flag answer the project's
     // values for every setting the flag named above.
     const unflagged = await loadConfig(roots, {}, quiet);
     expect(unflagged.config).toEqual(PROJECT_VALUES);
-    expect(unflagged.sources).toEqual(sourcesWith({}, 'local'));
+    expect(unflagged.sources).toEqual(sourcesWith({ [USER_SCOPE_ONLY]: 'user' }, 'local'));
   });
 });
 
@@ -1072,9 +1100,24 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'pr:\n  versionCollision: allow', 'prVersionCollision', 'allow',
   ],
   [
-    'board.trustedAuthors', 'board:\n  trustedAuthors: octocat',
-    'board.trustedAuthors is "octocat", expected a list of GitHub logins',
-    'board:\n  trustedAuthors: [hubot]', 'boardTrustedAuthors', ['hubot'],
+    'trust.authors', 'trust:\n  authors: octocat',
+    'trust.authors is "octocat", expected a list of GitHub logins',
+    'trust:\n  authors: [hubot]', 'trustAuthors', ['hubot'],
+  ],
+  [
+    'trust.linkHosts.own', 'trust:\n  linkHosts:\n    own: [https://github.com]',
+    'trust.linkHosts.own[0] is "https://github.com", expected a host name, such as docs.github.com or *.example.org',
+    'trust:\n  linkHosts:\n    own: [github.com, "*.example.org"]', 'trustLinkHostsOwn', ['github.com', '*.example.org'],
+  ],
+  [
+    'trust.linkHosts.wellKnown', 'trust:\n  linkHosts:\n    wellKnown: react.dev',
+    'trust.linkHosts.wellKnown is "react.dev", expected a list of host names',
+    'trust:\n  linkHosts:\n    wellKnown: [vitejs.dev]', 'trustLinkHostsWellKnown', ['vitejs.dev'],
+  ],
+  [
+    'trust.linkHosts.private', 'trust:\n  linkHosts:\n    private: [nas.home.arpa:8080]',
+    'trust.linkHosts.private[0] is "nas.home.arpa:8080", expected a host name, such as docs.github.com or *.example.org',
+    'trust:\n  linkHosts:\n    private: [nas.home.arpa]', 'trustLinkHostsPrivate', ['nas.home.arpa'],
   ],
   [
     'board.relationships', 'board:\n  relationships: Native',
@@ -1489,11 +1532,16 @@ describe('each section, an unusable value refused by name beside an accepting co
   it.each(SECTION_CASES)(
     'accepts a usable %s into the config, sourced from the local file',
     async (_label, _unusable, _problem, usable, setting, expected) => {
-      const roots = scopes(`${usable}\n`, null);
+      const userScope = setting === USER_SCOPE_ONLY;
+      const roots = userScope
+        ? scopes(null, `${usable}\n`)
+        : scopes(`${usable}\n`, null);
       const resolved = await loadConfig(roots, {}, quiet);
 
       expect<unknown>(resolved.config[setting]).toEqual(expected);
-      expect(resolved.sources[setting]).toBe('local');
+      expect(resolved.sources[setting]).toBe(userScope
+        ? 'user'
+        : 'local');
     },
   );
 });
@@ -1728,8 +1776,11 @@ describe('every registered setting, resolved through loadConfig', () => {
     const neither = await loadConfig({ root: freshDir('no-project'), home: freshDir('no-home') }, {}, quiet);
 
     for (const name of SETTING_NAMES) {
+      const projectSource = name === USER_SCOPE_ONLY
+        ? 'user'
+        : 'local';
       expect({ name, value: both.config[name], source: both.sources[name] })
-        .toEqual({ name, value: PROJECT_VALUES[name], source: 'local' });
+        .toEqual({ name, value: PROJECT_VALUES[name], source: projectSource });
       expect({ name, value: userOnly.config[name], source: userOnly.sources[name] })
         .toEqual({ name, value: USER_VALUES[name], source: 'user' });
       expect({ name, value: neither.config[name], source: neither.sources[name] })

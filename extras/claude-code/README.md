@@ -7,17 +7,20 @@ Code 2.1.283.
 
 ## What it puts in a project
 
-`rafa-hookify/install.ts` copies four files and adds three entries. Each
-row is one of them.
+`rafa-hookify/install.ts` copies five files and adds three entries and
+the `WebFetch` allow list. Each row is one of them.
 
 | Installed at | From | What it does |
 | --- | --- | --- |
-| `.claude/skills/rafa-tooling/SKILL.md` | `files/rafa-tooling-skill.md` | The rules: the `gh`-to-rafa mappings, who runs which command, flag syntax, 🪙 commands, logins, checkouts, `pr merge` checks, the tomato header |
+| `.claude/skills/rafa-tooling/SKILL.md` | `files/rafa-tooling-skill.md` | The rules: the `gh`-to-rafa mappings, who runs which command, flag syntax, 🪙 commands, logins, checkouts, `pr merge` checks, the tomato header, the gated comment reads (`rafa issue show <n> --comments`, `rafa pr show <n> --comments`) and the WebFetch list |
 | `.claude/skills/rafa-tooling/help-tree.ts` | `files/help-tree.ts` | The whole command tree in one page: `rafa describe \| bun .claude/skills/rafa-tooling/help-tree.ts` |
 | `.claude/hooks/rafa-tooling-hook.ts` | `files/rafa-tooling-hook.ts` | The PreToolUse hook below |
+| `.claude/hooks/board-read-rules.ts` | `files/board-read-rules.ts` | The hook's board-read rules, which it imports from beside it |
 | `.claude/hooks/rafa-session-hook.ts` | `files/rafa-session-hook.ts` | A SessionStart hook that runs `rafa effort sync --output=json` and prints its lines when a hub was contacted |
 | `.claude/settings.json` | | A `PreToolUse` entry with matcher `Bash` that runs the hook; the rest of the file is kept |
 | `.claude/settings.json` | | A `SessionStart` entry that runs the session hook with a 120-second timeout; the rest of the file is kept |
+| `.claude/settings.json` | `trust.linkHosts.own` and `wellKnown` | One `WebFetch(domain:<host>)` entry of `permissions.allow` per host; the rest of the file is kept |
+| `.claude/settings.local.json` | `trust.linkHosts.private` | The same entries for the private hosts, written only while git ignores the file |
 | `AGENTS.md`, else `CLAUDE.md` | | One line pointing at the skill, appended at the end |
 
 ## Install
@@ -47,14 +50,40 @@ again and rerun `/rafa-hookify`: it replaces only the files that differ.
 Skills and hooks load when a session starts, so the pack takes effect in
 the next session.
 
+## The WebFetch allow list
+
+The installer reads the project's link policy with `rafa config show
+--output=json`, run with the `rafa` on `PATH` in the project's checkout,
+so the list cannot drift from `trust.linkHosts`. Each host becomes one
+`WebFetch(domain:<host>)` entry and one row of the list. The `own` and
+`wellKnown` hosts go to `.claude/settings.json`, and the `private` hosts
+go to `.claude/settings.local.json` only. No blanket `WebFetch` entry is
+written, so fetching any other host asks the user.
+
+The installer owns every `WebFetch(domain:…)` entry of both files. A
+rerun drops each one the policy no longer names, an earlier run's
+included, and reports it as a `removed` row; every other entry stays
+where it was. To allow another host, add it to `trust.linkHosts` and run
+the installer again, rather than editing the entry by hand.
+
+It refuses, writing nothing, when `rafa` is not on `PATH`, when `rafa
+config show` fails or prints no `trust.linkHosts` (a rafa older than the
+trust keys), and when a private host would go into a
+`.claude/settings.local.json` that git does not ignore: add that file to
+`.gitignore` first.
+
 ## What the hook decides
 
 The hook reads each command in a Bash line, with quoted text blanked so
-a comment body cannot trigger it, and answers one of four ways.
+a comment body cannot trigger it, and answers one of five ways. Its
+board-read rules (`files/board-read-rules.ts`) run first and read the
+line with quoted text kept, so a quoted `--json` list or GraphQL query
+counts, while a separator inside quotes still splits nothing.
 
 | Answer | Commands | The agent is told |
 | --- | --- | --- |
 | deny, hand it over | `rafa pr merge`, `release tag`, `self-update`, `loop start`, `issue ready`; `cleanup` without `--dry-run`; `next` without `--dry-run` or a `--yes` list of only `sync`, `wait`, `unblock`, `home`, `resume`; `gh pr merge` | Hand the line to the user in a `bash` block, and do not retry |
+| deny, read through the gate | `gh issue view --comments`, `gh pr view --comments`; a `gh issue` or `gh pr` `--json` list naming `comments`, `body` or `reviews`; a `gh api` path ending in `/comments` or `/reviews`, or in either and an id; a `gh api graphql` query naming `comments` or `reviews` | `rafa issue show <n> --comments` or `rafa pr show <n> --comments`, which print trusted comments through the link filter and hold the rest as stub lines |
 | deny, use rafa | `gh pr view`, `checks`, and `list` with no filter; `gh pr view --json` when `rafa pr show` answers every field asked; `gh issue create` when every flag and label maps onto `rafa issue create`; `gh issue view`, `list`, `comment`, `close` | The rafa line that replaces it, a `gh issue create` translated flag by flag |
 | let through, with a reason | `gh pr view --json` asking for a field `rafa pr show` does not answer, or a field list the hook cannot read; `gh issue create` carrying a flag or label `rafa issue create` has no flag for, such as `--assignee` or an `epic:` label | What rafa lacks, ending with an offer to report the gap: search `rafa issue list --module=cli-gap` first, ask the person once, then ask whether the missing line makes something break, beyond a step done by hand, and file it with `rafa issue create --type=bug --module=cli-gap` on a yes or `--type=debt --module=cli-gap` on a no |
 | ask | `plan create` without `--dry-run`, `pr triage`, `epic close`, `skill backfill` | That it starts a Claude session (🪙) |
@@ -72,10 +101,14 @@ A let-through writes no permission decision, so the normal permission
 flow applies, and its reason reaches the session as `additionalContext`.
 Everything else passes with no output: `gh pr list` with a filter or a
 closed state, since `rafa pr list` shows open pull requests only, and
-`gh pr create`, `gh pr checkout`, `gh run view` and `gh api`. A `gh pr` or `gh issue`
+`gh pr create`, `gh pr checkout`, `gh run view` and `gh api` reads other
+than comments and reviews. A `gh pr` or `gh issue`
 naming another repository with `-R`/`--repo` passes too, since rafa reads
-only the project's own: the hook reads that from `git remote get-url
-origin`, and when it cannot, any named repository counts as another one.
+only the project's own, and so does a `gh api` comments path under
+another repository's `repos/<owner>/<repo>/`: the hook reads that from
+`git remote get-url origin`, and when it cannot, any named repository
+counts as another one. A GraphQL query naming comments is refused whatever
+repository it names, and its refusal names the `-R` line instead.
 To turn the tooling hook off in a project, remove its entry from
 `.claude/settings.json`.
 

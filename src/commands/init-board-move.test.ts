@@ -470,7 +470,7 @@ async function initBoard(label: string, config: string) {
 
 describe('rafa init --board reads board.relationships off the project config', () => {
   it('leaves relationsMove out and sends no move read with the key unset; the key set reads the board', async () => {
-    const unset = await initBoard('init-unset', 'board:\n  trustedAuthors: []\n');
+    const unset = await initBoard('init-unset', 'trust:\n  authors: []\n');
     const set = await initBoard('init-set', 'board:\n  relationships: native\n');
     const nativeListing = (call: readonly string[]): boolean => call.join(' ').includes('subIssues');
 

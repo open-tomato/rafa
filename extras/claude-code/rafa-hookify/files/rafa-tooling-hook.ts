@@ -24,6 +24,12 @@
  *   `module:cli-gap`.
  * - **ask**: a rafa command that starts a Claude session (🪙).
  *
+ * Before those, the board-read rules of `./board-read-rules.ts` deny a
+ * `gh` line that reads comments, bodies or reviews past rafa's comment
+ * gate (`gh issue view --comments`, a `--json` list naming `body`, a
+ * `gh api` comments path, a GraphQL query naming `comments`), naming the
+ * `rafa issue show <n> --comments` or `rafa pr show <n> --comments` line.
+ *
  * A `gh pr` or `gh issue` naming another repository with `-R`/`--repo`
  * passes, since rafa reads only the project's own; the project's
  * repository is `git remote get-url origin`, and when that cannot be read
@@ -39,6 +45,8 @@
  * ```
  */
 
+import { judgeBoardReadLine } from './board-read-rules';
+
 /**
  * What the hook answers for a command. `deny` and `ask` are written as the
  * permission decision; `let-through` writes none and hands its reason to
@@ -53,8 +61,8 @@ const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const ISSUE_NUMBER = /^#?\d+$/;
 const REPO_FLAG = /^(?:-R|--repo)(?:=(.*))?$/;
 const SHORT_REPO_FLAG = /^-R(.+)$/;
-// Only a line that may name a repository spends a `git` call on reading the project's own.
-const NAMES_A_REPO = /(?:^|\s)(?:-R|--repo)/;
+// Only a line that may name a repository, with `-R` or a `gh api` path, spends a `git` call on reading the project's own.
+const NAMES_A_REPO = /(?:^|\s)(?:-R|--repo)|repos\//;
 const NEXT_SAFE_IDS = new Set(['sync', 'wait', 'unblock', 'home', 'resume']);
 // `rafa pr list` shows the open pull requests and takes no filter, so a
 // `gh pr list` that filters, or reads closed and merged ones, passes.
@@ -502,10 +510,13 @@ const isRafa = (word: string | undefined): boolean => word === 'rafa' || (word?.
 
 /**
  * The first verdict over every command in a Bash line, or null when all
- * pass. `ownRepo` is the project's repository as `owner/repo`, or null when
+ * pass. A board read past the comment gate is refused first, whatever
+ * command of the line it is in (see `./board-read-rules.ts`). `ownRepo` is the project's repository as `owner/repo`, or null when
  * it could not be read.
  */
 export const judgeLine = (line: string, ownRepo: string | null = null): Verdict | null => {
+  const boardRead = judgeBoardReadLine(line, ownRepo, (words) => namesOtherRepo(words, ownRepo));
+  if (boardRead !== null) return boardRead;
   for (const words of commandsOf(line)) {
     const [program, ...rest] = words;
     const verdict = isRafa(program)

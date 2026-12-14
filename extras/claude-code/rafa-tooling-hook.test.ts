@@ -10,6 +10,12 @@ import { PR_SHOW_JSON_FIELDS } from '@open-tomato/rafa-pr/commands/pr/declaratio
 import { CORE_REGISTRY } from '../../src/commands/index';
 
 import {
+  BOARD_TEXT_FIELDS,
+  boardCommandsOf,
+  gatedReadLine,
+  judgeBoardRead,
+} from './rafa-hookify/files/board-read-rules';
+import {
   commandsOf,
   ISSUE_CREATE_FLAGS,
   ISSUE_CREATE_TYPES,
@@ -350,11 +356,11 @@ describe('judgeLine: gh pr view --json', () => {
   });
 
   test('names only the fields rafa pr show lacks among several', () => {
-    const reason = judgeLine('gh pr view 41 --json number,reviews,comments')?.reason ?? '';
-    expect(reason).toContain('the --json fields reviews, comments.');
+    const reason = judgeLine('gh pr view 41 --json number,isDraft,milestone')?.reason ?? '';
+    expect(reason).toContain('the --json fields isDraft, milestone.');
     expect(reason).not.toContain('fields number');
     expect(reason).toContain('once for each one named');
-    expect(reason.endsWith(reportOffer('rafa pr show', ['reviews', 'comments']))).toBe(true);
+    expect(reason.endsWith(reportOffer('rafa pr show', ['isDraft', 'milestone']))).toBe(true);
   });
 
   test('lets a quoted field list through, which it cannot read', () => {
@@ -370,6 +376,116 @@ describe('judgeLine: gh pr view --json', () => {
 
   test('lets the line through on another repository before reading its fields', () => {
     expect(judgeLine('gh pr view 41 --json someFieldRafaLacks -R other/repo', 'open-tomato/rafa')).toBeNull();
+  });
+});
+
+describe('boardCommandsOf', () => {
+  test('keeps quoted text as one word with its quotes dropped', () => {
+    expect(boardCommandsOf('gh api graphql -f query=\'{ a { comments } }\' --json "body,title"')).toEqual([
+      ['gh', 'api', 'graphql', '-f', 'query={ a { comments } }', '--json', 'body,title'],
+    ]);
+  });
+
+  test('splits on separators outside quotes only, and drops env assignments', () => {
+    expect(boardCommandsOf('FOO=1 rafa issue comment 3 --body="a; gh issue view 4 --comments" && gh pr view 5 -c | tail')).toEqual([
+      ['rafa', 'issue', 'comment', '3', '--body=a; gh issue view 4 --comments'],
+      ['gh', 'pr', 'view', '5', '-c'],
+      ['tail'],
+    ]);
+  });
+});
+
+describe('judgeLine: board reads past the comment gate', () => {
+  const OWN = 'open-tomato/rafa';
+  const GRAPHQL = 'gh api graphql -f query=\'{ repository(owner: "a", name: "b") { issue(number: 1) { comments(first: 5) { nodes { body } } } } }\'';
+
+  test.each([
+    ['gh issue view 202 --comments', 'rafa issue show 202 --comments'],
+    ['gh issue view #202 -c', 'rafa issue show 202 --comments'],
+    ['gh issue view --comments', 'rafa issue show <n> --comments'],
+    ['gh pr view 41 --comments', 'rafa pr show 41 --comments'],
+    ['gh pr view --comments', 'rafa pr show --comments'],
+    ['gh issue view 202 --json title,body', 'rafa issue show 202 --comments'],
+    ['gh issue view 202 --json "comments"', 'rafa issue show 202 --comments'],
+    ['gh issue list --json number,body', 'rafa issue show <n> --comments'],
+    ['gh pr view 41 --json reviews', 'rafa pr show 41 --comments'],
+    ['gh pr view 41 --json=number,comments', 'rafa pr show 41 --comments'],
+    ['gh pr view 41 --json body --jq .body', 'rafa pr show 41 --comments'],
+    ['gh issue view 202 --comments -R open-tomato/rafa', 'rafa issue show 202 --comments'],
+    ['gh api repos/{owner}/{repo}/issues/202/comments', 'rafa issue show 202 --comments'],
+    ['gh api /repos/open-tomato/rafa/pulls/41/reviews/', 'rafa pr show 41 --comments'],
+    ['gh api --paginate -H "Accept: application/json" repos/:owner/:repo/pulls/41/comments', 'rafa pr show 41 --comments'],
+    ['gh api https://api.github.com/repos/open-tomato/rafa/issues/5/comments?per_page=100', 'rafa issue show 5 --comments'],
+    ['gh api repos/Open-Tomato/Rafa/issues/comments/123', 'rafa pr show <n> --comments'],
+    ['cd x && gh api repos/open-tomato/rafa/issues/7/comments | jq .', 'rafa issue show 7 --comments'],
+    [GRAPHQL, 'rafa issue show <n> --comments'],
+    ['gh api graphql -F query="{ node(id: 1) { ... on PullRequest { reviews(first: 1) { totalCount } } } }"', 'rafa pr show <n> --comments'],
+  ])('denies %s, naming %s', (line, rafa) => {
+    const verdict = judgeLine(line, OWN);
+    expect(verdict?.decision).toBe('deny');
+    expect(verdict?.reason).toContain(`\`${rafa}\``);
+    expect(verdict?.reason).toContain('past rafa\'s comment gate');
+    expect(verdict?.reason).toContain('Do not retry the read another way');
+  });
+
+  test('names the -R line for another repository in a GraphQL refusal', () => {
+    expect(judgeLine(GRAPHQL, OWN)?.reason).toContain('`gh issue view <n> -R <owner>/<repo> --comments`');
+  });
+
+  test('names the fields asked that hold board text, and no other', () => {
+    const reason = judgeLine('gh issue view 3 --json title,body,comments', OWN)?.reason ?? '';
+    expect(reason).toContain('The --json list asks for body, comments, which hold board text');
+    expect(reason).not.toContain('asks for title');
+  });
+
+  test.each([
+    'gh issue view 202 --comments -R other/repo',
+    'gh issue view 202 -c --repo=github.com/other/repo',
+    'gh pr view 41 --comments --repo other/repo',
+    'gh issue view 202 --json body -R other/repo',
+    'gh pr view 41 --json reviews,comments -Rother/repo',
+    'gh api repos/other/repo/issues/1/comments',
+    'gh api repos/open-tomato/rafa/issues/202',
+    'gh api repos/open-tomato/rafa/pulls/41/files',
+    'gh api graphql -f query=\'{ viewer { login } }\'',
+    'rafa issue comment 3 --body="see gh issue view 4 --comments; gh api x/comments"',
+    'rafa issue show 202 --comments',
+    'echo gh issue view 202 --comments',
+  ])('lets %s through', (line) => {
+    expect(judgeLine(line, OWN)).toBeNull();
+  });
+
+  test('keeps the plain deny for a view asking for no board text', () => {
+    expect(judgeLine('gh issue view 202', OWN)?.reason).toContain('`rafa issue show 202`');
+    expect(judgeLine('gh issue view 202', OWN)?.reason).not.toContain('comment gate');
+    expect(judgeLine('gh pr view 41 --json title,state', OWN)?.reason).not.toContain('comment gate');
+  });
+
+  test('counts a gh api path naming a repository as another one when the project\'s repository is unread', () => {
+    expect(judgeLine('gh api repos/open-tomato/rafa/issues/1/comments', null)).toBeNull();
+    expect(judgeLine('gh api repos/{owner}/{repo}/issues/1/comments', null)?.decision).toBe('deny');
+  });
+
+  test('judgeBoardRead leaves a gh issue or gh pr line to the caller\'s repository judge', () => {
+    const words = ['issue', 'view', '202', '--comments'];
+    expect(judgeBoardRead(words, OWN, () => true)).toBeNull();
+    expect(judgeBoardRead(words, OWN, () => false)?.decision).toBe('deny');
+  });
+
+  test('refuses each board text field on its own', () => {
+    expect(BOARD_TEXT_FIELDS).toEqual(['body', 'comments', 'reviews']);
+    for (const field of BOARD_TEXT_FIELDS) {
+      expect(judgeLine(`gh issue view 9 --json ${field}`, OWN)?.reason).toContain(`\`${gatedReadLine('issue', '9')}\``);
+    }
+  });
+
+  test('every gated read line it names is a rafa show line declaring --comments', () => {
+    const document = describeRegistry(CORE_REGISTRY, '0.0.0');
+    for (const subject of ['issue', 'pr'] as const) {
+      const show = document.subjects.find((held) => held.name === subject)?.actions.find((action) => action.name === 'show');
+      expect((show?.flags ?? []).map((flag) => flag.name), subject).toContain('comments');
+      expect(gatedReadLine(subject, '1')).toBe(`rafa ${subject} show 1 --comments`);
+    }
   });
 });
 
@@ -430,6 +546,12 @@ describe('the hook process', () => {
     expect(out.hookSpecificOutput.permissionDecisionReason).toContain('rafa issue create --type=spec --body-file=spec.md');
   });
 
+  test('prints a PreToolUse deny for gh issue view --comments, naming the gated rafa line', async () => {
+    const out = JSON.parse(await run(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'gh issue view 202 --comments' } })));
+    expect(out.hookSpecificOutput.permissionDecision).toBe('deny');
+    expect(out.hookSpecificOutput.permissionDecisionReason).toContain('`rafa issue show 202 --comments`');
+  });
+
   test('prints nothing for a command it lets through', async () => {
     expect(await run(JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'rafa pr show 442' } }))).toBe('');
   });
@@ -461,6 +583,32 @@ describe('the hook process', () => {
     test('prints nothing for a gh line naming another repository', async () => {
       expect(await run(bash('gh pr view 3 --repo other/repo'), dir)).toBe('');
     });
+
+    test('denies a gh api comments path under the origin repository', async () => {
+      const out = JSON.parse(await run(bash('gh api repos/open-tomato/rafa/issues/3/comments'), dir));
+      expect(out.hookSpecificOutput.permissionDecision).toBe('deny');
+      expect(out.hookSpecificOutput.permissionDecisionReason).toContain('`rafa issue show 3 --comments`');
+    });
+
+    test('prints nothing for a gh api comments path under another repository', async () => {
+      expect(await run(bash('gh api repos/other/repo/issues/3/comments'), dir)).toBe('');
+    });
+
+    test('prints nothing for gh issue view --comments naming another repository', async () => {
+      expect(await run(bash('gh issue view 202 --comments -R other/repo'), dir)).toBe('');
+    });
+  });
+});
+
+describe('the installer', () => {
+  test('copies every file the tooling hook imports beside it', async () => {
+    const hook = await Bun.file(HOOK).text();
+    const installer = await Bun.file(`${import.meta.dir}/rafa-hookify/install.ts`).text();
+    const imported = [...hook.matchAll(/from '\.\/([^']+)'/g)].map((match) => match[1] ?? '');
+    expect(imported).toEqual(['board-read-rules']);
+    for (const name of imported) {
+      expect(installer).toContain(`{ from: '${name}.ts', to: '.claude/hooks/${name}.ts' }`);
+    }
   });
 });
 
@@ -521,7 +669,7 @@ describe('drift from what rafa describe says', () => {
     ['gh pr view 41 --json someFieldRafaLacks', 'let-through', 'rafa issue list --module=cli-gap'],
   ])('definition of done: %s is a %s', (line, decision, text) => {
     const verdict = judgeLine(line, 'open-tomato/rafa');
-    expect(verdict?.decision).toBe(decision as string);
+    expect(verdict?.decision).toBe(decision as 'deny' | 'ask' | 'let-through');
     expect(verdict?.reason).toContain(text);
   });
 

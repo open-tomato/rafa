@@ -101,6 +101,21 @@
  * own checks would otherwise need the read and the write as two calls,
  * and this module exists precisely to hand back one path.
  *
+ * ## The body that is written
+ *
+ * The snapshot is what the planning prompt is handed, so the body
+ * written is the one {@link SpecSourceOptions.filter} answers, run
+ * AFTER {@link SpecSourceOptions.inspect} and after the `--dry-run`
+ * stop: a body whose author is refused never reaches the filter, and a
+ * dry run, which writes nothing, runs none. What the filter does is the
+ * caller's (`./plan-spec.ts` hands the read-time filter of
+ * `./board-text.ts`); this module only writes what it answers. The
+ * issue {@link ResolvedSpec.read} carries is the issue AS READ, so a
+ * later reading of its labels, title or number sees the board's own.
+ * The saved copy is compared with the filtered body too, so a copy
+ * written unfiltered from a body the filter changes reads as a changed
+ * body once, and is asked about as any changed body is.
+ *
  * That placement is also what makes `--next` STOP at a line that is not
  * ready rather than skip past it, which the spec asks for in so many
  * words: `inspect` throws, the throw leaves the walk finished, and
@@ -407,6 +422,13 @@ export interface SpecSourceOptions {
   /** The checks that run after the issue is read and before it is written. */
   readonly inspect?: (issue: SpecIssue) => Promise<void>;
   /**
+   * The issue as its snapshot is written: run after
+   * {@link SpecSourceOptions.inspect} and after the `--dry-run` stop, and
+   * the issue as read is written when left out. See "The body that is
+   * written".
+   */
+  readonly filter?: (issue: SpecIssue) => Promise<SpecIssue>;
+  /**
    * Asks whether to plan from an issue whose body changed since its
    * saved copy; null, or left out, for a run that refuses one as it
    * always did. Never reached under `--dry-run`. See the saved-copy note.
@@ -604,10 +626,13 @@ export async function resolveSpecSource(options: SpecSourceOptions): Promise<Spe
     return stopped('dry-run');
   }
 
+  const written = options.filter === undefined
+    ? read
+    : await options.filter(read);
   const snapshot = await settleSpecSnapshot({
     repoRoot,
     specsDir,
-    issue: read,
+    issue: written,
     refresh,
     offerRefresh: options.offerRefresh ?? null,
     output,

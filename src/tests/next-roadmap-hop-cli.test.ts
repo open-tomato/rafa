@@ -55,7 +55,7 @@ afterAll(() => {
 /** How long a case may take: a handful of sequential local `gh` and `git` reads, none of them network. */
 const RUN_TIMEOUT = { timeout: 30_000 };
 
-/** The login every planted issue is authored by, and the one `board.trustedAuthors` names. */
+/** The login every planted issue is authored by, and the one `trust.authors` names. */
 const AUTHOR_LOGIN = 'octocat';
 
 /** Board Alpha, the default board (the lowest-numbered open `type:roadmap` one), and its `horizon:now` epic. */
@@ -159,7 +159,7 @@ describe('rafa next --roadmap over H blocked by C in another board\'s epic, spaw
 
   beforeAll(() => {
     scratch = plantScratchRepo(tempBase, { project: false });
-    plantProjectConfig(scratch.repo, `${projectConfigText()}pr:\n  provider: gh\n  base: main\nboard:\n  trustedAuthors:\n    - ${AUTHOR_LOGIN}\n`);
+    plantProjectConfig(scratch.repo, `${projectConfigText()}pr:\n  provider: gh\n  base: main\ntrust:\n  authors:\n    - ${AUTHOR_LOGIN}\n`);
     gitSetup(scratch);
     writeGhStub(scratch);
   });

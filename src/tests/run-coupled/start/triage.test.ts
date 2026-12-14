@@ -1065,7 +1065,7 @@ describe('the append after a recurrence', () => {
       ...CONFIG,
       specsDir: 'docs/specs',
       namingBranch: 'work/{stub}',
-      boardTrustedAuthors: ['octo'],
+      trustAuthors: ['octo'],
     };
     const update = startAppendUpdate({ repoRoot: f.root, config, append: { edit, now: NOW } }, tracker, git);
 

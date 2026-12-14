@@ -483,10 +483,10 @@ describe('rafa bug recheck, trust', () => {
     expect(planted.calls.reads).toEqual(['editable 1', 'editable 2', 'editable 3', 'editable 4']);
   });
 
-  it('trusts board.trustedAuthors without a lookup, and skips a bug whose tracker names no author', async () => {
+  it('trusts trust.authors without a lookup, and skips a bug whose tracker names no author', async () => {
     const planted = plantCase({
       bugs: { 1: bug('by the bot', `bun test ${TEST_FILE}`, 'rafa-bot'), 2: bug('by nobody', `bun test ${TEST_FILE}`, '') },
-      extra: 'board:\n  trustedAuthors: [rafa-bot]\n',
+      extra: 'trust:\n  authors: [rafa-bot]\n',
     });
 
     const rows = rowsOf(await planted.run(['1', '2', '--output=json']));

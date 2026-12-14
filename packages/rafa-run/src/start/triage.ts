@@ -118,7 +118,7 @@
  * (`commands/issue/edit-run.ts` of the board package), unchanged, as
  * `rafa issue edit --append` runs it: over `requireEditingTracker` of that
  * tracker, the repo root, `specs.dir`, `naming.branch`, the board trust over
- * `board.trustedAuthors`, the `gh` editor login and the clock
+ * `trust.authors`, the `gh` editor login and the clock
  * ({@link StartTriageAppendSeams}), under `whileInDevelopment: false`. Its
  * four gates all apply; on the `local` tracker the two ownership gates
  * answer `local` and run no `gh`.
@@ -340,10 +340,10 @@ export interface StartTriageAppendSeams {
 
 /**
  * The keys the append is weighed with, as `rafa issue edit` reads them:
- * `specs.dir`, `naming.branch` and `board.trustedAuthors`, each its
+ * `specs.dir`, `naming.branch` and `trust.authors`, each its
  * default when left out.
  */
-type AppendConfig = Partial<Pick<RafaConfig, 'specsDir' | 'namingBranch' | 'boardTrustedAuthors'>>;
+type AppendConfig = Partial<Pick<RafaConfig, 'specsDir' | 'namingBranch' | 'trustAuthors'>>;
 
 /** What the run's triage is made with. */
 export interface StartTriageOptions {
@@ -759,7 +759,7 @@ export function startAppendUpdate(options: StartTriageOptions, tracker: Tracker,
       branchTemplate: options.config.namingBranch ?? defaults.namingBranch,
       trust: () => ghBoardTrust({
         gh,
-        trustedAuthors: options.config.boardTrustedAuthors ?? defaults.boardTrustedAuthors,
+        trustedAuthors: options.config.trustAuthors ?? defaults.trustAuthors,
         repo: boardRepoLabel(git),
       }),
       editor: createGhEditorLogin({ gh }),

@@ -39,9 +39,10 @@
  * refusal, so an untrusted body is refused before a byte of it is
  * snapshotted. `inspectRoadmapIssue` runs the same refusal over the
  * ROADMAP issue `plan create --next` reads its order off, before a
- * line is parsed out of it. Between them, every body a `plan create`
- * run reads is checked: the issue `--issue=<n>` names, the roadmap a
- * `--next` walk reads, and the line that walk picks.
+ * line is parsed out of it. With the NINTH below, every body a
+ * `plan create` run reads is checked: the issue `--issue=<n>` names,
+ * the roadmap a `--next` walk reads, the line that walk picks, and the
+ * epic the spec belongs to.
  *
  * A FIFTH is `rafa issue ready <n>`
  * (`packages/rafa-board/src/commands/issue/ready.ts`), the command that ADDS the
@@ -59,7 +60,7 @@
  * reading refuses is passed over, reported and left alone, and the
  * readiness gate posts its gaps beside it.
  *
- * A SEVENTH caller reads no board text, and so is no route of the
+ * A caller that reads no board text is no route of the
  * roster: the Providers reading of `rafa doctor --deep`
  * (`src/commands/doctor-deep-providers.ts`) runs {@link readAuthorTrust}
  * with an empty allow-list over the login `gh` is authenticated as, to
@@ -75,13 +76,59 @@
  * sweep over every open bug still runs the rest. No board text reaches
  * a prompt or a shell through it.
  *
+ * A NINTH is the epic context `plan create` hands the planner
+ * (`./epic-context.ts`'s `readEpicContext`, through `src/plan.ts`), and
+ * it IGNORES rather than refuses, like the spec-review comment and
+ * `bug recheck`: once an epic
+ * is found it reads the epic's author with one
+ * `gh issue view <epic> --json author` and weighs it with
+ * {@link readBoardTrust} over the trust the spec issue's own check was
+ * read through, so a login both issues share spends one lookup. An
+ * untrusted author, or one the read cannot name, is a warning and a
+ * plan made without the epic; its title and criteria reach no prompt.
+ *
+ * A TENTH is the comment gate (`./comment-gate.ts`'s
+ * `gateBoardComments`), built for `rafa issue show --comments` and
+ * `rafa pr show --comments` and called by both
+ * (`../commands/issue/show.ts`, `packages/rafa-pr/src/commands/pr/show.ts`),
+ * and it HOLDS rather than refuses: it runs
+ * {@link readBoardTrust} once per login over the comments of one item,
+ * shows a trusted author's unminimized comment, and prints every other
+ * one as a stub line. A failed or rejected lookup is a stub, never a
+ * pass; a minimized comment and a deleted author spend no lookup.
+ *
+ * ## The read-time filter's callers
+ *
+ * A trusted author still means only a trusted WRITER, so a reader that
+ * hands board text to an agent runs `./board-text.ts`'s
+ * `filterBoardText` on that text AFTER this module's reading, in the
+ * same place. Five callers do so far, two of them `plan create`'s:
+ *
+ *  - `./plan-spec.ts`'s `filterSpecIssue`, on the spec body
+ *    `inspectSpecIssue` has passed, before its snapshot is written: the
+ *    snapshot is the text the planning prompt, and every later session,
+ *    reads the spec from. `inspectRoadmapIssue` has no caller here: no
+ *    text of the roadmap reaches the prompt, and its lines are parsed
+ *    raw for the order alone.
+ *  - `./epic-context.ts`, on a trusted epic's title and criteria.
+ *  - `packages/rafa-pr/src/commands/pr/triage-trust.ts`'s
+ *    `filterFollowUpPrompt`, on the follow-up prompt `pr triage` hands a
+ *    session once its marker comment was read through the gate: the
+ *    prompt the reading holds and the one a stopped `--resolve` prints.
+ *  - `../commands/issue/show.ts`'s `showIssue`, on the body
+ *    `rafa issue show` prints in either mode. The tracker port carries
+ *    no author, so no reading of this module's runs first there: every
+ *    body is filtered, and what was held is the `Held:` line.
+ *  - `./comment-gate.ts`, on the text of each comment it shows, after
+ *    its author's reading; a held comment is never filtered.
+ *
  * `context/pull-requests.md` carries the roster.
  *
  * ## What a planted spec-review comment can take
  *
  * The spec-review reader is a caller for a DIFFERENT reason from the
- * other five, and this note said for a while that it was no caller at
- * all. Nothing in that comment is read back into a prompt —
+ * five callers above, and this note said for a while that it was no
+ * caller at all. Nothing in that comment is read back into a prompt —
  * `readTrustedSpecReviewComment` takes a comment's id and its author
  * and nothing else — so no text of a stranger's reaches a session
  * through it, and that much is still true.
@@ -147,7 +194,7 @@
  *
  * ## The allow-list
  *
- * `board.trustedAuthors` is asked FIRST, and a hit spends no lookup. It
+ * `trust.authors` is asked FIRST, and a hit spends no lookup. It
  * exists for the author a permission lookup cannot speak for: a bot
  * account, or a maintainer whose access is held through an organisation
  * the endpoint does not report. Matching is case-insensitive, because
@@ -185,7 +232,7 @@
  *
  * ## The editor check
  *
- * `rafa issue edit <n>` asks a question the six routes above do not:
+ * `rafa issue edit <n>` asks a question the nine routes above do not:
  * not who WROTE a body, but who is about to WRITE one. Its first gate
  * reads the login `gh` is authenticated as — {@link createGhEditorLogin},
  * one `gh api user`, whose `login` field it takes — and weighs it with
@@ -297,7 +344,7 @@ export interface AuthorTrustOptions {
   readonly login: string;
   /** The permission lookup; {@link createGhPermissions} makes the `gh` one. */
   readonly permissions: Permissions;
-  /** `board.trustedAuthors`: the logins trusted without a lookup. */
+  /** `trust.authors`: the logins trusted without a lookup. */
   readonly trustedAuthors: readonly string[];
 }
 
@@ -323,7 +370,7 @@ export interface GhPermissionsOptions {
 export interface BoardTrust {
   /** The permission lookup; {@link ghBoardTrust} makes the `gh` one. */
   readonly permissions: Permissions;
-  /** `board.trustedAuthors`: the logins trusted without a lookup. */
+  /** `trust.authors`: the logins trusted without a lookup. */
   readonly trustedAuthors: readonly string[];
   /** What a refusal calls the repository: `owner/name`. */
   readonly repo: string;
@@ -333,7 +380,7 @@ export interface BoardTrust {
 export interface GhBoardTrustOptions {
   /** Runs the one `gh api` command a lookup sends. */
   readonly gh: GhRunner;
-  /** `board.trustedAuthors` as the configuration resolved it. */
+  /** `trust.authors` as the configuration resolved it. */
   readonly trustedAuthors: readonly string[];
   /** What a refusal calls the repository: `owner/name`. */
   readonly repo: string;

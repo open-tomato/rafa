@@ -97,6 +97,7 @@
 import type { BoardRelationshipMode } from '@open-tomato/rafa/core/config/sections';
 import type {
   AlternativeOffer,
+  LinkHostLists,
   PlanSpecOptions,
   PlanSpecResolution,
   ReadyOffer,
@@ -170,8 +171,10 @@ export interface SpecRouteOptions {
   readonly specsDir: string;
   /** `roadmap.issue` as config resolved it, or null for the titled issue. */
   readonly roadmapIssue: number | null;
-  /** `board.trustedAuthors` as config resolved it; check 0's allow-list. */
+  /** `trust.authors` as config resolved it; check 0's allow-list. */
   readonly trustedAuthors: readonly string[];
+  /** The `trust.linkHosts` lists as config resolved them, which the spec body is filtered with; the core defaults when left out. */
+  readonly linkHosts?: LinkHostLists;
   /** `board.relationships` as config resolved it, which `--next` walks in; `labels` when left out. */
   readonly relationships?: BoardRelationshipMode;
   /** Issues a `--next` walk passes over, each with the branch whose claim was refused (`./claim-route.ts`). */
@@ -239,6 +242,9 @@ export async function resolveCreateSpec(
     specsDir,
     roadmapIssue: options.roadmapIssue,
     trustedAuthors: options.trustedAuthors,
+    ...options.linkHosts === undefined
+      ? {}
+      : { linkHosts: options.linkHosts },
     ...options.relationships === undefined
       ? {}
       : { relationships: options.relationships },

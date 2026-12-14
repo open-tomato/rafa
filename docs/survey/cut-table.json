@@ -1974,6 +1974,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/comment-gate-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/commit-refusals.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2945,6 +2950,11 @@
     {
       "kind": "test",
       "path": "src/tests/plan-create-store-rules-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/plan-spec-filter-integration.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3934,8 +3944,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 215,
-        "test": 159,
+        "source": 218,
+        "test": 160,
         "testSupport": 9
       },
       "files": [
@@ -3978,6 +3988,7 @@
         "packages/rafa/src/config-schema-board-project.ts",
         "packages/rafa/src/config-schema-bugs.ts",
         "packages/rafa/src/config-schema-checks.ts",
+        "packages/rafa/src/config-schema-ci.ts",
         "packages/rafa/src/config-schema-collaborate.test.ts",
         "packages/rafa/src/config-schema-collaborate.ts",
         "packages/rafa/src/config-schema-errors.ts",
@@ -3990,6 +4001,7 @@
         "packages/rafa/src/config-schema-loop-retries.ts",
         "packages/rafa/src/config-schema-readings.ts",
         "packages/rafa/src/config-schema-release.ts",
+        "packages/rafa/src/config-schema-stretch.ts",
         "packages/rafa/src/config-schema-tests.ts",
         "packages/rafa/src/config-schema-triage.ts",
         "packages/rafa/src/config-schema-wrap-up.ts",
@@ -4024,6 +4036,8 @@
         "packages/rafa/src/core/config/branch-template.ts",
         "packages/rafa/src/core/config/config-items.test.ts",
         "packages/rafa/src/core/config/config-items.ts",
+        "packages/rafa/src/core/config/config-keys.test.ts",
+        "packages/rafa/src/core/config/config-keys.ts",
         "packages/rafa/src/core/config/config-load-module.ts",
         "packages/rafa/src/core/config/config-load.ts",
         "packages/rafa/src/core/config/config-origins.test.ts",
@@ -4324,7 +4338,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 383
+        "packages/rafa/": 387
       },
       "folders": [
         "packages/rafa/"
@@ -4489,9 +4503,9 @@
         }
       ],
       "fileCounts": {
-        "source": 156,
-        "test": 145,
-        "testSupport": 8
+        "source": 161,
+        "test": 150,
+        "testSupport": 9
       },
       "files": [
         "packages/rafa-board/src/adapters/tracker/contract.test.ts",
@@ -4530,13 +4544,20 @@
         "packages/rafa-board/src/board/board-cache-native.ts",
         "packages/rafa-board/src/board/board-cache.test.ts",
         "packages/rafa-board/src/board/board-cache.ts",
+        "packages/rafa-board/src/board/board-comments-fake.ts",
+        "packages/rafa-board/src/board/board-comments.test.ts",
+        "packages/rafa-board/src/board/board-comments.ts",
         "packages/rafa-board/src/board/board-owns.test.ts",
         "packages/rafa-board/src/board/board-owns.ts",
+        "packages/rafa-board/src/board/board-text.test.ts",
+        "packages/rafa-board/src/board/board-text.ts",
         "packages/rafa-board/src/board/boards.test.ts",
         "packages/rafa-board/src/board/boards.ts",
         "packages/rafa-board/src/board/branch-scan.ts",
         "packages/rafa-board/src/board/codeowners.test.ts",
         "packages/rafa-board/src/board/codeowners.ts",
+        "packages/rafa-board/src/board/comment-gate.test.ts",
+        "packages/rafa-board/src/board/comment-gate.ts",
         "packages/rafa-board/src/board/configured-relations.ts",
         "packages/rafa-board/src/board/default-board-once.test.ts",
         "packages/rafa-board/src/board/default-board-once.ts",
@@ -4578,6 +4599,8 @@
         "packages/rafa-board/src/board/flags.ts",
         "packages/rafa-board/src/board/gate.test.ts",
         "packages/rafa-board/src/board/gate.ts",
+        "packages/rafa-board/src/board/hidden-text.test.ts",
+        "packages/rafa-board/src/board/hidden-text.ts",
         "packages/rafa-board/src/board/issue-board.test.ts",
         "packages/rafa-board/src/board/issue-board.ts",
         "packages/rafa-board/src/board/issue-edit-body.test.ts",
@@ -4591,6 +4614,8 @@
         "packages/rafa-board/src/board/issue.ts",
         "packages/rafa-board/src/board/leak.test.ts",
         "packages/rafa-board/src/board/leak.ts",
+        "packages/rafa-board/src/board/link-hosts.test.ts",
+        "packages/rafa-board/src/board/link-hosts.ts",
         "packages/rafa-board/src/board/now-epic.test.ts",
         "packages/rafa-board/src/board/now-epic.ts",
         "packages/rafa-board/src/board/owner-resolve.ts",
@@ -4805,7 +4830,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 260,
+        "packages/rafa-board/": 311,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,
@@ -6501,6 +6526,7 @@
         "src/tests/command-output.test.ts",
         "src/tests/commands-direction.sweep.test.ts",
         "src/tests/commands-entry.sweep.test.ts",
+        "src/tests/comment-gate-integration.test.ts",
         "src/tests/commit-refusals.test.ts",
         "src/tests/config-code-spawned.test.ts",
         "src/tests/config-layers-prose.sweep.test.ts",
@@ -6696,6 +6722,7 @@
         "src/tests/plan-claim-race-spawned.test.ts",
         "src/tests/plan-create-refs-gate-integration.test.ts",
         "src/tests/plan-create-store-rules-integration.test.ts",
+        "src/tests/plan-spec-filter-integration.test.ts",
         "src/tests/plan-format-source.test.ts",
         "src/tests/plan-injection.test.ts",
         "src/tests/plan-needs.test.ts",

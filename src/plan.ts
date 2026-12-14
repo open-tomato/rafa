@@ -196,17 +196,29 @@
  * The template carries an `{EPIC_CONTEXT}` slot glued to the end of
  * `{SKILL_INDEX}`, on no line of its own, and {@link buildPlanPrompt}
  * fills it with {@link formatEpicContextSection}: the epic the spec
- * issue belongs to, its number, title and acceptance criteria verbatim,
- * with the instruction to carry those criteria into the plan's
- * `rafa:context` block, so every task of the plan is shown them. The
- * command reads the epic with {@link readPlanEpicContext}, which hands
- * the issue's labels, already read by the board route, to
- * `readEpicContext` (`board/epic-context.ts`): one `gh issue list` for
- * an issue with an `epic:` label, none for one without, and none under
- * `--spec`, which has no issue. No epic renders the empty string, so the
+ * issue belongs to, its number, title and acceptance criteria as the
+ * read-time filter answers them, with the instruction to carry those
+ * criteria into the plan's `rafa:context` block, so every task of the
+ * plan is shown them. The command reads the epic with
+ * {@link readPlanEpicContext}, which hands the issue's labels, already
+ * read by the board route, to `readEpicContext`
+ * (`board/epic-context.ts`): one `gh issue list` for an issue with an
+ * `epic:` label and one `gh issue view <epic> --json author` for the
+ * epic it finds, none for an issue without, and none under `--spec`,
+ * which has no issue. No epic renders the empty string, so the
  * prompt for a spec outside any epic is byte for byte the prompt made
  * before the slot existed; a lookup that finds none or two epics has
  * already warned, and plans without one.
+ *
+ * The epic is board text bound for a prompt, so it goes through the
+ * author gate and then the read-time filter (`board/epic-context.ts`):
+ * its author weighed over the trust the spec issue's check 0 was read
+ * through, carried on the resolution's gate issue, so a login both share
+ * spends no second lookup; and its title and criteria filtered over the
+ * run's `trust.linkHosts` lists and the project's issue templates. An
+ * epic whose author is not trusted is warned about and left out. The
+ * spec body itself is filtered before its snapshot is written
+ * (`board/plan-spec.ts`), so `{SPEC_CONTENT}` is filtered text too.
  *
  * ## The settings the session loads
  *
@@ -221,7 +233,8 @@ import type { DescribeDocument } from '@open-tomato/rafa/cli/describe';
 import type { AdapterRegistry } from '@open-tomato/rafa/core/adapters';
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
 import type { RouteTarget } from '@open-tomato/rafa/core/config/sections';
-import type { EpicContext, GhRunner, ResolvedSpec } from '@open-tomato/rafa-board';
+import type { Output } from '@open-tomato/rafa/ports';
+import type { BoardTrust, EpicContext, GhRunner, LinkHostLists, ResolvedSpec } from '@open-tomato/rafa-board';
 import type { TierSettings } from '@open-tomato/rafa-inventory';
 
 import fs from 'fs';
@@ -232,8 +245,10 @@ import { fileURLToPath } from 'url';
 import {
   checkCreateRefs,
   createGhRunner,
+  linkHostListsOf,
   readEpicContext,
   readGateFlags,
+  readIssueTemplateTexts,
 } from '@open-tomato/rafa-board';
 import { DEFAULT_ROUTING, renderSkillIndex, resolveSessionTiers } from '@open-tomato/rafa-inventory';
 import { claimPlanIssue } from '@open-tomato/rafa-run';
@@ -472,15 +487,39 @@ export function formatEpicContextSection(epic: EpicContext | null): string {
   ].join('\n');
 }
 
+/** What {@link readPlanEpicContext} reads the epic through, beside the spec. */
+export interface PlanEpicReading {
+  /** Runs `gh` in the project root. */
+  readonly gh: GhRunner;
+  /** The trust the spec issue's check 0 was read through, or null when no issue was read. */
+  readonly trust: BoardTrust | null;
+  /** The `trust.linkHosts` lists the run resolved. */
+  readonly lists: LinkHostLists;
+  /** The project root, whose `.github/ISSUE_TEMPLATE/` files the filter keeps comments of. */
+  readonly repoRoot: string;
+  /** Where the lookup's warnings go; the active output when left out. */
+  readonly output?: Output;
+}
+
 /**
  * The epic `spec` belongs to, for the `{EPIC_CONTEXT}` slot, or null:
  * without asking `gh` under `--spec`, which has no issue read, and
- * otherwise as `readEpicContext` answers over the issue's labels. See
- * "The epic context". Exported for tests.
+ * otherwise as `readEpicContext` answers over the issue's labels,
+ * through the author gate and the read-time filter. See "The epic
+ * context". Exported for tests.
  */
-export async function readPlanEpicContext(spec: ResolvedSpec, gh: GhRunner): Promise<EpicContext | null> {
-  if (spec.read === null) return null;
-  return readEpicContext({ issue: spec.read.number, labels: spec.read.labels, gh });
+export async function readPlanEpicContext(spec: ResolvedSpec, reading: PlanEpicReading): Promise<EpicContext | null> {
+  if (spec.read === null || reading.trust === null) return null;
+  return readEpicContext({
+    issue: spec.read.number,
+    labels: spec.read.labels,
+    gh: reading.gh,
+    trust: reading.trust,
+    text: { lists: reading.lists, templateTexts: await readIssueTemplateTexts(reading.repoRoot) },
+    ...reading.output === undefined
+      ? {}
+      : { output: reading.output },
+  });
 }
 
 /** The slots a plan-prompt template carries. */
@@ -613,12 +652,13 @@ export default async function plan(
     planDir,
     specsDir,
     roadmapIssue,
-    boardTrustedAuthors,
+    trustAuthors,
     boardRelationships,
     namingBranch,
     dangerousAcceptStaleRefs,
   } = config;
   const flags = readGateFlags(args);
+  const linkHosts = linkHostListsOf(config);
   // `RAFA_STRETCH_RULES`, read once however often the spec is resolved.
   const readRules = stretchRulesReader(process.env, repoRoot);
 
@@ -630,7 +670,8 @@ export default async function plan(
       repoRoot,
       specsDir,
       roadmapIssue,
-      trustedAuthors: boardTrustedAuthors,
+      trustedAuthors: trustAuthors,
+      linkHosts,
       relationships: boardRelationships,
       passOver,
       branchTemplate: namingBranch,
@@ -674,8 +715,14 @@ export default async function plan(
   }
 
   // The epic the spec issue belongs to, with its criteria: one `gh` read
-  // for an issue with an `epic:` label, none otherwise ("The epic context").
-  const epic = await readPlanEpicContext(resolved.spec, createGhRunner({ cwd: repoRoot }));
+  // for an issue with an `epic:` label and one for its author, none
+  // otherwise ("The epic context").
+  const epic = await readPlanEpicContext(resolved.spec, {
+    gh: createGhRunner({ cwd: repoRoot }),
+    trust: resolved.gate?.trust ?? null,
+    lists: linkHosts,
+    repoRoot,
+  });
 
   const template = fs.readFileSync(path.join(__dirname, 'plan-prompt.md'), 'utf8');
   const planFormat = readPlanFormat(__dirname);
