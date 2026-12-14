@@ -102,7 +102,8 @@ Nothing a body file holds is dropped. The text ahead of its first
 heading is the description when no `What` section holds one. What the
 record does not read is kept as written, after the record's own
 sections: that text beside a `What` section, a section that is no field
-(`Expected`, `Refs`), and the second section under one heading.
+(`Expected`, `Refs`), the second section under one heading, and the
+text below a field's closing fence.
 
 One section beside the fields is read by `rafa bug recheck` alone:
 
@@ -128,7 +129,12 @@ on the tracker.
 `parseBugRecord` reads `##` and `###` headings, a value in a fence or as
 text, and a heading inside a fence as text. A fence is three or more
 backticks or tildes, indented by three spaces at most, closed by a line
-of the same mark at least as long. The body is walked once, so a pasted
+of the same mark at least as long. A fenced value ends at that line:
+text below it in the section, such as an `**Updated <date>, …:**` block
+`rafa issue edit --append-file` adds under a last `Rerun` section, is no
+part of the value, so `rafa bug recheck` still reads the fenced command
+alone (#1554). A fence left open is read as text, whole. The body is
+walked once, so a pasted
 log of a hundred thousand lines parses in a fraction of a second.
 
 `###` and `_No response_` are what the GitHub issue form writes
