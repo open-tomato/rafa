@@ -11,16 +11,32 @@
  *    (matcher `Bash`) and the SessionStart entry for the session hook
  *    (timeout 120 seconds, room for a hub at the longest `hub.timeout`). Each
  *    is its own row of the list, and the rest of the file is kept.
- * 4. The pointer line in `AGENTS.md`, or `CLAUDE.md` when there is no
+ * 4. The `WebFetch(domain:<host>)` allow entries, one row each, generated
+ *    from `trust.linkHosts` as `rafa config show --output=json` resolves it
+ *    in the project, so the list cannot drift from the policy:
+ *    `own` and `wellKnown` go to `permissions.allow` in
+ *    `.claude/settings.json`, and `private` goes to the same list in
+ *    `.claude/settings.local.json` only, which must be ignored by git
+ *    before a private host is written to it. The installer owns every
+ *    `WebFetch(domain:…)` entry of both lists: an entry the policy no
+ *    longer names, an earlier run's included, is dropped as a `removed` row,
+ *    and every other entry is kept. No blanket `WebFetch` entry is written,
+ *    so a fetch from any other host asks the user.
+ * 5. The pointer line in `AGENTS.md`, or `CLAUDE.md` when there is no
  *    `AGENTS.md`.
  *
- * Usage: `bun install.ts [--dry-run]`. Exit 0 on success, 2 when it refuses.
- * `--dry-run` prints the same list, one row per step, and writes nothing.
+ * Usage: `bun install.ts [--dry-run]`. Exit 0 on success, 2 when it refuses,
+ * which it does before writing anything: outside a rafa project's checkout,
+ * with no `rafa` on the PATH, when `rafa config show` fails or answers with
+ * no `trust.linkHosts` (a rafa older than the trust keys), and when a
+ * private host would land in a `.claude/settings.local.json` git does not
+ * ignore. `--dry-run` reads the policy, prints the same list, one row per
+ * step, and writes nothing.
  */
 
 import { dirname, join } from 'node:path';
 
-type Change = 'added' | 'updated' | 'unchanged';
+type Change = 'added' | 'removed' | 'updated' | 'unchanged';
 
 interface Step {
   change: Change;
@@ -28,6 +44,12 @@ interface Step {
   /** What the list prints for the step, when it is more than `path`. */
   label?: string;
   content: string | null;
+}
+
+/** A row of the list and how it changed, before the file's content is known. */
+interface Row {
+  change: Change;
+  label: string;
 }
 
 interface HookEntry {
@@ -45,7 +67,17 @@ interface HookSpec {
   timeout?: number;
 }
 
-type Settings = Record<string, unknown> & { hooks?: Record<string, HookEntry[] | undefined> };
+type Settings = Record<string, unknown> & {
+  hooks?: Record<string, HookEntry[] | undefined>;
+  permissions?: Record<string, unknown> & { allow?: unknown };
+};
+
+/** The `trust.linkHosts` lists as `rafa config show` resolved them. */
+interface LinkHosts {
+  own: string[];
+  wellKnown: string[];
+  private: string[];
+}
 
 const SOURCE = join(import.meta.dir, 'files');
 const COPIES = [
@@ -72,11 +104,18 @@ const HOOK_SPECS: readonly HookSpec[] = [
   },
 ];
 const SETTINGS = '.claude/settings.json';
+const LOCAL_SETTINGS = '.claude/settings.local.json';
 const SKILL_PATH = '.claude/skills/rafa-tooling/SKILL.md';
 const POINTER = [
   'The `rafa` CLI is installed here: read `.claude/skills/rafa-tooling/SKILL.md`',
   'before running or suggesting any `gh`, `rafa` or branch-cleanup command.',
 ].join('\n');
+/** The opening of every allow entry the installer owns. */
+const WEB_FETCH_DOMAIN = 'WebFetch(domain:';
+/** A host as a `trust.linkHosts` list may hold it: letters, digits, dots, hyphens and a leading `*.`. */
+const HOST_SHAPE = /^(?:\*\.)?[\p{L}\p{N}.-]+$/u;
+/** The line that reads the policy. */
+const CONFIG_SHOW = ['config', 'show', '--output=json'];
 
 const refuse = (message: string): never => {
   console.error(`rafa-hookify: ${message}`);
@@ -98,6 +137,67 @@ const projectRoot = async (): Promise<string> => {
     return refuse(`${root} has no .rafa/config.yaml; run it from the checkout that holds .rafa/ (a session worktree often has none), or run rafa init first`);
   }
   return root;
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The `result` event of a `--output=json` run, or null when its output holds none. */
+const resultEvent = (stdout: string): Record<string, unknown> | null => {
+  for (const line of stdout.split('\n')) {
+    let event: unknown;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (isRecord(event) && event.type === 'result') return event;
+  }
+  return null;
+};
+
+/** One `trust.linkHosts` list, each entry checked for the shape a host has. */
+const hostList = (value: unknown, name: string): string[] => {
+  if (!Array.isArray(value)) {
+    return refuse(`rafa config show gave no trust.linkHosts.${name} list; this rafa predates the trust keys, so update rafa and run this again`);
+  }
+  return value.map((host: unknown) => typeof host === 'string' && HOST_SHAPE.test(host)
+    ? host
+    : refuse(`trust.linkHosts.${name} holds ${JSON.stringify(host)}, which is no host; fix the config, then run this again`));
+};
+
+/** The policy's `trust.linkHosts`, read with the `rafa` on the PATH in the project. */
+const readLinkHosts = async (root: string): Promise<LinkHosts> => {
+  const rafa = Bun.which('rafa');
+  if (rafa === null) {
+    return refuse('rafa is not on the PATH; the WebFetch allow list is generated from `rafa config show --output=json`, so install rafa or put it on the PATH, then run this again');
+  }
+  const run = Bun.spawnSync([rafa, ...CONFIG_SHOW], { cwd: root, stdout: 'pipe', stderr: 'pipe' });
+  const event = resultEvent(run.stdout.toString());
+  if (event === null || event.ok !== true) {
+    const said = isRecord(event?.error) && typeof event.error.message === 'string'
+      ? event.error.message
+      : run.stderr.toString().trim();
+    return refuse(`rafa config show --output=json failed (exit ${String(run.exitCode)})${said === ''
+      ? ''
+      : `: ${said}`}`);
+  }
+  const config = isRecord(event.data)
+    ? event.data.config
+    : undefined;
+  const trust = isRecord(config)
+    ? config.trust
+    : undefined;
+  const linkHosts = isRecord(trust)
+    ? trust.linkHosts
+    : undefined;
+  if (!isRecord(linkHosts)) {
+    return refuse('rafa config show gave no trust.linkHosts; this rafa predates the trust keys, so update rafa and run this again');
+  }
+  return {
+    own: hostList(linkHosts.own, 'own'),
+    wellKnown: hostList(linkHosts.wellKnown, 'wellKnown'),
+    private: hostList(linkHosts.private, 'private'),
+  };
 };
 
 const copyStep = async (root: string, from: string, to: string): Promise<Step> => {
@@ -124,41 +224,110 @@ const ourEntry = (spec: HookSpec): HookEntry => {
 const isInPlace = (entry: HookEntry, spec: HookSpec): boolean => entry.matcher === spec.matcher
   && (entry.hooks ?? []).some((hook) => hook.command === spec.command && hook.timeout === spec.timeout);
 
-const readSettings = async (root: string): Promise<Settings | null> => {
-  const text = await readText(join(root, SETTINGS));
+const readSettings = async (root: string, path: string): Promise<Settings | null> => {
+  const text = await readText(join(root, path));
   if (text === null) return null;
   try {
     return JSON.parse(text) as Settings;
   } catch {
-    return refuse(`${SETTINGS} is not valid JSON; fix it by hand, then run this again`);
+    return refuse(`${path} is not valid JSON; fix it by hand, then run this again`);
   }
 };
 
 /**
- * One row per entry of {@link HOOK_SPECS}, each judged on the file as read.
- * Every changed row carries the whole file with all entries in place, so
- * writing it once or twice leaves the same file.
+ * One row per entry of {@link HOOK_SPECS}, each judged on the settings as
+ * read, and the settings with every entry in place.
  */
-const settingsSteps = async (root: string): Promise<Step[]> => {
-  const read = await readSettings(root);
-  const settings: Settings = read ?? {};
+const withHooks = (settings: Settings, existed: boolean): { rows: Row[]; settings: Settings } => {
   const changes = HOOK_SPECS.map((spec): Change => {
     const entries = settings.hooks?.[spec.event] ?? [];
     if (entries.some((entry) => isInPlace(entry, spec))) return 'unchanged';
-    return read === null || !entries.some((entry) => isOurHook(entry, spec))
+    return !existed || !entries.some((entry) => isOurHook(entry, spec))
       ? 'added'
       : 'updated';
   });
   const hooks = HOOK_SPECS.reduce<NonNullable<Settings['hooks']>>((acc, spec, index) => changes[index] === 'unchanged'
     ? acc
     : { ...acc, [spec.event]: [...(acc[spec.event] ?? []).filter((entry) => !isOurHook(entry, spec)), ourEntry(spec)] }, { ...settings.hooks });
-  const content = `${JSON.stringify({ ...settings, hooks }, null, 2)}\n`;
-  return HOOK_SPECS.map((spec, index) => {
-    const change = changes[index] ?? 'unchanged';
-    return { change, path: SETTINGS, label: `${SETTINGS} ${spec.event}`, content: change === 'unchanged'
-      ? null
-      : content };
+  const rows = HOOK_SPECS.map((spec, index) => ({ change: changes[index] ?? 'unchanged', label: `${SETTINGS} ${spec.event}` }));
+  return { rows, settings: changes.every((change) => change === 'unchanged')
+    ? settings
+    : { ...settings, hooks } };
+};
+
+const webFetchEntry = (host: string): string => `${WEB_FETCH_DOMAIN}${host})`;
+
+const isWebFetchDomain = (rule: unknown): rule is string => typeof rule === 'string' && rule.startsWith(WEB_FETCH_DOMAIN);
+
+/**
+ * One row per wanted `WebFetch(domain:<host>)` entry of `path`'s
+ * `permissions.allow`, and one `removed` row per entry of that form the
+ * hosts no longer name. Every other entry keeps its place, and a wanted
+ * entry already there keeps its own, so a rerun leaves the list as it was.
+ */
+const withWebFetch = (settings: Settings, path: string, hosts: readonly string[]): { rows: Row[]; settings: Settings } => {
+  const permissions = settings.permissions ?? {};
+  if (!isRecord(permissions)) return refuse(`permissions in ${path} is not an object; fix it by hand, then run this again`);
+  const allow = permissions.allow ?? [];
+  if (!Array.isArray(allow)) return refuse(`permissions.allow in ${path} is not a list; fix it by hand, then run this again`);
+  const wanted = [...new Set(hosts.map(webFetchEntry))];
+  const seen = new Set<string>();
+  const kept = allow.filter((rule: unknown) => {
+    if (!isWebFetchDomain(rule)) return true;
+    if (!wanted.includes(rule) || seen.has(rule)) return false;
+    seen.add(rule);
+    return true;
   });
+  const rows: Row[] = [
+    ...wanted.map((rule): Row => ({ change: seen.has(rule)
+      ? 'unchanged'
+      : 'added', label: `${path} ${rule}` })),
+    ...[...new Set(allow.filter((rule: unknown): rule is string => isWebFetchDomain(rule) && !wanted.includes(rule)))]
+      .map((rule): Row => ({ change: 'removed', label: `${path} ${rule}` })),
+  ];
+  const next = [...kept, ...wanted.filter((rule) => !seen.has(rule))];
+  const unchanged = next.length === allow.length && next.every((rule, index) => rule === allow[index]);
+  return { rows, settings: unchanged
+    ? settings
+    : { ...settings, permissions: { ...permissions, allow: next } } };
+};
+
+/** The rows as steps of one file, each carrying its whole content when any row changed it. */
+const fileSteps = (path: string, rows: readonly Row[], settings: Settings): Step[] => {
+  const content = rows.some((row) => row.change !== 'unchanged')
+    ? `${JSON.stringify(settings, null, 2)}\n`
+    : null;
+  return rows.map((row) => ({ change: row.change, path, label: row.label, content }));
+};
+
+/** The hook entries and the public hosts' allow entries of `.claude/settings.json`. */
+const settingsSteps = async (root: string, hosts: readonly string[]): Promise<Step[]> => {
+  const read = await readSettings(root, SETTINGS);
+  const hooked = withHooks(read ?? {}, read !== null);
+  const fetched = withWebFetch(hooked.settings, SETTINGS, hosts);
+  return fileSteps(SETTINGS, [...hooked.rows, ...fetched.rows], fetched.settings);
+};
+
+/** Whether git ignores `path` in the checkout at `root`; a tracked file is not ignored. */
+const isIgnored = async (root: string, path: string): Promise<boolean> => {
+  const check = await Bun.$`git check-ignore -q ${path}`.cwd(root)
+    .nothrow()
+    .quiet();
+  return check.exitCode === 0;
+};
+
+/**
+ * The private hosts' allow entries of `.claude/settings.local.json`, and
+ * no step at all when there are none to write and the file holds none.
+ */
+const localSettingsSteps = async (root: string, hosts: readonly string[]): Promise<Step[]> => {
+  const read = await readSettings(root, LOCAL_SETTINGS);
+  if (read === null && hosts.length === 0) return [];
+  if (hosts.length > 0 && !await isIgnored(root, LOCAL_SETTINGS)) {
+    return refuse(`trust.linkHosts.private names hosts, and git does not ignore ${LOCAL_SETTINGS}; add it to .gitignore so no tracked file names them, then run this again`);
+  }
+  const fetched = withWebFetch(read ?? {}, LOCAL_SETTINGS, hosts);
+  return fileSteps(LOCAL_SETTINGS, fetched.rows, fetched.settings);
 };
 
 const pointerStep = async (root: string): Promise<Step> => {
@@ -185,9 +354,13 @@ const apply = async (root: string, step: Step): Promise<void> => {
 
 const dryRun = process.argv.includes('--dry-run');
 const root = await projectRoot();
+const linkHosts = await readLinkHosts(root);
+const publicHosts = [...new Set([...linkHosts.own, ...linkHosts.wellKnown])];
+const privateHosts = [...new Set(linkHosts.private)].filter((host) => !publicHosts.includes(host));
 const steps = [
   ...await Promise.all(COPIES.map(({ from, to }) => copyStep(root, from, to))),
-  ...await settingsSteps(root),
+  ...await settingsSteps(root, publicHosts),
+  ...await localSettingsSteps(root, privateHosts),
   await pointerStep(root),
 ];
 if (!dryRun) {

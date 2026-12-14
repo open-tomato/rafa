@@ -7,8 +7,8 @@ Code 2.1.283.
 
 ## What it puts in a project
 
-`rafa-hookify/install.ts` copies five files and adds three entries. Each
-row is one of them.
+`rafa-hookify/install.ts` copies five files and adds three entries and
+the `WebFetch` allow list. Each row is one of them.
 
 | Installed at | From | What it does |
 | --- | --- | --- |
@@ -19,6 +19,8 @@ row is one of them.
 | `.claude/hooks/rafa-session-hook.ts` | `files/rafa-session-hook.ts` | A SessionStart hook that runs `rafa effort sync --output=json` and prints its lines when a hub was contacted |
 | `.claude/settings.json` | | A `PreToolUse` entry with matcher `Bash` that runs the hook; the rest of the file is kept |
 | `.claude/settings.json` | | A `SessionStart` entry that runs the session hook with a 120-second timeout; the rest of the file is kept |
+| `.claude/settings.json` | `trust.linkHosts.own` and `wellKnown` | One `WebFetch(domain:<host>)` entry of `permissions.allow` per host; the rest of the file is kept |
+| `.claude/settings.local.json` | `trust.linkHosts.private` | The same entries for the private hosts, written only while git ignores the file |
 | `AGENTS.md`, else `CLAUDE.md` | | One line pointing at the skill, appended at the end |
 
 ## Install
@@ -47,6 +49,28 @@ row. To update a project after pulling a newer pack, copy the folder
 again and rerun `/rafa-hookify`: it replaces only the files that differ.
 Skills and hooks load when a session starts, so the pack takes effect in
 the next session.
+
+## The WebFetch allow list
+
+The installer reads the project's link policy with `rafa config show
+--output=json`, run with the `rafa` on `PATH` in the project's checkout,
+so the list cannot drift from `trust.linkHosts`. Each host becomes one
+`WebFetch(domain:<host>)` entry and one row of the list. The `own` and
+`wellKnown` hosts go to `.claude/settings.json`, and the `private` hosts
+go to `.claude/settings.local.json` only. No blanket `WebFetch` entry is
+written, so fetching any other host asks the user.
+
+The installer owns every `WebFetch(domain:…)` entry of both files. A
+rerun drops each one the policy no longer names, an earlier run's
+included, and reports it as a `removed` row; every other entry stays
+where it was. To allow another host, add it to `trust.linkHosts` and run
+the installer again, rather than editing the entry by hand.
+
+It refuses, writing nothing, when `rafa` is not on `PATH`, when `rafa
+config show` fails or prints no `trust.linkHosts` (a rafa older than the
+trust keys), and when a private host would go into a
+`.claude/settings.local.json` that git does not ignore: add that file to
+`.gitignore` first.
 
 ## What the hook decides
 

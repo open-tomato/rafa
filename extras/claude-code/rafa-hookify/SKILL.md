@@ -1,6 +1,6 @@
 ---
 name: rafa-hookify
-description: "Install or refresh the rafa tooling pack in this project: the rafa-tooling skill, its PreToolUse hook, the SessionStart sync hook and the AGENTS.md pointer."
+description: "Install or refresh the rafa tooling pack in this project: the rafa-tooling skill, its PreToolUse hook, the SessionStart sync hook, the WebFetch allow list from trust.linkHosts and the AGENTS.md pointer."
 disable-model-invocation: true
 prevents: "a project where agents run gh chains and user-run rafa commands because the tooling skill or its hook is missing or stale"
 signal: silent
@@ -32,8 +32,10 @@ nothing.
    ```
 
    Exit code 2 means it refused, for example in a worktree with no
-   `.rafa/`. Report its message and stop.
-2. When the list has an `added` or `updated` row, run the same line
+   `.rafa/`, with no `rafa` on `PATH`, or with a private host while git
+   does not ignore `.claude/settings.local.json`. Report its message and
+   stop.
+2. When the list has an `added`, `updated` or `removed` row, run the same line
    without `--dry-run`.
 3. Check the hook answers. This prints a JSON line with
    `"permissionDecision":"deny"`:
@@ -46,6 +48,16 @@ nothing.
    in `rafa-tooling` if there is one.
 5. Tell the user what changed, row by row, and that the pack takes effect
    in the next Claude Code session. Leave the changes uncommitted.
+
+## The WebFetch allow list
+
+The installer reads `trust.linkHosts` with `rafa config show
+--output=json` in the project and writes one `WebFetch(domain:<host>)`
+allow entry per host: the `own` and `wellKnown` hosts to
+`.claude/settings.json`, the `private` hosts to
+`.claude/settings.local.json` only. A rerun replaces the entries an
+earlier run wrote and keeps every other entry, and no blanket `WebFetch`
+entry is written, so a fetch from any other host asks the user.
 
 ## The session hook
 
