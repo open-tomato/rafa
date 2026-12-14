@@ -12,7 +12,7 @@ the `WebFetch` allow list. Each row is one of them.
 
 | Installed at | From | What it does |
 | --- | --- | --- |
-| `.claude/skills/rafa-tooling/SKILL.md` | `files/rafa-tooling-skill.md` | The rules: the `gh`-to-rafa mappings, who runs which command, flag syntax, 🪙 commands, logins, checkouts, `pr merge` checks, the tomato header |
+| `.claude/skills/rafa-tooling/SKILL.md` | `files/rafa-tooling-skill.md` | The rules: the `gh`-to-rafa mappings, who runs which command, flag syntax, 🪙 commands, logins, checkouts, `pr merge` checks, the tomato header, the gated comment reads (`rafa issue show <n> --comments`, `rafa pr show <n> --comments`) and the WebFetch list |
 | `.claude/skills/rafa-tooling/help-tree.ts` | `files/help-tree.ts` | The whole command tree in one page: `rafa describe \| bun .claude/skills/rafa-tooling/help-tree.ts` |
 | `.claude/hooks/rafa-tooling-hook.ts` | `files/rafa-tooling-hook.ts` | The PreToolUse hook below |
 | `.claude/hooks/board-read-rules.ts` | `files/board-read-rules.ts` | The hook's board-read rules, which it imports from beside it |
