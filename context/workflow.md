@@ -488,9 +488,10 @@ a worktree writes that file, and the worktree then keeps a `.rafa/` of its
 own: its plans, specs and effort stay there, and no other checkout reads
 them. `.rafa/` is gitignored, so nothing carries an island's records back to
 the main checkout by itself; `rafa effort import` merges an island's effort
-data into the project's store. A worktree with no `config.yaml` of its own
-reads the main checkout's `.rafa/` (at the same relative folder, when that
-folder holds a module config), so it is not an island.
+data into the project's store. A worktree with no `config.yaml` of its own,
+whose found folder holds a module config, reads the main checkout's `.rafa/`
+(at the same relative folder, when that folder holds a module config), so it
+is not an island.
 
 **The base is read one way, by the start and by the wrap-up.** It is
 `pr.base` when the config sets it (`rafa config set pr.base=<branch>`), else

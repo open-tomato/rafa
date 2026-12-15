@@ -55,8 +55,10 @@ form, so two rows that differ only in that form are one row to the merge
 
 ### Where it lives
 
-**Both backends write under `.rafa/effort/` in the project root, unless
-`RAFA_EFFORT_DIR` names another directory.** `EFFORT_STORE_DIR` in
+**Both backends write under `.rafa/effort/` in the state root, unless
+`RAFA_EFFORT_DIR` names another directory.** `effort schema` and `effort
+migrate` still hand the project root, not the state root, to
+`effortStoreDir`, so they open the store under the root. `EFFORT_STORE_DIR` in
 `packages/rafa/src/effort/store/ndjson-files.ts` spells the directory, and
 `effortStoreDir` (`store/location.ts`) resolves it once for both
 backends: `sqliteStorePath` (`store/sqlite.ts`) and the NDJSON backend's
@@ -309,7 +311,7 @@ with an entry under modules: ... in the config`.
 
 **File exchange happens through `rafa effort copy` (export) and `rafa
 effort import` (import).** `rafa effort copy [--to=<dir>]` is already
-documented; it copies `<root>/.rafa/effort/` into a directory, using
+documented; it copies `<stateRoot>/.rafa/effort/` into a directory, using
 `VACUUM INTO` on the SQLite file to get a consistent snapshot. `rafa
 effort import <file>` takes that snapshot and merges its rows into the
 local store. The file exchanged is `<dir>/effort.sqlite`, and the
@@ -317,10 +319,11 @@ directory structure it sits under is not part of the exchange; only the
 database file matters. Importing each other's files in a loop is safe
 and idempotent: a repeat of the same file merges nothing new.
 
-**A linked worktree writes the main checkout's store.** A worktree with no
-`.rafa/config.yaml` of its own takes `project.dir` from the main checkout
-(`<main>/.rafa`, the same relative folder there when it holds a module
-config), so `rafa effort` run in the worktree opens
+**A linked worktree writes the main checkout's store when its module config
+is found there.** A worktree with a module config and no `.rafa/config.yaml`
+of its own takes its state root from the main checkout (`<main>/.rafa`, the
+same relative folder there when it holds one of the config names), so `rafa
+effort` run in the worktree opens
 `<main>/.rafa/effort/effort.sqlite` and no `.rafa/effort/` appears in the
 worktree. A worktree with its own `.rafa/config.yaml` (an island, as `rafa
 init` writes in it) keeps a store of its own under its `.rafa/effort/`. Island
@@ -927,7 +930,7 @@ build is a development build when that directory also holds `src/rafa.ts`, so
 `bun src/rafa.ts`, a checkout's `dist/cli.js` and every `bun test` process are,
 and a runtime copy (no `package.json`) or an npm install (no `src/`) is not. A
 development build owns a store under `tmpdir()`, and one under `RAFA_EFFORT_DIR`
-unless it sits in a project's own `<root>/.rafa/effort/`. Over any other it
+unless it sits in a project's own `<stateRoot>/.rafa/effort/`. Over any other it
 throws `DevelopmentBuildRefusedError` (`nextStep` `rafa effort copy`) with the
 spec's text, naming `schema_migrations` for an adoption ahead of the pending
 ids, and adds ` Loop <sessionId> (pid <pid>, plan <stub>) is running on this

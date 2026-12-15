@@ -436,9 +436,11 @@ and rendered as "Placed steps and the skill line" below describes.
 
 `pr.base` and the `release.*` keys a release depends on belong in a tracked
 `rafa.config.ts`. That file makes each worktree a project root, so the walk
-stops there and never reads the main checkout's gitignored `.rafa/config.yaml`:
-with `pr.base` only in the YAML, a worktree reads `main` as the release branch
-and `release.settle` as `push`.
+stops there and the module layer is read from it; the gitignored
+`.rafa/config.yaml` is read from the state root, which is the main checkout's
+folder only when the worktree has none of its own. With `pr.base` only in a
+`.rafa/config.yaml` the worktree does not read, a worktree reads `main` as the
+release branch and `release.settle` as `push`.
 
 With `--push` (#736) it pushes each tag itself once every tag is written, in
 unit order (`pushTag`, `packages/rafa-release/src/release/tag-push.ts`), never

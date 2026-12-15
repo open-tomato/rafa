@@ -3142,6 +3142,11 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
   own, runs in the main checkout's project even under a parent folder
   holding its own config; only then does the
   walk go on above the top level. The project found is the context's `project`.
+  Its `root` is the checkout the walk found and `stateRoot` the folder
+  whose `.rafa/` is the project scope: for a linked worktree whose found
+  folder holds a module config and no `.rafa/config.yaml` of its own, the
+  same relative folder of the main checkout when that folder holds one of
+  the three names, and the root otherwise.
   With none, the invocation ends as `no_project` with exit code 1 and the walk's
   message, the `rafa init` hint. Its `cause` is `cli:no-project`. It carries no
   `hint`, `module` or `action`, since the walk threw no coded error and the
