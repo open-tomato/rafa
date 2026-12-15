@@ -1,7 +1,9 @@
 /**
  * `loadAtlasConfig`: the project's own Atlas settings, read from
- * `<root>/.rafa/atlas/config.json` (decision D10 of the data integration
- * plan). A module may not call core's `loadConfig`, which would load a
+ * `<stateRoot>/.rafa/atlas/config.json` (decision D10 of the data
+ * integration plan), beside the replica: the state root is the folder
+ * whose `.rafa/` is the project scope, the main checkout's from a linked
+ * worktree that defers its state to it. A module may not call core's `loadConfig`, which would load a
  * second core instance beside the runtime's, so Atlas keeps its two keys
  * in a file of its own:
  *
@@ -25,7 +27,7 @@ import type { MetricDefinition } from '@open-tomato/atlas-data/contract';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-/** The config file under the project root, beside the replica. */
+/** The config file under the state root, beside the replica. */
 export const ATLAS_CONFIG_FILE: string = join('.rafa', 'atlas', 'config.json');
 
 /** The metric whose goal is the weekly token budget. */
@@ -61,9 +63,9 @@ export class AtlasConfigError extends Error {
   }
 }
 
-/** The config file under `projectRoot`, whether or not it exists. */
-export function atlasConfigPathOf(projectRoot: string): string {
-  return join(projectRoot, ATLAS_CONFIG_FILE);
+/** The config file under `stateRoot`, whether or not it exists. */
+export function atlasConfigPathOf(stateRoot: string): string {
+  return join(stateRoot, ATLAS_CONFIG_FILE);
 }
 
 /** True for a plain JSON object. */
@@ -110,12 +112,12 @@ function isMissing(error: unknown): boolean {
 }
 
 /**
- * Reads `<projectRoot>/.rafa/atlas/config.json`; the defaults, every
+ * Reads `<stateRoot>/.rafa/atlas/config.json`; the defaults, every
  * target null, when there is no file. Throws `AtlasConfigError` for a
  * file Atlas cannot read as its config. Never calls core's `loadConfig`.
  */
-export async function loadAtlasConfig(projectRoot: string): Promise<AtlasProjectConfig> {
-  const file = atlasConfigPathOf(projectRoot);
+export async function loadAtlasConfig(stateRoot: string): Promise<AtlasProjectConfig> {
+  const file = atlasConfigPathOf(stateRoot);
   let text: string;
   try {
     text = await readFile(file, 'utf8');

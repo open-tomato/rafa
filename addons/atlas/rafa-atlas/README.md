@@ -1,9 +1,9 @@
 # @open-tomato/rafa-atlas
 
 The rafa bundle: reads a rafa project into an Atlas replica
-(`<root>/.rafa/atlas/atlas.sqlite`) and serves it. The effort store is
-copied with `vacuumInto` into `<root>/.rafa/atlas/snapshot/` and the copy is
-opened read-only; the store is never opened in place or migrated.
+(`<stateRoot>/.rafa/atlas/atlas.sqlite`) and serves it. The effort store
+is copied with `vacuumInto` into `<stateRoot>/.rafa/atlas/snapshot/` and the
+copy is opened read-only; the store is never opened in place or migrated.
 
 ## Run it
 
@@ -15,8 +15,11 @@ rafa module exec @open-tomato/rafa-atlas serve      # the API at /api/atlas, 127
 rafa module exec @open-tomato/rafa-atlas describe   # sources and metrics by lens; opens no replica
 ```
 
-From a worktree, `ATLAS_PROJECT_ROOT=<main checkout>` names the root that
-holds the store. `RAFA_EFFORT_DIR` names the store and wins over it.
+Git and the module tree are read in the checkout, and the store, the board
+cache, the plans and the replica under the project's state root: from a
+linked worktree that defers its state, the main checkout's.
+`ATLAS_PROJECT_ROOT` names another checkout as both. `RAFA_EFFORT_DIR` names
+the store and wins over it.
 
 `serve` builds the replica when there is none, binds to loopback only,
 and takes `--port` (0 picks a free one; 4317 by default) and
@@ -40,7 +43,7 @@ the reason; nothing else changes.
 
 ## Config
 
-`<root>/.rafa/atlas/config.json` holds the project's own targets, read by
+`<stateRoot>/.rafa/atlas/config.json` holds the project's own targets, read by
 `loadAtlasConfig` and laid over the metrics by `serve`:
 
 ```json
@@ -72,7 +75,7 @@ reads as NULL and the stamp names it), `plans.ts` (plan files), `git.ts`
 (commits, `v*` release tags and stretch marks from the first-parent history
 of `origin/HEAD`'s target, or of `HEAD` when that names none, with git run
 in the project root), `board.ts` (issues and today's counts by board stage
-from the board cache `<root>/.rafa/cache/board.json`, read once per build
+from the board cache `<stateRoot>/.rafa/cache/board.json`, read once per build
 and stamped with its watermark; no cache stamps both sources missing),
 `modules.ts` (each module's files, each file's lines in one of the five kinds
 `loc`, `test_loc`, `docs_loc`, `config_loc` and `fixtures_loc`, `@open-tomato`
