@@ -12,6 +12,8 @@
  */
 import type { LaunchedLoop, StretchItemSeams } from './item.js';
 import type { CapturedRun, PlantedProject } from '../../tests/cli-capture.js';
+import type { GhResult } from '@open-tomato/rafa-board/adapters/tracker/github';
+import type { Dashboard } from '@open-tomato/rafa-effort';
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,6 +24,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { beginSession } from '@open-tomato/rafa/core/loop';
 import { eventsFilePath } from '@open-tomato/rafa-run/start/loop-events';
 
+import { createFakeRunsGh } from '../../ci/runs-fake.js';
 import { dispatchInProject, plantProject } from '../../tests/cli-capture.js';
 
 import {
@@ -714,5 +717,191 @@ describe('the registered command', () => {
       ['checks-wait', 'string'],
       ['dry-run', 'boolean'],
     ]);
+  });
+});
+
+/** The pull request the closing cases merge or resume. */
+const CLOSING_PR = 901;
+const CLOSING_SHA = 'c4da2c4c63b2e9d585d3a76ffbda1c49e3ce60d1';
+const CLOSING_TRACKER = '.rafa/plans/PLAN_TRACKER-rafa-812-pit-readings.md';
+const CLOSING_SPEC = '.rafa/specs/rafa-812-pit-readings.md';
+const CLOSING_PLAN_TEXT = ['# Plan', '', '```rafa:plan', 'stub: rafa-812-pit-readings', 'issue: "812"', `spec: ${CLOSING_SPEC}`, '```', '', '- [ ] a task', ''].join('\n');
+const LANE_SPEC = ['# Spec', '', '## Lane', '', '- `src/stretch/` and its tests.', '', '## Done', '', 'Nothing.', ''].join('\n');
+const NO_LANE_SPEC = ['# Spec', '', '## Done', '', 'Nothing.', ''].join('\n');
+/** A tracker whose ticked task holds a design note at line 7 and an out-of-lane bullet at line 8. */
+const NOTES_TRACKER = [
+  '# Plan',
+  '',
+  '- [x] Wire the readers  {agent=loop-implementer}',
+  '',
+  '  **Close-out notes — wiring the readers** (15 Dec)',
+  '',
+  '  - Design note for review: the query group is optional.',
+  '  - Out of lane: `context/cli.md`, its row was stale.',
+  '',
+].join('\n');
+const CLOSING_CHANGED = ['src/stretch/pit-review.ts', 'context/cli.md'];
+
+/** What a closing case plants beside the project. */
+interface ClosingOptions {
+  readonly tracker?: string;
+  readonly spec?: string;
+  /** The changed files `gh pr view --json files` answers, or a failure with this stderr. */
+  readonly files?: readonly string[] | { readonly fails: string };
+  /** Whether the item is resumed from the log rather than waited on. */
+  readonly resume?: boolean;
+}
+
+/** A project holding a plan naming a spec, and fakes that carry a pull request through its merge. */
+function plantClosing(options: ClosingOptions): Case {
+  const planted = plant();
+  const { root } = planted.project;
+  mkdirSync(join(root, '.rafa', 'plans'), { recursive: true });
+  writeFileSync(join(root, PLAN), CLOSING_PLAN_TEXT);
+  if (options.tracker !== undefined) writeFileSync(join(root, CLOSING_TRACKER), options.tracker);
+  if (options.spec !== undefined) {
+    mkdirSync(join(root, '.rafa', 'specs'), { recursive: true });
+    writeFileSync(join(root, CLOSING_SPEC), options.spec);
+  }
+  if (options.resume === true) {
+    mkdirSync(folder(planted, 4), { recursive: true });
+    writeFileSync(itemLogPath(root, 4, 812), `rafa· pr #${String(CLOSING_PR)} opened\n`);
+  } else {
+    mkdirSync(join(root, '.rafa', 'runs'), { recursive: true });
+    const prEvent = { name: 'pr', summary: 'pr opened', data: { number: CLOSING_PR }, ts: '2026-10-07T09:10:00.000Z' };
+    writeFileSync(eventsFilePath(root, SESSION_ID), `${JSON.stringify(prEvent)}\n`);
+  }
+  let merged = false;
+  const reply = (result: GhResult): Promise<GhResult> => Promise.resolve(result);
+  const gh = (args: readonly string[]): Promise<GhResult> => {
+    planted.ghCalls.push([...args]);
+    if (args[0] === 'pr' && args[1] === 'view' && args.at(-1) === 'files') {
+      const files = options.files ?? [];
+      return reply('fails' in files
+        ? { ok: false, stdout: '', stderr: files.fails }
+        : { ok: true, stdout: JSON.stringify({ files: files.map((path) => ({ path })) }), stderr: '' });
+    }
+    if (args[0] === 'pr' && args[1] === 'view') {
+      const row = {
+        baseRefName: 'stretch/4',
+        body: 'Closes #812\n',
+        headRefName: 'feat/rafa-812-pit-readings',
+        mergeCommit: merged
+          ? { oid: CLOSING_SHA }
+          : null,
+        mergeable: merged
+          ? 'UNKNOWN'
+          : 'MERGEABLE',
+        number: Number(args[2]),
+        state: merged
+          ? 'MERGED'
+          : 'OPEN',
+      };
+      return reply({ ok: true, stdout: JSON.stringify(row), stderr: '' });
+    }
+    if (args[0] === 'pr' && args[1] === 'checks') {
+      return reply({ ok: true, stdout: JSON.stringify([{ name: 'fragment', state: 'SKIPPED', link: '' }]), stderr: '' });
+    }
+    if (args[0] === 'run' && args[1] === 'list') {
+      return createFakeRunsGh([{
+        databaseId: 1, workflowName: 'verify', headBranch: 'stretch/4', headSha: CLOSING_SHA,
+        status: 'completed', conclusion: 'success', createdAt: '2026-10-07T09:30:00Z',
+      }]).gh(args);
+    }
+    return reply({ ok: false, stdout: '', stderr: `fake gh: not modelled: ${args.join(' ')}` });
+  };
+  const dashboard = { trend: { metrics: [] }, loops: { rows: [] } } as unknown as Dashboard;
+  const seams: StretchItemSeams = {
+    ...planted.seams,
+    gh: () => gh,
+    runRafa: async (argv, cwd, env) => {
+      if (argv[1] === 'pr') merged = true;
+      return planted.seams.runRafa(argv, cwd, env);
+    },
+    readDashboard: () => Promise.resolve(dashboard),
+  };
+  return { ...planted, seams };
+}
+
+/** Every `pr view <pr> --json files` read a case sent. */
+function filesReads(planted: Case): string[][] {
+  return planted.ghCalls.filter((args) => args[0] === 'pr' && args[1] === 'view' && args.at(-1) === 'files');
+}
+
+/** The named events of a json run's stdout. */
+function namedEvents(stdout: string): { name: string; data: Record<string, unknown> }[] {
+  return stdout.split('\n').filter((line) => line.startsWith('{'))
+    .map((line) => JSON.parse(line) as { type: string; name: string; data: Record<string, unknown> })
+    .filter((event) => event.type === 'event');
+}
+
+describe.each([
+  ['--wait', ['812', '--wait'], false],
+  ['--resume', ['812', '--resume'], true],
+] as const)('rafa stretch item %s, the review notes and the lane, negative cases', (_flag, words, resume) => {
+  it('reads the lane as not read for a spec with no Lane section, and exits 0', async () => {
+    const planted = plantClosing({ resume, spec: NO_LANE_SPEC, tracker: NOTES_TRACKER, files: CLOSING_CHANGED });
+
+    const outcome = await run(planted, words);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toContain('Lane: not read, the spec has no "Lane" section.');
+    expect(outcome.stdout).not.toContain('Outside the lane');
+  });
+
+  it('reads the review notes as not read for a missing tracker, naming its path, and exits 0', async () => {
+    const planted = plantClosing({ resume, spec: LANE_SPEC, files: CLOSING_CHANGED });
+
+    const outcome = await run(planted, words);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toContain(`Review notes: not read, ${join(planted.project.root, CLOSING_TRACKER)} is missing.`);
+    expect(outcome.stdout).toContain('Outside the lane: 1.');
+  });
+
+  it('prints a failing files read as the lane not read, the review notes still read, and exits 0', async () => {
+    const planted = plantClosing({ resume, spec: LANE_SPEC, tracker: NOTES_TRACKER, files: { fails: 'HTTP 502: Bad Gateway' } });
+
+    const outcome = await run(planted, words);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(filesReads(planted)).toHaveLength(1);
+    expect(outcome.stdout).toContain(`Review notes: 2, in ${join(planted.project.root, CLOSING_TRACKER)}.`);
+    expect(outcome.stdout).toContain(`Lane: not read, gh pr view ${String(CLOSING_PR)} --json files failed: HTTP 502: Bad Gateway.`);
+  });
+});
+
+describe.each([
+  ['--wait', ['812', '--wait'], false],
+  ['--resume', ['812', '--resume'], true],
+] as const)('rafa stretch item %s, the review notes and the lane, positive cases', (_flag, words, resume) => {
+  it('prints the review notes under their task title and the file outside the lane', async () => {
+    const planted = plantClosing({ resume, spec: LANE_SPEC, tracker: NOTES_TRACKER, files: CLOSING_CHANGED });
+
+    const outcome = await run(planted, words);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(rising(positions(outcome.stdout, [
+      `Review notes: 2, in ${join(planted.project.root, CLOSING_TRACKER)}.`,
+      '   Close-out notes — wiring the readers',
+      '     Design note for review (line 7): the query group is optional.',
+      '     Out of lane (line 8): `context/cli.md`, its row was stale.',
+      'Outside the lane: 1.',
+      '   context/cli.md',
+    ]))).toBe(true);
+    expect(outcome.stdout).not.toContain('   src/stretch/pit-review.ts');
+  });
+
+  it('carries reviewNotes and lane in one stretch-item-closed event under --output=json', async () => {
+    const planted = plantClosing({ resume, spec: LANE_SPEC, tracker: NOTES_TRACKER, files: CLOSING_CHANGED });
+
+    const outcome = await run(planted, [...words, '--output=json']);
+
+    expect(outcome.exitCode).toBe(0);
+    const closed = namedEvents(outcome.stdout).filter((event) => event.name === 'stretch-item-closed');
+    expect(closed).toHaveLength(1);
+    const data = closed[0]?.data ?? {};
+    expect(data['reviewNotes']).toMatchObject({ ok: true, value: { path: join(planted.project.root, CLOSING_TRACKER) } });
+    expect(data['lane']).toMatchObject({ ok: true, value: { changed: CLOSING_CHANGED, outside: ['context/cli.md'] } });
   });
 });

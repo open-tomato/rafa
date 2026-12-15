@@ -218,7 +218,7 @@ const OUTPUTS: Readonly<Record<string, RafaCommand['outputs']>> = {
   'ci status': ['text', 'json'],
   'ci rerun': ['text', 'json'],
   'stretch start': ['text'],
-  'stretch item': ['text'],
+  'stretch item': ['text', 'json'],
   'stretch end': ['text'],
   'bug codes': ['text', 'json'],
   'bug recheck': ['text', 'json'],

@@ -33,7 +33,11 @@
  * `rafa effort collect` line and the pit-stop readings, the recheck
  * reading judged with the `recheckConfig` `./item.ts` hands in. New bugs are counted from the ledger's last line,
  * else the `startedAt` of `stretch.json`, else the log's last-change
- * time, read before the merge.
+ * time, read before the merge. The review notes and the lane check
+ * (#1734) follow, read from the plan, its tracker and the spec the plan
+ * names, as `itemReviewQuery` of `./item-merge.ts` builds them in the
+ * main checkout's `plan.dir` (`plansDir`), and from the pull request
+ * read, whether it merged here or before.
  *
  * ## `--dry-run`
  *
@@ -50,6 +54,7 @@ import type { ItemMergeSeams, ItemRecheckConfig, MergedPull } from './item-merge
 import type { ViewedPull } from './item-pull.js';
 import type { StretchItem } from '../../stretch/items.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
+import type { PlansDir } from '@open-tomato/rafa/core/plan';
 
 import { readFileSync, statSync } from 'node:fs';
 import { posix } from 'node:path';
@@ -63,7 +68,7 @@ import { stubOfPlanFile } from '@open-tomato/rafa/core/plan';
 import { itemsPath, readItems } from '../../stretch/items.js';
 import { lineText } from '../../stretch/launch.js';
 
-import { finishItem, mergeDryRunLines, mergePull, stretchStartedAt } from './item-merge.js';
+import { finishItem, itemReviewQuery, mergeDryRunLines, mergePull, stretchStartedAt } from './item-merge.js';
 import { viewPull } from './item-pull.js';
 import { STRETCH_BRANCH_PREFIX } from './start.js';
 
@@ -95,8 +100,8 @@ export interface ResumeInput {
   readonly issue: number;
   /** The plans of the issue in `plan.dir`, as `issuePlans` answers them. */
   readonly plans: readonly string[];
-  /** `plan.dir` as the config spells it. */
-  readonly plansLabel: string;
+  /** The main checkout's `plan.dir`, its label naming it in refusals; the plan and its tracker are read there for the review notes and the lane. */
+  readonly plansDir: PlansDir;
   /** The item's log, `.rafa/stretch/<n>/loop-<issue>.log`. */
   readonly log: string;
   /** The environment a rafa child runs with. */
@@ -173,10 +178,10 @@ function resumedStub(input: ResumeInput): string {
   const issue = String(input.issue);
   const [plan, ...others] = input.plans;
   if (plan === undefined) {
-    throw refusal(`${input.plansLabel} holds no plan of #${issue}, and the ledger line keeps the plan's stub. Nothing was run.`);
+    throw refusal(`${input.plansDir.label} holds no plan of #${issue}, and the ledger line keeps the plan's stub. Nothing was run.`);
   }
   if (others.length > 0) {
-    throw refusal([`${input.plansLabel} holds ${String(input.plans.length)} plans of #${issue}, and an item runs one:`,
+    throw refusal([`${input.plansDir.label} holds ${String(input.plans.length)} plans of #${issue}, and an item runs one:`,
       ...input.plans.map((name) => `  ${name}`),
       'Remove the ones not wanted. Nothing was run.'].join('\n'));
   }
@@ -224,6 +229,7 @@ export async function resumeItem(context: RafaContext, input: ResumeInput, seams
   } else {
     throw refusal(`#${String(number)} is ${pull.state}, neither open nor merged. Nothing was run.`);
   }
-  const finish = { root: input.root, n: input.n, issue: input.issue, stub, since, env: input.env, recheckConfig: input.recheckConfig };
+  const review = itemReviewQuery(input.root, input.plansDir, stub, merged.number);
+  const finish = { root: input.root, n: input.n, issue: input.issue, stub, since, env: input.env, recheckConfig: input.recheckConfig, review };
   await finishItem(context, finish, merged, seams);
 }

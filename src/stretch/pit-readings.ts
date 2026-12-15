@@ -3,9 +3,10 @@
  * merged into the integration branch (#816): what the newest CI run on
  * that branch did, how many bugs are open, which bugs were filed since
  * the last item, what the item's plan cost against the effort store's
- * baseline, and whether each bug filed since still reproduces (#1477).
- * They are read in that order and printed in it. The readings decide
- * nothing; the pit-stop skill
+ * baseline, whether each bug filed since still reproduces (#1477), the
+ * review bullets of the plan's close-out notes, and which changed files
+ * the spec's Lane does not name (#1734). They are read in that order and
+ * printed in it. The readings decide nothing; the pit-stop skill
  * (`src/bundled/operators/skills/rafa-stretch-pit-stop/SKILL.md`) does.
  *
  * ## What each reading reads
@@ -78,6 +79,21 @@
  *   its ref, number, title and body, in filing order, in one call. A
  *   filed-since reading not read leaves this one not read with the same
  *   reason, and the judge is never called; none filed calls no judge.
+ * - **Review notes** (#1734): `readReviewNotes` (`./pit-review.ts`) over
+ *   the query's tracker path, every `Design note for review` and
+ *   `Out of lane` bullet of the plan's close-out notes.
+ * - **Lane**: `readLaneCheck` (`./pit-review.ts`) over the query's spec
+ *   path and the merged pull request's changed files. The files come from
+ *   one `gh pr view <n> --json files` read through the `gh` seam, and
+ *   `gh` answers at most {@link PR_FILES_CAP} of them: a list that long
+ *   is printed with the cap named, since files past it were never
+ *   checked. A files read that fails leaves the lane not read with its
+ *   reason, and the spec is then not read; a query with no spec path
+ *   (the plan names none) reads {@link noSpecReason} and sends no call.
+ *
+ *   Both are read only for a query that carries its `review` group, and
+ *   are left out of the readings and the lines otherwise, so a caller
+ *   that does not pass the plan's paths prints what it printed before.
  *
  * ## Why filed-since has a listing of its own
  *
@@ -108,6 +124,7 @@
  */
 import type { PitEffort, PitEffortSeams } from './pit-effort.js';
 import type { PitFiledReading, PitJudge, PitRecheckRow } from './pit-recheck.js';
+import type { LaneCheck, ReviewNotes } from './pit-review.js';
 import type { BranchRun } from '../ci/runs.js';
 import type { CiBranchReading } from '../ci/status-reading.js';
 import type { FiledIssue, IssueRef, OpenIssue, Tracker } from '@open-tomato/rafa/ports';
@@ -122,6 +139,7 @@ import { branchReading, readWorkflowReadings, renderCiBranch } from '../ci/statu
 
 import { readPitEffort, renderPitEffort } from './pit-effort.js';
 import { readPitRechecks, renderPitRechecks } from './pit-recheck.js';
+import { readLaneCheck, readReviewNotes, renderLaneCheck, renderReviewNotes } from './pit-review.js';
 
 /** Where the readings come from: the effort seams beside `gh`, the tracker and the judge. */
 export interface PitSeams extends PitEffortSeams {
@@ -145,6 +163,20 @@ export interface PitQuery {
   readonly root: string;
   /** The item's plan stub, the key of its effort row and the `## Plan` value its loop's bugs carry. */
   readonly stub: string;
+  /** What the review notes and the lane are read from; left out, neither is read nor printed. */
+  readonly review?: PitReviewQuery;
+}
+
+/** What the review notes and the lane check of a merged item are read from. */
+export interface PitReviewQuery {
+  /** The item's plan, `PLAN-<stub>.md` in `plan.dir`, whose `spec:` field named {@link specPath}. */
+  readonly planFile: string;
+  /** The plan's tracker, `PLAN_TRACKER-<stub>.md` in `plan.dir`, read for the review notes. */
+  readonly trackerPath: string;
+  /** The spec the plan's `spec:` field names, resolved from the main checkout; null when it names none. */
+  readonly specPath: string | null;
+  /** The merged pull request, whose changed files are held to the spec's Lane. */
+  readonly pullRequest: number;
 }
 
 /** A reading that was read, or why it was not. */
@@ -193,6 +225,23 @@ export interface PitReadings {
   readonly effort: PitEffort;
   /** One judged row per bug filed since, in filing order. */
   readonly rechecks: Reading<PitRecheckRow[]>;
+  /** The close-out notes' review bullets; present when the query carried its `review` group. */
+  readonly reviewNotes?: Reading<ReviewNotes>;
+  /** The merged pull request's changed files held to the spec's Lane; present when the query carried its `review` group. */
+  readonly lane?: Reading<LaneCheck>;
+}
+
+/** The most files `gh pr view <n> --json files` answers: a list this long may have been cut. */
+export const PR_FILES_CAP = 100;
+
+/** Why the lane is not read when the plan at `planFile` names no spec. */
+export function noSpecReason(planFile: string): string {
+  return `the plan ${planFile} names no spec`;
+}
+
+/** The `gh` arguments the changed files of pull request `pullRequest` are read with. */
+export function prFilesArgs(pullRequest: number): string[] {
+  return ['pr', 'view', String(pullRequest), '--json', 'files'];
 }
 
 /** Why the open bugs are not read on a tracker without `openIssues`. */
@@ -217,7 +266,58 @@ export async function readPitReadings(seams: PitSeams, query: PitQuery): Promise
   const filedSince = await readFiledSince(seams.tracker, query.since, query.stub);
   const effort = await readPitEffort(seams, { root: query.root, stub: query.stub });
   const rechecks = await readPitRechecks(seams.judge, judgedReading(filedSince));
-  return { ci, openBugs, filedSince, effort, rechecks };
+  const readings: PitReadings = { ci, openBugs, filedSince, effort, rechecks };
+  if (query.review === undefined) return readings;
+  const reviewNotes = await readReviewNotes(query.review.trackerPath);
+  const lane = await readLane(seams.gh, query.review);
+  return { ...readings, reviewNotes, lane };
+}
+
+/** One changed file as `gh pr view --json files` answers it. */
+interface PrFile {
+  readonly path?: unknown;
+}
+
+/** The paths of `stdout`, a `gh pr view --json files` answer; throws on any other shape. */
+function changedFilesOf(stdout: string): string[] {
+  const parsed = JSON.parse(stdout) as { files?: unknown } | null;
+  const files = parsed?.files;
+  if (!Array.isArray(files)) throw new Error('gh pr view answered no files list');
+  return files.map((file: PrFile) => {
+    if (typeof file.path !== 'string') throw new Error('gh pr view answered a file with no path');
+    return file.path;
+  });
+}
+
+/**
+ * The changed files of pull request `pullRequest`, from one
+ * `gh pr view <n> --json files` read; throws on a failed read, naming the
+ * command and its stderr less a closing `.`, since the rendered line
+ * closes with one.
+ */
+async function readChangedFiles(gh: GhRunner, pullRequest: number): Promise<string[]> {
+  const args = prFilesArgs(pullRequest);
+  const result = await gh(args);
+  const command = `gh ${args.join(' ')}`;
+  if (!result.ok) {
+    const stderr = result.stderr.trim().replace(/\.+$/, '');
+    throw new Error(stderr === ''
+      ? `${command} failed`
+      : `${command} failed: ${stderr}`);
+  }
+  try {
+    return changedFilesOf(result.stdout);
+  } catch (error) {
+    throw new Error(`${command} answered no file list: ${messageOf(error)}`);
+  }
+}
+
+/** The lane check: no spec, a failed files read, or the spec's Lane against the changed files. Never throws. */
+async function readLane(gh: GhRunner, review: PitReviewQuery): Promise<Reading<LaneCheck>> {
+  if (review.specPath === null) return { ok: false, reason: noSpecReason(review.planFile) };
+  const changed = await attempt(() => readChangedFiles(gh, review.pullRequest));
+  if (!changed.ok) return changed;
+  return readLaneCheck(review.specPath, changed.value);
 }
 
 /** The filed-since reading in the shape the recheck reading judges: each bug's ref, number, title and body. */
@@ -306,7 +406,11 @@ async function attempt<T>(read: () => Promise<T>): Promise<Reading<T>> {
   }
 }
 
-/** The lines `rafa stretch item` prints for `readings`: CI, the bugs, the effort, then the rechecks. */
+/**
+ * The lines `rafa stretch item` prints for `readings`: CI, the bugs, the
+ * effort, the rechecks, then the review notes and the lane when they were
+ * read.
+ */
 export function renderPitReadings(readings: PitReadings): string[] {
   return [
     ...ciLines(readings.ci),
@@ -314,7 +418,20 @@ export function renderPitReadings(readings: PitReadings): string[] {
     ...filedSinceLines(readings.filedSince),
     renderPitEffort(readings.effort.effort),
     ...renderPitRechecks(readings.rechecks),
+    ...(readings.reviewNotes === undefined
+      ? []
+      : renderReviewNotes(readings.reviewNotes)),
+    ...(readings.lane === undefined
+      ? []
+      : laneLines(readings.lane)),
   ];
+}
+
+/** The lane check's lines, then the cap's line when the files read reached {@link PR_FILES_CAP}. */
+function laneLines(lane: Reading<LaneCheck>): string[] {
+  const lines = renderLaneCheck(lane);
+  if (!lane.ok || lane.value.changed.length < PR_FILES_CAP) return lines;
+  return [...lines, `   Changed files read: ${String(lane.value.changed.length)}, the cap of gh pr view --json files; any past it were not checked.`];
 }
 
 function ciLines(ci: PitReadings['ci']): string[] {

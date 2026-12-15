@@ -98,13 +98,37 @@
  *      read through the `git` seam; and it runs each runnable reference
  *      through the `recheck` seam.
  *
+ *      After the rechecks come the review notes and the lane check
+ *      (#1734), read from {@link FinishInput}'s `review`, which
+ *      {@link itemReviewQuery} builds in the main checkout's `plan.dir`
+ *      (the item's `plans`), never in a loop worktree: the tracker
+ *      `PLAN_TRACKER-<stub>.md`, read for its `Design note for review`
+ *      and `Out of lane` bullets, and the spec the plan `PLAN-<stub>.md`
+ *      names in its `rafa:plan` block's `spec:` field, resolved from the
+ *      project root, whose Lane the merged pull request's changed files
+ *      are held to. They are read through one `gh pr view <pr> --json
+ *      files`. A plan that is missing reads the lane as not read, the
+ *      plan's path named as missing. Neither reading decides anything,
+ *      and neither changes the exit code.
+ *
+ * ## `--output=json`
+ *
+ * In json mode {@link finishItem} also emits one named event,
+ * {@link STRETCH_ITEM_CLOSED_EVENT}, once the readings are printed. Its
+ * `data` carries the issue, the plan's stub, the pull request, the base
+ * and the merge commit beside every reading: `ci`, `openBugs`,
+ * `filedSince`, `effort`, `rechecks`, `reviewNotes` and `lane`, each a
+ * `{ ok, value }` or `{ ok, reason }` reading as `pit-readings.ts` holds
+ * it; `reviewNotes` and `lane` are left out for an input that carries no
+ * `review`. The text output emits no event.
+ *
  * ## `--dry-run`
  *
  * {@link mergeDryRunLines} are the lines the two waits and steps 2 to 6
  * print in a dry run with `--wait`; the pull request's number is not
  * known before the loop opens it, so the lines name it `<pr>`, and the
  * merge commit is not known before the merge, so the `gh run list` line
- * names it `--commit <merge-commit>`.
+ * names it `--commit <merge-commit>`, as the files read names `<pr>`.
  *
  * Steps 1 to 3 are {@link mergePull} and steps 4 to 6 {@link finishItem},
  * so an item resumed after its loop has ended runs the same two.
@@ -117,28 +141,32 @@ import type { ChecksBound, WaitSeams } from './item-checks.js';
 import type { ViewedPull } from './item-pull.js';
 import type { BranchRun } from '../../ci/runs.js';
 import type { PitEffortSeams } from '../../stretch/pit-effort.js';
+import type { PitReadings, PitReviewQuery } from '../../stretch/pit-readings.js';
 import type { PitJudge } from '../../stretch/pit-recheck.js';
 import type { RecheckBugOptions, RecheckRun } from '../bug/recheck-run.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
 import type { GitRunner } from '@open-tomato/rafa/core/git';
+import type { PlansDir } from '@open-tomato/rafa/core/plan';
 import type { Tracker } from '@open-tomato/rafa/ports';
 import type { NamedSecret } from '@open-tomato/rafa/triage/filed-text';
 import type { BoardTrust, GhRunner } from '@open-tomato/rafa-board';
 
 import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { boardRepoLabel, closedIssuesIn, ghBoardTrust } from '@open-tomato/rafa-board';
 import { eventsFileOf, readEventsFrom } from '@open-tomato/rafa-run';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { describeValue, isMapping, messageOf } from '@open-tomato/rafa/core/config/sections';
+import { parsePlan, planFileName } from '@open-tomato/rafa/core/plan';
 
 import { readNewestRun, runListArgs } from '../../ci/runs.js';
 import { appendItem, itemsPath, lastItemTime } from '../../stretch/items.js';
 import { lineText } from '../../stretch/launch.js';
 import { collectLine } from '../../stretch/pit-effort.js';
-import { readPitReadings, renderPitReadings } from '../../stretch/pit-readings.js';
+import { prFilesArgs, readPitReadings, renderPitReadings } from '../../stretch/pit-readings.js';
 import { judgeBugs, MS_PER_SECOND } from '../bug/recheck-judge.js';
 
 import {
@@ -195,6 +223,12 @@ const MERGE_COMMIT_PLACEHOLDER = '<merge-commit>';
  */
 const STAND_IN_SHA = '0'.repeat(40);
 
+/** The pull request a dry run builds its files read with, shown as `<pr>`. */
+const STAND_IN_PR = 0;
+
+/** The named event {@link finishItem} emits in json mode; see the module note. */
+export const STRETCH_ITEM_CLOSED_EVENT = 'stretch-item-closed';
+
 /** The processes, `gh` and clock this half reaches through; see the module note. */
 export interface ItemMergeSeams extends WaitSeams {
   /** Runs a rafa line on this terminal and answers its exit code, or null when it could not start. */
@@ -242,6 +276,8 @@ export interface WaitedItem {
   readonly recheckConfig: ItemRecheckConfig;
   /** How long step 1 waits for the pull request's checks, and what set it. */
   readonly checksBound: ChecksBound;
+  /** The main checkout's `plan.dir`, where the plan and its tracker are read for step 6. */
+  readonly plans: PlansDir;
 }
 
 /** What steps 1 to 3 need of the item: where it runs, its issue, the environment a rafa child runs with, and the checks bound. */
@@ -261,6 +297,8 @@ export interface FinishInput {
   readonly env: Readonly<Record<string, string>>;
   /** What the recheck reading judges with. */
   readonly recheckConfig: ItemRecheckConfig;
+  /** The plan, tracker and spec paths and the pull request the review notes and the lane are read from; left out, neither is read. */
+  readonly review?: PitReviewQuery;
 }
 
 /** A pull request read merged, its merge commit known. */
@@ -354,6 +392,7 @@ function collectArgv(rafa: readonly string[]): string[] {
 export function mergeDryRunLines(rafa: readonly string[], root: string, n: number, checks: ChecksBound): string[] {
   const base = `${STRETCH_BRANCH_PREFIX}${String(n)}`;
   const runList = lineText(['gh', ...runListArgs({ branch: base, commit: STAND_IN_SHA })]).replace(STAND_IN_SHA, MERGE_COMMIT_PLACEHOLDER);
+  const filesRead = lineText(['gh', ...prFilesArgs(STAND_IN_PR)]).replace(` ${String(STAND_IN_PR)} `, ' <pr> ');
   return [
     `wait for GitHub to compute the mergeability of <pr>  (again every ${String(MERGEABILITY_POLL_MS / 1_000)}s while it reads`
       + ` UNKNOWN, up to ${String(MERGEABILITY_WAIT_MS / 60_000)} minutes)`,
@@ -365,7 +404,38 @@ export function mergeDryRunLines(rafa: readonly string[], root: string, n: numbe
     lineText(collectArgv(rafa)),
     `print the pit-stop readings of ${base}`,
     'recheck each bug filed since the last item, as rafa bug recheck judges it, posting no comment',
+    `${filesRead}  (the changed files held to the spec's Lane, after the plan's review notes)`,
   ];
+}
+
+/**
+ * The spec the plan at `planFile` names in its `spec:` field, resolved
+ * from `root`; null when it names none, and the plan's own path when it
+ * cannot be read, so the lane reads that path as missing.
+ */
+function specPathOf(root: string, planFile: string): string | null {
+  let text: string;
+  try {
+    text = readFileSync(planFile, 'utf8');
+  } catch {
+    return planFile;
+  }
+  const spec = parsePlan(text).header.spec;
+  return spec === null
+    ? null
+    : resolve(root, spec);
+}
+
+/**
+ * What the review notes and the lane of the item `stub` are read from
+ * once pull request `pullRequest` has merged: its plan and tracker in
+ * `plans`, the main checkout's `plan.dir`, and the spec the plan names;
+ * see the module note's step 6.
+ */
+export function itemReviewQuery(root: string, plans: PlansDir, stub: string, pullRequest: number): PitReviewQuery {
+  const planFile = join(plans.path, planFileName(stub, false));
+  const trackerPath = join(plans.path, planFileName(stub, true));
+  return { planFile, trackerPath, specPath: specPathOf(root, planFile), pullRequest };
 }
 
 /** The `startedAt` of the stretch's `stretch.json`, or null when there is none to read. */
@@ -549,17 +619,33 @@ export async function finishItem(context: RafaContext, item: FinishInput, merged
   };
   const readings = await readPitReadings(
     { gh, tracker, runCollect, readDashboard: seams.readDashboard, now: seams.now, judge: itemJudge(context, item, gh, tracker, seams) },
-    { branch: merged.base, since: item.since, root: item.root, stub: item.stub },
+    { branch: merged.base, since: item.since, root: item.root, stub: item.stub, ...(item.review === undefined
+      ? {}
+      : { review: item.review }) },
   );
   info(collectLine(readings.effort.collect));
   for (const line of renderPitReadings(readings)) info(line);
+  if (context.outputMode === 'json') emitClosed(context, item, merged, readings, seams.now());
+}
+
+/** The {@link STRETCH_ITEM_CLOSED_EVENT} of the closed item, carrying every reading; see the module note. */
+function emitClosed(context: RafaContext, item: FinishInput, merged: MergedPull, readings: PitReadings, at: Date): void {
+  const pullRequest = merged.number;
+  context.output.emit({
+    type: 'event',
+    name: STRETCH_ITEM_CLOSED_EVENT,
+    summary: `#${String(item.issue)} closed: #${String(pullRequest)} merged into ${merged.base} at ${short(merged.mergeCommit)}`,
+    data: { issue: item.issue, stub: item.stub, pullRequest, base: merged.base, mergeCommit: merged.mergeCommit, ...readings },
+    ts: at.toISOString(),
+  });
 }
 
 /** Steps 1 to 6 for pull request `number`, new bugs counted from {@link bugCutOff}; see the module note. */
 async function mergeItem(context: RafaContext, item: WaitedItem, number: number, seams: ItemMergeSeams): Promise<void> {
   const since = bugCutOff(item);
   const merged = await mergePull(context, item, number, seams);
-  const finish = { root: item.root, n: item.n, issue: item.issue, stub: item.stub, since, env: item.env, recheckConfig: item.recheckConfig };
+  const review = itemReviewQuery(item.root, item.plans, item.stub, merged.number);
+  const finish = { root: item.root, n: item.n, issue: item.issue, stub: item.stub, since, env: item.env, recheckConfig: item.recheckConfig, review };
   await finishItem(context, finish, merged, seams);
 }
 
