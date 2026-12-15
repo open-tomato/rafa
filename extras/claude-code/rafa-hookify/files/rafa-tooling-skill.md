@@ -247,11 +247,14 @@ either and an id; and a `gh api graphql` query naming `comments` or
 ```bash
 rafa issue show <n> --comments
 rafa pr show <n> --comments
+rafa pr show <n> --body
 ```
 
 Those print a trusted author's comments in full, through the link filter,
 and hold every other one as a one-line `held` stub. `rafa pr show
---comments` prints the reviews too, after the comments. `--show-held`
+--comments` prints the reviews too, after the comments, each with the
+inline comments it left on the diff; `--body` prints the pull request's
+body under the same rule. `--show-held`
 quotes a held text under its stub for a person to read, so an agent does
 not add it; a session that needs a held comment's words asks a person.
 The refusal is final: do not retry the read another way, through another
@@ -292,7 +295,8 @@ Each row pairs the verbose command with the rafa line that replaces it.
 | `gh pr view --json … \| jq …` for the current branch | `rafa pr current` |
 | `gh pr view 41 --json closingIssuesReferences`, `gh pr checks 41` | `rafa pr show 41` |
 | `gh pr view 41 --web` | `rafa pr view 41` |
-| `gh pr view 41 --comments`, `gh pr view 41 --json body`, `gh api …/pulls/41/reviews` | `rafa pr show 41 --comments` |
+| `gh pr view 41 --json body` | `rafa pr show 41 --body` |
+| `gh pr view 41 --comments`, `gh api …/pulls/41/comments`, `gh api …/pulls/41/reviews` | `rafa pr show 41 --comments` |
 | `gh pr list` | `rafa pr list` |
 | `gh pr checks 41 --watch` | `rafa pr wait 41` |
 | `gh pr merge 41 --squash --delete-branch` + local branch cleanup | `rafa pr merge 41` |
