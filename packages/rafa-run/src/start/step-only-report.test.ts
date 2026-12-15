@@ -211,7 +211,7 @@ describe('the list as start() and runWrapUp wire it', () => {
   it('is printed at the run\'s end, before the record is written its end', () => {
     const ending = lastFinally(start);
 
-    expect(ending).toContain('announceRunStepOnly(readRunStepOnly(repoRoot, session.id));');
+    expect(ending).toContain('announceRunStepOnly(readRunStepOnly(stateRoot, session.id));');
     expect(ending.indexOf('announceRunStepOnly(')).toBeLessThan(ending.indexOf('session.end();'));
     // The control: the reader answers the block and not the whole file, which calls it nowhere else.
     expect(start.split('announceRunStepOnly(')).toHaveLength(2);
