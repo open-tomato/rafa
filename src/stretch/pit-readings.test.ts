@@ -37,19 +37,33 @@
  * shows at one call.
  */
 import type { DashboardReadOptions } from './pit-effort.js';
-import type { PitSeams } from './pit-readings.js';
+import type { PitQuery, PitSeams } from './pit-readings.js';
 import type { PitJudge, PitJudgedBug } from './pit-recheck.js';
 import type { FakeRun } from '../ci/runs-fake.js';
 import type { FiledIssue, OpenIssue, Tracker } from '@open-tomato/rafa/ports';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 import type { Dashboard } from '@open-tomato/rafa-effort';
 
-import { describe, expect, it } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'bun:test';
 
 import { createFakeRunsGh, RECORDED_STRETCH_111 } from '../ci/runs-fake.js';
 import { headRunsArgs, runListArgs } from '../ci/runs.js';
 
-import { FIRST_LINE_MAX, NO_FILED_ISSUES, NO_OPEN_ISSUES, readPitReadings, renderPitReadings } from './pit-readings.js';
+import {
+  FIRST_LINE_MAX,
+  NO_FILED_ISSUES,
+  NO_OPEN_ISSUES,
+  noSpecReason,
+  PR_FILES_CAP,
+  prFilesArgs,
+  readPitReadings,
+  renderPitReadings,
+} from './pit-readings.js';
+import { NO_LANE_SECTION } from './pit-review.js';
 
 const BRANCH = 'stretch/9';
 const WORKFLOW = 'verify';
@@ -654,5 +668,185 @@ describe('the effort and recheck readings beside the three others', () => {
       'Recheck: not read (gh issue list --search failed: rate limited).',
     ]);
     expect(planted.log.judged).toEqual([]);
+  });
+});
+
+/** The temp dir the review cases' trackers and specs are written under. */
+const REVIEW_DIR = mkdtempSync(join(tmpdir(), 'pit-readings-review-'));
+
+afterAll(() => {
+  rmSync(REVIEW_DIR, { recursive: true, force: true });
+});
+
+/** The merged pull request the review cases read the changed files of. */
+const PR_NUMBER = 4242;
+
+/** A tracker whose close-out notes hold one design note and one other bullet. */
+const TRACKER_TEXT = [
+  '# Tracker',
+  '',
+  '- [x] Add the reader',
+  '  **Close-out notes — the reader** (15 Dec)',
+  '',
+  '  - Built: the reader.',
+  '  - Design note for review: the cap is read at 100 files.',
+  '',
+].join('\n');
+
+/** A spec whose Lane names one file and one folder. */
+const SPEC_TEXT = [
+  '# Spec',
+  '',
+  '## Lane',
+  '',
+  '- `src/stretch/pit-readings.ts`',
+  '- `src/commands/stretch/`',
+  '',
+  '## Next',
+  '',
+].join('\n');
+
+/** A spec with no Lane. */
+const NO_LANE_SPEC = '# Spec\n\n## What\n\nNothing here.\n';
+
+/** `text` written to `name` under {@link REVIEW_DIR}, and its path. */
+function planted(name: string, text: string): string {
+  const path = join(REVIEW_DIR, name);
+  writeFileSync(path, text);
+  return path;
+}
+
+const TRACKER = planted('PLAN_TRACKER-rafa-9-case.md', TRACKER_TEXT);
+const SPEC = planted('rafa-9-case.md', SPEC_TEXT);
+const SPEC_NO_LANE = planted('rafa-9-no-lane.md', NO_LANE_SPEC);
+const PLAN_FILE = join(REVIEW_DIR, 'PLAN-rafa-9-case.md');
+const MISSING_TRACKER = join(REVIEW_DIR, 'PLAN_TRACKER-gone.md');
+
+/** The review group of a query, the planted tracker and spec unless replaced. */
+function reviewQuery(fields: { trackerPath?: string; specPath?: string | null } = {}): PitQuery {
+  return {
+    branch: BRANCH,
+    since: SINCE,
+    ...ITEM,
+    review: { planFile: PLAN_FILE, trackerPath: TRACKER, specPath: SPEC, pullRequest: PR_NUMBER, ...fields },
+  };
+}
+
+/** The `gh pr view <n> --json files` answer for `paths`. */
+function filesAnswer(paths: readonly string[]): GhResult {
+  return { ok: true, stdout: JSON.stringify({ files: paths.map((path) => ({ path, additions: 1, deletions: 0 })) }), stderr: '' };
+}
+
+/** A runner over {@link caseGh} with no run, answering `pr view <n> --json files` with `files`, and its call log. */
+function reviewGh(files: GhResult): { gh: GhRunner; calls: () => readonly (readonly string[])[] } {
+  const ci = caseGh([]);
+  const calls: (readonly string[])[] = [];
+  const gh: GhRunner = (args, input) => {
+    calls.push([...args]);
+    if (args[0] === 'pr' && args[1] === 'view') return Promise.resolve(files);
+    return ci.gh(args, input);
+  };
+  return { gh, calls: () => [...calls] };
+}
+
+/** The lines after the `Recheck:` line: the review notes and the lane. */
+function reviewLines(lines: readonly string[]): string[] {
+  const recheck = lines.findIndex((line) => line.startsWith('Recheck'));
+  return lines.slice(recheck + 1);
+}
+
+/** The pull request's `gh pr view` calls in `calls`. */
+function prViews(calls: readonly (readonly string[])[]): (readonly string[])[] {
+  return calls.filter((args) => args[0] === 'pr');
+}
+
+describe('the review notes and the lane (#1734)', () => {
+  it('renders a failing files read as a lane not read with its reason, never a throw, and still reads the review notes', async () => {
+    const failed = reviewGh({ ok: false, stdout: '', stderr: 'GraphQL: Could not resolve to a PullRequest with the number of 4242.\n' });
+
+    const reading = await readPitReadings(seams(failed.gh, [OLD], []), reviewQuery());
+
+    expect(reading.lane).toEqual({
+      ok: false,
+      reason: `gh pr view ${String(PR_NUMBER)} --json files failed: GraphQL: Could not resolve to a PullRequest with the number of 4242`,
+    });
+    expect(reviewLines(renderPitReadings(reading))).toEqual([
+      `Review notes: 1, in ${TRACKER}.`,
+      '   Close-out notes — the reader',
+      '     Design note for review (line 7): the cap is read at 100 files.',
+      `Lane: not read, gh pr view ${String(PR_NUMBER)} --json files failed: GraphQL: Could not resolve to a PullRequest with the number of 4242.`,
+    ]);
+    expect(prViews(failed.calls())).toEqual([prFilesArgs(PR_NUMBER)]);
+  });
+
+  it('names a failed read with no stderr, and an answer that is no file list, as a lane not read', async () => {
+    const silent = await readPitReadings(seams(reviewGh({ ok: false, stdout: '', stderr: '' }).gh, [OLD], []), reviewQuery());
+    const garbled = await readPitReadings(seams(reviewGh({ ok: true, stdout: '{"title":"x"}', stderr: '' }).gh, [OLD], []), reviewQuery());
+    const unparsed = await readPitReadings(seams(reviewGh({ ok: true, stdout: 'not json', stderr: '' }).gh, [OLD], []), reviewQuery());
+
+    expect(silent.lane).toEqual({ ok: false, reason: `gh pr view ${String(PR_NUMBER)} --json files failed` });
+    expect(garbled.lane).toEqual({ ok: false, reason: `gh pr view ${String(PR_NUMBER)} --json files answered no file list: gh pr view answered no files list` });
+    expect(unparsed.lane?.ok).toBe(false);
+    expect(renderPitReadings(unparsed).at(-1)).toStartWith(`Lane: not read, gh pr view ${String(PR_NUMBER)} --json files answered no file list: `);
+  });
+
+  it('reads the changed files once and lists the one outside the lane after the review notes', async () => {
+    const read = reviewGh(filesAnswer(['src/stretch/pit-readings.ts', 'src/commands/stretch/item-merge.ts', 'docs/survey/cut-table.json']));
+
+    const reading = await readPitReadings(seams(read.gh, [OLD], []), reviewQuery());
+
+    expect(reviewLines(renderPitReadings(reading))).toEqual([
+      `Review notes: 1, in ${TRACKER}.`,
+      '   Close-out notes — the reader',
+      '     Design note for review (line 7): the cap is read at 100 files.',
+      'Outside the lane: 1.',
+      '   docs/survey/cut-table.json',
+    ]);
+    expect(prViews(read.calls())).toEqual([['pr', 'view', '4242', '--json', 'files']]);
+  });
+
+  it('reads a missing tracker and a spec with no Lane as not read, each with its reason', async () => {
+    const read = reviewGh(filesAnswer(['src/stretch/pit-readings.ts']));
+
+    const lines = renderPitReadings(await readPitReadings(seams(read.gh, [OLD], []), reviewQuery({ trackerPath: MISSING_TRACKER, specPath: SPEC_NO_LANE })));
+
+    expect(reviewLines(lines)).toEqual([
+      `Review notes: not read, ${MISSING_TRACKER} is missing.`,
+      `Lane: not read, ${NO_LANE_SECTION}.`,
+    ]);
+    expect(reviewLines(lines).at(-1)).toBe('Lane: not read, the spec has no "Lane" section.');
+  });
+
+  it('reads a plan that names no spec as not read, and sends no files read for it', async () => {
+    const read = reviewGh(filesAnswer(['src/stretch/pit-readings.ts']));
+
+    const reading = await readPitReadings(seams(read.gh, [OLD], []), reviewQuery({ specPath: null }));
+
+    expect(reading.lane).toEqual({ ok: false, reason: noSpecReason(PLAN_FILE) });
+    expect(renderPitReadings(reading).at(-1)).toBe(`Lane: not read, the plan ${PLAN_FILE} names no spec.`);
+    expect(prViews(read.calls())).toEqual([]);
+  });
+
+  it(`names the cap when the files read holds ${String(PR_FILES_CAP)}, and not at one fewer (control)`, async () => {
+    const inLane = (count: number): string[] => Array.from({ length: count }, (_, index) => `src/commands/stretch/f${String(index)}.ts`);
+    const capped = await readPitReadings(seams(reviewGh(filesAnswer(inLane(PR_FILES_CAP))).gh, [OLD], []), reviewQuery());
+    const under = await readPitReadings(seams(reviewGh(filesAnswer(inLane(PR_FILES_CAP - 1))).gh, [OLD], []), reviewQuery());
+
+    expect(renderPitReadings(capped).slice(-2)).toEqual([
+      'Outside the lane: 0.',
+      '   Changed files read: 100, the cap of gh pr view --json files; any past it were not checked.',
+    ]);
+    expect(renderPitReadings(under).at(-1)).toBe('Outside the lane: 0.');
+  });
+
+  it('reads neither and sends no files read for a query with no review group', async () => {
+    const read = reviewGh(filesAnswer(['docs/survey/cut-table.json']));
+
+    const reading = await readPitReadings(seams(read.gh, [OLD], []), { branch: BRANCH, since: SINCE, ...ITEM });
+
+    expect('reviewNotes' in reading).toBe(false);
+    expect('lane' in reading).toBe(false);
+    expect(renderPitReadings(reading).at(-1)).toBe('Recheck: no bug filed since.');
+    expect(prViews(read.calls())).toEqual([]);
   });
 });
