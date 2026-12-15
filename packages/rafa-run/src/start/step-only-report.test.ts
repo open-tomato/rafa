@@ -224,4 +224,19 @@ describe('the list as start() and runWrapUp wire it', () => {
     expect(wrapUpRun).toContain('deliverySeamsIn({ ...input, base, provider: readProvider().provider, fragment: finish.fragment, stepOnly, olderWork })');
     expect(wrapUpRun).toContain('      stepOnly: context.stepOnly,\n');
   });
+
+  it('is read by runWrapUp under the same state root start() reads it under at the end', () => {
+    /** The object literal `source` hands its `runWrapUp(` call, or the empty string when it makes none. */
+    const wrapUpInput = (source: string): string => {
+      const at = source.indexOf('runWrapUp({');
+      return at < 0
+        ? ''
+        : source.slice(at, source.indexOf('});', at));
+    };
+
+    expect(wrapUpInput(start)).toContain('\n          repoRoot: stateRoot,\n');
+    // The control: a call handing the checkout's root reads as not handing the state root.
+    expect(wrapUpInput('await runWrapUp({\n          repoRoot,\n        });')).not.toContain('repoRoot: stateRoot,');
+    expect(wrapUpInput('no call here')).toBe('');
+  });
 });
