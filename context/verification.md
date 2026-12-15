@@ -908,6 +908,16 @@ sweep's 150 seconds, or a raised default would hide it, where the 5 second
 default fails it at once. A slow sweep gets its own limit above, and the
 unit tests keep theirs.
 
+### Awaiting a rejection
+
+A case that asserts a promise rejects awaits the assertion:
+`await expect(promise).rejects.toThrow(...)`. Under bun an unawaited
+`expect(promise).rejects` lets the case end before the promise settles, so
+a promise that resolves, or rejects with another message, does not fail
+the case that wrote the check. A case that returns the assertion
+(`return expect(promise).rejects...`) is awaited by the runner and stays
+as it is.
+
 ### Spawned CLI tests
 
 `src/tests/cli-capture.ts` (`plantScratchRepo`, `plantProjectConfig`,
