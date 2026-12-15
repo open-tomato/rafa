@@ -270,3 +270,65 @@ describe('install.ts reading this checkout\'s rafa', () => {
     expect(await allowOf(repo, LOCAL_SETTINGS)).toEqual(['WebFetch(domain:nas.home.lan)']);
   });
 });
+
+describe('install.ts over a project\'s rafa-tooling skill', () => {
+  const SKILL = '.claude/skills/rafa-tooling/SKILL.md';
+  const TEMPLATE = join(import.meta.dir, 'rafa-hookify/files/rafa-tooling-skill.md');
+  const KEPT_LINE = `  kept      ${SKILL}: it differs from the pack's template; --overwrite-skill replaces it`;
+  const OWN_SKILL = '# rafa tooling\n\nThis project\'s own section.\n';
+
+  /** A planted project holding `skill` at the skill's path, or none when it is null, and the stub's bin directory. */
+  const plantSkill = async (name: string, skill: string | null): Promise<{ repo: string; bin: string }> => {
+    const repo = await scratchProject(name);
+    if (skill !== null) await Bun.write(join(repo, SKILL), skill);
+    return { repo, bin: await stubLists(repo, DEFAULT_LISTS) };
+  };
+
+  const skillRow = (stdout: string): string | undefined => stdout.split('\n').find((line) => line.includes(SKILL));
+
+  test('writes the template where the project has no skill', async () => {
+    const { repo, bin } = await plantSkill('skill-absent', null);
+    const run = install(repo, `${bin}:${toolPath()}`);
+    expect(run.exitCode).toBe(0);
+    expect(skillRow(run.stdout)).toBe(`  added     ${SKILL}`);
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(await Bun.file(TEMPLATE).text());
+  });
+
+  test('reports a skill equal to the template unchanged and leaves it in place', async () => {
+    const template = await Bun.file(TEMPLATE).text();
+    const { repo, bin } = await plantSkill('skill-equal', template);
+    const run = install(repo, `${bin}:${toolPath()}`);
+    expect(run.exitCode).toBe(0);
+    expect(skillRow(run.stdout)).toBe(`  unchanged ${SKILL}`);
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(template);
+  });
+
+  test('keeps a differing skill byte for byte and prints the kept line', async () => {
+    const { repo, bin } = await plantSkill('skill-differs', OWN_SKILL);
+    const run = install(repo, `${bin}:${toolPath()}`);
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.split('\n')).toContain(KEPT_LINE);
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(OWN_SKILL);
+    // Control: the same run wrote the other files, so the skill was kept, not skipped with the rest.
+    expect(await Bun.file(join(repo, '.claude/hooks/rafa-tooling-hook.ts')).exists()).toBe(true);
+  });
+
+  test('prints the same kept line in the dry run and writes nothing', async () => {
+    const { repo, bin } = await plantSkill('skill-differs-dry', OWN_SKILL);
+    const run = install(repo, `${bin}:${toolPath()}`, '--dry-run');
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.split('\n')).toContain(KEPT_LINE);
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(OWN_SKILL);
+    // A file, not `.claude/hooks`: Bun.file(<directory>).exists() is false even when the directory is there.
+    expect(await Bun.file(join(repo, '.claude/hooks/rafa-tooling-hook.ts')).exists()).toBe(false);
+  });
+
+  test('writes the template over a differing skill with --overwrite-skill', async () => {
+    const { repo, bin } = await plantSkill('skill-overwrite', OWN_SKILL);
+    const run = install(repo, `${bin}:${toolPath()}`, '--overwrite-skill');
+    expect(run.exitCode).toBe(0);
+    expect(skillRow(run.stdout)).toBe(`  updated   ${SKILL}`);
+    expect(run.stdout).not.toContain('kept');
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(await Bun.file(TEMPLATE).text());
+  });
+});
