@@ -8,8 +8,9 @@
  * This module prints nothing and removes nothing. It reaches git only
  * through the runners it is handed, the session records only through
  * {@link WorktreeSeams.sessions} and the disk only through
- * {@link WorktreeSeams.modifiedAt} and {@link WorktreeSeams.realPath},
- * so a unit test scripts every reading.
+ * {@link WorktreeSeams.modifiedAt}, {@link WorktreeSeams.realPath} and
+ * {@link WorktreeSeams.islandEntries}, so a unit test scripts every
+ * reading.
  *
  * ## Which worktrees are listed
  *
@@ -46,6 +47,19 @@
  *     is also what `git worktree remove` without `--force` refuses on.
  *   - **locked**: its block carries a `locked` line, with or without a
  *     reason after it.
+ *   - **island**: its own `.rafa/` holds an entry besides
+ *     `status-seen.json` (`islandEntriesIn`,
+ *     `packages/rafa/src/project/islands.ts`): state an older rafa wrote
+ *     there, which the project no longer reads from. `.rafa/` is
+ *     gitignored, so `git status` does not see it, and `git worktree
+ *     remove` without `--force` deletes ignored files: measured on git
+ *     2.50.1 (Apple Git-155), 2026-12-15, a linked worktree holding only
+ *     an ignored `.rafa/effort/effort.sqlite` was removed with exit 0,
+ *     the file with it. A worktree with a `.rafa/config.yaml` of its own,
+ *     an explicit island the dispatcher does not warn about, is held
+ *     too, since removing it loses that state just the same. The row
+ *     names the entries and where they belong, as the dispatcher's
+ *     island warning does.
  *   - **current**: the command's working directory is the worktree or a
  *     directory inside it.
  *   - **session**: a loop session record reads `running` or `paused`
@@ -101,6 +115,8 @@ import { join, sep } from 'node:path';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner, gitSaid } from '@open-tomato/rafa/core/git';
 import { readSessions, runsDir } from '@open-tomato/rafa/core/loop';
+import { islandEntriesIn } from '@open-tomato/rafa/project/islands';
+import { SCOPE_DIR } from '@open-tomato/rafa/project/scope';
 import { WORKTREES_SUBDIR, worktreeDirAt } from '@open-tomato/rafa/start/worktree-dir';
 
 import { parseWorktrees } from '../pr/merge.js';
@@ -138,7 +154,7 @@ const LOCKED_LINE = 'locked';
 const LIVE_STATES: ReadonlySet<string> = new Set(['running', 'paused']);
 
 /** Which rule makes a worktree untickable; see the module note. */
-export type WorktreeBlockKind = 'dirty' | 'locked' | 'current' | 'session' | 'recent' | 'unreadable';
+export type WorktreeBlockKind = 'dirty' | 'locked' | 'island' | 'current' | 'session' | 'recent' | 'unreadable';
 
 /** One rule that holds for a worktree, and the words its row shows. */
 export interface WorktreeBlocker {
@@ -195,6 +211,12 @@ export interface WorktreeSeams {
   readonly modifiedAt: (path: string) => Date | null;
   /** A path with every link followed, or the path as given when it does not resolve. */
   readonly realPath: (path: string) => string;
+  /**
+   * The entries of a worktree's own `.rafa/` that make an island, as
+   * `islandEntriesIn` answers them: empty when it is absent. May throw.
+   * `islandEntriesIn` over the disk when left out.
+   */
+  readonly islandEntries?: (dir: string) => readonly string[];
 }
 
 /** What {@link readWorktrees} needs besides its seams. */
@@ -241,6 +263,7 @@ export function defaultWorktreeSeams(cwd: string): WorktreeSeams {
         return path;
       }
     },
+    islandEntries: (dir) => islandEntriesIn(dir),
   };
 }
 
@@ -336,6 +359,7 @@ function worktreeRow(context: RowContext, path: string, branch: string | null, l
       : `${LOCKED_LINE}: ${lock}`;
     blockers.push({ kind: 'locked', reason });
   }
+  blockers.push(...islandBlockers(seams, path, read.stateRoot ?? read.projectRoot));
   if (context.cwd.some((dir) => dir === path || isInside(dir, path))) {
     blockers.push({ kind: 'current', reason: 'rafa cleanup runs from it' });
   }
@@ -400,6 +424,23 @@ function dirtyBlockers(git: GitRunner): WorktreeBlocker[] {
     : [{ kind: 'dirty', reason: parts.join(', ') }];
 }
 
+/**
+ * The `island` blocker when the worktree's own `.rafa/` holds state, or
+ * an `unreadable` one when that folder could not be listed.
+ */
+function islandBlockers(seams: WorktreeSeams, path: string, stateRoot: string): WorktreeBlocker[] {
+  const dir = join(path, SCOPE_DIR);
+  let entries: readonly string[];
+  try {
+    entries = (seams.islandEntries ?? islandEntriesIn)(dir);
+  } catch (error) {
+    return [{ kind: 'unreadable', reason: `its ${dir} could not be listed: ${messageOf(error)}` }];
+  }
+  return entries.length === 0
+    ? []
+    : [{ kind: 'island', reason: `${dir} holds ${entries.join(', ')}, which belong in ${join(stateRoot, SCOPE_DIR)}/` }];
+}
+
 /** The `session` blockers: a live record under the worktree, or one under the project root naming its branch. */
 function sessionBlockers(context: RowContext, path: string, branch: string | null): WorktreeBlocker[] {
   const own = readLive(context.seams, path);
@@ -449,7 +490,7 @@ function readLive(seams: WorktreeSeams, root: string): readonly SessionRecord[] 
 }
 
 /** The kinds in the order a row names them. */
-const BLOCK_ORDER: readonly WorktreeBlockKind[] = ['dirty', 'locked', 'current', 'session', 'recent', 'unreadable'];
+const BLOCK_ORDER: readonly WorktreeBlockKind[] = ['dirty', 'locked', 'island', 'current', 'session', 'recent', 'unreadable'];
 
 /** `blockers` in {@link BLOCK_ORDER}, each kind's own order kept. */
 function orderBlockers(blockers: readonly WorktreeBlocker[]): WorktreeBlocker[] {
