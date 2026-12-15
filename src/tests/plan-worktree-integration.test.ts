@@ -66,7 +66,7 @@ function git(scratch: ScratchRepo, cwd: string, args: readonly string[]): void {
 
 /** A main checkout holding `spec.md`, one commit, a worktree beside it and one under `.rafa/worktrees`. */
 function plantRepository(): { scratch: ScratchRepo; beside: string; nested: string } {
-  const scratch = plantScratchRepo(tempBase);
+  const scratch = plantScratchRepo(tempBase, { trackedConfig: true });
   writeFileSync(join(scratch.repo, 'spec.md'), SPEC, 'utf8');
   git(scratch, scratch.repo, ['add', 'spec.md']);
   git(scratch, scratch.repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init']);
