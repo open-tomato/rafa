@@ -7,7 +7,7 @@
  * held against the real command's.
  */
 
-import { chmod, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -43,6 +43,9 @@ const configShow = (trust: unknown): string => [
   JSON.stringify({ type: 'start', command: 'config show', ts: 't' }),
   JSON.stringify({ type: 'result', ok: true, data: { view: 'resolved', config: { version: 1, trust } }, ts: 't' }),
 ].join('\n');
+
+/** Whether anything, a directory included, is at `path`: `Bun.file(<directory>).exists()` is false for a directory. */
+const pathExists = async (path: string): Promise<boolean> => stat(path).then(() => true, () => false);
 
 const entries = (hosts: readonly string[]): string[] => hosts.map((host) => `WebFetch(domain:${host})`);
 
@@ -216,8 +219,8 @@ describe('install.ts refusals before any write', () => {
   const expectRefused = async (repo: string, run: Run, message: string): Promise<void> => {
     expect(run.exitCode).toBe(REFUSED);
     expect(run.stderr).toContain(message);
-    expect(await Bun.file(join(repo, '.claude')).exists()).toBe(false);
-    expect(await Bun.file(join(repo, 'CLAUDE.md')).exists()).toBe(false);
+    expect(await pathExists(join(repo, '.claude'))).toBe(false);
+    expect(await pathExists(join(repo, 'CLAUDE.md'))).toBe(false);
   };
 
   test('refuses a private host while git does not ignore settings.local.json', async () => {
@@ -231,6 +234,9 @@ describe('install.ts refusals before any write', () => {
     const repo = await scratchProject('unignored-public', false);
     const bin = await stubLists(repo, DEFAULT_LISTS);
     expect(install(repo, `${bin}:${toolPath()}`).exitCode).toBe(0);
+    // Control for the refusals' write check: it reads `.claude` as there once an install writes it.
+    expect(await pathExists(join(repo, '.claude'))).toBe(true);
+    expect(await Bun.file(join(repo, '.claude')).exists()).toBe(false);
   });
 
   test('refuses a rafa whose config show has no trust.linkHosts', async () => {
