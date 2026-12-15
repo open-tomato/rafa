@@ -1,12 +1,15 @@
 /**
  * The review readings of the pit stop (#1734), read beside the ones in
- * `pit-readings.ts` once an item has merged. This file holds the review
- * notes: every `- Design note for review:` and `- Out of lane:` bullet of
- * the plan's close-out notes, each under the `Close-out notes — <subject>`
- * title of the task it was written under. Stretch 118's #1712 sat in such
- * a bullet while every printed reading was green, and only a hand read of
- * the tracker found it. The reading decides nothing; the pit-stop skill
- * does.
+ * `pit-readings.ts` once an item has merged. This file holds two. The
+ * review notes are every `- Design note for review:` and `- Out of lane:`
+ * bullet of the plan's close-out notes, each under the
+ * `Close-out notes — <subject>` title of the task it was written under.
+ * Stretch 118's #1712 sat in such a bullet while every printed reading was
+ * green, and only a hand read of the tracker found it. The lane check
+ * lists the files the merged pull request changed that the spec's Lane
+ * does not name; stretch 118 checked that by hand with
+ * `git diff --name-only` at every pit stop. The readings decide nothing;
+ * the pit-stop skill does.
  *
  * ## How the tracker is read
  *
@@ -38,6 +41,42 @@
  * notes: an item resumed from another checkout has no tracker to read,
  * and that is not a plan without notes. Any other failed read is not read
  * with its message.
+ *
+ * ## How the spec's Lane is read
+ *
+ * - **The section** is the `## Lane` heading's body, to the next heading
+ *   of level 1 or 2 or the next `**Updated …**` opener. A heading or an
+ *   opener inside a fenced code block is not one.
+ * - **An Updated block** runs from a line that opens with `**Updated` to
+ *   the next such line or the next heading of level 1 or 2. The newest
+ *   block, the last in the file since they are appended, that holds a
+ *   `### Lane` heading wins: that heading's body, to the next heading of
+ *   level 1 to 3 or the block's end, replaces the section whole, as rule
+ *   10 of the stretch rules reads it. A block with no `### Lane` changes
+ *   nothing. Such a block is read even in a spec with no `## Lane`.
+ * - **A Lane line** is an entry of the body: a list item with the lines
+ *   that continue it, or a paragraph, each ended by a blank line or the
+ *   next item; fenced lines are no entry. Its paths are its backticked
+ *   tokens that hold a `/` or end in a file extension (`.ts`, `.md`) and
+ *   hold no whitespace, a leading `./` dropped. A token with whitespace is
+ *   a command, not a path. A config key such as `ci.waitTimeout` ends in
+ *   what reads as an extension, so it counts as a path; it equals no
+ *   changed file, so it admits none.
+ * - **A path admits a changed file** when it holds `*`, `?` or `[` and
+ *   `Bun.Glob` matches the file (`*` stays inside one folder, so
+ *   `tag*.ts` admits `tag-list.ts` and not `src/tag-list.ts`); otherwise
+ *   when it equals the file, or when the file sits under it as a folder,
+ *   with or without the closing `/`. A bare file name (`item-checks.ts`
+ *   beside `src/commands/stretch/item.ts`) is not resolved against
+ *   another token's folder, so it admits only a file of that name at the
+ *   root.
+ * - **A Lane line it could not match** is one with no path token, such as
+ *   "The help snapshot of `stretch item`.": the reading names it with its
+ *   line and leaves the file it meant to the engineer, who decides.
+ *
+ * A spec with neither section reads {@link NO_LANE_SECTION}, never an
+ * empty lane that would put every changed file outside it; a spec file
+ * that is not there reads `<path> is missing`.
  */
 import type { Reading } from './pit-readings.js';
 
@@ -170,7 +209,7 @@ export function reviewNotesOf(text: string): ReviewNote[] {
   return notes;
 }
 
-/** Why the review notes are not read when the tracker is not there. */
+/** Why a reading is not read when its file, the tracker or the spec, is not there. */
 export function missingTrackerReason(path: string): string {
   return `${path} is missing`;
 }
@@ -181,10 +220,18 @@ export function missingTrackerReason(path: string): string {
  * there and with the error's message for any other failed read. Never throws.
  */
 export async function readReviewNotes(path: string): Promise<Reading<ReviewNotes>> {
+  const text = await readText(path);
+  return text.ok
+    ? { ok: true, value: { path, notes: reviewNotesOf(text.value) } }
+    : text;
+}
+
+/** The text of the file at `path`, or not read with `<path> is missing` or the failed read's message. Never throws. */
+async function readText(path: string): Promise<Reading<string>> {
   try {
     const file = Bun.file(path);
     if (!(await file.exists())) return { ok: false, reason: missingTrackerReason(path) };
-    return { ok: true, value: { path, notes: reviewNotesOf(await file.text()) } };
+    return { ok: true, value: await file.text() };
   } catch (error) {
     return { ok: false, reason: messageOf(error) };
   }
@@ -220,5 +267,259 @@ export function renderReviewNotes(reading: Reading<ReviewNotes>): string[] {
     if (previous === undefined || previous.subject !== note.subject) lines.push(subjectLine(note.subject));
     lines.push(noteLine(note));
   });
+  return lines;
+}
+
+/** Why the lane is not read for a spec with no `## Lane` section and no Updated block's `### Lane`. */
+export const NO_LANE_SECTION = 'the spec has no "Lane" section';
+
+/** How a Lane path admits a changed file: by {@link laneAdmits}'s rules. */
+export type LanePathKind = 'file' | 'folder' | 'glob';
+
+/** One path token of the Lane. */
+export interface LanePath {
+  /** The token as written, a leading `./` dropped. */
+  readonly token: string;
+  readonly kind: LanePathKind;
+  /** The 1-based line of the Lane line it stands in. */
+  readonly line: number;
+}
+
+/** A Lane line that names no path, so the check could not match it. */
+export interface LaneLine {
+  /** Its first line, 1-based. */
+  readonly line: number;
+  /** Its lines trimmed and joined with single spaces. */
+  readonly text: string;
+}
+
+/** The Lane a spec's changed files are held to. */
+export interface Lane {
+  /** The 1-based line of the heading read: the `## Lane`, or the winning block's `### Lane`. */
+  readonly line: number;
+  /** The text between the `**` of the Updated opener whose `### Lane` won; null when the `## Lane` was read. */
+  readonly updated: string | null;
+  readonly paths: readonly LanePath[];
+  readonly unmatched: readonly LaneLine[];
+}
+
+/** The lane check of one merged item. */
+export interface LaneCheck {
+  /** The spec read. */
+  readonly specPath: string;
+  readonly lane: Lane;
+  /** The changed files, as given. */
+  readonly changed: readonly string[];
+  /** The changed files no Lane path admits, in their given order. */
+  readonly outside: readonly string[];
+}
+
+/** A Markdown heading: group 1 its hashes, group 2 its title. */
+const HEADING_LEVEL = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
+
+/** The opener of an Updated block; group 1 is the text between its `**`. */
+const UPDATED_OPENER = /^\s*\*\*(Updated\b.*?)\*\*/;
+
+/** A fence line of a fenced code block. */
+const FENCE = /^\s*(```|~~~)/;
+
+/** The start of a list item. */
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+/;
+
+/** A backticked token; group 1 is its text. */
+const BACKTICKED = /`([^`\n]+)`/g;
+
+/** A file extension closing a token. */
+const EXTENSION = /\.[A-Za-z0-9]+$/;
+
+/** A character that makes a token a glob. */
+const GLOB_CHAR = /[*?[]/;
+
+/** One line of the spec as the Lane reader sees it. */
+interface SpecLine {
+  readonly raw: string;
+  /** Inside a fenced code block, its fence lines included. */
+  readonly fenced: boolean;
+  /** Its heading level, 0 for no heading. */
+  readonly level: number;
+  /** Its heading title, '' for no heading. */
+  readonly title: string;
+  /** The text of its Updated opener, null for none. */
+  readonly updated: string | null;
+}
+
+/** The spec's lines, each marked fenced or not and read as a heading or an Updated opener outside a fence. */
+function specLines(text: string): SpecLine[] {
+  let inFence = false;
+  return text.split(/\r?\n/).map((raw) => {
+    if (FENCE.test(raw)) {
+      inFence = !inFence;
+      return { raw, fenced: true, level: 0, title: '', updated: null };
+    }
+    if (inFence) return { raw, fenced: true, level: 0, title: '', updated: null };
+    const heading = HEADING_LEVEL.exec(raw);
+    return {
+      raw,
+      fenced: false,
+      level: heading?.[1]?.length ?? 0,
+      title: heading?.[2] ?? '',
+      updated: UPDATED_OPENER.exec(raw)?.[1]?.trim() ?? null,
+    };
+  });
+}
+
+/** The index of the first line from `from` that `ends` holds for, or the line count. */
+function endOf(lines: readonly SpecLine[], from: number, ends: (line: SpecLine) => boolean): number {
+  const index = lines.findIndex((line, at) => at >= from && ends(line));
+  return index < 0
+    ? lines.length
+    : index;
+}
+
+/** Whether `line` is a heading of level 1 to `level`. */
+function headingUpTo(line: SpecLine, level: number): boolean {
+  return line.level > 0 && line.level <= level;
+}
+
+/** The body of the newest Updated block's `### Lane`: its heading's index and the end of its body; null for none. */
+function updatedLane(lines: readonly SpecLine[]): { heading: number; end: number; updated: string } | null {
+  let found: { heading: number; end: number; updated: string } | null = null;
+  lines.forEach((line, opener) => {
+    if (line.updated === null) return;
+    const blockEnd = endOf(lines, opener + 1, (next) => next.updated !== null || headingUpTo(next, 2));
+    const heading = lines.findIndex((next, at) => at > opener && at < blockEnd && next.level === 3 && next.title === 'Lane');
+    if (heading < 0) return;
+    const end = Math.min(blockEnd, endOf(lines, heading + 1, (next) => headingUpTo(next, 3)));
+    found = { heading, end, updated: line.updated };
+  });
+  return found;
+}
+
+/** The token as a Lane path, or null for a token that is no path. */
+function lanePathOf(raw: string, line: number): LanePath | null {
+  if (/\s/.test(raw) || !(raw.includes('/') || EXTENSION.test(raw))) return null;
+  const token = raw.replace(/^\.\//, '');
+  if (GLOB_CHAR.test(token)) return { token, kind: 'glob', line };
+  return token.endsWith('/')
+    ? { token, kind: 'folder', line }
+    : { token, kind: 'file', line };
+}
+
+/** The entries of a Lane body, each its first line's 1-based number and its lines trimmed and joined. */
+function laneEntries(lines: readonly SpecLine[], start: number, end: number): LaneLine[] {
+  const entries: LaneLine[] = [];
+  let open: { line: number; parts: string[] } | null = null;
+  const close = (): void => {
+    if (open !== null) entries.push({ line: open.line, text: open.parts.join(' ') });
+    open = null;
+  };
+  lines.slice(start, end).forEach((line, offset) => {
+    const text = line.raw.trim();
+    if (line.fenced || text === '') {
+      close();
+      return;
+    }
+    if (open === null || LIST_ITEM.test(line.raw)) {
+      close();
+      open = { line: start + offset + 1, parts: [text] };
+      return;
+    }
+    open = { ...open, parts: [...open.parts, text] };
+  });
+  close();
+  return entries;
+}
+
+/** The Lane read off the entries of a body: their paths, and the entries that name none. */
+function laneOfEntries(entries: readonly LaneLine[], line: number, updated: string | null): Lane {
+  const paths: LanePath[] = [];
+  const unmatched: LaneLine[] = [];
+  entries.forEach((entry) => {
+    const found = [...entry.text.matchAll(BACKTICKED)]
+      .map((match) => lanePathOf(match[1] ?? '', entry.line))
+      .filter((path): path is LanePath => path !== null);
+    if (found.length === 0) unmatched.push(entry);
+    paths.push(...found);
+  });
+  return { line, updated, paths, unmatched };
+}
+
+/**
+ * The Lane of the spec text `text`: the `### Lane` of its newest Updated
+ * block that holds one, else its `## Lane` section; null for a spec with
+ * neither. See the module note for the rules.
+ */
+export function laneOf(text: string): Lane | null {
+  const lines = specLines(text);
+  const updated = updatedLane(lines);
+  if (updated !== null) {
+    return laneOfEntries(laneEntries(lines, updated.heading + 1, updated.end), updated.heading + 1, updated.updated);
+  }
+  const heading = lines.findIndex((line) => line.level === 2 && line.title === 'Lane');
+  if (heading < 0) return null;
+  const end = endOf(lines, heading + 1, (line) => headingUpTo(line, 2) || line.updated !== null);
+  return laneOfEntries(laneEntries(lines, heading + 1, end), heading + 1, null);
+}
+
+/**
+ * Whether the Lane path `path` admits the changed file `file`: a glob by
+ * `Bun.Glob`, a folder when the file sits under it, and a file when it is
+ * the same path or a folder the file sits under. A leading `./` of the
+ * file is dropped.
+ */
+export function laneAdmits(path: LanePath, file: string): boolean {
+  const changed = file.replace(/^\.\//, '');
+  if (path.kind === 'glob') return new Bun.Glob(path.token).match(changed);
+  if (path.kind === 'folder') return changed.startsWith(path.token);
+  return changed === path.token || changed.startsWith(`${path.token}/`);
+}
+
+/** The files of `changed` no path of `lane` admits, in their given order. */
+export function outsideLane(lane: Lane, changed: readonly string[]): string[] {
+  return changed.filter((file) => !lane.paths.some((path) => laneAdmits(path, file)));
+}
+
+/**
+ * The lane check of the spec text `text`, read from `specPath`, against
+ * the changed files `changed`: not read with {@link NO_LANE_SECTION} for a
+ * spec with no Lane, never an empty lane.
+ */
+export function laneCheckOf(specPath: string, text: string, changed: readonly string[]): Reading<LaneCheck> {
+  const lane = laneOf(text);
+  if (lane === null) return { ok: false, reason: NO_LANE_SECTION };
+  return { ok: true, value: { specPath, lane, changed, outside: outsideLane(lane, changed) } };
+}
+
+/**
+ * The lane check of the spec at `specPath` against the changed files
+ * `changed`: {@link laneCheckOf} over its text, or not read with
+ * `<path> is missing` when the file is not there and with the error's
+ * message for any other failed read. Never throws.
+ */
+export async function readLaneCheck(specPath: string, changed: readonly string[]): Promise<Reading<LaneCheck>> {
+  const text = await readText(specPath);
+  return text.ok
+    ? laneCheckOf(specPath, text.value, changed)
+    : text;
+}
+
+/**
+ * The lines `rafa stretch item` prints for the lane check:
+ * `Lane: not read, <reason>.` for one not read (so
+ * `Lane: not read, the spec has no "Lane" section.` for a spec without
+ * one), and otherwise `Outside the lane: <n>.` with each file outside it
+ * on a line of its own, then, when an Updated block's `### Lane` was
+ * read, the block that won, then, when any Lane line names no path, a
+ * count of them and each with its line.
+ */
+export function renderLaneCheck(reading: Reading<LaneCheck>): string[] {
+  if (!reading.ok) return [`Lane: not read, ${reading.reason}.`];
+  const { lane, outside } = reading.value;
+  const lines = [`Outside the lane: ${String(outside.length)}.`, ...outside.map((file) => `   ${file}`)];
+  if (lane.updated !== null) lines.push(`   Lane read from "${lane.updated}", line ${String(lane.line)}.`);
+  if (lane.unmatched.length > 0) {
+    lines.push(`   Lane lines it could not match: ${String(lane.unmatched.length)}.`);
+    lines.push(...lane.unmatched.map((entry) => `     line ${String(entry.line)}: ${entry.text}`));
+  }
   return lines;
 }
