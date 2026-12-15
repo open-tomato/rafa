@@ -463,14 +463,34 @@ by hyphens.
 
 ### Branch creation with loop start
 
-**Branch creation happens in the CHECKOUT, not the project root.** A single
-`rafa` project has one PROJECT ROOT (the main checkout, first entry of
-`git worktree list`) and one or more CHECKOUTS where loops run. The
-project root owns `.rafa/` and the config; the checkout is where
-`loop start` creates the feature branch and runs. Under
+**The project root owns `.rafa/`, and a checkout owns its branch, its
+tracked files and its module config.** A single `rafa` project has one
+PROJECT ROOT (the main checkout, first entry of `git worktree list`) and one
+or more CHECKOUTS where loops run. The root's `.rafa/` holds the plans,
+specs, effort store and shared `config.yaml`, so every checkout reads one
+set of records. Each checkout reads its own branch, tracked files and module
+config (`rafa.config.ts` or `.mjs`) from its own working tree.
+
+| Owned by | What it holds | How it is read |
+| --- | --- | --- |
+| The project root | `.rafa/`: plans, specs, effort, `config.yaml` | Every checkout reads `<root>/.rafa/` |
+| The checkout | Its branch, tracked files, module config | Its own working tree |
+| `rafa cleanup` on a worktree | The worktree's checkout | Removes the checkout only; the root's `.rafa/` is untouched |
+
+**Branch creation happens in the CHECKOUT, not the project root.**
+`loop start` creates the feature branch and runs in the checkout. Under
 `--as-worktree`, the checkout is a new worktree beside the main checkout
 (or in a directory you configure); without it, the checkout IS the project
 root, and you run the loop where you already are.
+
+**A worktree with its own `.rafa/config.yaml` is an island.** `rafa init` in
+a worktree writes that file, and the worktree then keeps a `.rafa/` of its
+own: its plans, specs and effort stay there, and no other checkout reads
+them. `.rafa/` is gitignored, so nothing carries an island's records back to
+the main checkout by itself; `rafa effort import` merges an island's effort
+data into the project's store. A worktree with no `config.yaml` of its own
+reads the main checkout's `.rafa/` (at the same relative folder, when that
+folder holds a module config), so it is not an island.
 
 **The base is read one way, by the start and by the wrap-up.** It is
 `pr.base` when the config sets it (`rafa config set pr.base=<branch>`), else
