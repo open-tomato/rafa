@@ -60,9 +60,13 @@ export {
   invalidateRows,
 } from './src/board/board-cache.js';
 
-export type { BoardComment } from './src/board/board-comments.js';
+export type {
+  BoardComment,
+  BoardReviewComment,
+} from './src/board/board-comments.js';
 export {
   readBoardComments,
+  readBoardReviewComments,
   readBoardReviews,
 } from './src/board/board-comments.js';
 
