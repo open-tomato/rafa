@@ -581,3 +581,86 @@ describe('rafa pr show --comments, inline review comments', () => {
     expect(Object.keys(dataOf(events))).not.toContain('reviewCommentsProblem');
   });
 });
+
+describe('rafa pr show --body --comments --output=json over one fixture pull request', () => {
+  /** Two inline comments on the first review's page, one on the second review and one orphan on the second page. */
+  const FIRST_REVIEW = reviewIdOf(TWO_REVIEWS, 0);
+  const SECOND_REVIEW = reviewIdOf(TWO_REVIEWS, 1);
+  const PAGED_INLINE: readonly FakeBoardReviewComment[] = [
+    { author: 'maintainer', body: 'Rename this.', path: 'src/a.ts', line: 12, reviewId: FIRST_REVIEW, createdAt: WRITTEN },
+    { author: 'outsider', body: OUTSIDER_WORDS, path: 'src/b.ts', line: 3, reviewId: FIRST_REVIEW, createdAt: WRITTEN },
+    { author: 'maintainer', body: 'Gone now.', path: 'src/c.ts', line: null, reviewId: SECOND_REVIEW, createdAt: WRITTEN },
+    { author: 'maintainer', body: 'Of a review never read.', path: 'src/d.ts', line: 7, reviewId: 999, createdAt: WRITTEN },
+  ];
+  /** Where the fake's one array is cut into the two pages `--paginate` writes back to back. */
+  const PAGE_BREAK = 2;
+
+  /** A runner whose inline read answers two arrays, one per page, back to back. */
+  function pagedGh(): RecordingGh {
+    const read = recordingGh([{ author: 'maintainer', body: 'Rebased.', createdAt: WRITTEN }], TWO_REVIEWS, PAGED_INLINE);
+    const gh: GhRunner = async (args) => {
+      const answer = await read.gh(args);
+      if (!answer.ok || args[1]?.endsWith('/pulls/41/comments') !== true) return answer;
+      const nodes = JSON.parse(answer.stdout) as readonly unknown[];
+      const pages = [nodes.slice(0, PAGE_BREAK), nodes.slice(PAGE_BREAK)].map((page) => JSON.stringify(page));
+      return { ...answer, stdout: pages.join('\n') };
+    };
+    return { gh, calls: read.calls };
+  }
+
+  it('gives the held body, both reviews and all inline comments of both pages in json', async () => {
+    const gh = pagedGh();
+    const { run, events } = await ran(
+      seamsOver(detail('outsider', HIDING_BODY), gh.gh).seams,
+      ['41', '--body', '--comments', '--output=json'],
+    );
+    const data = dataOf(events);
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(data).toMatchObject({
+      body: { verdict: 'held', author: 'outsider', reason: 'no-write-access', raw: null },
+      comments: [{ verdict: 'shown', text: 'Rebased.' }],
+      reviews: [{ state: 'COMMENTED' }, { state: 'APPROVED' }],
+      reviewsProblem: null,
+      reviewCommentsProblem: null,
+      reviewComments: [
+        { verdict: 'shown', path: 'src/a.ts', line: 12, reviewId: FIRST_REVIEW },
+        { verdict: 'held', author: 'outsider', raw: null, path: 'src/b.ts', line: 3, reviewId: FIRST_REVIEW },
+        { verdict: 'shown', path: 'src/c.ts', line: null, reviewId: SECOND_REVIEW },
+        { verdict: 'shown', path: 'src/d.ts', line: 7, reviewId: 999 },
+      ],
+    });
+    expect((data.reviewComments as readonly unknown[]).length).toBe(PAGED_INLINE.length);
+    expect(JSON.stringify(data.body)).not.toContain(HIDDEN_WORDS);
+    expect(JSON.stringify(data.reviewComments)).not.toContain(OUTSIDER_WORDS);
+  });
+
+  it('renders the same pull request in text with the held body stub and every inline comment placed', async () => {
+    const gh = pagedGh();
+    const { run } = await ran(seamsOver(detail('outsider', HIDING_BODY), gh.gh).seams, ['41', '--body', '--comments']);
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(bodySection(run.stdout)).toEqual([`body by outsider (not trusted, ${lengthOf(HIDING_BODY)} chars): held`]);
+    expect(reviewsSection(run.stdout)).toEqual([
+      'reviews 2',
+      '',
+      `review by maintainer (commented), ${WRITTEN}:`,
+      '  Two notes.',
+      `  src/a.ts:12 — comment by maintainer, ${WRITTEN}:`,
+      '    Rename this.',
+      `  src/b.ts:3 — comment by outsider (not trusted, ${lengthOf(OUTSIDER_WORDS)} chars): held`,
+      '',
+      `review by maintainer (approved), ${WRITTEN}:`,
+      '  Fine now.',
+      `  src/c.ts:outdated — comment by maintainer, ${WRITTEN}:`,
+      '    Gone now.',
+      '',
+      'inline comments of no read review 1',
+      `  src/d.ts:7 — comment by maintainer, ${WRITTEN}:`,
+      '    Of a review never read.',
+    ]);
+    expect(run.stdout).not.toContain(HIDDEN_WORDS);
+    expect(run.stdout).not.toContain(OUTSIDER_WORDS);
+    expect(lookupsOf(gh)).toEqual(['outsider', 'maintainer']);
+  });
+});
