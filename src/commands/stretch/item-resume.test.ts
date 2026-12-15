@@ -17,6 +17,14 @@
  * bug filed after the log's last change beside one filed before it, so
  * the cut-off is seen to drop as well as keep; and every refusal finds
  * no fake called and no ledger, beside the two runs that find it written.
+ *
+ * The review notes and the lane (#1734): a case may plant the plan's
+ * text, its tracker and the spec it names, written here and never read
+ * from a real `.rafa/`; `pr view <pr> --json files` answers the case's
+ * changed files. Controls: the open case with no tracker reads the notes
+ * as not read beside the merged case whose tracker holds a design note,
+ * and the plan that names no spec sends no files read beside the one
+ * that names a spec and sends it for the pull request the log names.
  */
 import type { StretchItemSeams } from './item.js';
 import type { CapturedRun, PlantedProject } from '../../tests/cli-capture.js';
@@ -47,6 +55,27 @@ const STRETCH_SUBJECT = { name: 'stretch', summary: 'stretches' };
 const STRETCH_CONFIG = 'version: 1\npr:\n  base: stretch/4\n';
 const PLAN = '.rafa/plans/PLAN-rafa-812-pit-readings.md';
 const STUB = 'rafa-812-pit-readings';
+const TRACKER = '.rafa/plans/PLAN_TRACKER-rafa-812-pit-readings.md';
+const SPEC = '.rafa/specs/rafa-812-pit-readings.md';
+/** The plan every case plants unless it names its own: no `rafa:plan` block, so no spec. */
+const BARE_PLAN = '# Plan\n\n- [ ] a task\n';
+/** A plan whose `rafa:plan` block names {@link SPEC}. */
+const PLAN_WITH_SPEC = ['# Plan', '', '```rafa:plan', `stub: ${STUB}`, 'issue: "812"', `spec: ${SPEC}`, '```', '', '- [ ] a task', ''].join('\n');
+/** A spec whose Lane names one folder. */
+const LANE_SPEC = ['# Spec', '', '## Lane', '', '- `src/stretch/` and its tests.', '', '## Done', '', 'Nothing.', ''].join('\n');
+/** A tracker whose one ticked task holds a design note, at line 7. */
+const NOTE_TRACKER = [
+  '# Plan',
+  '',
+  '- [x] Resume the readings  {agent=loop-implementer}',
+  '',
+  '  **Close-out notes — resuming the readings** (15 Dec)',
+  '',
+  '  - Design note for review: the resume reads the same query as the wait.',
+  '',
+].join('\n');
+/** The changed files the lane case answers: one in the Lane, one outside it. */
+const CHANGED = ['src/stretch/pit-review.ts', 'context/operators.md'];
 const PR = 901;
 const EARLIER_PR = 880;
 const BRANCH = 'stretch/4';
@@ -86,6 +115,14 @@ interface CaseOptions {
   readonly config?: string;
   /** Whether `pr checks` answers a check still in progress on every read; passed when left out. */
   readonly checksPending?: boolean;
+  /** The plan's text; {@link BARE_PLAN} when left out. */
+  readonly plan?: string;
+  /** The tracker's text, written to {@link TRACKER}; no tracker when left out. */
+  readonly tracker?: string;
+  /** The spec's text, written to {@link SPEC}; no spec when left out. */
+  readonly spec?: string;
+  /** The changed paths `pr view <pr> --json files` answers; none when left out. */
+  readonly files?: readonly string[];
 }
 
 interface Case {
@@ -112,7 +149,12 @@ function plant(options: CaseOptions = {}): Case {
   const project = plantProject(caseDir, options.config ?? STRETCH_CONFIG);
   const { root } = project;
   mkdirSync(join(root, '.rafa', 'plans'), { recursive: true });
-  writeFileSync(join(root, PLAN), '# Plan\n\n- [ ] a task\n');
+  writeFileSync(join(root, PLAN), options.plan ?? BARE_PLAN);
+  if (options.tracker !== undefined) writeFileSync(join(root, TRACKER), options.tracker);
+  if (options.spec !== undefined) {
+    mkdirSync(join(root, '.rafa', 'specs'), { recursive: true });
+    writeFileSync(join(root, SPEC), options.spec);
+  }
   const log = itemLogPath(root, 4, 812);
   const text = options.log === undefined
     ? TWO_PR_LOG
@@ -132,6 +174,10 @@ function plant(options: CaseOptions = {}): Case {
   const gh: GhRunner = (args) => {
     ghCalls.push([...args]);
     const answer = (result: GhResult): Promise<GhResult> => Promise.resolve(result);
+    if (args[0] === 'pr' && args[1] === 'view' && args.at(-1) === 'files') {
+      const files = (options.files ?? []).map((path) => ({ path, additions: 1, deletions: 0 }));
+      return answer({ ok: true, stdout: `${JSON.stringify({ files })}\n`, stderr: '' });
+    }
     if (args[0] === 'pr' && args[1] === 'view') {
       const row = {
         baseRefName: BRANCH,
@@ -253,6 +299,60 @@ describe('rafa stretch item --resume, an open pull request', () => {
     expect(outcome.stdout).toContain('Recheck #870: manual');
     expect(outcome.stdout).not.toContain('#869');
     expect(outcome.stdout).not.toContain('skipping the merge');
+  });
+});
+
+/** The index of each line in `stdout`, which must hold every one, rising. */
+function expectInOrder(stdout: string, lines: readonly string[]): void {
+  const at = lines.map((line) => {
+    const index = stdout.indexOf(line);
+    expect(index, `stdout holds ${JSON.stringify(line)}`).toBeGreaterThanOrEqual(0);
+    return index;
+  });
+  expect(at.every((value, index) => index === 0 || value > (at[index - 1] ?? -1))).toBe(true);
+}
+
+/** Every `pr view <pr> --json files` read a case sent. */
+function filesReads(planted: Case): string[][] {
+  return planted.ghCalls.filter((args) => args[0] === 'pr' && args[1] === 'view' && args.at(-1) === 'files');
+}
+
+describe('rafa stretch item --resume, the review notes and the lane (#1734)', () => {
+  it('reads the review notes of an open pull request with no tracker as not read, naming its path, and exits 0', async () => {
+    const planted = plant();
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(0);
+    const { root } = planted.project;
+    expect(planted.rafaCalls).toEqual([MERGE_LINE, COLLECT_LINE]);
+    expectInOrder(outcome.stdout, [
+      EFFORT_LINE,
+      `Review notes: not read, ${join(root, TRACKER)} is missing.`,
+      `Lane: not read, the plan ${join(root, PLAN)} names no spec.`,
+    ]);
+    expect(filesReads(planted)).toEqual([]);
+    expect(readItems(root, 4).items).toHaveLength(1);
+  });
+
+  it('prints the design note of a merged pull request\'s tracker under its task title, and the file outside the lane', async () => {
+    const planted = plant({ mergedAlready: true, plan: PLAN_WITH_SPEC, tracker: NOTE_TRACKER, spec: LANE_SPEC, files: CHANGED });
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(planted.rafaCalls).toEqual([COLLECT_LINE]);
+    expectInOrder(outcome.stdout, [
+      `#${String(PR)} is merged already at c4da2c4; skipping the merge`,
+      EFFORT_LINE,
+      `Review notes: 1, in ${join(planted.project.root, TRACKER)}.`,
+      '   Close-out notes — resuming the readings',
+      '     Design note for review (line 7): the resume reads the same query as the wait.',
+      'Outside the lane: 1.',
+      '   context/operators.md',
+    ]);
+    expect(outcome.stdout).not.toContain('   src/stretch/pit-review.ts');
+    expect(filesReads(planted)).toEqual([['pr', 'view', String(PR), '--json', 'files']]);
   });
 });
 

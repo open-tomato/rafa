@@ -594,7 +594,7 @@ async function resumeStep(context: RafaContext, step: ResumeStepInput, seams: St
     n,
     issue,
     plans: issuePlans(step.plans, issue),
-    plansLabel: step.plans.label,
+    plansDir: step.plans,
     log,
     env: childEnv(context),
     recheckConfig: step.recheckConfig,
