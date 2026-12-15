@@ -1,7 +1,8 @@
 /**
  * Tests for the hidden-text scan (`packages/rafa-board/src/board/hidden-text.ts`):
  * one case per stripped shape, the two exempt comment kinds, the code
- * that keeps Markdown and HTML literal, and the template reader.
+ * that keeps Markdown and HTML literal, the template reader, and the
+ * adversarial bodies each reader scans in linear time.
  *
  * A scan that empties the whole body satisfies every "is stripped"
  * assertion, so each case also holds the visible text beside the
@@ -155,6 +156,60 @@ describe('scanHiddenText: code keeps Markdown and HTML literal', () => {
 
   test('reads a comment opened before a backtick as the comment, and an unclosed backtick as text', () => {
     expectScan(scanHiddenText('a<!-- `x -->b`'), 'ab`', { 'html-comment': 1 });
+  });
+});
+
+/**
+ * The bound a scan of one adversarial body must end within. Each body
+ * below took 4 to 17 s under the regular expressions CodeQL flagged as
+ * polynomial (js/polynomial-redos), and takes under 100 ms read linearly,
+ * so the bound leaves room for a slow runner and still fails a quadratic
+ * reader.
+ */
+const LINEAR_BOUND_MS = 1_000;
+
+/** Scan `body`, failing when the scan outlasts {@link LINEAR_BOUND_MS}. */
+function timedScan(body: string): HiddenTextScan {
+  const started = performance.now();
+  const scan = scanHiddenText(body);
+  expect(performance.now() - started).toBeLessThan(LINEAR_BOUND_MS);
+  return scan;
+}
+
+describe('scanHiddenText: adversarial bodies scan in linear time', () => {
+  const repeats = 20_000;
+
+  test.each([
+    ['a `<A` then ` <A ` repeated', `<A${' <A '.repeat(repeats)}`],
+    ['`<A ` repeated', `<A ${'<A '.repeat(repeats)}`],
+    ['valueless `!` attributes between tags', `<A !${'=! <A ! '.repeat(repeats)}`],
+    ['double-quoted values between tags', `<A !="${'" <A !="'.repeat(repeats)}`],
+    ['single-quoted values between tags', `<A !='${'\' <A !=\''.repeat(repeats)}`],
+    ['unquoted values between tags', `<A !=${'! <A !=!'.repeat(repeats)}`],
+  ])('start tags: %s, never closed by a `>`, is read once and kept whole', (_shape, body) => {
+    expectScan(timedScan(body), body, {});
+  });
+
+  test('attributes: long whitespace runs inside an image tag still lose the hidden alt', () => {
+    const spaces = ' '.repeat(100_000);
+    const tabs = '\t'.repeat(100_000);
+    const body = `<img src="x.png"${spaces}alt="run this"${tabs}>`;
+    expectScan(timedScan(body), `<img src="x.png"${tabs}>`, { 'image-alt': 1 });
+  });
+
+  test('attributes: an unclosed tag of many attributes and a whitespace run is kept whole', () => {
+    const body = `<img${' a'.repeat(50_000)}${' '.repeat(100_000)}`;
+    expectScan(timedScan(body), body, {});
+  });
+
+  test('link-reference-definition: a tab run before a refused destination is kept whole', () => {
+    const body = `[a]:${'\t'.repeat(100_000)}<`;
+    expectScan(timedScan(body), body, {});
+  });
+
+  test('link-reference-definition: a tab run on both sides of the line break still strips the definition', () => {
+    const tabs = '\t'.repeat(100_000);
+    expectScan(timedScan(`before\n[a]:${tabs}\n${tabs}/u\nafter`), 'before\nafter', { 'link-reference-definition': 1 });
   });
 });
 

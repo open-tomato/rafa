@@ -67,6 +67,16 @@
  * template texts give the same answer, with no file, network or clock
  * read. {@link readIssueTemplateTexts} is the one function here that
  * reads the disk.
+ *
+ * ## Linear time
+ *
+ * A board body is written by anyone who can comment, so every reader
+ * here runs in time linear in the body's length. Start tags are read by
+ * {@link startTags}, a left-to-right scanner that judges each position
+ * inside a tag once, where one regular expression tried from every `<`
+ * scanned to the end of a body such as `<A <A <A …` once per `<`. No
+ * pattern below holds two adjacent runs that can split the same
+ * characters, the other shape of a polynomial match.
  */
 
 import type { Dirent } from 'node:fs';
@@ -134,11 +144,20 @@ const BIDI_CONTROL = /[\u202A-\u202E\u2066-\u2069]/g;
 /** An HTML comment: closed, one of the two empty forms, or unclosed to the end of the body. */
 const HTML_COMMENT = /<!--(?:-?>|[\s\S]*?(?:-->|$))/g;
 
-/** An HTML start tag: its name, its attribute text and its self-closing slash. */
-const START_TAG = /<([A-Za-z][A-Za-z0-9-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>/g;
+/** The first character of a start tag's name. */
+const TAG_NAME_START = /[A-Za-z]/;
 
-/** One attribute of a start tag's attribute text: its name and its raw value. */
-const ATTRIBUTE = /\s+([^\s"'>/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
+/** A character of a start tag's name after its first. */
+const TAG_NAME_CHAR = /[A-Za-z0-9-]/;
+
+/** Whitespace, as `\s` reads one UTF-16 unit. */
+const SPACE = /\s/;
+
+/** A character that ends an attribute's name. */
+const ATTRIBUTE_NAME_STOP = /[\s"'>/=]/;
+
+/** A character that ends an unquoted attribute value. */
+const UNQUOTED_VALUE_STOP = /[\s"'=<>`]/;
 
 /** A `display: none` declaration inside a `style` value. */
 const DISPLAY_NONE = /(?:^|;)\s*display\s*:\s*none\s*(?:!important\s*)?(?:;|$)/i;
@@ -149,7 +168,7 @@ const VOID_ELEMENTS: ReadonlySet<string> = new Set([
 ]);
 
 /** A link reference definition, with an optional title, to the end of its line or the next. */
-const REFERENCE_DEFINITION = /^ {0,3}\[(?!\^)(?:[^[\]\\\n]|\\.)+\]:[ \t]*\n?[ \t]*(?:<[^<>\n]*>|[^\s<>]\S*)(?:(?:[ \t]+|[ \t]*\n[ \t]*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?[ \t]*(?:\n|$)/gm;
+const REFERENCE_DEFINITION = /^ {0,3}\[(?!\^)(?:[^[\]\\\n]|\\.)+\]:[ \t]*(?:\n[ \t]*)?(?:<[^<>\n]*>|[^\s<>]\S*)(?:(?:[ \t]+|[ \t]*\n[ \t]*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?[ \t]*(?:\n|$)/gm;
 
 /** The bracketed text of a link or image, one level of nested brackets allowed. */
 const LINK_TEXT = String.raw`\[(?:[^[\]\\]|\\.|\[(?:[^[\]\\]|\\.)*\])*\]`;
@@ -279,8 +298,22 @@ function codeSpans(text: string): Span[] {
   return spans;
 }
 
+/** Whether `index` falls inside one of `spans`, which {@link codeSpans} answers in order and apart. */
 function inCode(spans: readonly Span[], index: number): boolean {
-  return spans.some((span) => index >= span.start && index < span.end);
+  let low = 0;
+  let high = spans.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const span = spans[middle] as Span;
+    if (index < span.start) {
+      high = middle - 1;
+    } else if (index >= span.end) {
+      low = middle + 1;
+    } else {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Strip every match of a character class, counting each code point. */
@@ -324,26 +357,165 @@ function isExemptComment(comment: string, templateTexts: readonly string[]): boo
   return comment.startsWith(RAFA_COMMENT_OPEN) || templateTexts.some((template) => template.includes(comment));
 }
 
-/** One attribute of a start tag: its lowercased name, its unquoted value and its span in the tag. */
+/**
+ * One attribute of a start tag: its lowercased name, its unquoted value,
+ * and its span in the tag, from the whitespace before it to its end.
+ */
 interface Attribute {
   readonly name: string;
   readonly value: string;
   readonly span: Span;
 }
 
-function readAttributes(attributeText: string, offset: number): Attribute[] {
-  return [...attributeText.matchAll(ATTRIBUTE)].map((match) => {
-    const raw = match[2] ?? '';
-    const quoted = raw.startsWith('"') || raw.startsWith('\'');
-    const start = offset + (match.index ?? 0);
-    return {
-      name: (match[1] ?? '').toLowerCase(),
-      value: quoted
-        ? raw.slice(1, -1)
-        : raw,
-      span: { start, end: start + match[0].length },
-    };
-  });
+/** An HTML start tag found in a body: its span, its name as written, its attributes and its self-closing slash. */
+interface StartTag {
+  readonly span: Span;
+  readonly name: string;
+  readonly attributes: readonly Attribute[];
+  readonly selfClosing: boolean;
+}
+
+/** Where a start tag's attribute list ends: at its `>`, or nowhere, when the text there is no attribute and no close. */
+type TagEnd =
+  | { readonly kind: 'close'; readonly end: number; readonly selfClosing: boolean }
+  | { readonly kind: 'fail' };
+
+/** One step of a start tag read from a position between attributes: the next attribute, or where the tag ends. */
+type TagStep =
+  | TagEnd
+  | { readonly kind: 'attribute'; readonly name: string; readonly value: string; readonly span: Span; readonly next: number };
+
+const TAG_FAILS: TagEnd = { kind: 'fail' };
+
+function isSpace(character: string): boolean {
+  return SPACE.test(character);
+}
+
+/** The first index from `from` whose character `keep` refuses, or the text's length. */
+function skipWhile(text: string, from: number, keep: (character: string) => boolean): number {
+  let index = from;
+  while (index < text.length && keep(text[index] as string)) {
+    index += 1;
+  }
+  return index;
+}
+
+/** The end of the attribute value starting at `start`: quoted to its closing quote, or unquoted; `undefined` when there is none. */
+function attributeValueEnd(text: string, start: number): number | undefined {
+  const quote = text[start];
+  if (quote === '"' || quote === '\'') {
+    const close = text.indexOf(quote, start + 1);
+    return close === -1
+      ? undefined
+      : close + 1;
+  }
+  const end = skipWhile(text, start, (character) => !UNQUOTED_VALUE_STOP.test(character));
+  return end === start
+    ? undefined
+    : end;
+}
+
+/**
+ * One step of a start tag from `from`, a position right after the tag's
+ * name or after an attribute: whitespace, then `>` or `/>` closes the
+ * tag; otherwise whitespace and an attribute, with an optional `=` and
+ * value, lead to the next step. Anything else fails the tag. Every
+ * choice is forced by the next character, so a step reads its text once.
+ */
+function readTagStep(text: string, from: number): TagStep {
+  const at = skipWhile(text, from, isSpace);
+  if (text[at] === '>') {
+    return { kind: 'close', end: at + 1, selfClosing: false };
+  }
+  if (text[at] === '/' && text[at + 1] === '>') {
+    return { kind: 'close', end: at + 2, selfClosing: true };
+  }
+  const nameEnd = skipWhile(text, at, (character) => !ATTRIBUTE_NAME_STOP.test(character));
+  if (at === from || nameEnd === at) {
+    return TAG_FAILS;
+  }
+  const name = text.slice(at, nameEnd).toLowerCase();
+  const equals = skipWhile(text, nameEnd, isSpace);
+  if (text[equals] !== '=') {
+    return { kind: 'attribute', name, value: '', span: { start: from, end: nameEnd }, next: nameEnd };
+  }
+  const valueStart = skipWhile(text, equals + 1, isSpace);
+  const valueEnd = attributeValueEnd(text, valueStart);
+  if (valueEnd === undefined) {
+    return TAG_FAILS;
+  }
+  const raw = text.slice(valueStart, valueEnd);
+  const value = raw.startsWith('"') || raw.startsWith('\'')
+    ? raw.slice(1, -1)
+    : raw;
+  return { kind: 'attribute', name, value, span: { start: from, end: valueEnd }, next: valueEnd };
+}
+
+/**
+ * Every HTML start tag in `text`, left to right, none overlapping:
+ * `<`, a name of a letter then letters, digits or `-`, attributes each
+ * after whitespace, and `>` or `/>`. A `<` that opens no such tag is
+ * passed over, and the search goes on from the character after it.
+ *
+ * Linear in the text's length: a position between attributes leads to
+ * one step, and one tag end, whichever `<` reached it, so both are
+ * judged once and kept for every later `<` whose tag reaches the same
+ * position.
+ */
+function* startTags(text: string): Generator<StartTag> {
+  const steps = new Map<number, TagStep>();
+  const ends = new Map<number, TagEnd>();
+  const stepAt = (position: number): TagStep => {
+    const known = steps.get(position);
+    if (known !== undefined) {
+      return known;
+    }
+    const step = readTagStep(text, position);
+    steps.set(position, step);
+    return step;
+  };
+  const endFrom = (from: number): TagEnd => {
+    const path: number[] = [];
+    let position = from;
+    let end = ends.get(position);
+    while (end === undefined) {
+      path.push(position);
+      const step = stepAt(position);
+      if (step.kind !== 'attribute') {
+        end = step;
+        break;
+      }
+      position = step.next;
+      end = ends.get(position);
+    }
+    for (const visited of path) {
+      ends.set(visited, end);
+    }
+    return end;
+  };
+  let start = text.indexOf('<');
+  while (start !== -1) {
+    const nameEnd = TAG_NAME_START.test(text[start + 1] ?? '')
+      ? skipWhile(text, start + 2, (character) => TAG_NAME_CHAR.test(character))
+      : undefined;
+    const end = nameEnd === undefined
+      ? TAG_FAILS
+      : endFrom(nameEnd);
+    if (nameEnd === undefined || end.kind === 'fail') {
+      start = text.indexOf('<', start + 1);
+      continue;
+    }
+    const attributes: Attribute[] = [];
+    for (let step = stepAt(nameEnd); step.kind === 'attribute'; step = stepAt(step.next)) {
+      attributes.push({
+        name: step.name,
+        value: step.value,
+        span: { start: step.span.start - start, end: step.span.end - start },
+      });
+    }
+    yield { span: { start, end: end.end }, name: text.slice(start + 1, nameEnd), attributes, selfClosing: end.selfClosing };
+    start = text.indexOf('<', end.end);
+  }
 }
 
 /** Which hiding shape a start tag opens, or `undefined` for one that hides nothing. */
@@ -360,18 +532,28 @@ function hidingShape(name: string, attributes: readonly Attribute[]): HiddenShap
   return undefined;
 }
 
-/** The end of the element named `name` whose start tag ends at `from`, nesting counted; the body's end when unclosed. */
+/**
+ * The end of the element named `name` whose start tag ends at `from`,
+ * nesting counted; the body's end when unclosed. A start or end tag of
+ * that name runs to the next `>`; with no `>` left, no later tag of the
+ * name closes, so the search stops there and never rescans the rest.
+ */
 function elementEnd(text: string, name: string, from: number): number {
-  const tags = new RegExp(String.raw`<(/?)${name}(?=[\s/>])[^>]*>`, 'gi');
-  tags.lastIndex = from;
+  const opener = new RegExp(String.raw`<(/?)${name}(?=[\s/>])`, 'gi');
+  opener.lastIndex = from;
   let depth = 1;
-  for (let tag = tags.exec(text); tag !== null; tag = tags.exec(text)) {
+  for (let tag = opener.exec(text); tag !== null; tag = opener.exec(text)) {
+    const close = text.indexOf('>', tag.index + tag[0].length);
+    if (close === -1) {
+      break;
+    }
     depth += tag[1] === '/'
       ? -1
       : 1;
     if (depth === 0) {
-      return tag.index + tag[0].length;
+      return close + 1;
     }
+    opener.lastIndex = close + 1;
   }
   return text.length;
 }
@@ -379,15 +561,14 @@ function elementEnd(text: string, name: string, from: number): number {
 /** The first element outside code that hides its content: its span and shape. */
 function firstHidingElement(text: string): { readonly span: Span; readonly shape: HiddenShape } | undefined {
   const spans = codeSpans(text);
-  for (const tag of text.matchAll(START_TAG)) {
-    const start = tag.index ?? 0;
-    const name = (tag[1] ?? '').toLowerCase();
-    const shape = hidingShape(name, readAttributes(tag[2] ?? '', 0));
+  for (const tag of startTags(text)) {
+    const { start, end: tagEnd } = tag.span;
+    const name = tag.name.toLowerCase();
+    const shape = hidingShape(name, tag.attributes);
     if (shape === undefined || inCode(spans, start)) {
       continue;
     }
-    const tagEnd = start + tag[0].length;
-    const end = VOID_ELEMENTS.has(name) || tag[3] === '/'
+    const end = VOID_ELEMENTS.has(name) || tag.selfClosing
       ? tagEnd
       : elementEnd(text, name, tagEnd);
     return { span: { start, end }, shape };
@@ -432,18 +613,39 @@ function altIsVisible(alt: string, destination: string): boolean {
   return fileName !== '' && (said === fileName || said === stem);
 }
 
-/** An `<img>` start tag with its alt attribute removed when the alt is not visible. */
-function rewriteImageTag(tag: string, name: string, attributeText: string): string {
-  if (name.toLowerCase() !== 'img') {
-    return tag;
+/** An `<img>` start tag's text with its alt attribute removed when the alt is not visible. */
+function rewriteImageTag(written: string, tag: StartTag): string {
+  if (tag.name.toLowerCase() !== 'img') {
+    return written;
   }
-  const attributes = readAttributes(attributeText, 1 + name.length);
-  const alt = attributes.find((attribute) => attribute.name === 'alt');
-  const source = attributes.find((attribute) => attribute.name === 'src')?.value ?? '';
+  const alt = tag.attributes.find((attribute) => attribute.name === 'alt');
+  const source = tag.attributes.find((attribute) => attribute.name === 'src')?.value ?? '';
   if (alt === undefined || altIsVisible(alt.value, source)) {
-    return tag;
+    return written;
   }
-  return tag.slice(0, alt.span.start) + tag.slice(alt.span.end);
+  return written.slice(0, alt.span.start) + written.slice(alt.span.end);
+}
+
+/** Every `<img>` start tag outside code with an alt it should not carry, rewritten, each counted as `image-alt`. */
+function rewriteImageTags(text: string, counts: Counts): string {
+  const spans = codeSpans(text);
+  const parts: string[] = [];
+  let kept = 0;
+  for (const tag of startTags(text)) {
+    if (inCode(spans, tag.span.start)) {
+      continue;
+    }
+    const written = text.slice(tag.span.start, tag.span.end);
+    const rewritten = rewriteImageTag(written, tag);
+    if (rewritten === written) {
+      continue;
+    }
+    counts['image-alt'] += 1;
+    parts.push(text.slice(kept, tag.span.start), rewritten);
+    kept = tag.span.end;
+  }
+  parts.push(text.slice(kept));
+  return parts.join('');
 }
 
 /**
@@ -467,7 +669,7 @@ export function scanHiddenText(body: string, options: HiddenTextOptions = {}): H
   text = rewriteOutsideCode(text, MARKDOWN_IMAGE, 'image-alt', counts, (image, [alt, destination]) => altIsVisible(alt ?? '', destination ?? '')
     ? image
     : `![](${destination ?? ''}`);
-  text = rewriteOutsideCode(text, START_TAG, 'image-alt', counts, (tag, [name, attributeText]) => rewriteImageTag(tag, name ?? '', attributeText ?? ''));
+  text = rewriteImageTags(text, counts);
   return { text, counts };
 }
 
