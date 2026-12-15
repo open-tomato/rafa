@@ -26,6 +26,7 @@ import {
   ISSUE_CREATE_DECLARATION,
   ISSUE_LIST_DECLARATION,
   ISSUE_LIST_FLAGS,
+  ISSUE_LIST_LABEL_FLAG,
   ISSUE_SHOW_DECLARATION,
   ISSUE_UPSTREAM_FLAG,
   ISSUE_UPSTREAM_TOOL_WORDS,
@@ -162,8 +163,44 @@ describe('the flags each upstream command declares', () => {
   it('lists the flags of issue list', () => {
     expect(ISSUE_LIST_DECLARATION.flags.map(({ name }) => name)).toEqual([
       'roadmap', 'all', 'full', 'check', 'labels', 'texts', 'refresh', 'state', 'type', 'module',
-      'search', 'limit', 'upstream',
+      'search', 'limit', 'label', 'upstream',
     ]);
+  });
+
+  it('declares --label on issue list as a string flag, the one ISSUE_LIST_LABEL_FLAG holds', () => {
+    const flag = ISSUE_LIST_DECLARATION.flags.find(({ name }) => name === 'label');
+
+    expect(flag).toBe(ISSUE_LIST_LABEL_FLAG);
+    expect(ISSUE_LIST_LABEL_FLAG.type).toBe('string');
+    expect(ISSUE_LIST_LABEL_FLAG.aliases).toBeUndefined();
+  });
+
+  it('keeps --label off ISSUE_LIST_FLAGS, which roadmap reuses', () => {
+    expect(ISSUE_LIST_FLAGS.map(({ name }) => name)).not.toContain(ISSUE_LIST_LABEL_FLAG.name);
+    expect(ISSUE_LIST_FLAGS.map(({ name }) => name)).toContain('labels');
+  });
+
+  it('says in the help of --label that it repeats, ANDs and narrows, unlike --labels', () => {
+    const { description } = ISSUE_LIST_LABEL_FLAG;
+
+    expect(description).toContain('Repeat it');
+    expect(description).toContain('carry every one named');
+    expect(description).toContain('Unlike --labels');
+    expect(description).toContain('narrows the list');
+  });
+
+  it('names --label beside --labels in the description of issue list, and gives an example of two', () => {
+    expect(ISSUE_LIST_DECLARATION.description).toContain('`--label` repeats, and keeps the issues carrying every label named');
+    expect(ISSUE_LIST_DECLARATION.description).toContain('`--labels` is a switch that prints labels');
+    expect(ISSUE_LIST_DECLARATION.examples.map(({ cmd }) => cmd))
+      .toContain('rafa issue list --label=type:bug --label=module:board');
+  });
+
+  it('leaves the help of --labels naming no narrowing, so the two read apart', () => {
+    const labels = ISSUE_LIST_FLAGS.find(({ name }) => name === 'labels');
+
+    expect(labels?.type).toBe('boolean');
+    expect(labels?.description).not.toContain('Only issues');
   });
 
   it.each([ISSUE_CREATE_DECLARATION, ISSUE_COMMENT_DECLARATION, ISSUE_LIST_DECLARATION])(

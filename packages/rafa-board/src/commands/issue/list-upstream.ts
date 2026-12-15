@@ -5,8 +5,8 @@
  * `github` tracker's `find` narrows them.
  *
  * `list.ts` reads the line and hands {@link listUpstreamIssues} the tool
- * and the query: `--search` as `text`, `--type`, `--module` and
- * `--limit`, each left out absent. It refuses `--roadmap` and `--state`
+ * and the query: `--search` as `text`, `--type`, `--module`, `--label`
+ * as `labels` and `--limit`, each left out absent. It refuses `--roadmap` and `--state`
  * beside `--upstream` before calling here, and writes what this answers.
  * This module imports nothing of `list.ts`, so the two hold no cycle.
  *

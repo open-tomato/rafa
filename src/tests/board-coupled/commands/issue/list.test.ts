@@ -31,6 +31,8 @@ import type { RafaCommand } from '@open-tomato/rafa/core/command';
 import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { Issue, IssueDraft } from '@open-tomato/rafa/ports';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
+import type { BoardIssue } from '@open-tomato/rafa-board/board/roadmap-board';
+import type { RoadmapRow } from '@open-tomato/rafa-board/board/roadmap-rows';
 import type { LineFlags } from '@open-tomato/rafa-board/commands/issue/issue-tracker';
 import type { RoadmapListResult } from '@open-tomato/rafa-board/commands/issue/list';
 import type { LiveReading } from '@open-tomato/rafa-board/refs/stamp';
@@ -49,7 +51,7 @@ import { changedArgs, WATERMARK_ARGS } from '@open-tomato/rafa-board/board/board
 import { BOARDS_LIST_ARGS } from '@open-tomato/rafa-board/board/boards';
 import { SPEC_READY_LABEL } from '@open-tomato/rafa-board/board/readiness';
 import { ROADMAP_REFUSAL_EXIT } from '@open-tomato/rafa-board/board/roadmap';
-import { createIssueListCommand, readIssueListLine, readIssueQuery, renderBugList, renderIssueList, renderRoadmapList } from '@open-tomato/rafa-board/commands/issue/list';
+import { createIssueListCommand, narrowRoadmapRows, readIssueListLine, readIssueQuery, renderBugList, renderIssueList, renderRoadmapList } from '@open-tomato/rafa-board/commands/issue/list';
 import { ABSENT, PRESENT, UNREADABLE, writeRefsBlock } from '@open-tomato/rafa-board/refs/stamp';
 import { completeSpecBody } from '@open-tomato/rafa-board/tests/spec-bodies';
 
@@ -65,7 +67,7 @@ afterAll(() => {
 
 /** The usage line a refusal names. */
 const USAGE = 'rafa issue list [--roadmap [--all] [--full] [--check] [--labels] [--texts] [--refresh]] [--state=<state>]'
-  + ' [--type=<type>] [--module=<name>]'
+  + ' [--type=<type>] [--module=<name>] [--label=<name>]...'
   + ' [--search=<text>] [--limit=<n>]';
 
 /** The subject the dispatched cases route under. */
@@ -227,8 +229,47 @@ describe('the query rafa issue list makes', () => {
     });
   });
 
+  it('holds every --label the words of the line name as labels, the flags keeping only the later', () => {
+    const argv = ['--label=type:bug', '--type=bug', '--label', 'module:board'];
+
+    expect(readIssueQuery({ type: 'bug', label: 'module:board' }, argv)).toEqual({
+      type: 'bug',
+      labels: ['type:bug', 'module:board'],
+    });
+    expect(readIssueQuery({ type: 'bug' }, ['--type=bug'])).toEqual({ type: 'bug' });
+  });
+
   it.each(QUERY_REFUSALS)('refuses the flags %j with exit code 1', (flags, problem) => {
     expect(exitOf(() => readIssueQuery(flags))).toEqual({ exitCode: 1, message: `❌ ${problem}\nUsage: ${USAGE}` });
+  });
+});
+
+/** A spec row whose issue the board read with `labels`, or none when `labels` is null. */
+function labelledRow(number: number, labels: readonly string[] | null): RoadmapRow {
+  const issue: BoardIssue | null = labels === null
+    ? null
+    : {
+      number, title: `issue ${number}`, body: '', state: 'OPEN', stateReason: null, labels, type: 'bug', module: 'board',
+    };
+  return { line: { issue: number, ticked: false, why: `line ${number}`, lineNumber: number }, issue, spec: null, blocked: null, blockers: [], has: [], refs: null };
+}
+
+describe('the Roadmap rows --label keeps', () => {
+  const rows = [
+    labelledRow(1, ['type:bug', 'module:board']),
+    labelledRow(2, ['type:bug']),
+    labelledRow(3, null),
+  ];
+  const numbers = (kept: readonly RoadmapRow[]): readonly number[] => kept.map(({ line }) => line.issue);
+
+  it('keeps every row with no label named, the unread one included', () => {
+    expect(numbers(narrowRoadmapRows(rows, {}))).toEqual([1, 2, 3]);
+  });
+
+  it('keeps the rows carrying every label named, in order, and never the unread one', () => {
+    expect(numbers(narrowRoadmapRows(rows, { labels: ['type:bug'] }))).toEqual([1, 2]);
+    expect(numbers(narrowRoadmapRows(rows, { labels: ['type:bug', 'module:board'] }))).toEqual([1]);
+    expect(numbers(narrowRoadmapRows(rows, { labels: ['priority:high'] }))).toEqual([]);
   });
 });
 

@@ -101,6 +101,11 @@
  *     comma is refused, in a draft and in a query: `gh issue create
  *     --help` shows `--label "bug,help wanted"` adding two labels, so
  *     `module:a,b` would be made as one label and sent as two.
+ *   - Labels in a query, rafa's own: `find` sends each of the query's
+ *     `labels` as one more `--label`, after the module and type labels,
+ *     so `gh` keeps the issues carrying every one and `limit` counts
+ *     those. A blank label, or one holding a comma, is refused with
+ *     nothing sent, as a module holding a comma is.
  *   - Errors open with `github tracker:` and name the command. A runner
  *     that rejects makes `preflight` answer not ok, where the source's
  *     `preflight` would have thrown.
@@ -373,6 +378,14 @@ function isRepoName(value: unknown): boolean {
 /** True for a string `gh` sends as one label: one holding no comma. */
 function isLabelPart(value: unknown): value is string {
   return typeof value === 'string' && !value.includes(',');
+}
+
+/**
+ * True for a label `find` narrows by: one label part that is not blank,
+ * since a blank one names no label an issue could carry.
+ */
+function isListLabel(value: unknown): value is string {
+  return isLabelPart(value) && value.trim() !== '';
 }
 
 /** True for no cause, and for one `gh` sends as one label of a length GitHub accepts. */
@@ -757,6 +770,14 @@ export function createGithubTracker(options: GithubTrackerOptions): Tracker {
         throw new TypeError(`${PREFIX}: find refused module ${describeValue(query.module)}, expected a string holding no comma`);
       }
 
+      const labels = query.labels ?? [];
+      const refusedLabel = labels.find((label) => !isListLabel(label));
+      if (refusedLabel !== undefined) {
+        throw new TypeError(
+          `${PREFIX}: find refused label ${describeValue(refusedLabel)}, expected a non-blank string holding no comma`,
+        );
+      }
+
       const moduleLabel = query.module === undefined
         ? undefined
         : `${GITHUB_LABELS.modulePrefix}${query.module}`;
@@ -774,6 +795,7 @@ export function createGithubTracker(options: GithubTrackerOptions): Tracker {
         String(query.limit ?? DEFAULT_FIND_LIMIT),
         ...optionalFlag('--label', moduleLabel),
         ...optionalFlag('--label', typeLabel),
+        ...labels.flatMap((label) => ['--label', label]),
         ...optionalFlag('--search', query.text),
       ], LIST_COMMAND);
 

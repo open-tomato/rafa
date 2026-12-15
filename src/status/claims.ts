@@ -33,6 +33,8 @@
  * | `owner` | the store the latest ownership commit names, null once released |
  * | `handingTo` | a pending handover's receiver, null when none is pending |
  * | `releasedBy` | the store that released it, null while held |
+ * | `mine` | whether `owner` is this device's store; false once released, and for every row when the store was not read |
+ * | `handingToMine` | whether `handingTo` is this device's store; false when no handover is pending, and when the store was not read |
  * | `stage` | the stage labels on the issue, `rafa:claimed` and `rafa:in-development`; null when they were not read |
  * | `state` | `readClaimState` (`packages/rafa/src/claims/stale.ts`) over the ownership, the tip's committer date, the labels, `claims.staleAfter` and the clock |
  * | `idleMs` | the clock less the tip's committer date, never below 0 |
@@ -49,12 +51,33 @@
  * `readClaimState` as none, which reads a stale claim as in development,
  * as `rafa claim take` does: a label that could not be read never makes
  * a claim a takeover candidate.
+ *
+ * ## This device's store
+ *
+ * Whether a row's owner, or the receiver of its pending handover, is the
+ * store of this checkout is read against the device store id
+ * `readDeviceStoreId` (`packages/rafa-run/src/claims/device.ts`) answers,
+ * given as {@link ClaimsInput}'s `device`. A holder is this store's when
+ * it is the store's id or one of the ids the store replaced, the same
+ * comparison as `holdsClaim` in that file, which the `rafa-run` facade
+ * does not export, so {@link isThisStore} repeats it here.
+ *
+ * The mark is optional. A store that was not read leaves every row's
+ * `mine` and `handingToMine` false, and adds one note naming its cause
+ * and the reason: `ndjson`, `unminted` or `absent` as `readDeviceStoreId`
+ * answers them, or `unreadable` when the read threw, which
+ * {@link readClaimsDevice} catches. It never fails the section. As for
+ * the labels, the note is asked for only when a claim branch was found,
+ * since with no row there is nothing the store would have marked. With
+ * no `device` at all, the rows read as they did before the mark existed:
+ * unmarked, and no note.
  */
 import type { ClaimBranchReading } from '@open-tomato/rafa/claims/git';
 import type { ClaimOwnership, ClaimStateName } from '@open-tomato/rafa/claims/stale';
 import type { ClaimsStaleAfter } from '@open-tomato/rafa/core/config/sections';
 import type { BoardIssue } from '@open-tomato/rafa-board';
 import type { GitRunner } from '@open-tomato/rafa-pr';
+import type { readDeviceStoreId } from '@open-tomato/rafa-run';
 
 import { gitSaid } from '@open-tomato/rafa-pr';
 import { STAGE_LABELS } from '@open-tomato/rafa-run';
@@ -76,6 +99,10 @@ export interface ClaimRow {
   readonly handingTo: string | null;
   /** The store that released the claim, or null while it is held. */
   readonly releasedBy: string | null;
+  /** Whether `owner` is this device's store; false when it was not read. */
+  readonly mine: boolean;
+  /** Whether `handingTo` is this device's store; false when it was not read. */
+  readonly handingToMine: boolean;
   /** The stage labels on the issue, in `STAGE_LABELS` order, or null when they were not read. */
   readonly stage: readonly string[] | null;
   /** Whether the claim stands, as `readClaimState` answers it. */
@@ -90,7 +117,7 @@ export interface ClaimRow {
 export interface ClaimsReading {
   /** Every claim branch on the remote as last fetched, in branch name order. */
   readonly claims: readonly ClaimRow[];
-  /** What was read around: a branch not read, stage labels not read. */
+  /** What was read around: a branch not read, stage labels not read, this device's store not read. */
   readonly notes: readonly string[];
 }
 
@@ -114,10 +141,23 @@ export type ClaimLabels =
   | { readonly read: true; readonly issues: readonly BoardIssue[] }
   | { readonly read: false; readonly problem: string };
 
+/** What `readDeviceStoreId` answers: this device's store ids, or the cause and reason it has none. */
+export type DeviceStoreReading = ReturnType<typeof readDeviceStoreId>;
+
+/** Why this device's store was not read: `readDeviceStoreId`'s causes, or `unreadable` when the read threw. */
+export type ClaimsDeviceCause = Extract<DeviceStoreReading, { readonly ok: false }>['cause'] | 'unreadable';
+
+/** This device's store as the claims section read it; see the module note. */
+export type ClaimsDevice =
+  | Extract<DeviceStoreReading, { readonly ok: true }>
+  | { readonly ok: false; readonly cause: ClaimsDeviceCause; readonly reason: string };
+
 /** What {@link readClaims} weighs the branches against. */
 export interface ClaimsInput {
   readonly branches: ClaimBranches;
   readonly labels: ClaimLabels;
+  /** This device's store ids, or why they were not read; left out, no row is marked and no note is added. */
+  readonly device?: ClaimsDevice;
   /** `claims.staleAfter`, as the config holds it. */
   readonly staleAfter: ClaimsStaleAfter;
   /** The clock the idle time is read against. */
@@ -150,6 +190,22 @@ export function readClaimBranches(git: GitRunner, template: string = DEFAULT_BRA
   return { found, notes };
 }
 
+/**
+ * This device's store as `read` answers it, with a throw caught as the
+ * `unreadable` cause and what it said as the reason, so a store the open
+ * refuses never fails the section. See the module note.
+ */
+export function readClaimsDevice(read: () => DeviceStoreReading): ClaimsDevice {
+  try {
+    return read();
+  } catch (error) {
+    const said = error instanceof Error
+      ? error.message
+      : String(error);
+    return { ok: false, cause: 'unreadable', reason: `the effort store could not be read: ${said}` };
+  }
+}
+
 /** True for a branch found carrying an ownership commit: a claim, held or released. */
 function isClaim(reading: ClaimBranchReading): reading is Omit<FoundClaim, 'issue'> {
   return reading.state === 'found' && reading.ownership.state !== 'none';
@@ -166,24 +222,37 @@ function labelsOf(labels: ClaimLabels, issue: number): readonly string[] | null 
   return labels.issues.find((one) => one.number === issue)?.labels ?? null;
 }
 
+/**
+ * Whether `holder` is the store `device` read: its id or one it replaced;
+ * false for no holder and for a store not read. See the module note.
+ */
+function isThisStore(device: ClaimsDevice | undefined, holder: string | null): boolean {
+  if (device === undefined || !device.ok || holder === null) return false;
+  return holder === device.storeId || device.replacedIds.includes(holder);
+}
+
 /** One row for `reading`, weighed under `input`; see the module note. */
 function rowOf(reading: FoundClaim, input: ClaimsInput): ClaimRow {
   const { ownership, tipCommittedAt, branch, issue } = reading;
   const labels = labelsOf(input.labels, issue);
   const state = readClaimState({ ownership, tipCommittedAt, labels: labels ?? [], staleAfter: input.staleAfter, now: input.now });
   const elapsed = input.now.getTime() - tipCommittedAt.getTime();
+  const owner = ownership.state === 'held'
+    ? ownership.owner
+    : null;
+  const handingTo = ownership.state === 'held'
+    ? ownership.pending?.to ?? null
+    : null;
   return {
     branch,
     issue,
-    owner: ownership.state === 'held'
-      ? ownership.owner
-      : null,
-    handingTo: ownership.state === 'held'
-      ? ownership.pending?.to ?? null
-      : null,
+    owner,
+    handingTo,
     releasedBy: ownership.state === 'released'
       ? ownership.releasedBy
       : null,
+    mine: isThisStore(input.device, owner),
+    handingToMine: isThisStore(input.device, handingTo),
     stage: labels === null
       ? null
       : stageOf(labels),
@@ -204,8 +273,14 @@ function labelNotes(rows: readonly ClaimRow[], labels: ClaimLabels): readonly st
     .map((row) => `#${String(row.issue)} is not in the board listing, so its stage labels were not read`);
 }
 
+/** The one note for a device store that was not read, or none when it was, was not given, or no row could be marked. */
+function deviceNotes(rows: readonly ClaimRow[], device: ClaimsDevice | undefined): readonly string[] {
+  if (rows.length === 0 || device === undefined || device.ok) return [];
+  return [`this device's store was not read (${device.cause}), so no claim is marked as this store's: ${device.reason}`];
+}
+
 /** The claims section's reading of `input`; see the module note. */
 export function readClaims(input: ClaimsInput): ClaimsReading {
   const claims = input.branches.found.map((reading) => rowOf(reading, input));
-  return { claims, notes: [...input.branches.notes, ...labelNotes(claims, input.labels)] };
+  return { claims, notes: [...input.branches.notes, ...labelNotes(claims, input.labels), ...deviceNotes(claims, input.device)] };
 }

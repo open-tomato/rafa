@@ -313,6 +313,16 @@ export interface IssueQuery {
   text?: string;
   type?: IssueType;
   state?: IssueState;
+  /**
+   * rafa's own field, absent from the source: labels the issue must
+   * carry, every one of them (AND). The `github` adapter sends each to
+   * the listing as one more `--label`, so `limit` counts issues that
+   * carry them all. The `local` adapter, whose issue files hold no
+   * labels, reads an issue as carrying its `type:<type>` and
+   * `module:<module>` labels and no other. Absent or empty narrows by
+   * nothing.
+   */
+  labels?: readonly string[];
   limit?: number;
 }
 

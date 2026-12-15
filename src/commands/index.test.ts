@@ -238,7 +238,7 @@ const OWN_DECLARATIONS: Readonly<Record<string, [string[], string[]]>> = {
   'loop status': [[], ['session-id']],
   'loop list': [[], []],
   'loop wait': [[], ['session-id', 'until', 'timeout']],
-  'issue list': [[], ['roadmap', 'all', 'full', 'check', 'labels', 'texts', 'refresh', 'state', 'type', 'module', 'search', 'limit', 'upstream']],
+  'issue list': [[], ['roadmap', 'all', 'full', 'check', 'labels', 'texts', 'refresh', 'state', 'type', 'module', 'search', 'limit', 'label', 'upstream']],
   'issue show': [['id'], ['comments', 'show-held']],
   'issue create': [[], [
     'title', 'body', 'body-file', 'type', 'module', 'priority',

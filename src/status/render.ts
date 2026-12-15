@@ -36,7 +36,10 @@
  * branch, the store that owns the claim (with a handover pending, the
  * store it is offered to) or the one that released it, the stage labels
  * on the issue, and whether it is stale, how long its tip has stood and
- * which `rafa claim take` would take it.
+ * which `rafa claim take` would take it. The owner, and the store a
+ * handover is offered to, carry ` (this store)` when the row's `mine`, or
+ * `handingToMine`, says it is this device's store; with the store not
+ * read both are false, so the line is as it was before the mark.
  *
  * ## A section not read
  *
@@ -235,12 +238,20 @@ function claimsText(reading: ClaimsReading): string {
     + ` ${String(count(['released']))} released`;
 }
 
+/** The mark after a store this device's store is: ` (this store)`, or nothing. */
+function thisStore(mine: boolean): string {
+  return mine
+    ? ' (this store)'
+    : '';
+}
+
 /** Who a claim row names: its owner, with a pending handover, or who released it. */
 function claimHolder(row: ClaimRow): string {
   if (row.owner === null) return `released by store ${row.releasedBy ?? 'unknown'}`;
+  const owner = `owned by store ${row.owner}${thisStore(row.mine)}`;
   return row.handingTo === null
-    ? `owned by store ${row.owner}`
-    : `owned by store ${row.owner}, handing over to store ${row.handingTo}`;
+    ? owner
+    : `${owner}, handing over to store ${row.handingTo}${thisStore(row.handingToMine)}`;
 }
 
 /** The stage labels a claim row names. */
