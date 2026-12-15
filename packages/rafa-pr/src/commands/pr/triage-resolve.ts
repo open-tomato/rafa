@@ -154,7 +154,7 @@
  * (`./triage-trust.ts`): a pull request whose author holds no write
  * access is refused with exit {@link RESOLVE_REFUSE_EXIT} and
  * `trustRefusalMessage`'s sentence, unless the author is listed in
- * `board.trustedAuthors` or is a known bump bot. A resolve run checks
+ * `trust.authors` or is a known bump bot. A resolve run checks
  * out that pull request's branch into a worktree and hands a session a
  * plan over it, so the branch's content is board text in the strongest
  * sense the spec has, and the check comes before the worktree, the plan
@@ -215,7 +215,7 @@ import { runResolveLoop, writeResolvePlan } from './resolve-loop.js';
 import { requireTrustedConfig } from './triage-config-trust.js';
 import { runVersionConversion } from './triage-convert.js';
 import { evidenceOf, workflowCountOf } from './triage-report.js';
-import { readTrustedTriageComment, requireTrustedResolveAuthor } from './triage-trust.js';
+import { filterFollowUpPrompt, readTrustedTriageComment, requireTrustedResolveAuthor } from './triage-trust.js';
 
 /** The exit code a `--resolve` run that gave up ends with; the spec's. */
 export const RESOLVE_STOP_EXIT = 3;
@@ -541,11 +541,11 @@ function stopLines(
   end: Pick<AttemptEnd, 'assessment' | 'reading'>,
   removal: string,
 ): readonly string[] {
-  const prompt = end.reading.prompt ?? buildFollowUpPrompt({
+  const prompt = end.reading.prompt ?? filterFollowUpPrompt(buildFollowUpPrompt({
     pr: end.reading.detail,
     assessment: end.assessment,
     evidence: evidenceOf(end.reading),
-  });
+  }), run.trust).text;
   return [
     `⛔ rafa pr triage --resolve gave up on #${run.number}: ${reason}.`,
     removal,

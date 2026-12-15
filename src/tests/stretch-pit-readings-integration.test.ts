@@ -156,7 +156,7 @@ function plant({ failing }: Sources): Planted {
     stub: STUB,
     since: new Date(START),
     env: { PATH: '/fake/bin' },
-    recheckConfig: { bugsRecheckRuns: 2, bugsRecheckTimeoutSeconds: 30, boardTrustedAuthors: [], secrets: [] },
+    recheckConfig: { bugsRecheckRuns: 2, bugsRecheckTimeoutSeconds: 30, trustAuthors: [], secrets: [] },
   };
   const merged: MergedPull = {
     number: 901,

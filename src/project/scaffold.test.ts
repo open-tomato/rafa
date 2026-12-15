@@ -11,7 +11,9 @@
  * the file to its default, but for {@link VALUELESS}: the lines that
  * carry a key and no value, whose defaults are null because nobody has
  * said, stay silent uncommented and so are answered by the defaults
- * layer. The control drops one more line and finds exactly that setting
+ * layer, and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private`, whose
+ * line stays a comment uncommented because a project's file refuses the
+ * key. The control drops one more line and finds exactly that setting
  * answered by the default beside those, so a setting
  * added to the schema without a line in the template reddens the
  * uncommented case.
@@ -139,6 +141,16 @@ const VALUELESS: readonly (readonly [string, string])[] = [
   ['collaborateRafa', 'default'],
 ];
 
+/**
+ * The setting whose template line is a comment inside a comment, so an
+ * uncommented file leaves it to the defaults layer: a project's file
+ * refuses it. See "The config files" in `scaffold.ts`'s module note.
+ */
+const USER_SCOPE_ONLY: readonly (readonly [string, string])[] = [['trustLinkHostsPrivate', 'default']];
+
+/** Every setting an uncommented file leaves to the defaults layer. */
+const SILENT_UNCOMMENTED: readonly (readonly [string, string])[] = [...VALUELESS, ...USER_SCOPE_ONLY];
+
 describe('the config files', () => {
   it.each([['project', projectConfigText()], ['user', userConfigText()]])('sets version 1 and nothing else in the %s file, with no unknown key', (_scope, text) => {
     const file = parseConfigText(text, 'config.yaml');
@@ -154,7 +166,7 @@ describe('the config files', () => {
     expect(resolved.config).toEqual(CONFIG_DEFAULTS);
     const unanswered: (readonly [string, string])[] = Object.entries(resolved.sources)
       .filter(([, source]) => source !== 'file');
-    expect(unanswered.sort()).toEqual([...VALUELESS].sort());
+    expect(unanswered.sort()).toEqual([...SILENT_UNCOMMENTED].sort());
     expect(file.extras).toEqual([]);
   });
 
@@ -163,8 +175,9 @@ describe('the config files', () => {
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...lines].join('\n')), 'c.yaml') });
 
     expect(lines).toHaveLength(CONFIG_SETTINGS_LINES.length - 1);
-    const unanswered = Object.entries(resolved.sources).filter(([, source]) => source !== 'file');
-    expect(unanswered.sort()).toEqual([['trackingAll', 'default'], ...VALUELESS.map((pair) => [...pair])].sort());
+    const unanswered: (readonly [string, string])[] = Object.entries(resolved.sources)
+      .filter(([, source]) => source !== 'file');
+    expect(unanswered.sort()).toEqual([['trackingAll', 'default'] as const, ...SILENT_UNCOMMENTED].sort());
   });
 
   it('carries the learning section at its defaults, which resolve from the file once uncommented', () => {

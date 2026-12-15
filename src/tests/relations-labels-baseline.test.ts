@@ -41,7 +41,7 @@
  *    "the lines naming no epic ... as the issue table") without
  *    changing what `next` or `plan create --next` propose.
  *
- * `board.trustedAuthors` names the login every planted issue is
+ * `trust.authors` names the login every planted issue is
  * authored by, so no collaborator-permission call is needed to trust
  * the roadmap the way `next-roadmap-halt-cli.test.ts` and
  * `switch-next-plan-cli.test.ts` already do it. `main` is pushed to a
@@ -84,7 +84,7 @@ const FIXTURES_DIR = fileURLToPath(new URL('./fixtures/relations-labels/', impor
 /** How long a case may take: a handful of sequential local `gh` and `git` reads, none of them network. */
 const RUN_TIMEOUT = { timeout: 30_000 };
 
-/** The login every planted issue is authored by, and the one `board.trustedAuthors` names. */
+/** The login every planted issue is authored by, and the one `trust.authors` names. */
 const AUTHOR_LOGIN = 'octocat';
 
 /** The roadmap issue's number. */
@@ -191,7 +191,7 @@ function writeGhStub(scratch: ScratchRepo, board: readonly object[], views: read
 /** The project config every capture shares: `gh`, `main` as base, `octocat` trusted, the roadmap named. */
 function configText(): string {
   return `${projectConfigText()}pr:\n  provider: gh\n  base: main\nroadmap:\n  issue: ${String(ROADMAP)}\n`
-    + `board:\n  trustedAuthors:\n    - ${AUTHOR_LOGIN}\n`;
+    + `trust:\n  authors:\n    - ${AUTHOR_LOGIN}\n`;
 }
 
 /** The fixture board's issues, less the roadmap issue itself, which a separate `issue view` answers. */

@@ -185,7 +185,8 @@
  *     after four gates refusing with exit code 2; it never re-plans.
  *   - `pr current`, the open pull request of the branch checked out at the
  *     project root on one line; `pr show [<n>]`, that pull request in full
- *     with its checks and its last triage; `pr view [<n>]`, it opened in
+ *     with its checks, its last triage and, under `--comments`, its
+ *     comments through the comment gate; `pr view [<n>]`, it opened in
  *     the browser; `pr list`, the open pull requests as rows;
  *     `pr wait [<n>] [--timeout=<minutes>]`, its checks polled until
  *     they settle or the deadline passes with nothing written, exiting 0

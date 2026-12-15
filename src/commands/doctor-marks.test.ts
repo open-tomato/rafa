@@ -21,6 +21,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'bun:test';
 
 import { BOARD_LIST_FIELDS, nativeBoardListFields, parseBoardListing } from '@open-tomato/rafa-board/board/roadmap-board';
+import { LABEL_LIST_ARGS, listBoardLabels } from '@open-tomato/rafa-board/board/setup';
 
 import { readDoctorBoard, relationsResultOf, renderDoctorBoard } from './doctor-board.js';
 import { MARKS_HEADING, markMessage, otherModeOf, readDoctorMarks, renderDoctorMarks } from './doctor-marks.js';
@@ -236,7 +237,7 @@ describe('renderDoctorMarks', () => {
 
 /** Which reading a command is, named for the wiring cases. */
 function routeOf(args: readonly string[]): string {
-  if (args[0] === 'label') return 'labels';
+  if (args.length === LABEL_LIST_ARGS.length && LABEL_LIST_ARGS.every((word, at) => args[at] === word)) return 'labels';
   if (args[0] === 'repo') return 'repo';
   if (args.includes(nativeBoardListFields)) return 'native-listing';
   if (args.includes(BOARD_LIST_FIELDS)) return 'listing';
@@ -246,8 +247,9 @@ function routeOf(args: readonly string[]): string {
 }
 
 /** A runner answering every route of `readDoctorBoard` over `board`, recording the routes. */
-function boardGh(board: readonly object[]): { run: GhRunner; calls: () => readonly string[] } {
+function boardGh(board: readonly object[]): { run: GhRunner; calls: () => readonly string[]; argvs: () => readonly (readonly string[])[] } {
   const calls: string[] = [];
+  const argvs: (readonly string[])[] = [];
   const answers: Record<string, unknown> = {
     'labels': [],
     'roadmap': [{ number: 8, title: 'Roadmap' }],
@@ -262,16 +264,28 @@ function boardGh(board: readonly object[]): { run: GhRunner; calls: () => readon
   const run: GhRunner = (args) => {
     const route = routeOf(args);
     calls.push(route);
+    argvs.push([...args]);
+    if (route === 'labels') return Promise.resolve({ ok: true, stdout: '', stderr: '' });
     const answer = answers[route];
     const result: GhResult = answer === undefined
       ? { ok: false, stdout: '', stderr: `no route for ${args.join(' ')}` }
       : { ok: true, stdout: JSON.stringify(answer), stderr: '' };
     return Promise.resolve(result);
   };
-  return { run, calls: () => calls };
+  return { run, calls: () => calls, argvs: () => argvs };
 }
 
 describe('readDoctorBoard and the other mode\'s marks', () => {
+  it('routes a label read to the labels route only when it sends exactly LABEL_LIST_ARGS', async () => {
+    const gh = boardGh(NATIVE_BOARD);
+
+    await gh.run(['label', 'list']);
+    await listBoardLabels(gh.run);
+
+    expect(gh.calls()).toEqual(['other', 'labels']);
+    expect(gh.argvs()[1]).toEqual([...LABEL_LIST_ARGS]);
+  });
+
   it('leaves the marks key out and reads the labels fields when the key is unset', async () => {
     const { run, calls } = boardGh(NATIVE_BOARD);
     const readings = await readDoctorBoard(run, ROOT, null, 'labels');

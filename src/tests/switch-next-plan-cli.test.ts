@@ -61,7 +61,7 @@ afterAll(() => {
 /** How long a case may take: several sequential local `gh` and `git` reads, none of them network. */
 const RUN_TIMEOUT = { timeout: 30_000 };
 
-/** The login every planted issue is authored by, and the one `board.trustedAuthors` names. */
+/** The login every planted issue is authored by, and the one `trust.authors` names. */
 const AUTHOR_LOGIN = 'octocat';
 
 /** One `gh issue list` or `gh issue view` row, labels already named. */
@@ -170,7 +170,7 @@ describe('rafa next --dry-run and rafa plan create --next --dry-run propose from
 
   beforeAll(() => {
     scratch = plantScratchRepo(tempBase, { project: false });
-    plantProjectConfig(scratch.repo, `${projectConfigText()}pr:\n  provider: gh\n  base: main\nboard:\n  trustedAuthors:\n    - ${AUTHOR_LOGIN}\n`);
+    plantProjectConfig(scratch.repo, `${projectConfigText()}pr:\n  provider: gh\n  base: main\ntrust:\n  authors:\n    - ${AUTHOR_LOGIN}\n`);
     gitSetup(scratch);
     writeGhStub(scratch, ISSUES, LABELLED, []);
   });

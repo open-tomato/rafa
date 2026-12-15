@@ -210,6 +210,19 @@ describe('what the resolution is handed', () => {
     expect(Object.keys(unset.asked())).not.toContain('relationships');
   });
 
+  it('hands over the trust.linkHosts lists as the config resolved them, and leaves the key out when none were given', async () => {
+    const listed = recording();
+    const unset = recording();
+    const options = { args: ['--next', '--dry-run'], repoRoot: plant(), specsDir: SPECS_DIR, roadmapIssue: 31, trustedAuthors: [] };
+    const linkHosts = { own: ['github.com'], wellKnown: ['bun.sh'], private: ['lab.example'] };
+
+    await resolveCreateSpec({ ...options, linkHosts }, listed.seams);
+    await resolveCreateSpec(options, unset.seams);
+
+    expect(listed.asked().linkHosts).toEqual(linkHosts);
+    expect(Object.keys(unset.asked())).not.toContain('linkHosts');
+  });
+
   it('hands over the candidate rule as findSpec, not the path as typed', async () => {
     const repoRoot = plant(join(SPECS_DIR, 'my-feature.md'));
     const { seams, asked } = recording();

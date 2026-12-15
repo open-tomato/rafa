@@ -124,19 +124,28 @@ describe('install.ts, run in a temporary git repository', () => {
   const MIN_TIMEOUT_SECONDS = 90;
   let repo = '';
 
+  let bin = '';
+
   beforeAll(async () => {
     repo = await mkdtemp(join(tmpdir(), 'rafa-session-install-'));
     await Bun.write(join(repo, '.rafa/config.yaml'), 'effort:\n  sync: local\n');
     const init = Bun.spawnSync(['git', 'init', '-q'], { cwd: repo });
     expect(init.exitCode).toBe(0);
+    // The installer reads trust.linkHosts with the rafa on the PATH: a stub answers with one public host.
+    bin = await mkdtemp(join(tmpdir(), 'rafa-session-install-bin-'));
+    const result = JSON.stringify({ type: 'result', ok: true, data: { config: { trust: { linkHosts: { own: ['github.com'], wellKnown: [], private: [] } } } }, ts: 't' });
+    await writeFile(join(bin, 'rafa'), `#!/bin/sh\necho '${result}'\n`);
+    await chmod(join(bin, 'rafa'), 0o755);
   });
 
   afterAll(async () => {
     await rm(repo, { recursive: true, force: true });
+    await rm(bin, { recursive: true, force: true });
   });
 
   const install = (...args: string[]): { exitCode: number; stdout: string } => {
-    const run = Bun.spawnSync([process.execPath, INSTALL, ...args], { cwd: repo, stdout: 'pipe', stderr: 'pipe' });
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` };
+    const run = Bun.spawnSync([process.execPath, INSTALL, ...args], { cwd: repo, env, stdout: 'pipe', stderr: 'pipe' });
     return { exitCode: run.exitCode, stdout: run.stdout.toString() };
   };
 
@@ -152,9 +161,11 @@ describe('install.ts, run in a temporary git repository', () => {
       '.claude/skills/rafa-tooling/SKILL.md',
       '.claude/skills/rafa-tooling/help-tree.ts',
       '.claude/hooks/rafa-tooling-hook.ts',
+      '.claude/hooks/board-read-rules.ts',
       '.claude/hooks/rafa-session-hook.ts',
       '.claude/settings.json PreToolUse',
       '.claude/settings.json SessionStart',
+      '.claude/settings.json WebFetch(domain:github.com)',
       'CLAUDE.md',
     ]);
     expect(rows.every((row) => row.includes('added'))).toBe(true);
@@ -173,12 +184,21 @@ describe('install.ts, run in a temporary git repository', () => {
     expect(await Bun.file(join(repo, '.claude/hooks/rafa-session-hook.ts')).exists()).toBe(true);
   });
 
+  test('the installed tooling hook loads its board-read rules from beside it', () => {
+    const input = JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'gh issue view 202 --comments' } });
+    const run = Bun.spawnSync([process.execPath, join(repo, '.claude/hooks/rafa-tooling-hook.ts')], { cwd: repo, stdin: new Blob([input]), stdout: 'pipe', stderr: 'pipe' });
+    expect(run.exitCode).toBe(0);
+    const out = JSON.parse(run.stdout.toString());
+    expect(out.hookSpecificOutput.permissionDecision).toBe('deny');
+    expect(out.hookSpecificOutput.permissionDecisionReason).toContain('`rafa issue show 202 --comments`');
+  });
+
   test('a second install changes nothing', async () => {
     const before = await Bun.file(join(repo, '.claude/settings.json')).text();
     const run = install();
     expect(run.exitCode).toBe(0);
     const rows = run.stdout.split('\n').filter((line) => line.startsWith('  '));
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(9);
     expect(rows.every((row) => row.includes('unchanged'))).toBe(true);
     expect(run.stdout).toContain('Everything was already in place.');
     expect(await Bun.file(join(repo, '.claude/settings.json')).text()).toBe(before);

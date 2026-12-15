@@ -84,7 +84,7 @@ const BRANCH = 'feat/rafa-999-parallel-thing';
 /** Its pull request. */
 const NUMBER = 999;
 
-/** Its author, listed in `board.trustedAuthors` so `--resolve` spends no permission lookup. */
+/** Its author, listed in `trust.authors` so `--resolve` spends no permission lookup. */
 const AUTHOR = 'someone';
 
 /** The fragment `--resolve` converts the stamp into, named off the branch's own last segment. */
@@ -94,8 +94,8 @@ const FRAGMENT = '.changes/rafa-999-parallel-thing.md';
 const CONFIG_TEXT = [
   'pr:',
   '  provider: gh',
-  'board:',
-  '  trustedAuthors:',
+  'trust:',
+  '  authors:',
   `    - ${AUTHOR}`,
   '',
 ].join('\n');

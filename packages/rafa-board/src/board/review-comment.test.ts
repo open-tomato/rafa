@@ -282,7 +282,7 @@ describe('readTrustedSpecReviewComment', () => {
     expect(looked).toEqual(['rafa-bot']);
   });
 
-  it('spends no lookup on a login in board.trustedAuthors', async () => {
+  it('spends no lookup on a login in trust.authors', async () => {
     const { trust, looked } = fakeTrust(new Map(), ['Rafa-Bot']);
 
     const found = await readTrustedSpecReviewComment([marker('3', 'rafa-bot')], trust);

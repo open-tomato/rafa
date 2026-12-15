@@ -554,7 +554,7 @@ describe('runIssueEdit, the gates in order, nothing written on a refusal', () =>
     expect(fake.edits).toEqual([]);
   });
 
-  it('lets the same editor through when board.trustedAuthors lists it', async () => {
+  it('lets the same editor through when trust.authors lists it', async () => {
     const fake = fakeTracker();
     const gh = standInGh(wrote(JSON.stringify({ login: 'octocat' })), { octocat: permissionOf('read') });
 

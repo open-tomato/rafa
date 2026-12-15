@@ -9,7 +9,7 @@
  * | `loops` | `readSessions` (`packages/rafa/src/core/loop/sessions.ts`), `isLive`, `readSessionChecklist` (`packages/rafa/src/core/loop/session-readings.ts`), `blockedTasks` (`src/loop/blocked-tasks.ts`) | `.rafa/runs/`, the trackers |
  * | `pull` | `readOpenPull` (`packages/rafa-run/src/next/readings.ts`) over `createGhPullRequests` | `gh` |
  * | `board` | `ghNextBoard` (`packages/rafa-run/src/next/sources.ts`), `readBlockedCount` (`./blocked-count.ts`), `resolvePlace` (`packages/rafa-board/src/board/place.ts`), `readWaiting` (`./waiting.ts`), `nextOwnerGate` (`packages/rafa-run/src/next/owner-gate.ts`) | `gh`, git, `.rafa/position.json`, `.rafa/hop.json` |
- * | `claims` | `readClaimBranches`, `readClaims` (`./claims.ts`) over the board listing's labels | git, `gh` for the labels |
+ * | `claims` | `readClaimBranches`, `readClaims` (`./claims.ts`) over the board listing's labels and `readDeviceStoreId` (`packages/rafa-run/src/claims/device.ts`) | git, `gh` for the labels, the effort store |
  * | `housekeeping` | `readCleanup`, `cleanupCounts` (`packages/rafa-run/src/cleanup/index.ts`) with `doctorCleanupSettings` (`src/cleanup/settings.ts`) | git, the disk, `gh` for merged pull requests, and for the open ones when an unmerged branch is on `origin` alone |
  *
  * Nothing here prints, and nothing spawns except through
@@ -44,6 +44,10 @@
  * the claims' stage labels and `housekeeping` start together, sharing one
  * deadline. The labels are the board's one listing, raced against the
  * deadline like the board, and one not read is a note: see `./claims.ts`.
+ * This device's store, which marks a claim as its own, is read in the
+ * claims section once its labels are, through {@link StatusSeams.deviceStore}
+ * and only when a branch carries a claim. It is a local read, never
+ * raced, and one that throws or finds no id is a claims note.
  *
  * ## The network deadline
  *
@@ -159,7 +163,7 @@
  * worktree blocked for being dirty or locked is still idle by that rule.
  */
 import type { BlockedCount, BlockedCountRelations } from './blocked-count.js';
-import type { ClaimBranches, ClaimLabels, ClaimsReading } from './claims.js';
+import type { ClaimBranches, ClaimLabels, ClaimsDevice, ClaimsReading, DeviceStoreReading } from './claims.js';
 import type { EpicView, PlaceView } from './place-line.js';
 import type { WaitingReading, WaitingSources } from './waiting.js';
 import type { BlockedTask } from '../loop/blocked-tasks.js';
@@ -218,6 +222,7 @@ import {
   readBranch,
   readBranchPlan,
   readCleanup,
+  readDeviceStoreId,
   readOpenPull,
   readPlans,
 } from '@open-tomato/rafa-run';
@@ -232,7 +237,7 @@ import { doctorCleanupSettings } from '../cleanup/settings.js';
 import { blockedTasks } from '../loop/blocked-tasks.js';
 
 import { readBlockedCount } from './blocked-count.js';
-import { readClaimBranches, readClaims } from './claims.js';
+import { readClaimBranches, readClaims, readClaimsDevice } from './claims.js';
 import { readWaiting } from './waiting.js';
 
 /** How long the network sections may take together, in milliseconds; see the module note. */
@@ -355,6 +360,7 @@ export type StatusConfig = Pick<
   | 'cleanupWorktreeIdleDays'
   | 'loopWorktreeDir'
   | 'namingBranch'
+  | 'store'
 >;
 
 /** What {@link readStatusSections} reads. */
@@ -391,6 +397,8 @@ export interface StatusSeams {
   readonly blockedIssues?: (gh: GhRunner) => Promise<BlockedIssuesReport>;
   /** The `origin` probe `resolvePrProvider` takes. `gitRemoteUrl` when left out. */
   readonly readRemote?: (dir: string) => string | null;
+  /** This device's store ids, read only when a branch carries a claim. `readDeviceStoreId` when left out. */
+  readonly deviceStore?: (root: string, config: Pick<RafaConfig, 'store'>) => DeviceStoreReading;
   /** Whether a pid is alive, as a session record's state is read. `isPidAlive` when left out. */
   readonly isAlive?: PidProbe;
   /** The seams the housekeeping reading runs through. `defaultCleanupSeams` when left out. */
@@ -676,13 +684,12 @@ async function readBoard(
     : { ...reading, place };
 }
 
-/** The claims, their stage labels asked for only when a branch carries a claim; see `./claims.ts`. */
-async function claimsSection(branches: Section<ClaimBranches>, labels: () => Promise<ClaimLabels>, config: StatusConfig, now: Date): Promise<Section<ClaimsReading>> {
+/** The claims, their stage labels and this device's store asked for only when a branch carries a claim; see `./claims.ts`. */
+async function claimsSection(branches: Section<ClaimBranches>, labels: () => Promise<ClaimLabels>, device: () => ClaimsDevice, config: StatusConfig, now: Date): Promise<Section<ClaimsReading>> {
   if (!branches.read) return branches;
-  const read = branches.found.length === 0
-    ? { read: true as const, issues: [] }
-    : await labels();
-  return localSection(() => readClaims({ branches, labels: read, staleAfter: config.claimsStaleAfter, now }));
+  if (branches.found.length === 0) return localSection(() => readClaims({ branches, labels: { read: true, issues: [] }, staleAfter: config.claimsStaleAfter, now }));
+  const read = await labels();
+  return localSection(() => readClaims({ branches, labels: read, device: device(), staleAfter: config.claimsStaleAfter, now }));
 }
 
 /** What `rafa cleanup` would list, counted, read without fetching; see the module note. */
@@ -758,7 +765,7 @@ export async function readStatusSections(input: StatusInput, seams: StatusSeams 
     : Promise.resolve(unread(notGhProblem('board', provider)));
   const claims = claimsSection(claimBranches, isGh
     ? () => networkSection('stage labels', deadline, async () => ({ issues: await listing() }))
-    : () => Promise.resolve(unread(notGhProblem('stage labels', provider))), config, now);
+    : () => Promise.resolve(unread(notGhProblem('stage labels', provider))), () => readClaimsDevice(() => (seams.deviceStore ?? readDeviceStoreId)(root, config)), config, now);
   const housekeeping = readHousekeeping(input, cleanup, now);
 
   return {

@@ -2,8 +2,10 @@
  * Tests for `rafa release tag` (`tag.ts`): the branch reading, the
  * decision the readings make, the tag it writes, the three refusals the
  * spec asks for and the two that keep an unreadable input from passing,
- * a run over a workspace that tags every unit after every decision, and
- * the lines a run that tagged prints. The version and changelog readers
+ * a run over a workspace that tags every unit after every decision, a
+ * run with nothing to tag, which exits 0 with no usage while every other
+ * refusal keeps exit 1 (#1532), and the lines a run that tagged prints.
+ * The version and changelog readers
  * are `tag-units.ts`'s, tested in `tag-units.test.ts`.
  *
  * The decision is pure and total, so every combination of the readings
@@ -36,7 +38,8 @@
  *     publish line read off that field again would redden;
  *   - cases run against a real git repository through the default
  *     seams, so `git tag <tag> <commit>` is known to write a tag git
- *     then lists, a second run refuses on the tag the first wrote, and
+ *     then lists, a second run finds nothing to tag over the tag the
+ *     first wrote, exiting 0, and
  *     a history with commits past the release is known to put the tag
  *     on the commit that set the version rather than on HEAD — the
  *     0.24.0 shape `./release-commit.ts` measures.
@@ -613,7 +616,9 @@ describe('the lines a run that tagged prints', () => {
   });
 
   it('names a skipped unit in its place, with no follow-ups of its own', () => {
-    const skipped = unit({ decision: { kind: 'skipped', message: `${TAG} already names ${VERSION}, so there is nothing to tag` } });
+    const skipped = unit({
+      decision: { kind: 'skipped', reason: 'tagged', message: `${TAG} already names ${VERSION}, so there is nothing to tag` },
+    });
     const plugin = unit({ package: '@scope/plugin', dir: 'packages/plugin', decision: PLUGIN_READY });
 
     expect(renderTagged([skipped, plugin], 'main')).toEqual([
@@ -727,13 +732,13 @@ describe('the dispatched action', () => {
     expect(seams.calls.filter((call) => call.startsWith('tag v'))).toEqual([]);
   });
 
-  it('refuses when the tag already exists, and sends no git tag', async () => {
+  it('answers nothing to tag when the tag already exists, exiting 0, and sends no git tag', async () => {
     const seams = recorded(gitTable(DEFAULT_RELEASE_BRANCH, `v0.4.0\n${TAG}\n`));
 
     const run = await ran(seams.seams, releaseProject());
 
-    expect(run.exitCode).toBe(1);
-    expect(run.stderr).toContain(`${TAG} already names ${VERSION}`);
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).toContain(`Tagged: ${TAG} already names ${VERSION}, so there is nothing to tag.`);
     expect(seams.calls.filter((call) => call.startsWith('tag v'))).toEqual([]);
   });
 
@@ -959,6 +964,42 @@ describe('a run under release.publish: ci', () => {
   });
 });
 
+describe('the refusals a tag already held does not soften', () => {
+  /** The tag list of a run whose root version is tagged. */
+  const HELD = `v0.4.0\n${TAG}\n`;
+
+  /** A manifest naming no version. */
+  const NO_VERSION = JSON.stringify({ name: '@open-tomato/rafa' });
+
+  /** The refusing case's table and project, each over a tag list that holds the root's tag where it is read. */
+  const CASES: readonly (readonly [string, () => GitTable, () => PlantedProject, string])[] = [
+    ['branch', () => gitTable('feat/x', HELD), () => releaseProject(), 'a release is tagged on main'],
+    ['behind', () => ({
+      ...gitTable(DEFAULT_RELEASE_BRANCH, HELD),
+      'rev-parse --abbrev-ref --symbolic-full-name @{upstream}': said('origin/main\n'),
+      'rev-list --count HEAD..@{upstream}': said('2\n'),
+    }), () => releaseProject(), 'main is 2 commits behind origin/main'],
+    ['version', () => gitTable(DEFAULT_RELEASE_BRANCH, HELD), () => releaseProject(NO_VERSION), 'declares no version'],
+    ['git', () => ({ ...gitTable(), 'tag --list': refused('fatal: not a git repository') }), () => releaseProject(),
+      'fatal: not a git repository'],
+  ];
+
+  for (const [reason, table, project, sentence] of CASES) {
+    it(`keeps the ${reason} refusal exit 1, with its ❌ line and the usage`, async () => {
+      const seams = recorded(table());
+
+      const run = await ran(seams.seams, project());
+
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr).toContain(sentence);
+      expect(run.stderr).toContain('❌ ');
+      expect(run.stderr).toContain(`Usage: ${RELEASE_TAG_USAGE}`);
+      expect(run.stdout).not.toContain('Tagged:');
+      expect(seams.calls.filter((call) => call.startsWith('tag v'))).toEqual([]);
+    });
+  }
+});
+
 describe('a run over a workspace', () => {
   /** The package the workspace cases publish, and its folder. */
   const PLUGIN = '@scope/plugin';
@@ -1028,15 +1069,68 @@ describe('a run over a workspace', () => {
     expect(run.stdout).not.toContain(`Tagged ${TAG}`);
   });
 
-  it('refuses tagged, naming both tags and writing nothing, when every unit is tagged', async () => {
-    const seams = recorded(workspaceTable(`${TAG}\n${pluginTag}\n`));
+  it('keeps a package\'s changelog refusal exit 1 with its usage beside a root already tagged', async () => {
+    const seams = recorded(workspaceTable(`${TAG}\n`));
+
+    const run = await ran(seams.seams, workspaceProject(changelogOf('0.1.0')));
+
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toContain(`❌ ${PLUGIN_DIR}/package.json says ${PLUGIN_VERSION}`);
+    expect(run.stderr).toContain(`\nUsage: ${RELEASE_TAG_USAGE}`);
+    expect(run.stdout).not.toContain('Tagged:');
+    expect(writes(seams.calls)).toEqual([]);
+  });
+
+  it('keeps a package\'s receipt refusal exit 1 with its usage beside a root already tagged', async () => {
+    const unreceipted = `# Changelog\n\n## ${PLUGIN_VERSION} — 2026-10-02, no receipt\n\n- a change\n\n`
+      + '## 0.1.0 — 2026-10-01, settled\n\n<!-- rafa:fragments rafa-1 -->\n\n- a change\n';
+    const seams = recorded(workspaceTable(`${TAG}\n`));
+
+    const run = await ran(seams.seams, workspaceProject(unreceipted));
+
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toContain(`❌ the ${PLUGIN_DIR}/CHANGELOG.md section for ${PLUGIN_VERSION} carries no`);
+    expect(run.stderr).toContain(`\nUsage: ${RELEASE_TAG_USAGE}`);
+    expect(writes(seams.calls)).toEqual([]);
+  });
+
+  it('keeps a package\'s git refusal exit 1 with its usage beside a root already tagged', async () => {
+    const log = `log --first-parent --format=%H HEAD -- ./${PLUGIN_DIR}/package.json`;
+    const seams = recorded(workspaceTable(`${TAG}\n`, { [log]: refused('fatal: bad revision') }));
 
     const run = await ran(seams.seams, workspaceProject());
 
     expect(run.exitCode).toBe(1);
-    expect(run.stderr).toContain(`❌ ${TAG} already names ${VERSION}, so there is nothing to tag\n`
-      + `❌ ${pluginTag} already names ${PLUGIN_VERSION}, so there is nothing to tag\nNext:\n  rafa release status`);
+    expect(run.stderr).toContain('fatal: bad revision');
     expect(run.stderr).toContain(`\nUsage: ${RELEASE_TAG_USAGE}`);
+    expect(writes(seams.calls)).toEqual([]);
+  });
+
+  it('answers nothing to tag when every unit is tagged: a Tagged line each, no usage, exit 0', async () => {
+    const seams = recorded(workspaceTable(`${TAG}\n${pluginTag}\n`));
+
+    const run = await ran(seams.seams, workspaceProject());
+
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).toContain(`Tagged: ${TAG} already names ${VERSION}, so there is nothing to tag.\n`
+      + `Tagged: ${pluginTag} already names ${PLUGIN_VERSION}, so there is nothing to tag.\nNext:\n  rafa release status`);
+    expect(`${run.stdout}${run.stderr}`).not.toContain('Usage:');
+    expect(`${run.stdout}${run.stderr}`).not.toContain('❌');
+    expect(writes(seams.calls)).toEqual([]);
+  });
+
+  it('gives every unit skipped, nothing written and the status step as nothing in json mode when every unit is tagged', async () => {
+    const seams = recorded(workspaceTable(`${TAG}\n${pluginTag}\n`));
+
+    const run = await ran(seams.seams, workspaceProject(), ['--output=json']);
+    const data = dataOf(run.events) as ReleaseTagResult;
+
+    expect(run.exitCode).toBe(0);
+    expect(data.written).toBeNull();
+    expect(data.followUps).toEqual([]);
+    expect(data.units.map((each) => [each.package, each.decision.kind])).toEqual([[null, 'skipped'], [PLUGIN, 'skipped']]);
+    expect(data.nothing?.next.map((step) => [step.command, step.case, step.skill]))
+      .toEqual([['rafa release status', 'tag-tagged', null]]);
     expect(writes(seams.calls)).toEqual([]);
   });
 
@@ -1118,6 +1212,7 @@ describe('a run over a workspace', () => {
 
     expect(run.exitCode).toBe(0);
     expect(data.written).toBeNull();
+    expect(data.nothing).toBeUndefined();
     expect(data.units.map((each) => [each.package, each.dir, each.decision.kind]))
       .toEqual([[null, null, 'skipped'], [PLUGIN, PLUGIN_DIR, 'ready']]);
     expect(data.units[1]?.inputs.version.path).toBe(`${PLUGIN_DIR}/package.json`);
@@ -1140,7 +1235,7 @@ describe('what the default seams reach', () => {
     });
   }
 
-  it('writes a tag real git then lists, on the commit that is HEAD, and refuses the second time', async () => {
+  it('writes a tag real git then lists, on the commit that is HEAD, and finds nothing to tag the second time', async () => {
     // Arrange: a real repository on main, with one commit and the two release files.
     const repo = plantScratchRepo(scratch());
     writeFileSync(join(repo.repo, 'package.json'), MANIFEST, 'utf8');
@@ -1165,9 +1260,9 @@ describe('what the default seams reach', () => {
     // Act again: the same run over the tag it just wrote.
     const second = await ran({}, project);
 
-    // Assert: refused, and the repository still holds the one tag.
-    expect(second.exitCode).toBe(1);
-    expect(second.stderr).toContain(`${TAG} already names ${VERSION}`);
+    // Assert: nothing to tag, exit 0, and the repository still holds the one tag.
+    expect(second.exitCode).toBe(0);
+    expect(second.stdout).toContain(`Tagged: ${TAG} already names ${VERSION}, so there is nothing to tag.`);
     expect(gitIn(repo.repo, repo.home, ['tag', '--list']).trim()).toBe(TAG);
   });
 
@@ -1347,7 +1442,7 @@ describe('what the default seams reach', () => {
   });
 });
 
-describe('a refusal under hints.skills', () => {
+describe('nothing to tag under hints.skills', () => {
   /** A release project whose `.rafa/config.yaml` holds `text`, every tag already written. */
   function taggedProject(text: string): PlantedProject {
     const project = plantProject(scratch(), text);
@@ -1361,18 +1456,18 @@ describe('a refusal under hints.skills', () => {
 
     const run = await ran(seams.seams, taggedProject('hints:\n  skills: true\n'));
 
-    expect(run.exitCode).toBe(1);
-    expect(run.stderr).toContain('\nNext:\n  rafa release status — ');
-    expect(run.stderr).toContain('\n    skill: rafa-release › tag-tagged\n');
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).toContain('\nNext:\n  rafa release status — ');
+    expect(run.stdout).toContain('\n    skill: rafa-release › tag-tagged\n');
   });
 
   it('prints no skill line with the key unset or false', async () => {
     for (const text of ['', 'hints:\n  skills: false\n']) {
       const run = await ran(recorded(gitTable(DEFAULT_RELEASE_BRANCH, `v0.4.0\n${TAG}\n`)).seams, taggedProject(text));
 
-      expect(run.exitCode).toBe(1);
-      expect(run.stderr).toContain('\nNext:\n  rafa release status — ');
-      expect(run.stderr).not.toContain('skill:');
+      expect(run.exitCode).toBe(0);
+      expect(run.stdout).toContain('\nNext:\n  rafa release status — ');
+      expect(run.stdout).not.toContain('skill:');
     }
   });
 });

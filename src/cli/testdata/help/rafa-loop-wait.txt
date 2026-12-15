@@ -19,10 +19,10 @@ Description:
   minutes and the timeout count time the machine is awake, so a suspended laptop
   never reads as a stuck loop; on macOS the clock keeps counting through sleep,
   so there a long sleep can raise a false `quiet` or an early timeout. A run
-  with no events file, from an older rafa, is noted once, and only `exit`,
-  `quiet` and the timeout can answer for it. Without `--session-id` it waits on
-  the session running on the branch checked out at the project root, or the
-  newest one that ran there. With `--output=json` the reason, the event, the
+  that has not written its events file yet is noted once, and only `exit`,
+  `quiet` and the timeout can answer until it appears. Without `--session-id` it
+  waits on the session running on the branch checked out at the project root, or
+  the newest one that ran there. With `--output=json` the reason, the event, the
   session's state and the minutes are the data of a `wait` event, and of the
   terminal result when it exits 0.
 

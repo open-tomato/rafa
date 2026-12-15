@@ -165,10 +165,12 @@
  * handed over as its control. The `--issue=20` fixture carries no
  * `epic:` label, so the stand-in `gh` is asked nothing more for it.
  */
+import type { PlanEpicReading } from './plan.js';
 import type { CliEvent } from '@open-tomato/rafa/ports';
 import type { GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 import type { EpicContext } from '@open-tomato/rafa-board/board/epic-context';
 import type { ResolvedSpec } from '@open-tomato/rafa-board/board/spec-source';
+import type { BoardTrust } from '@open-tomato/rafa-board/board/trust';
 
 import {
   chmodSync,
@@ -188,8 +190,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
 import { specPath } from '@open-tomato/rafa/board/naming';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
+import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { scratchHomeEnv } from '@open-tomato/rafa/tests/scratch-home-env';
-import { epicContextArgs } from '@open-tomato/rafa-board/board/epic-context';
+import { epicAuthorArgs, epicContextArgs } from '@open-tomato/rafa-board/board/epic-context';
 import { renderUpdateHeading } from '@open-tomato/rafa-board/board/issue-edit-body';
 import { ABSENT, PRESENT, readRefsBlock, writeRefsBlock } from '@open-tomato/rafa-board/refs/stamp';
 import { completeSpecBody } from '@open-tomato/rafa-board/tests/spec-bodies';
@@ -722,22 +725,56 @@ describe('the {EPIC_CONTEXT} slot', () => {
 });
 
 describe('the epic context the command reads', () => {
-  /** A gh answering one epic row to every call, and recording each. */
-  function epicGh(): { gh: GhRunner; calls: (readonly string[])[] } {
+  /** The template comment a planted `.github/ISSUE_TEMPLATE/` file holds, kept by the filter only when read. */
+  const TEMPLATE_COMMENT = '<!-- One line per criterion. -->';
+
+  /** The epic body every case reads: a template comment and a zero-width space in its criteria. */
+  const EPIC_BODY = `## Acceptance criteria\n\n${TEMPLATE_COMMENT}\n- The planner${String.fromCodePoint(0x200b)} sees the epic.\n`;
+
+  /** A gh answering one epic row to every listing, `author` to the author read, and recording each call. */
+  function epicGh(author = 'octocat'): { gh: GhRunner; calls: (readonly string[])[] } {
     const calls: (readonly string[])[] = [];
     const row = {
       number: 244,
       title: 'Epics group issues',
-      body: '## Acceptance criteria\n\n- The planner sees the epic.\n',
+      body: EPIC_BODY,
       state: 'OPEN',
       stateReason: '',
       labels: [{ name: 'type:epic' }, { name: 'epic:auth' }],
     };
     const gh: GhRunner = (args) => {
       calls.push(args);
-      return Promise.resolve({ ok: true, stdout: JSON.stringify([row]), stderr: '' });
+      return Promise.resolve(args[1] === 'view'
+        ? { ok: true, stdout: JSON.stringify({ author: { login: author } }), stderr: '' }
+        : { ok: true, stdout: JSON.stringify([row]), stderr: '' });
     };
     return { gh, calls };
+  }
+
+  /** A trust listing `octocat` and reading every other login as `read`. */
+  const TRUST: BoardTrust = {
+    permissions: (login) => Promise.resolve({ login, permission: 'read', roleName: 'read', detail: '' }),
+    trustedAuthors: ['octocat'],
+    repo: 'github.com/acme/board',
+  };
+
+  /** A project root, with the template file planted in it when `template` is true. */
+  function epicRoot(template: boolean): string {
+    planted += 1;
+    const root = join(tempDir, `epic-${planted}`);
+    mkdirSync(join(root, '.github', 'ISSUE_TEMPLATE'), { recursive: true });
+    if (template) writeFileSync(join(root, '.github', 'ISSUE_TEMPLATE', 'epic.md'), `## Acceptance criteria\n\n${TEMPLATE_COMMENT}\n`);
+    return root;
+  }
+
+  /** What `readPlanEpicContext` reads through beside the spec, over `gh` and `root`, its warnings kept in `warnings`. */
+  function reading(gh: GhRunner, root: string, trust: BoardTrust | null = TRUST, warnings: string[] = []): PlanEpicReading {
+    const output = sinkOutput({
+      warn: (message) => {
+        warnings.push(message);
+      },
+    });
+    return { gh, trust, lists: { own: ['github.com'], wellKnown: [], private: [] }, repoRoot: root, output };
   }
 
   /** A resolved board spec for issue #250 carrying `labels`. */
@@ -756,24 +793,43 @@ describe('the epic context the command reads', () => {
     const { gh, calls } = epicGh();
     const spec: ResolvedSpec = { ...boardSpec([]), kind: 'spec', source: 'spec.md', issue: null, read: null };
 
-    expect(await readPlanEpicContext(spec, gh)).toBe(null);
+    expect(await readPlanEpicContext(spec, reading(gh, epicRoot(false), null))).toBe(null);
     expect(calls).toEqual([]);
   });
 
   it('asks gh nothing for an issue with no epic: label', async () => {
     const { gh, calls } = epicGh();
 
-    expect(await readPlanEpicContext(boardSpec(['type:spec', 'spec:ready']), gh)).toBe(null);
+    expect(await readPlanEpicContext(boardSpec(['type:spec', 'spec:ready']), reading(gh, epicRoot(false)))).toBe(null);
     expect(calls).toEqual([]);
   });
 
-  it('answers the epic the issue\'s epic: label names, after one gh command', async () => {
+  it('answers the epic the issue\'s epic: label names, filtered, after the listing and the author read', async () => {
     const { gh, calls } = epicGh();
 
-    const epic = await readPlanEpicContext(boardSpec(['type:spec', 'epic:auth']), gh);
+    const epic = await readPlanEpicContext(boardSpec(['type:spec', 'epic:auth']), reading(gh, epicRoot(true)));
 
-    expect(epic).toEqual({ number: 244, title: 'Epics group issues', slug: 'auth', criteria: '- The planner sees the epic.' });
-    expect(calls).toEqual([epicContextArgs('auth')]);
+    expect(epic).toEqual({ number: 244, title: 'Epics group issues', slug: 'auth', criteria: `${TEMPLATE_COMMENT}\n- The planner sees the epic.` });
+    expect(calls).toEqual([epicContextArgs('auth'), epicAuthorArgs(244)]);
+  });
+
+  it('control: without the template in the project root, its comment is stripped as hidden text', async () => {
+    const { gh } = epicGh();
+
+    const epic = await readPlanEpicContext(boardSpec(['type:spec', 'epic:auth']), reading(gh, epicRoot(false)));
+
+    // The comment goes and the line break it stood on stays: the filter strips a shape, not its line.
+    expect(epic?.criteria).toBe('\n- The planner sees the epic.');
+  });
+
+  it('leaves out an epic whose author the trust refuses, with one warning', async () => {
+    const { gh } = epicGh('mallory');
+    const warnings: string[] = [];
+
+    expect(await readPlanEpicContext(boardSpec(['type:spec', 'epic:auth']), reading(gh, epicRoot(true), TRUST, warnings))).toBe(null);
+    expect(warnings).toEqual([
+      'epic context: epic #244 was opened by mallory, who has no write access to github.com/acme/board; issue #250 is planned without its epic',
+    ]);
   });
 });
 

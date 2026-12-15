@@ -52,7 +52,7 @@
  * refused, lookup failure refused, allow-list honoured, a planted
  * outsider triage comment ignored and reported" — are measured through
  * this command too: a login the fake has never heard of is a failed
- * lookup rather than `read`, and `board.trustedAuthors` is read off the
+ * lookup rather than `read`, and `trust.authors` is read off the
  * project config this file plants, not handed over as a literal, so the
  * allow-list case measures the actual config wiring
  * (`packages/rafa-pr/src/commands/pr/pr-context.ts`) and not only `board/trust.ts`
@@ -579,11 +579,11 @@ describe('who the stored comment is read from', () => {
       .toEqual(['octocat', FAKE_COMMENT_AUTHOR]);
   });
 
-  it('honours board.trustedAuthors read off the project config, spending no lookup on it', async () => {
+  it('honours trust.authors read off the project config, spending no lookup on it', async () => {
     const fake = plantedFake([RED_41]);
     const head = fake.pull(41)?.headRefOid ?? '';
     fake.update(41, (pull) => ({ ...pull, comments: [plantedTriage('rafa-bot', head)] }));
-    const config = `${GH_CONFIG}board:\n  trustedAuthors: [rafa-bot]\n`;
+    const config = `${GH_CONFIG}trust:\n  authors: [rafa-bot]\n`;
 
     const outcome = await ran(caseSeams(fake).seams, freshProject(config), ['41']);
 
@@ -666,6 +666,22 @@ describe('json mode', () => {
     expect((readings[0]?.['assessment'] as Record<string, unknown>)['triageClass']).toBe('ci-lint');
     expect(readings[0]?.['maxAttempts']).toBe(DEFAULT_MAX_ATTEMPTS);
     expect(String(data['text'])).toContain('ci-lint — not simple');
+  });
+
+  it('hands on a follow-up prompt with an unlisted link held and a zero-width run stripped', async () => {
+    const planted: FakePullRequestSeed = {
+      ...RED_41,
+      title: 'rafa-20: pull\u200B\u200C request commands, see https://evil.example/steal',
+    };
+    const outcome = await overFake([planted], ['41', '--output=json']);
+    const readings = dataOf(outcome.events)['readings'] as readonly Record<string, unknown>[];
+    const prompt = String(readings[0]?.['prompt']);
+
+    expect(prompt).toContain('#41 rafa-20: pull request commands, see'
+      + ' [link held: evil.example is not on the trust.linkHosts list]');
+    expect(prompt).not.toContain('https://evil.example');
+    expect(prompt).not.toMatch(/[\u200B-\u200F]/u);
+    expect(prompt).toContain('# Assessed pull request: act on this triage');
   });
 
   it('carries the selection for a bare line, and writes no report line to stdout beside the events', async () => {

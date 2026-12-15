@@ -52,6 +52,22 @@
  * resolves to the YAML file's value, and every key the YAML file leaves
  * out to the module file's.
  *
+ * ## The project's private file
+ *
+ * Beside its two places the project scope has a third file, its PRIVATE
+ * file `.rafa/config.local.yaml` (`PRIVATE_CONFIG_FILE`), which no
+ * repository tracks: `src/project/gitignore.ts` keeps it ignored under
+ * every `tracking` flag. It holds the settings no tracked file may name,
+ * `trust.linkHosts.private` alone, and {@link loadConfig} hands it to
+ * `resolveConfig` as `privateFile`, ranked over the four files; every
+ * other setting it gives is refused there (`config-keys.ts`). It is read
+ * as {@link readConfigFile} reads the YAML file, with no lookup, no
+ * templates and no duplicate reading: a `templates` key is one of the
+ * settings it refuses. It is read after the four files and judged with
+ * them, so a run with problems in every file still reports the first
+ * file's alone. {@link readProjectScope} does not read it: a script
+ * reading the project's files reads its tracked ones.
+ *
  * ## Reading a scope's file
  *
  * A file's mapping is read through `readConfigDocument` (`config.ts`),
@@ -119,6 +135,12 @@
  *   - `flows` and `steps` in either file of the user scope, naming the
  *     layer and the file: a flow is a project's decision. In the project
  *     scope both are unknown keys until #119 defines them.
+ *   - `trust.linkHosts.private` in either file of the project scope
+ *     above, naming the key and the file: its hosts are read from the
+ *     project's private file and the user scope alone, since a
+ *     project's two files may be tracked (`config-keys.ts`); and any
+ *     other setting in the private file, naming the key and the file.
+ *     `resolveConfig` refuses both, ahead of the command line.
  *   - A module file that imports a module it cannot find, naming the
  *     file, the module and the install. A file whose rafa is installed
  *     globally finds no `@open-tomato/rafa` at run time; `import type`
@@ -238,6 +260,7 @@ import {
   readConfigDocument,
   resolveConfig,
 } from './config.js';
+import { PRIVATE_CONFIG_FILE } from './core-section.js';
 import { writeDangerousPassLines } from './dangerous.js';
 import { activeConfigLoadHook, activeConfigTemplateHook, activeSections, activeSettings } from './section.js';
 import { schemaSectionsOf } from './standard-schema.js';
@@ -330,7 +353,21 @@ const NO_SCOPE: ScopeReadings = Object.freeze({ module: NO_FILE, local: NO_FILE 
  * scope's module files.
  */
 export function readConfigFile(root: string): ConfigFile | null {
-  const path = configFilePath(root);
+  return readYamlAt(configFilePath(root));
+}
+
+/**
+ * Reads the project's private file, `.rafa/config.local.yaml` under
+ * `root`, by {@link readConfigFile}'s rule: null when nothing is at that
+ * path, a {@link ConfigError} for anything there that cannot be read.
+ * See "The project's private file" in the module note.
+ */
+function readPrivateConfigFile(root: string): ConfigFile | null {
+  return readYamlAt(join(root, PRIVATE_CONFIG_FILE));
+}
+
+/** The YAML file at `path`, or null when nothing is there; see {@link readConfigFile}. */
+function readYamlAt(path: string): ConfigFile | null {
   if (!existsSync(path)) return null;
   return parseConfigText(readOrRefuse(path), path);
 }
@@ -695,7 +732,10 @@ export async function readProjectScope(root: string): Promise<ProjectScopeFiles>
  * Each scope's YAML file is its local layer, ranked over its module
  * file key by key: the project's as `local` over its module file as
  * `file`, the user scope's as `userLocal` over its module file as
- * `user`. See "The local layer" in the module note.
+ * `user`. See "The local layer" in the module note. The project's
+ * private file, `.rafa/config.local.yaml`, ranks over all four as
+ * `privateFile` and answers `trust.linkHosts.private` alone; see "The
+ * project's private file" in the module note.
  *
  * The resolved config is handed to the load hook (`activeConfigLoadHook`
  * in `section.ts`) before any warning is printed. The registry,
@@ -736,11 +776,12 @@ export async function loadConfig(
   for (const places of scopesOf(roots)) readings.set(places.layer, await readPlaces(places));
   const user = readings.get('user') ?? NO_SCOPE;
   const project = readings.get('project') ?? NO_SCOPE;
+  const privateFile = readPrivateConfigFile(roots.root);
   const duplicates = duplicateWarnings([user.module, user.local, project.module, project.local]);
   const ranked = [project.local.file, project.module.file, user.local.file, user.module.file];
   const keys = new Set(activeModuleConfigKeys());
   const [local, file, userLocal, userModule] = ranked.map((read) => withoutModuleKeys(read, keys));
-  const resolved = resolveConfig({ cli, local, file, userLocal, user: userModule });
+  const resolved = resolveConfig({ cli, privateFile, local, file, userLocal, user: userModule });
   const loaded: LoadedConfig = {
     ...resolved,
     warnings: [...duplicates, ...resolved.warnings],

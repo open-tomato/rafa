@@ -158,7 +158,7 @@ describe('board.relationships across the layers', () => {
     const file = parseConfigText('board:\n  trustedAuthors: [octocat]\n', PATH);
     const resolved = resolveConfig({ file });
 
-    expect(resolved.config.boardTrustedAuthors).toEqual(['octocat']);
+    expect(resolved.config.trustAuthors).toEqual(['octocat']);
     expect(resolved.config.boardRelationships).toBe('labels');
     expect(resolved.sources.boardRelationships).toBe('default');
   });

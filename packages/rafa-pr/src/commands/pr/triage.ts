@@ -98,14 +98,17 @@
  *
  * The marker comment is a store — its head decides whether the pull
  * request is assessed again, its `attempts` is the resolve counter, and
- * the prompt under it is handed to a session — and on a public
+ * the `<details>` under it holds a prompt a person may copy, and on a public
  * repository anyone at all can write one. So it is read through
  * `./triage-trust.ts`: the newest marker comment whose AUTHOR holds
- * write access, or is listed in `board.trustedAuthors`. One from
+ * write access, or is listed in `trust.authors`. One from
  * anybody else is passed over, reported on the reading
  * ({@link TriageReading.ignored}) and printed by the report, and
  * nothing in it is read. A permission lookup that FAILED is untrusted
  * too; `packages/rafa-board/src/board/trust.ts` holds why.
+ * The follow-up prompt the reading holds then goes through
+ * `./triage-trust.ts`'s `filterFollowUpPrompt`, the read-time filter
+ * over the `trust.linkHosts` lists, before it is printed or handed on.
  *
  * `--resolve` asks the other half of the same question: a pull request
  * whose own author is untrusted is refused with exit code 2 before any
@@ -203,7 +206,7 @@ import { readTriageGuard, triageVerdict } from './triage-guard.js';
 import { readConflictFiles, readFailedLogs, readWorkflowCount } from './triage-read.js';
 import { evidenceOf, renderTriages, workflowCountOf } from './triage-report.js';
 import { resolvePullRequest } from './triage-resolve.js';
-import { ghPermissionsIn, readTrustedTriageComment, repoLabel } from './triage-trust.js';
+import { filterFollowUpPrompt, ghPermissionsIn, readTrustedTriageComment, repoLabel } from './triage-trust.js';
 
 /** The usage line this action's refusals name. */
 const USAGE = PR_USAGE.triage;
@@ -387,6 +390,7 @@ function trustOf(options: AssessOptions, detail: PullRequestDetail): TriageTrust
     permissions: options.permissions,
     trustedAuthors: options.pr.trustedAuthors,
     repo: repoLabel(detail.url, options.pr.reading.remote),
+    linkHosts: options.pr.linkHosts,
   };
 }
 
@@ -508,7 +512,10 @@ async function assessOne(options: AssessOptions): Promise<TriageReading> {
     logs,
     workflows,
     conflict,
-    prompt: buildFollowUpPrompt({ pr: detail, assessment, evidence: logs.chosen?.evidence }),
+    prompt: filterFollowUpPrompt(
+      buildFollowUpPrompt({ pr: detail, assessment, evidence: logs.chosen?.evidence }),
+      options.pr,
+    ).text,
     write: null,
     writeProblem: null,
     attempts: rerun.block?.attempts ?? 0,
@@ -582,6 +589,7 @@ export async function runTriage(context: RafaContext, seams: TriageSeams): Promi
         permissions,
         trustedAuthors: pr.trustedAuthors,
         repo: repoLabel(reading.detail.url, pr.reading.remote),
+        linkHosts: pr.linkHosts,
       },
       pulls: pr.pulls,
       root: pr.project.root,

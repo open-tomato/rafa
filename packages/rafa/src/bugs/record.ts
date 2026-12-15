@@ -36,7 +36,9 @@
  * {@link parseBugRecord} reads `##` and `###` headings, a value in a
  * fence or as text, and a heading inside a fence as text. A fence is
  * three or more backticks or tildes, indented by three spaces at most,
- * closed by a line of the same mark at least as long. `###` and
+ * closed by a line of the same mark at least as long. A fenced value ends
+ * at that line: text below it in the section, such as an `**Updated …:**`
+ * block appended under the last section, is no part of the value. `###` and
  * `_No response_` are what a GitHub issue form writes
  * (`.github/ISSUE_TEMPLATE/bug.yml`).
  *
@@ -44,7 +46,8 @@
  * first heading is the description when no `What` section holds one, and
  * {@link otherSections} answers the rest for the caller to file after
  * the record's own sections: that text beside a `What` section, a
- * section that is no field, and the second section under one heading.
+ * section that is no field, the second section under one heading, and
+ * the text below a field's closing fence.
  *
  * ## The check
  *
@@ -233,14 +236,28 @@ function trimmedLines(lines: readonly string[]): readonly string[] {
   return lines.slice(start, lines.length - fromEnd);
 }
 
-/** A section's value: what its fence holds, or its text; null for none. */
-function valueOf(lines: readonly string[]): string | null {
+/**
+ * A section's lines split at its value: what its fence holds, or its
+ * text, and the lines after the fence's closing line. A fence ends at
+ * its first closing line, so text written below it, such as an update
+ * appended under the last section, is never part of the value. A fence
+ * left open, or a section that opens with no fence, is read as text,
+ * whole, with nothing after it.
+ */
+function splitAtValue(lines: readonly string[]): { readonly inner: readonly string[]; readonly after: readonly string[] } {
   const kept = trimmedLines(lines);
   const fence = FENCE_OPEN.exec(kept[0] ?? '')?.[1];
-  const inner = fence !== undefined && kept.length > 1 && closesFence(fence, kept.at(-1) ?? '')
-    ? kept.slice(1, -1)
-    : kept;
-  const text = inner.join('\n').trim();
+  const close = fence === undefined
+    ? -1
+    : kept.findIndex((line, index) => index > 0 && closesFence(fence, line));
+  return close === -1
+    ? { inner: kept, after: [] }
+    : { inner: kept.slice(1, close), after: trimmedLines(kept.slice(close + 1)) };
+}
+
+/** A section's value: what its fence holds, or its text; null for none. See {@link splitAtValue}. */
+function valueOf(lines: readonly string[]): string | null {
+  const text = splitAtValue(lines).inner.join('\n').trim();
   return text === '' || text === NO_RESPONSE
     ? null
     : text;
@@ -254,24 +271,38 @@ function fieldOf(heading: string): BugFieldSpec | undefined {
 /**
  * A body sorted into what the record reads and what it does not: the
  * text ahead of the first heading, the first section under each field's
- * heading, and every other section, a field's heading used a second time
- * among them, in the order read.
+ * heading, and what the record leaves, as written and in the order read:
+ * every other section, a field's heading used a second time among them,
+ * and the text below a field's closing fence.
  */
 interface SortedBody {
   readonly lead: string;
   readonly fields: ReadonlyMap<keyof BugRecord, Section>;
-  readonly others: readonly Section[];
+  readonly others: readonly string[];
+}
+
+/** A section as written: its heading, a blank line, then its lines without the blank ones closing it. */
+function writtenSection(section: Section): string {
+  const kept = trimmedLines(section.lines);
+  return kept.length === 0
+    ? section.written
+    : [section.written, '', ...kept].join('\n');
 }
 
 /** `body`, sorted; see {@link SortedBody}. */
 function sortedBody(body: string): SortedBody {
   const { lead, sections } = sectionsOf(body);
   const fields = new Map<keyof BugRecord, Section>();
-  const others: Section[] = [];
+  const others: string[] = [];
   for (const section of sections) {
     const field = fieldOf(section.heading);
-    if (field === undefined || fields.has(field.key)) others.push(section);
-    else fields.set(field.key, section);
+    if (field === undefined || fields.has(field.key)) {
+      others.push(writtenSection(section));
+      continue;
+    }
+    fields.set(field.key, section);
+    const { after } = splitAtValue(section.lines);
+    if (after.length > 0) others.push(after.join('\n'));
   }
   return { lead: trimmedLines(lead).join('\n'), fields, others };
 }
@@ -303,27 +334,20 @@ export function parseBugRecord(body: string): BugRecord {
     : read;
 }
 
-/** A section as written: its heading, a blank line, then its lines without the blank ones closing it. */
-function writtenSection(section: Section): string {
-  const kept = trimmedLines(section.lines);
-  return kept.length === 0
-    ? section.written
-    : [section.written, '', ...kept].join('\n');
-}
-
 /**
  * What `body` holds that {@link parseBugRecord} does not read, as
  * written and in order; `''` for nothing. That is the text ahead of the
  * first heading when a `What` section took its place as the description,
- * every section whose heading names no field, and a section under a
- * field's heading used a second time.
+ * every section whose heading names no field, a section under a field's
+ * heading used a second time, and the text below a field's closing fence,
+ * such as an update appended under the last section.
  */
 export function otherSections(body: string): string {
   const sorted = sortedBody(body);
   const lead = sorted.lead !== '' && fieldValue(sorted, 'what') !== null
     ? [sorted.lead]
     : [];
-  const kept = [...lead, ...sorted.others.map(writtenSection)];
+  const kept = [...lead, ...sorted.others];
   return kept.length === 0
     ? ''
     : `${kept.join('\n\n')}\n`;

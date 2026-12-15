@@ -58,6 +58,12 @@
  * `applyTracking`; a notice line dropped; the digest directory not
  * created; and the scope directory spelled `.ralph`. The prefix match
  * first survived, and the whole-line case was written for it.
+ *
+ * Four more were driven the same way for the common entries, each
+ * reddening at least one case: the entries written on every write and
+ * not the first only, `!.env.example` taken as covered under an
+ * appended `.env.*`, the slashless directory spelling not taken as
+ * covering, and the added lines not printed.
  */
 import type { TrackingFlags } from './gitignore.js';
 import type { Output } from '@open-tomato/rafa/ports';
@@ -86,9 +92,12 @@ import {
   applyTracking,
   BLOCK_BEGIN,
   BLOCK_END,
+  COMMON_ENTRIES,
+  commonEntriesNotice,
   exposureNotice,
   GITIGNORE_FILE,
   GitignoreError,
+  missingCommonEntries,
   noticeTrackingChange,
   TRACKING_DIGEST_FILE,
   trackingDigest,
@@ -232,6 +241,12 @@ function ageFile(file: string): number {
   return statSync(file).mtimeMs;
 }
 
+/** The common entries, spelled literally, in the order they are written. */
+const COMMON = ['.env', '.env.*', '!.env.example', 'node_modules/', 'dist/'];
+
+/** The common entries as a first write appends them, LF-terminated. */
+const COMMON_TEXT = COMMON.map((line) => `${line}\n`).join('');
+
 /** A print seam recording each message. */
 function recorder(): { readonly messages: string[]; readonly print: (message: string) => void } {
   const messages: string[] = [];
@@ -244,6 +259,7 @@ describe('constants', () => {
     expect(BLOCK_END).toBe(END);
     expect(GITIGNORE_FILE).toBe('.gitignore');
     expect(TRACKING_DIGEST_FILE).toBe(join('.rafa', 'tracking.digest'));
+    expect(COMMON_ENTRIES).toEqual(COMMON);
   });
 });
 
@@ -263,8 +279,16 @@ describe('trackingEntry', () => {
     ]);
   });
 
-  it('keeps the private triage directory, the digest, the position, the hop record and the cache ignored under all, whatever the other flags say', () => {
-    const all = ['!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/hop.json', '.rafa/cache/'];
+  it('keeps the private triage directory, the digest, the position, the hop record, the cache and the private config file ignored under all, whatever the other flags say', () => {
+    const all = [
+      '!/.rafa/',
+      '.rafa/triage/private/',
+      '.rafa/tracking.digest',
+      '.rafa/position.json',
+      '.rafa/hop.json',
+      '.rafa/cache/',
+      '.rafa/config.local.yaml',
+    ];
     expect(trackingEntry(flagsOf({ trackingAll: true }))).toEqual(all);
     expect(trackingEntry({ trackingSpecs: true, trackingPlans: true, trackingAll: true })).toEqual(all);
   });
@@ -301,12 +325,31 @@ describe('withTrackingBlock', () => {
   it('finds CRLF markers and writes the block with CRLF', () => {
     const text = `dist\r\n${BEGIN}\r\n.rafa/\r\n${END}\r\nout\r\n`;
     const next = withTrackingBlock(text, flagsOf({ trackingAll: true }));
-    const lines = [BEGIN, '!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/hop.json', '.rafa/cache/', END];
+    const lines = [
+      BEGIN,
+      '!/.rafa/',
+      '.rafa/triage/private/',
+      '.rafa/tracking.digest',
+      '.rafa/position.json',
+      '.rafa/hop.json',
+      '.rafa/cache/',
+      '.rafa/config.local.yaml',
+      END,
+    ];
     expect(next).toBe(`dist\r\n${lines.join('\r\n')}\r\nout\r\n`);
   });
 
-  it('rewrites an all block written without the position, the hop or the cache line, as it would one without the digest line', () => {
-    const current = blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/hop.json', '.rafa/cache/');
+  it('rewrites an all block written without the position, the hop, the cache or the private config line, as it would one without the digest line', () => {
+    const current = blockOf(
+      '!/.rafa/',
+      '.rafa/triage/private/',
+      '.rafa/tracking.digest',
+      '.rafa/position.json',
+      '.rafa/hop.json',
+      '.rafa/cache/',
+      '.rafa/config.local.yaml',
+    );
+    const noPrivate = `dist\n${blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/hop.json', '.rafa/cache/')}out\n`;
     const noCache = `dist\n${blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json')}out\n`;
     const noHop = `dist\n${blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/cache/')}out\n`;
     const noPosition = `dist\n${blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest')}out\n`;
@@ -316,6 +359,7 @@ describe('withTrackingBlock', () => {
     expect(withTrackingBlock(noDigest, all)).toBe(`dist\n${current}out\n`);
     expect(withTrackingBlock(noHop, all)).toBe(`dist\n${current}out\n`);
     expect(withTrackingBlock(noCache, all)).toBe(`dist\n${current}out\n`);
+    expect(withTrackingBlock(noPrivate, all)).toBe(`dist\n${current}out\n`);
   });
 
   it('appends with CRLF to a CRLF file holding no block', () => {
@@ -349,17 +393,17 @@ describe('writeTrackingGitignore', () => {
     const root = freshDir();
     const file = join(root, '.gitignore');
 
-    expect(writeTrackingGitignore(root, flagsOf())).toEqual({ file, change: 'created' });
-    expect(readFileSync(file, 'utf8')).toBe(blockOf('.rafa/'));
+    expect(writeTrackingGitignore(root, flagsOf())).toEqual({ file, change: 'created', added: COMMON });
+    expect(readFileSync(file, 'utf8')).toBe(`${blockOf('.rafa/')}\n${COMMON_TEXT}`);
 
     const aged = ageFile(file);
-    expect(writeTrackingGitignore(root, flagsOf())).toEqual({ file, change: 'unchanged' });
+    expect(writeTrackingGitignore(root, flagsOf())).toEqual({ file, change: 'unchanged', added: [] });
     expect(statSync(file).mtimeMs).toBe(aged);
-    expect(readFileSync(file, 'utf8')).toBe(blockOf('.rafa/'));
+    expect(readFileSync(file, 'utf8')).toBe(`${blockOf('.rafa/')}\n${COMMON_TEXT}`);
 
-    expect(writeTrackingGitignore(root, flagsOf({ trackingSpecs: true }))).toEqual({ file, change: 'updated' });
+    expect(writeTrackingGitignore(root, flagsOf({ trackingSpecs: true }))).toEqual({ file, change: 'updated', added: [] });
     expect(statSync(file).mtimeMs).not.toBe(aged);
-    expect(readFileSync(file, 'utf8')).toBe(blockOf('!/.rafa/', '.rafa/*', '!.rafa/specs/'));
+    expect(readFileSync(file, 'utf8')).toBe(`${blockOf('!/.rafa/', '.rafa/*', '!.rafa/specs/')}\n${COMMON_TEXT}`);
   });
 
   it('updates an all block on disk that lacks the position line, which git then ignores', () => {
@@ -368,7 +412,7 @@ describe('writeTrackingGitignore', () => {
     plantFile(file, blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest'));
     expect(isIgnored(repo, '.rafa/position.json')).toBe(false);
 
-    expect(writeTrackingGitignore(repo, flagsOf({ trackingAll: true }))).toEqual({ file, change: 'updated' });
+    expect(writeTrackingGitignore(repo, flagsOf({ trackingAll: true }))).toEqual({ file, change: 'updated', added: [] });
     expect(isIgnored(repo, '.rafa/position.json')).toBe(true);
     expect(isIgnored(repo, '.rafa/tracking.digest')).toBe(true);
   });
@@ -379,16 +423,32 @@ describe('writeTrackingGitignore', () => {
     plantFile(file, blockOf('!/.rafa/', '.rafa/triage/private/', '.rafa/tracking.digest', '.rafa/position.json', '.rafa/cache/'));
     expect(isIgnored(repo, '.rafa/hop.json')).toBe(false);
 
-    expect(writeTrackingGitignore(repo, flagsOf({ trackingAll: true }))).toEqual({ file, change: 'updated' });
+    expect(writeTrackingGitignore(repo, flagsOf({ trackingAll: true }))).toEqual({ file, change: 'updated', added: [] });
     expect(isIgnored(repo, '.rafa/hop.json')).toBe(true);
     expect(isIgnored(repo, '.rafa/position.json')).toBe(true);
+  });
+
+  it('keeps the private config file ignored under every flag, beside the config file that all tracks', () => {
+    const repo = freshRepo();
+    plantFile(join(repo, '.rafa', 'config.yaml'));
+    plantFile(join(repo, '.rafa', 'config.local.yaml'));
+    const shapes = [flagsOf(), flagsOf({ trackingSpecs: true }), flagsOf({ trackingPlans: true }), flagsOf({ trackingAll: true })];
+
+    const readings = shapes.map((flags) => {
+      writeTrackingGitignore(repo, flags);
+      return [isIgnored(repo, '.rafa/config.local.yaml'), isIgnored(repo, '.rafa/config.yaml')];
+    });
+
+    expect(readings).toEqual([[true, true], [true, true], [true, true], [true, false]]);
   });
 
   it('keeps the operator lines of an existing file', () => {
     const root = freshDir();
     plantFile(join(root, '.gitignore'), 'node_modules\n');
     expect(writeTrackingGitignore(root, flagsOf()).change).toBe('updated');
-    expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe(`node_modules\n\n${blockOf('.rafa/')}`);
+    expect(readFileSync(join(root, '.gitignore'), 'utf8')).toBe(
+      `node_modules\n\n${blockOf('.rafa/')}\n.env\n.env.*\n!.env.example\ndist/\n`,
+    );
   });
 
   it('refuses a relative root, a root that is not there and a .gitignore it cannot read', () => {
@@ -413,6 +473,131 @@ describe('writeTrackingGitignore', () => {
     expect(caught).toBeInstanceOf(GitignoreError);
     expect((caught as Error).message).toStartWith(`rafa gitignore: ${join(root, '.gitignore')} cannot be read (EISDIR`);
     expect((caught as Error).cause).toBeInstanceOf(Error);
+  });
+});
+
+describe('the common entries', () => {
+  it('never removes a project line, on the first write or on a rewrite of the block', () => {
+    const root = freshDir();
+    const file = join(root, '.gitignore');
+    const own = '# build output\nbuild/\ncoverage\n*.log\n';
+    plantFile(file, own);
+
+    writeTrackingGitignore(root, flagsOf());
+    writeTrackingGitignore(root, flagsOf({ trackingPlans: true }));
+
+    expect(readFileSync(file, 'utf8')).toBe(`${own}\n${blockOf('!/.rafa/', '.rafa/*', '!.rafa/plans/')}\n${COMMON_TEXT}`);
+  });
+
+  it('never writes a line the file already holds, its slashless directory spelling and a CRLF line included', () => {
+    const root = freshDir();
+    const file = join(root, '.gitignore');
+    plantFile(file, '.env\r\nnode_modules\r\ndist/  \r\n');
+
+    const write = writeTrackingGitignore(root, flagsOf());
+
+    expect(write.added).toEqual(['.env.*', '!.env.example']);
+    const text = readFileSync(file, 'utf8');
+    const block = blockOf('.rafa/').replaceAll('\n', '\r\n');
+    expect(text).toBe(`.env\r\nnode_modules\r\ndist/  \r\n\r\n${block}\r\n.env.*\r\n!.env.example\r\n`);
+    for (const line of ['.env', '.env.*', '!.env.example']) {
+      expect(text.split('\r\n').filter((held) => held === line)).toHaveLength(1);
+    }
+  });
+
+  it('adds nothing to a file every entry is already in, and the block alone', () => {
+    const root = freshDir();
+    const file = join(root, '.gitignore');
+    plantFile(file, COMMON_TEXT);
+
+    expect(writeTrackingGitignore(root, flagsOf()).added).toEqual([]);
+    expect(readFileSync(file, 'utf8')).toBe(`${COMMON_TEXT}\n${blockOf('.rafa/')}`);
+  });
+
+  it('takes another spelling of an entry as not covering it', () => {
+    expect(missingCommonEntries('/dist/\n.env*\nnode_modules/foo\n')).toEqual(COMMON);
+    expect(missingCommonEntries('  .env\n')).toEqual(COMMON);
+    expect(missingCommonEntries(null)).toEqual(COMMON);
+  });
+
+  it('puts back no entry the project deleted once the file holds the block, on a second applyTracking', () => {
+    const repo = freshRepo();
+    const file = join(repo, '.gitignore');
+    const { messages, print } = recorder();
+    applyTracking(repo, flagsOf(), print);
+    const first = readFileSync(file, 'utf8');
+    const kept = first.replace('dist/\n', '').replace('.env.*\n', '');
+    writeFileSync(file, kept);
+    plantFile(join(repo, 'dist', 'x.js'));
+    const aged = ageFile(file);
+
+    const again = applyTracking(repo, flagsOf(), print);
+    expect(statSync(file).mtimeMs).toBe(aged);
+    const rewritten = applyTracking(repo, flagsOf({ trackingSpecs: true }), print);
+
+    expect(first).toBe(`${blockOf('.rafa/')}\n${COMMON_TEXT}`);
+    expect(again.gitignore).toEqual({ file, change: 'unchanged', added: [] });
+    expect(rewritten.gitignore).toEqual({ file, change: 'updated', added: [] });
+    expect(readFileSync(file, 'utf8')).toBe(kept.replace('.rafa/\n', '!/.rafa/\n.rafa/*\n!.rafa/specs/\n'));
+    expect(messages).toEqual([commonEntriesNotice(file, COMMON)]);
+    expect(isIgnored(repo, 'dist/x.js')).toBe(false);
+  });
+
+  it('leaves .env.example unignored, even under a !.env.example the file held above the appended .env.*', () => {
+    const fresh = freshRepo();
+    const held = freshRepo();
+    const control = freshRepo();
+    plantFile(join(held, '.gitignore'), '!.env.example\n');
+    plantFile(join(control, '.gitignore'), '!.env.example\n.env.*\nnode_modules/\n');
+    for (const repo of [fresh, held, control]) {
+      for (const path of ['.env', '.env.local', '.env.example']) plantFile(join(repo, path));
+    }
+
+    writeTrackingGitignore(fresh, flagsOf());
+    const heldWrite = writeTrackingGitignore(held, flagsOf());
+
+    expect(isIgnored(control, '.env.example')).toBe(true);
+    expectControls(control);
+    expect(heldWrite.added).toEqual(COMMON);
+    for (const repo of [fresh, held]) {
+      expect(['.env', '.env.local', '.env.example'].map((path) => isIgnored(repo, path))).toEqual([true, true, false]);
+      expectControls(repo);
+    }
+  });
+
+  it('gives a bare .gitignore all five entries after the block, printing each through the warning sink', () => {
+    const repo = freshRepo();
+    const file = join(repo, '.gitignore');
+    plantFile(file);
+    for (const path of ['.env', '.env.local', '.env.example', 'dist/x.js']) plantFile(join(repo, path));
+    const { messages, print } = recorder();
+
+    const applied = applyTracking(repo, flagsOf(), print);
+
+    expect(applied.gitignore).toEqual({ file, change: 'updated', added: COMMON });
+    expect(readFileSync(file, 'utf8')).toBe(`${blockOf('.rafa/')}\n${COMMON_TEXT}`);
+    expect(messages).toEqual([[
+      `${file} did not hold these common entries for secrets and build output, so rafa added them after its block:`,
+      '  .env',
+      '  .env.*',
+      '  !.env.example',
+      '  node_modules/',
+      '  dist/',
+      'rafa adds them once: delete a line to track what it ignores, and no later rafa init puts it back.',
+    ].join('\n')]);
+    expect(stageable(repo)).toEqual(['.env.example', '.gitignore', 'zz-control.txt']);
+  });
+
+  it('prints the notice through the active output warn when no print is given', () => {
+    const root = freshDir();
+    const lines: string[] = [];
+    setActiveOutput(createTextOutput({ verbosity: 0, stream: { write: (chunk: string) => lines.push(chunk) } }));
+    try {
+      applyTracking(root, flagsOf());
+    } finally {
+      setActiveOutput(null);
+    }
+    expect(lines.join('')).toBe(`warn: ${commonEntriesNotice(join(root, '.gitignore'), COMMON)}\n`);
   });
 });
 
@@ -626,7 +811,7 @@ describe('applyTracking', () => {
     expect(first.notice.printed).toBe(true);
     expect(isIgnored(repo, '.rafa/specs/s.md')).toBe(false);
     expect(isIgnored(repo, '.rafa/tracking.digest')).toBe(true);
-    expect(isIgnored(repo, 'node_modules/m.js')).toBe(false);
+    expect(isIgnored(repo, 'zz-control.txt')).toBe(false);
 
     const gitignore = join(repo, '.gitignore');
     const digest = join(repo, '.rafa', 'tracking.digest');
@@ -636,7 +821,7 @@ describe('applyTracking', () => {
     const second = applyTracking(repo, all, print);
     expect(second.gitignore.change).toBe('unchanged');
     expect(second.notice).toEqual({ digestFile: digest, changed: false, printed: false });
-    expect(messages).toHaveLength(1);
+    expect(messages).toEqual([commonEntriesNotice(gitignore, COMMON), exposureNotice(repo)]);
     expect([readFileSync(gitignore, 'utf8'), readFileSync(digest, 'utf8')]).toEqual(texts);
     expect([statSync(gitignore).mtimeMs, statSync(digest).mtimeMs]).toEqual(times);
   });

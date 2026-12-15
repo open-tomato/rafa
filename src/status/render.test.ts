@@ -30,6 +30,8 @@ function claimRow(fields: Partial<ClaimRow> = {}): ClaimRow {
     owner: 'store-a',
     handingTo: null,
     releasedBy: null,
+    mine: false,
+    handingToMine: false,
     stage: ['rafa:in-development'],
     state: 'held',
     tipCommittedAt: '2026-09-24T08:00:00.000Z',
@@ -362,6 +364,22 @@ describe('statusData', () => {
     expect(Object.keys(data.claims)).toEqual(['read', 'claims', 'notes']);
   });
 
+  it('carries mine and handingToMine on each claim row, true and false as the reading holds them', () => {
+    const rows = [
+      claimRow({ mine: true }),
+      claimRow({ issue: 7, owner: 'store-b', handingTo: 'store-a', handingToMine: true }),
+      claimRow({ issue: 8, owner: 'store-b' }),
+    ];
+
+    const data = statusData({ ...allRead(), claims: { read: true, claims: rows, notes: [] } });
+
+    const claims = data.claims.read
+      ? data.claims.claims
+      : [];
+    expect(claims.map((row) => [row.issue, row.mine, row.handingToMine])).toEqual([[101, true, false], [7, false, true], [8, false, false]]);
+    expect(JSON.parse(JSON.stringify(data)).claims.claims[0].mine).toBe(true);
+  });
+
   it('is a copy: changing the data leaves the reading as it was', () => {
     const sections = allRead();
 
@@ -401,6 +419,25 @@ describe('the claims lines', () => {
       '  #9 `feat/rafa-9-c`: released by store store-c, no stage label, free to claim (idle 2h)',
       '  #10 `feat/rafa-10-d`: owned by store store-a, handing over to store store-d, stage labels not read, not stale (idle 2h)',
     ]);
+  });
+
+  it('marks the owner with (this store) only when the row says it is mine, where another store\'s owner is unmarked', () => {
+    expect(claimLine(claimRow({ mine: true })))
+      .toBe('#101 `feat/rafa-101-rafa-status`: owned by store store-a (this store), rafa:in-development, not stale (idle 2h)');
+    expect(claimLine(claimRow({ owner: 'store-b' })))
+      .toBe('#101 `feat/rafa-101-rafa-status`: owned by store store-b, rafa:in-development, not stale (idle 2h)');
+  });
+
+  it('marks the store a handover is offered to, or the owner handing it over, by which of the two is mine', () => {
+    expect(claimLine(claimRow({ owner: 'store-b', handingTo: 'store-a', handingToMine: true })))
+      .toContain(': owned by store store-b, handing over to store store-a (this store), ');
+    expect(claimLine(claimRow({ handingTo: 'store-d', mine: true })))
+      .toContain(': owned by store store-a (this store), handing over to store store-d, ');
+  });
+
+  it('never marks a released claim, whose row is never mine', () => {
+    expect(claimLine(claimRow({ owner: null, releasedBy: 'store-a', state: 'released' })))
+      .toBe('#101 `feat/rafa-101-rafa-status`: released by store store-a, rafa:in-development, free to claim (idle 2h)');
   });
 
   it('names both stage labels on an issue a failed swap left carrying both', () => {

@@ -4,7 +4,8 @@ case: tag-tagged
 
 # tag-tagged
 
-Key: `tagged`, a `rafa release tag` refusal reason.
+Key: `tagged`, the reason `rafa release tag` gives when a tag already names
+the unit's version. The unit is skipped, not refused.
 
 ## What it means
 
@@ -15,8 +16,8 @@ root tag does not hold a package's.
 
 ## The check
 
-`git tag --list` shows the tags the repository holds. The one the refusal
-names is the one that stops the unit.
+`git tag --list` shows the tags the repository holds. The one the skip
+names is the one that holds the unit back.
 
 ## The step that clears it
 
@@ -24,5 +25,7 @@ names is the one that stops the unit.
 into the next version through `rafa release settle`, so there is nothing to
 tag until then.
 
-A run refuses with this reason only when every unit is skipped. A unit that
-is tagged beside an untagged one is skipped, and the untagged one is tagged.
+A unit that is tagged beside an untagged one is skipped, and the untagged
+one is tagged. When every unit is skipped the run does not refuse: it
+prints a `Tagged:` line per unit, then this step, and exits 0 with no usage
+line.

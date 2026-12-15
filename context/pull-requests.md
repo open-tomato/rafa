@@ -10,10 +10,12 @@ Ten actions read and control pull requests:
 
 - `pr current` — one line: `#n`, title, state, checks verdict, URL (URL
   alone when that is all `gh` answers)
-- `pr show [<n>]` — details: title, author, branch → base, mergeable, the
-  issues it closes (an issue the provider links that the body does not name,
-  and one the body names by keyword that the provider does not link, are
-  marked), each check with its state and link, last triage comment
+- `pr show [<n>] [--comments [--show-held]]` — details: title, author,
+  branch → base, mergeable, the issues it closes (an issue the provider links
+  that the body does not name, and one the body names by keyword that the
+  provider does not link, are marked), each check with its state and link,
+  last triage comment, and under `--comments` the comments and then the
+  reviews through the comment gate (the TENTH trust reader below)
 - `pr view [<n>]` — open it in the browser
 - `pr list` — open PRs: `#n`, title, branch, age, checks verdict, mergeable, and
   where the release is on the forecast its body carries, marked `(base moved)`
@@ -540,9 +542,9 @@ changelog) or the push is rejected.
 ### Trust
 
 Text from the board ends up in an agent's prompt, so its source must be someone
-allowed to change the repo. EIGHT routes ask the question. Two are
+allowed to change the repo. TEN routes ask the question. Two are
 `packages/rafa-pr/src/commands/pr/triage-trust.ts`'s: the triage marker
-comment's author, and the pull request's author for `pr triage --resolve`. Four
+comment's author, and the pull request's author for `pr triage --resolve`. Three
 are `requireTrustedBoardAuthor`'s — the board entry point in
 `packages/rafa-board/src/board/trust.ts`, over a `BoardTrust` of the lookup, the
 allow-list and the repo label. Two of those are `plan create`'s:
@@ -558,7 +560,8 @@ is `SpecIssue.author`, which `packages/rafa-board/src/board/issue.ts`'s
 `ISSUE_VIEW_FIELDS` fetches.
 
 **Every body a `plan create` run reads is checked**: the issue `--issue=<n>`
-names, the roadmap a `--next` walk reads, and the line that walk picks. The
+names, the roadmap a `--next` walk reads, the line that walk picks, and the
+epic the spec belongs to (the NINTH route, below). The
 roadmap runs check 0 alone — it carries no `spec:ready` label and fills no
 template, and what a planted line in it takes is the ORDER, not a prompt.
 Its refusal is the shared sentence, so it names the roadmap as `issue #<n>`
@@ -577,11 +580,13 @@ through the gate's warnings and left alone, and the gaps go in a comment
 posted beside them. The trust is the one check 0 already built, carried on
 `GateIssue` beside the number and the board.
 
-The SEVENTH is `rafa issue edit <n>` (`packages/rafa-board/src/commands/issue/issue-tracker.ts`),
-which amends the issue body in place. It gates on two ownership checks
-through `requireTrustedBoardAuthor`: who edits (the login `gh api user`
-answers) and whose issue (the issue's author). A lookup that fails refuses
-as `ownership-unknown`, exit 2, before the issue is written.
+The SEVENTH is `rafa issue edit <n>` (`packages/rafa-board/src/commands/issue/edit-run.ts`),
+which amends the issue body in place. It gates on two ownership checks over
+the one rule: who edits (the login `gh api user` answers, read through
+`readEditorTrust`) and whose issue (the issue's author, read through
+`readBoardTrust`). Each refuses in its own sentence, and it does not go
+through `requireTrustedBoardAuthor`. A lookup that fails refuses as
+`ownership-unknown`, exit 2, before the issue is written.
 
 The EIGHTH is `rafa bug recheck` (`src/commands/bug/recheck.ts`), which
 runs the test a bug's `Rerun` section names. It IGNORES rather than
@@ -593,6 +598,70 @@ author the tracker does not name is `skipped` with no lookup. No board text
 reaches a prompt or a shell through it: the `Rerun` value is parsed, never
 passed on, and the argv is built here. Nothing is spawned for either, and
 the exit code stays 0.
+
+The NINTH is the epic context `plan create` hands the planner
+(`packages/rafa-board/src/board/epic-context.ts`'s `readEpicContext`, through
+`src/plan.ts`), and it IGNORES rather than refuses. Once an epic is found, in
+either relationships mode, its author is read with one
+`gh issue view <epic> --json author` and weighed with `readBoardTrust` over the
+trust the spec issue's check 0 was read through, carried on the resolution's
+gate issue, so a login both share spends one lookup. An untrusted author, or a
+read that names none, is one `epic context:` warning, and the spec is planned
+without its epic: neither the epic's title nor its criteria reach the prompt.
+
+The TENTH is the comment gate (`packages/rafa-board/src/board/comment-gate.ts`'s
+`gateBoardComments`), built for `rafa issue show --comments` and
+`rafa pr show --comments`, and both call it
+(`packages/rafa-board/src/commands/issue/show.ts`,
+`packages/rafa-pr/src/commands/pr/show.ts`; `pr show`'s triage section keeps
+its own read). It HOLDS rather than
+refuses: each comment `board-comments.ts` read is shown, its text filtered,
+only when it is not minimized and `readBoardTrust` passes its author, once per
+login. Every other comment is one stub line, `comment by <login> (not trusted,
+<n> chars): held` or `comment by <login> (minimized: <reason>, <n> chars):
+held`. A minimized comment spends no lookup, a deleted author (`ghost`) gets
+none, and a lookup that fails or rejects is a stub, never a pass. Under
+`--show-held` a held comment's raw text follows its stub with every line
+prefixed `> `, for a person. `pr show --comments` also reads the pull
+request's reviews (`board-comments.ts`'s `readBoardReviews`, one more
+`gh api graphql` over `pullRequest(number:)`, since `issueOrPullRequest`
+comments answer none) and gates them in the same call, so a login that
+wrote both is looked up once. They print as their own `reviews` section
+after the comments, each line opening `review by <login>`, a shown one's
+header naming its state; json mode carries `reviews` and `reviewsProblem`.
+A review's own body is read; the inline comments on a diff line are not.
+
+**The read-time filter runs after the gate, in the same place.** A trusted
+author is only a trusted writer, so a reader that hands board text to an agent
+then runs `filterBoardText` (`packages/rafa-board/src/board/board-text.ts`) on
+that text: hidden shapes stripped, every link to a host on no `trust.linkHosts`
+list held. Its callers so far are five, two of them `plan create`'s.
+`plan-spec.ts`'s `filterSpecIssue` filters the spec body `inspectSpecIssue` has
+passed before the snapshot is written, so the planning prompt and every later
+session read the filtered copy; the leak and completeness checks read the raw
+body, and `ResolvedSpec.read` keeps the issue as read. The completeness check
+already refuses every HTML comment but a `rafa:` marker, so this caller reads no
+issue template. `epic-context.ts` filters a trusted epic's title and criteria,
+with the project's `.github/ISSUE_TEMPLATE/` comments kept.
+`inspectRoadmapIssue` has no filter: no text of the roadmap reaches the prompt,
+and its lines are parsed raw for the order. The lists are `trust.linkHosts` as
+the config resolved them; a caller that hands none to `resolvePlanSpec` gets the
+core defaults, never an unfiltered body. The third is `pr triage`'s:
+`packages/rafa-pr/src/commands/pr/triage-trust.ts`'s `filterFollowUpPrompt`
+filters the follow-up prompt a session is handed, once the marker comment was
+read through the gate: the prompt on the triage reading, and the one a stopped
+`--resolve` prints. It reads `trust.linkHosts` off `PrContext.linkHosts`, the
+core defaults when a `TriageTrust` carries none, and the `rafa:triage` block is
+still parsed raw. The fourth is `rafa issue show`
+(`packages/rafa-board/src/commands/issue/show.ts`), which filters the body it
+prints, in both modes, over the lists of the config its tracker chain was
+resolved from and the project's issue templates. The tracker port carries no
+author, so no gate runs before it: every body is filtered. A report that is not
+empty is one `Held:` line after the label lines, and json mode carries it as
+`IssueShowResult.held`. The fifth is the comment gate (the TENTH route), on the
+text of each comment it shows, after its author's reading; the report travels
+on the entry as `held`. A held comment is never filtered: its stub prints none
+of the text, and `--show-held` quotes it raw, for a person.
 
 One more reader calls `readAuthorTrust` and is no route, since it reads
 no board text: the Providers reading of `rafa doctor --deep`
@@ -608,9 +677,10 @@ first issue a run reads, so `--spec=<file>` spends no `git` for it.
 
 The issue's AUTHOR must hold `admin`, `maintain` or `write` on the
 repository (`gh api repos/{owner}/{repo}/collaborators/{login}/permission`),
-or be listed in `board.trustedAuthors` in config. GitHub lets only the
+or be listed in `trust.authors` in config. GitHub lets only the
 author and write-holders edit an issue body, so a trusted author means a
-trusted body; comments are never read into a plan. Refusal: "issue #<n> was
+trusted body; comments are never read into a plan. The key and its deprecated
+spelling are under "Trust keys" below. Refusal: "issue #<n> was
 opened by <login>, who has no write access to <repo>; a member must open the
 spec", exit 2, before the body is read any further or snapshotted. A failed
 permission lookup is a refusal, never a pass. Applied on every repository,
@@ -629,6 +699,55 @@ starts in the worktree. For marker comments, one from an untrusted author is
 ignored and reported, so a planted triage comment cannot supply the follow-up
 prompt.
 
+#### Agents read comments through the gate
+
+An agent reads a board's comments with `rafa issue show <n> --comments` and
+`rafa pr show <n> --comments`, never `gh issue view --comments` or a raw
+`gh api` read: those skip the gate and the link filter, which exist to hold
+back an untrusted author's text. Each command prints the body or the
+pull request's detail first and the comments after. A comment is either
+shown, its text filtered, or a stub line such as `comment by <login> (not
+trusted, <n> chars): held`, or `(minimized: <reason>, <n> chars): held`.
+`--show-held` is refused without `--comments`; it quotes a held comment's raw
+text under its stub, each line prefixed `> `, and it is for a person. An agent
+does not pass `--show-held`, and a session that needs a held comment's words
+asks a person. In json mode a held entry's `raw` is null unless `--show-held`
+is given. `pr show --comments` also prints the reviews as their own section
+(the TENTH route above).
+
+#### Trust keys
+
+Four `trust.*` settings are read at the project level, from
+`packages/rafa/src/core/config/core-section.ts`:
+
+- `trust.authors`: a list of GitHub logins whose board text is read without a
+  permission lookup. It defaults to empty, so the permission reading alone
+  decides. It is read from the project's tracked `.rafa/config.yaml` and from
+  the user scope. Its deprecated spelling is `board.trustedAuthors`: a file
+  giving that key alone is read as `trust.authors` with one warning,
+  `rafa config: board.trustedAuthors in <path> is deprecated and is read as
+  trust.authors; rename it to trust.authors`. A file giving both keys is
+  refused at load, naming both.
+- `trust.linkHosts.own`: the hosts the project runs. It defaults to
+  `github.com`, `docs.github.com` and `www.npmjs.com`. `gist.github.com`,
+  `raw.githubusercontent.com` and `*.github.io` serve text anyone with an
+  account can publish, so a project opts into them; no default names them.
+- `trust.linkHosts.wellKnown`: documentation hosts. It defaults to `react.dev`,
+  `eslint.org`, `bun.sh`, `developer.mozilla.org`, `nodejs.org` and
+  `typescriptlang.org`. A project's list replaces that default whole.
+- `trust.linkHosts.private`: hosts no tracked file may name, such as a
+  homelab's. It defaults to empty and is read only from the gitignored
+  `.rafa/config.local.yaml` and the user scope's files. The same key in the
+  tracked `.rafa/config.yaml` is refused at load, naming the key and the file.
+  Anything generated from private hosts goes to `.claude/settings.local.json`
+  alone.
+
+Each `trust.linkHosts` entry is a host name, or `*.` and a domain; a scheme
+or a port is refused at load. The lists rank as any list does: the highest
+layer that gives one answers it whole, so a host a default names and a
+project's list leaves out is held. The org level of these keys is not built;
+it waits for #202.
+
 ### The readiness gate
 
 Five checks, cheapest first; any one failing writes no plan file. They
@@ -638,8 +757,8 @@ the session check 3 is part of, so a refusal from it spends no session:
 0. Trust (section above): the issue's author must hold write access or be
    listed, checked before the body is read any further or snapshotted. It
    costs one `gh api` per LOGIN a run checks, spent ahead of the free
-   checks, and none at all for a login in `board.trustedAuthors`. A
-   `--next` run checks two authors, the roadmap's and the picked line's,
+   checks, and none at all for a login in `trust.authors`. A `--next`
+   run checks two authors, the roadmap's and the picked line's,
    and the lookup is memoised for the length of one resolution, so one
    person who opened both costs one call.
 1. Label (a person's decision): the issue carries `spec:ready`. Without it:

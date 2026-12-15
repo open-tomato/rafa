@@ -23,7 +23,7 @@
  * core's section, the item readers, the section registry with the
  * key indexes it answers, and the dangerous listing with the running
  * command's phrases, which the tree reads and the package does not
- * publish. Those thirty-seven names are spelled under
+ * publish. Those thirty-eight names are spelled under
  * {@link CONFIG_BARREL_ONLY} and left out of the containment case, so a
  * name added to the barrel still reds it until the name is added to the
  * root or to that list. The ten runtime names `config.ts` re-exports
@@ -465,11 +465,13 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'EMPTY_CONFIG_REGISTRY',
   'MODULE_SOURCE_KEYS',
   'OPTIONAL_ITEM_KEYS',
+  'PRIVATE_CONFIG_FILE',
   'REQUIRED_ITEM_KEYS',
   'activeChecks',
   'activeConfigLoadHook',
   'activeConfigTemplateHook',
   'activeDefaults',
+  'activeDeprecatedKeys',
   'activeKnownKeysAbove',
   'activeSectionPaths',
   'activeSections',
@@ -590,6 +592,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/core/plan', ['isFile', 'plural']],
   ]],
   ['./commands/plan/needs.js', [
+    ['@open-tomato/rafa-board', ['linkHostListsOf']],
     ['@open-tomato/rafa-inventory', ['pathDirectories']],
     ['@open-tomato/rafa-run', ['DEFAULT_PLAN_FILE', 'resolvePlanPath']],
     ['@open-tomato/rafa/commands/plan/plan-files', ['expectAtMostOneArgument', 'readSwitch', 'requireProject']],
