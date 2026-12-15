@@ -132,8 +132,10 @@ export const PR_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandDecl
     + ' apart from it: a comment is printed, its links and hidden text filtered, only when it is not minimized and'
     + ' its author is trusted (`trust.authors` or write access); every other one is a one-line `held` stub, and a'
     + ' comment read that failed says so in the section. A reviews section follows it under the same rule, each'
-    + ' review\'s own text with its state; the inline comments on a diff line are not read. Json mode then adds'
-    + ' `comments`, `commentsProblem`, `reviews` and `reviewsProblem`.'
+    + ' review\'s own text with its state, then under it each inline comment it left on a diff line, opening'
+    + ' `<path>:<line>` or `<path>:outdated`; an inline comment of no review read prints in a trailing group, and'
+    + ' an inline read that failed says so at the section\'s end. Json mode then adds `comments`,'
+    + ' `commentsProblem`, `reviews`, `reviewsProblem`, `reviewComments` and `reviewCommentsProblem`.'
     + ' Refuses with exit code 2 where `pr.provider` is not `gh`.',
   args: [
     {
@@ -145,8 +147,9 @@ export const PR_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandDecl
   flags: [
     {
       name: 'comments',
-      description: 'Print the comments, then the reviews, after the triage, oldest first: in full and filtered for'
-        + ' a trusted author\'s comment or review no maintainer minimized, a one-line held stub for every other.',
+      description: 'Print the comments, then the reviews with their inline comments, after the triage, oldest first:'
+        + ' in full and filtered for a trusted author\'s text no maintainer minimized, a one-line held stub for every'
+        + ' other.',
       type: 'boolean',
     },
     {

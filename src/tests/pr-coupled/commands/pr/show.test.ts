@@ -793,7 +793,7 @@ describe('rafa pr show --comments, dispatched', () => {
     await ran(commentSeams(gh.gh).seams, freshProject(), ['41', '--comments']);
 
     const lookups = gh.calls()
-      .filter((call) => call[0] === 'api' && call[1] !== 'graphql')
+      .filter((call) => call[0] === 'api' && PERMISSION_PATH.test(call[1] ?? ''))
       .map((call) => PERMISSION_PATH.exec(call[1] ?? '')?.[1]);
     expect(lookups).toEqual(['maintainer', 'outsider', 'stranger']);
   });
@@ -842,9 +842,10 @@ describe('rafa pr show --comments, dispatched', () => {
 
     expect([run.exitCode, run.stderr]).toEqual([0, '']);
     expect(run.stdout).toContain('#41 rafa-20: pull request commands');
-    expect(afterTriage(run.stdout)).toHaveLength(3);
+    expect(afterTriage(run.stdout)).toHaveLength(5);
     expect(afterTriage(run.stdout)[0]).toStartWith('comments could not be read — gh api graphql (comments)');
     expect(afterTriage(run.stdout)[2]).toStartWith('reviews could not be read — gh api graphql (reviews)');
+    expect(afterTriage(run.stdout)[4]).toStartWith('inline comments could not be read — gh api pulls/comments');
   });
 
   it('gives each gated entry as comments in json mode, the raw text of a held one only under --show-held', async () => {
@@ -907,7 +908,7 @@ describe('rafa pr show --comments, dispatched', () => {
     await ran(commentSeams(gh.gh).seams, freshProject(), ['41', '--comments']);
 
     const lookups = gh.calls()
-      .filter((call) => call[0] === 'api' && call[1] !== 'graphql')
+      .filter((call) => call[0] === 'api' && PERMISSION_PATH.test(call[1] ?? ''))
       .map((call) => PERMISSION_PATH.exec(call[1] ?? '')?.[1]);
     expect(lookups).toEqual(['maintainer', 'outsider', 'stranger']);
   });

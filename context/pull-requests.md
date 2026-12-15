@@ -630,7 +630,15 @@ comments answer none) and gates them in the same call, so a login that
 wrote both is looked up once. They print as their own `reviews` section
 after the comments, each line opening `review by <login>`, a shown one's
 header naming its state; json mode carries `reviews` and `reviewsProblem`.
-A review's own body is read; the inline comments on a diff line are not.
+The inline comments a review left on a diff line are a third read
+(`readBoardReviewComments`, one `gh api .../pulls/<n>/comments --paginate`),
+gated in that same call. Each prints indented under its review, matched by
+the REST id its review's URL ends in, its first line opening `<path>:<line>`
+or `<path>:outdated`; one whose review was not read prints in a trailing
+`inline comments of no read review <n>` group, and a refused inline read is
+the section's last line, `inline comments could not be read`. Json mode
+carries `reviewComments`, each with its `path`, `line` and `reviewId`, and
+`reviewCommentsProblem`.
 `pr show --body` hands the pull request's body to the same gate as one more
 entry, its author the pull request's, in the same call as the comments when
 both switches are typed. It prints after the head section as `body by
