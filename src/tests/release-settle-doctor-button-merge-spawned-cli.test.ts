@@ -38,6 +38,12 @@ afterAll(() => {
   rmSync(tempBase, { recursive: true, force: true });
 });
 
+/**
+ * The case's time limit. It spawns rafa four times over scratch clones and takes
+ * about 4.7 s alone, so Bun's 5 s default fails it under a full suite's load.
+ */
+const CASE_TIMEOUT_MS = 30_000;
+
 /** How many worlds this file has made, so each gets its own directories. */
 let worldCount = 0;
 
@@ -228,5 +234,5 @@ describe('a button-style merge leaves a fragment waiting; doctor warns it, a lat
     expect(freshDoctor.stdout.split('\n').some((line) => line.startsWith('warn: Release: '))).toBe(false);
     expect(freshDoctor.stdout).toContain('Release: origin/main at 0.4.1');
     expect(freshDoctor.stdout).toContain('no fragment waits');
-  });
+  }, CASE_TIMEOUT_MS);
 });
