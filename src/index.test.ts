@@ -535,6 +535,7 @@ const CLI_IMPORTS: ImportList = [
   ['@open-tomato/rafa/core/config/load', ['setModuleConfigKeys']],
   ['@open-tomato/rafa/modules/activate', ['activateModuleAdapters']],
   ['@open-tomato/rafa/modules/load', ['loadInvocationModules']],
+  ['@open-tomato/rafa/project/islands', ['islandWarningsAt']],
   ['./adapter-registry.js', ['registerCoreAdapters']],
   ['./cli/dispatch.js', ['dispatch']],
   ['./cli/help.js', ['renderHelp']],
