@@ -29,6 +29,15 @@
  * exit code is seen to end the item as well as not. The collect that
  * ended 1 reads the dashboard no time beside the full run that reads it
  * once, so the collect's code is seen to gate the effort reading.
+ *
+ * The review notes and the lane (#1734): a case may plant the plan's
+ * text, its tracker and the spec it names, written here and never read
+ * from a real `.rafa/`; `pr view <pr> --json files` answers the case's
+ * changed files, or fails with its stderr. The default plan names no
+ * spec and has no tracker, so every case above reads both as not read
+ * and sends no files read. Controls: a text run emits no
+ * `stretch-item-closed` event beside the json run that emits one, and a
+ * plan with no spec sends no files read beside one with a spec that does.
  */
 import type { StretchItemSeams } from './item.js';
 import type { FakeRun } from '../../ci/runs-fake.js';
@@ -57,11 +66,13 @@ import {
   CI_POLL_MS,
   CI_READ_TRIES,
   CI_WAIT_MS,
+  itemReviewQuery,
   MERGED_POLL_MS,
   MERGED_READ_TRIES,
   mergeDryRunLines,
   noPullRequestLine,
   readLoopEnding,
+  STRETCH_ITEM_CLOSED_EVENT,
 } from './item-merge.js';
 import { prViewArgs } from './item-pull.js';
 import { createStretchItemCommand, itemLogPath } from './item.js';
@@ -75,7 +86,32 @@ afterAll(() => {
 const STRETCH_SUBJECT = { name: 'stretch', summary: 'stretches' };
 const STRETCH_CONFIG = 'version: 1\npr:\n  base: stretch/4\n';
 const PLAN = '.rafa/plans/PLAN-rafa-812-pit-readings.md';
+const TRACKER = '.rafa/plans/PLAN_TRACKER-rafa-812-pit-readings.md';
 const STUB = 'rafa-812-pit-readings';
+const SPEC = '.rafa/specs/rafa-812-pit-readings.md';
+/** The plan every case plants unless it names its own: no `rafa:plan` block, so no spec. */
+const BARE_PLAN = '# Plan\n\n- [ ] a task\n';
+/** A plan whose `rafa:plan` block names {@link SPEC}. */
+const PLAN_WITH_SPEC = ['# Plan', '', '```rafa:plan', `stub: ${STUB}`, 'issue: "812"', `spec: ${SPEC}`, '```', '', '- [ ] a task', ''].join('\n');
+/** A spec whose Lane names one folder and one file. */
+const LANE_SPEC = ['# Spec', '', '## Lane', '', '- `src/stretch/` and its tests.', '- `src/commands/stretch/item-merge.ts`.', '', '## Done', '', 'Nothing.', ''].join('\n');
+/** A spec with no Lane section. */
+const NO_LANE_SPEC = ['# Spec', '', '## Done', '', 'Nothing.', ''].join('\n');
+/** A tracker whose one ticked task holds a design note and an out-of-lane bullet, at lines 8 and 9. */
+const NOTES_TRACKER = [
+  '# Plan',
+  '',
+  '- [x] Wire the readers  {agent=loop-implementer}',
+  '',
+  '  **Close-out notes — wiring the readers** (15 Dec)',
+  '',
+  '  - Runs: 37 pass.',
+  '  - Design note for review: the query group is optional.',
+  '  - Out of lane: `context/cli.md`, its row was stale.',
+  '',
+].join('\n');
+/** The changed files a lane case answers: two in the Lane, one outside it. */
+const CHANGED = ['src/stretch/pit-review.ts', 'src/commands/stretch/item-merge.ts', 'context/cli.md'];
 const SESSION_ID = 'loop-812-session';
 const LOOP_PID = 4242;
 const PR = 901;
@@ -156,6 +192,14 @@ interface CaseOptions {
   readonly authors?: Readonly<Record<string, string>>;
   /** Whether `pr checks` answers a check still in progress on every read; passed when left out. */
   readonly checksPending?: boolean;
+  /** The plan's text; {@link BARE_PLAN} when left out. */
+  readonly plan?: string;
+  /** The tracker's text, written to {@link TRACKER}; no tracker when left out. */
+  readonly tracker?: string;
+  /** The spec's text, written to {@link SPEC}; no spec when left out. */
+  readonly spec?: string;
+  /** What `pr view <pr> --json files` answers: the changed paths, or a failure with this stderr; no file when left out. */
+  readonly files?: readonly string[] | { readonly fails: string };
 }
 
 interface Case {
@@ -179,7 +223,12 @@ function plant(options: CaseOptions = {}): Case {
   const project = plantProject(caseDir, options.config ?? STRETCH_CONFIG);
   const { root } = project;
   mkdirSync(join(root, '.rafa', 'plans'), { recursive: true });
-  writeFileSync(join(root, PLAN), '# Plan\n\n- [ ] a task\n');
+  writeFileSync(join(root, PLAN), options.plan ?? BARE_PLAN);
+  if (options.tracker !== undefined) writeFileSync(join(root, TRACKER), options.tracker);
+  if (options.spec !== undefined) {
+    mkdirSync(join(root, '.rafa', 'specs'), { recursive: true });
+    writeFileSync(join(root, SPEC), options.spec);
+  }
   const events = options.events === undefined
     ? [{ name: 'pr', summary: `pr #${String(PR)} opened`, data: { number: PR }, ts: '2026-10-07T09:20:00.000Z' }]
     : options.events;
@@ -205,6 +254,12 @@ function plant(options: CaseOptions = {}): Case {
   const gh: GhRunner = (args) => {
     ghCalls.push([...args]);
     const answer = (result: GhResult): Promise<GhResult> => Promise.resolve(result);
+    if (args[0] === 'pr' && args[1] === 'view' && args.at(-1) === 'files') {
+      const files = options.files ?? [];
+      return answer('fails' in files
+        ? { ok: false, stdout: '', stderr: files.fails }
+        : { ok: true, stdout: `${JSON.stringify({ files: files.map((path) => ({ path, additions: 1, deletions: 0 })) })}\n`, stderr: '' });
+    }
     if (args[0] === 'pr' && args[1] === 'view') {
       if (mergeRan) viewsAfterMerge += 1;
       const readMerged = merged && viewsAfterMerge > (options.openReadsAfterMerge ?? 0);
@@ -858,6 +913,7 @@ describe('the dry run', () => {
       'rafa effort collect',
       `print the pit-stop readings of ${BRANCH}`,
       'recheck each bug filed since the last item, as rafa bug recheck judges it, posting no comment',
+      'gh pr view <pr> --json files  (the changed files held to the spec\'s Lane, after the plan\'s review notes)',
     ]);
     expectInOrder(outcome.stdout, ['rafa loop wait --session-id=<session id>', ...lines, 'dry run: would start the loop']);
     expect(existsSync(itemsPath(planted.project.root, 4))).toBe(false);
@@ -870,5 +926,139 @@ describe('the dry run', () => {
 
     expect(outcome.stdout).not.toContain('pr merge');
     expect(readFileSync(join(planted.project.root, PLAN), 'utf8')).toContain('a task');
+  });
+});
+
+/** Every `pr view <pr> --json files` read a case sent. */
+function filesReads(planted: Case): string[][] {
+  return planted.ghCalls.filter((args) => args[0] === 'pr' && args[1] === 'view' && args.at(-1) === 'files');
+}
+
+/** The named events of a json run's stdout, one JSON object a line. */
+function namedEvents(stdout: string): { name: string; summary: string; data: Record<string, unknown> }[] {
+  return stdout
+    .split('\n')
+    .filter((line) => line.startsWith('{'))
+    .map((line) => JSON.parse(line) as { type: string; name: string; summary: string; data: Record<string, unknown> })
+    .filter((event) => event.type === 'event');
+}
+
+describe('rafa stretch item --wait, the review notes and the lane (#1734)', () => {
+  it('reads both as not read for a plan with no tracker that names no spec, sending no files read, and exits 0', async () => {
+    const planted = plant();
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(0);
+    const { root } = planted.project;
+    expectInOrder(outcome.stdout, [
+      EFFORT_LINE,
+      `Review notes: not read, ${join(root, TRACKER)} is missing.`,
+      `Lane: not read, the plan ${join(root, PLAN)} names no spec.`,
+    ]);
+    expect(filesReads(planted)).toEqual([]);
+  });
+
+  it('reads the lane as not read for a spec the plan names that is missing, after the files read', async () => {
+    const planted = plant({ plan: PLAN_WITH_SPEC, tracker: NOTES_TRACKER, files: CHANGED });
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toContain(`Lane: not read, ${join(planted.project.root, SPEC)} is missing.`);
+    expect(filesReads(planted)).toEqual([['pr', 'view', String(PR), '--json', 'files']]);
+  });
+
+  it('reads the lane as not read for a spec with no Lane section', async () => {
+    const planted = plant({ plan: PLAN_WITH_SPEC, spec: NO_LANE_SPEC, files: CHANGED });
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toContain('Lane: not read, the spec has no "Lane" section.');
+    expect(outcome.stdout).not.toContain('Outside the lane');
+  });
+
+  it('prints a failing files read as the lane not read with its reason, the review notes still read, and exits 0', async () => {
+    const planted = plant({ plan: PLAN_WITH_SPEC, tracker: NOTES_TRACKER, spec: LANE_SPEC, files: { fails: 'HTTP 502: Bad Gateway' } });
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(0);
+    expectInOrder(outcome.stdout, [
+      `Review notes: 2, in ${join(planted.project.root, TRACKER)}.`,
+      `Lane: not read, gh pr view ${String(PR)} --json files failed: HTTP 502: Bad Gateway.`,
+    ]);
+    expect(readItems(planted.project.root, 4).items).toHaveLength(1);
+  });
+
+  it('prints the review notes under their task title and the file outside the lane, after the readings printed before', async () => {
+    const planted = plant({
+      plan: PLAN_WITH_SPEC,
+      tracker: NOTES_TRACKER,
+      spec: LANE_SPEC,
+      files: CHANGED,
+      bugs: [bug('870', 'filed during the item', '2026-10-07T09:10:00Z')],
+    });
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(0);
+    expectInOrder(outcome.stdout, [
+      'Bugs: 1 open.',
+      EFFORT_LINE,
+      'Recheck #870: manual',
+      `Review notes: 2, in ${join(planted.project.root, TRACKER)}.`,
+      '   Close-out notes — wiring the readers',
+      '     Design note for review (line 8): the query group is optional.',
+      '     Out of lane (line 9): `context/cli.md`, its row was stale.',
+      'Outside the lane: 1.',
+      '   context/cli.md',
+    ]);
+    expect(outcome.stdout).not.toContain('   src/stretch/pit-review.ts');
+    expect(outcome.stdout).not.toContain(STRETCH_ITEM_CLOSED_EVENT);
+  });
+
+  it('emits one stretch-item-closed event under --output=json, carrying every reading, reviewNotes and lane included', async () => {
+    const planted = plant({ plan: PLAN_WITH_SPEC, tracker: NOTES_TRACKER, spec: LANE_SPEC, files: CHANGED });
+
+    const outcome = await run(planted, ['812', '--wait', '--output=json']);
+
+    expect(outcome.exitCode).toBe(0);
+    const closed = namedEvents(outcome.stdout).filter((event) => event.name === STRETCH_ITEM_CLOSED_EVENT);
+    expect(closed).toHaveLength(1);
+    const [event] = closed;
+    expect(event?.summary).toBe(`#812 closed: #${String(PR)} merged into ${BRANCH} at c4da2c4`);
+    const data = event?.data ?? {};
+    expect(Object.keys(data).sort()).toEqual([
+      'base', 'ci', 'effort', 'filedSince', 'issue', 'lane', 'mergeCommit', 'openBugs', 'pullRequest', 'rechecks', 'reviewNotes', 'stub',
+    ]);
+    expect(data).toMatchObject({ issue: 812, stub: STUB, pullRequest: PR, base: BRANCH, mergeCommit: MERGE_SHA, openBugs: { ok: true, value: 0 } });
+    expect(data['reviewNotes']).toMatchObject({ ok: true, value: { path: join(planted.project.root, TRACKER) } });
+    const notes = (data['reviewNotes'] as { value: { notes: { label: string; line: number }[] } }).value.notes;
+    expect(notes.map((note) => [note.label, note.line])).toEqual([['Design note for review', 8], ['Out of lane', 9]]);
+    expect(data['lane']).toMatchObject({ ok: true, value: { specPath: join(planted.project.root, SPEC), changed: CHANGED, outside: ['context/cli.md'] } });
+  });
+});
+
+describe('itemReviewQuery', () => {
+  const plans = (root: string): { label: string; path: string } => ({ label: '.rafa/plans', path: join(root, '.rafa', 'plans') });
+
+  it('names the plan and tracker in plan.dir and the spec the plan names, resolved from the root', () => {
+    const { root } = plant({ plan: PLAN_WITH_SPEC }).project;
+
+    expect(itemReviewQuery(root, plans(root), STUB, PR)).toEqual({
+      planFile: join(root, PLAN),
+      trackerPath: join(root, TRACKER),
+      specPath: join(root, SPEC),
+      pullRequest: PR,
+    });
+  });
+
+  it('answers no spec for a plan that names none, and the plan itself for a plan that is missing', () => {
+    const { root } = plant().project;
+
+    expect(itemReviewQuery(root, plans(root), STUB, PR).specPath).toBeNull();
+    expect(itemReviewQuery(root, plans(root), 'rafa-813-gone', PR).specPath).toBe(join(root, '.rafa/plans/PLAN-rafa-813-gone.md'));
   });
 });
