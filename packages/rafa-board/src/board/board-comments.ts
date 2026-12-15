@@ -91,7 +91,7 @@
  * {@link BoardReview}, a {@link BoardComment} with its state, so the one
  * comment gate judges it. It reads a review's own body, the text `gh pr
  * view --json reviews` and `gh api .../reviews` answer; the inline
- * comments on a diff line are not read. Recorded off `gh` 2.103.3 on
+ * comments on a diff line are a read of their own, below. Recorded off `gh` 2.103.3 on
  * 2026-12-14, metadata only, as above:
  *
  *   - The answer is `{"data":{"repository":{"pullRequest":{"reviews":
@@ -109,6 +109,41 @@
  *   - An issue's number, or one nothing is held under, exits 1, writes
  *     `gh: Could not resolve to a PullRequest with the number of <n>.`
  *     and answers `pullRequest` null beside one `NOT_FOUND` error.
+ *
+ * ## Inline review comments
+ *
+ * The comments a review left on a diff line are neither in `comments`
+ * nor in `reviews`, so {@link readBoardReviewComments} is a third read
+ * for `rafa pr show --comments`: ONE `gh api
+ * repos/{owner}/{repo}/pulls/<n>/comments --paginate` call, REST, its
+ * refusals naming `gh api pulls/comments` so a failed read degrades
+ * alone. Each comment is a {@link BoardReviewComment}, a
+ * {@link BoardComment} with its `path`, its `line` and the
+ * `pull_request_review_id` of the review it belongs to, so the one
+ * comment gate judges it. Recorded off `gh` 2.103.3 on 2026-12-15,
+ * read-only, metadata only, on `open-tomato/rafa#1763` (three comments
+ * of one review):
+ *
+ *   - The answer is a JSON array of objects carrying, among others,
+ *     `id` (a number), `user` (`{login,...}`), `author_association`,
+ *     `body`, `path`, `line`, `original_line`, `pull_request_review_id`
+ *     (a number), `created_at` and `html_url`
+ *     (`https://github.com/<repo>/pull/<n>#discussion_r<id>`). It carries
+ *     no minimized state, so every inline comment reads `isMinimized`
+ *     false: the author gate still judges it.
+ *   - `line` is null for a comment on a line the diff no longer holds
+ *     (two of the three), and kept null here; `original_line` is a number.
+ *   - A bot's login carries REST's `[bot]` suffix
+ *     (`github-advanced-security[bot]`), unlike the GraphQL reads above.
+ *   - `--paginate` over three pages (`?per_page=1`) printed ONE merged
+ *     array of three, no trailing newline. `gh api --help` says instead
+ *     that "each page is a separate JSON array", pages back to back
+ *     (`[...][...]`), so the read accepts a run of arrays as well and
+ *     joins them in order.
+ *   - A pull request with no inline comments answers `[]`
+ *     (`open-tomato/rafa#1755`). A number nothing is held under exits 1,
+ *     writes `gh: Not Found (HTTP 404)` to stderr and the REST error
+ *     object to stdout.
  */
 import type { BoardItemKind } from './trust.js';
 import type { GhResult, GhRunner } from '../adapters/tracker/github.js';
@@ -123,6 +158,9 @@ const COMMAND = 'gh api graphql (comments)';
 
 /** What every refusal's detail names the review read as. */
 const REVIEWS_COMMAND = 'gh api graphql (reviews)';
+
+/** What every refusal's detail names the inline review comment read as. */
+const REVIEW_COMMENTS_COMMAND = 'gh api pulls/comments';
 
 /** The fields asked of each comment, in the order the answer writes them. */
 const COMMENT_FIELDS = 'id author { login } authorAssociation body isMinimized minimizedReason createdAt url';
@@ -175,6 +213,22 @@ export interface BoardReview extends BoardComment {
   readonly state: string;
 }
 
+/**
+ * One inline review comment, on a line of a pull request's diff, as
+ * GitHub's REST answer gave it: a {@link BoardComment} with where it sits
+ * and the review it belongs to. Nothing here has been judged. REST
+ * carries no minimized state, so `isMinimized` is always false and
+ * `minimizedReason` null.
+ */
+export interface BoardReviewComment extends BoardComment {
+  /** The file of the diff the comment sits on, relative to the repository root. */
+  readonly path: string;
+  /** The diff line, or null when the diff no longer holds it (an outdated comment). */
+  readonly line: number | null;
+  /** `pull_request_review_id`: the review the comment belongs to, or null when GitHub names none. */
+  readonly reviewId: number | null;
+}
+
 /** The comments read, oldest first, and what the number named. */
 export interface BoardCommentsRead {
   readonly ok: true;
@@ -203,6 +257,16 @@ export interface BoardReviewsRead {
 
 /** What {@link readBoardReviews} answers; a refusal is the comment read's shape. */
 export type BoardReviewsReading = BoardReviewsRead | BoardCommentsRefused;
+
+/** The inline review comments read, in the order GitHub answered them. */
+export interface BoardReviewCommentsRead {
+  readonly ok: true;
+  /** Every inline comment, oldest first. */
+  readonly comments: readonly BoardReviewComment[];
+}
+
+/** What {@link readBoardReviewComments} answers; a refusal is the comment read's shape. */
+export type BoardReviewCommentsReading = BoardReviewCommentsRead | BoardCommentsRefused;
 
 /** What {@link readBoardComments} is made with. */
 export interface BoardCommentsOptions {
@@ -320,6 +384,95 @@ function readConnection<T>(connection: Answer, name: string, read: (node: unknow
   if (more === false) return { items, next: null };
   if (more !== true) refuse(`${name}.pageInfo.hasNextPage is ${describeValue(more)}, expected true or false`);
   return { items, next: readText(pageInfo['endCursor'], `${name}.pageInfo.endCursor`) };
+}
+
+/** A REST id: a positive safe integer. */
+function readRestId(value: unknown, where: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1) {
+    refuse(`${where} is ${describeValue(value)}, expected a positive integer`);
+  }
+  return value;
+}
+
+/** A REST id, or null where GitHub names none. */
+function readOptionalRestId(value: unknown, where: string): number | null {
+  return value === null
+    ? null
+    : readRestId(value, where);
+}
+
+/** One REST inline comment, or a refusal naming the field off the recorded shape. */
+function readReviewComment(value: unknown, where: string): BoardReviewComment {
+  const node = readMapping(value, where);
+  const body = node['body'];
+  if (typeof body !== 'string') refuse(`${where}.body is ${describeValue(body)}, expected a string`);
+  return {
+    id: String(readRestId(node['id'], `${where}.id`)),
+    author: readAuthor(node['user'], `${where}.user`),
+    authorAssociation: readText(node['author_association'], `${where}.author_association`),
+    body,
+    isMinimized: false,
+    minimizedReason: null,
+    createdAt: readText(node['created_at'], `${where}.created_at`),
+    url: readText(node['html_url'], `${where}.html_url`),
+    path: readText(node['path'], `${where}.path`),
+    line: readOptionalRestId(node['line'], `${where}.line`),
+    reviewId: readOptionalRestId(node['pull_request_review_id'], `${where}.pull_request_review_id`),
+  };
+}
+
+/**
+ * The top-level JSON texts of `text`, in order: one for a merged answer,
+ * one per page for pages written back to back. Tracks strings and depth
+ * only; each text is parsed by the caller, so a malformed one still fails
+ * there. A stray closing bracket or a text left open is refused.
+ */
+function splitJsonTexts(text: string): string[] {
+  const texts: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') inString = true;
+    else if (char === '[' || char === '{') {
+      if (depth === 0) start = index;
+      depth += 1;
+    } else if (char === ']' || char === '}') {
+      depth -= 1;
+      if (depth < 0) refuse(`a closing bracket at offset ${String(index)} opens no text`);
+      if (depth === 0) texts.push(text.slice(start, index + 1));
+    } else if (depth === 0 && char !== undefined && char.trim() !== '') {
+      refuse(`${JSON.stringify(char)} at offset ${String(index)} is outside any list`);
+    }
+  }
+  if (depth !== 0 || inString) refuse('the output ends inside a list');
+  return texts;
+}
+
+/** Every inline comment of what `--paginate` wrote: one array, or one per page back to back. */
+function readReviewCommentPages(stdout: string): readonly BoardReviewComment[] {
+  const texts = splitJsonTexts(stdout);
+  if (texts.length === 0) refuse('the output holds no list');
+  const comments: BoardReviewComment[] = [];
+  texts.forEach((text, page) => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text) as unknown;
+    } catch (error) {
+      refuse(`page ${String(page + 1)} is not JSON: ${messageOf(error)}`);
+    }
+    const nodes = readList(parsed, `page ${String(page + 1)}`);
+    comments.push(...nodes.map((node, index) => readReviewComment(node, `[${String(comments.length + index)}]`)));
+  });
+  return Object.freeze(comments);
 }
 
 /** The review page `answer` holds, past the envelope. */
@@ -449,6 +602,11 @@ export function boardReviewsArgs(number: number, after: string | null): readonly
   ]);
 }
 
+/** The `gh api` argv reading every inline review comment of pull request `number`, all pages in one call. */
+export function boardReviewCommentsArgs(number: number): readonly string[] {
+  return Object.freeze(['api', `repos/{owner}/{repo}/pulls/${String(number)}/comments`, '--paginate']);
+}
+
 /** The comment read, page by page. */
 const COMMENTS_READ: PagedRead<CommentsPage> = { command: COMMAND, connection: 'comments', args: boardCommentsArgs, page: readCommentsPage };
 
@@ -485,5 +643,28 @@ export async function readBoardReviews(options: BoardCommentsOptions, number: nu
   return refusedAt(async () => {
     const read = await readEveryPage(options.gh, REVIEWS_READ, number);
     return { ok: true, reviews: read.items };
+  });
+}
+
+/**
+ * Every inline review comment of pull request `number`, oldest first,
+ * read over `options.gh` in one `--paginate` call. Never rejects: an
+ * issue's number, a failed call and anything but the recorded shape are
+ * a {@link BoardCommentsRefused} naming `gh api pulls/comments`, and the
+ * WHOLE read is refused, never one comment. A comment whose `line` is
+ * null keeps it null. The module note's Inline review comments section
+ * holds what was recorded of it.
+ */
+export async function readBoardReviewComments(options: BoardCommentsOptions, number: number): Promise<BoardReviewCommentsReading> {
+  if (!isItemNumber(number)) return notANumber(number, 'inline review comment');
+  return refusedAt(async () => {
+    const result = await options.gh(boardReviewCommentsArgs(number));
+    if (!result.ok) refuse(failureOf(REVIEW_COMMENTS_COMMAND, result));
+    try {
+      return { ok: true, comments: readReviewCommentPages(result.stdout) };
+    } catch (error) {
+      if (error instanceof RefusedPayload) refuse(`${REVIEW_COMMENTS_COMMAND} answered a payload off the recorded shape: ${error.message}`);
+      throw error;
+    }
   });
 }
