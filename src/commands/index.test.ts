@@ -251,7 +251,7 @@ const OWN_DECLARATIONS: Readonly<Record<string, [string[], string[]]>> = {
   'issue check': [['n'], ['stamp']],
   'issue edit': [['n'], ['append-file', 'append', 'reason', 'replace-file', 'title', 'priority', 'type', 'while-in-development', 'dry-run']],
   'pr current': [[], []],
-  'pr show': [['n'], ['comments', 'show-held']],
+  'pr show': [['n'], ['comments', 'body', 'show-held']],
   'pr view': [['n'], []],
   'pr list': [[], []],
   'pr wait': [['n'], ['timeout', 'hint']],

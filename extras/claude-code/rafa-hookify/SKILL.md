@@ -36,10 +36,12 @@ nothing.
    does not ignore `.claude/settings.local.json`. Report its message and
    stop.
 2. When the list has an `added`, `updated` or `removed` row, run the same
-   line without `--dry-run`. In the rafa repository itself, do not: its
-   `.claude/skills/rafa-tooling/SKILL.md` carries sections the template lacks
-   (the subject skills, the merge rules and the epic guard), and the installer
-   replaces the file with the template, so those sections would be lost.
+   line without `--dry-run`. A `kept` row means the project's
+   `.claude/skills/rafa-tooling/SKILL.md` differs from the pack's template
+   and is left as it is, since it may carry sections the template lacks (the
+   rafa repository's own carries the subject skills, the merge rules and the
+   epic guard). Do not add `--overwrite-skill`, which replaces it with the
+   template, unless the user asks for that.
 3. Check the hook answers. This prints a JSON line with
    `"permissionDecision":"deny"`:
 

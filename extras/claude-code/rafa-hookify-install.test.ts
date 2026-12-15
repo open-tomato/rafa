@@ -7,7 +7,7 @@
  * held against the real command's.
  */
 
-import { chmod, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -43,6 +43,9 @@ const configShow = (trust: unknown): string => [
   JSON.stringify({ type: 'start', command: 'config show', ts: 't' }),
   JSON.stringify({ type: 'result', ok: true, data: { view: 'resolved', config: { version: 1, trust } }, ts: 't' }),
 ].join('\n');
+
+/** Whether anything, a directory included, is at `path`: `Bun.file(<directory>).exists()` is false for a directory. */
+const pathExists = async (path: string): Promise<boolean> => stat(path).then(() => true, () => false);
 
 const entries = (hosts: readonly string[]): string[] => hosts.map((host) => `WebFetch(domain:${host})`);
 
@@ -216,8 +219,8 @@ describe('install.ts refusals before any write', () => {
   const expectRefused = async (repo: string, run: Run, message: string): Promise<void> => {
     expect(run.exitCode).toBe(REFUSED);
     expect(run.stderr).toContain(message);
-    expect(await Bun.file(join(repo, '.claude')).exists()).toBe(false);
-    expect(await Bun.file(join(repo, 'CLAUDE.md')).exists()).toBe(false);
+    expect(await pathExists(join(repo, '.claude'))).toBe(false);
+    expect(await pathExists(join(repo, 'CLAUDE.md'))).toBe(false);
   };
 
   test('refuses a private host while git does not ignore settings.local.json', async () => {
@@ -231,6 +234,9 @@ describe('install.ts refusals before any write', () => {
     const repo = await scratchProject('unignored-public', false);
     const bin = await stubLists(repo, DEFAULT_LISTS);
     expect(install(repo, `${bin}:${toolPath()}`).exitCode).toBe(0);
+    // Control for the refusals' write check: it reads `.claude` as there once an install writes it.
+    expect(await pathExists(join(repo, '.claude'))).toBe(true);
+    expect(await Bun.file(join(repo, '.claude')).exists()).toBe(false);
   });
 
   test('refuses a rafa whose config show has no trust.linkHosts', async () => {
@@ -268,5 +274,67 @@ describe('install.ts reading this checkout\'s rafa', () => {
     expect(run.exitCode).toBe(0);
     expect(await allowOf(repo, SETTINGS)).toEqual(entries(['github.com', 'docs.example.org', ...DEFAULT_LISTS.wellKnown]));
     expect(await allowOf(repo, LOCAL_SETTINGS)).toEqual(['WebFetch(domain:nas.home.lan)']);
+  });
+});
+
+describe('install.ts over a project\'s rafa-tooling skill', () => {
+  const SKILL = '.claude/skills/rafa-tooling/SKILL.md';
+  const TEMPLATE = join(import.meta.dir, 'rafa-hookify/files/rafa-tooling-skill.md');
+  const KEPT_LINE = `  kept      ${SKILL}: it differs from the pack's template; --overwrite-skill replaces it`;
+  const OWN_SKILL = '# rafa tooling\n\nThis project\'s own section.\n';
+
+  /** A planted project holding `skill` at the skill's path, or none when it is null, and the stub's bin directory. */
+  const plantSkill = async (name: string, skill: string | null): Promise<{ repo: string; bin: string }> => {
+    const repo = await scratchProject(name);
+    if (skill !== null) await Bun.write(join(repo, SKILL), skill);
+    return { repo, bin: await stubLists(repo, DEFAULT_LISTS) };
+  };
+
+  const skillRow = (stdout: string): string | undefined => stdout.split('\n').find((line) => line.includes(SKILL));
+
+  test('writes the template where the project has no skill', async () => {
+    const { repo, bin } = await plantSkill('skill-absent', null);
+    const run = install(repo, `${bin}:${toolPath()}`);
+    expect(run.exitCode).toBe(0);
+    expect(skillRow(run.stdout)).toBe(`  added     ${SKILL}`);
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(await Bun.file(TEMPLATE).text());
+  });
+
+  test('reports a skill equal to the template unchanged and leaves it in place', async () => {
+    const template = await Bun.file(TEMPLATE).text();
+    const { repo, bin } = await plantSkill('skill-equal', template);
+    const run = install(repo, `${bin}:${toolPath()}`);
+    expect(run.exitCode).toBe(0);
+    expect(skillRow(run.stdout)).toBe(`  unchanged ${SKILL}`);
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(template);
+  });
+
+  test('keeps a differing skill byte for byte and prints the kept line', async () => {
+    const { repo, bin } = await plantSkill('skill-differs', OWN_SKILL);
+    const run = install(repo, `${bin}:${toolPath()}`);
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.split('\n')).toContain(KEPT_LINE);
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(OWN_SKILL);
+    // Control: the same run wrote the other files, so the skill was kept, not skipped with the rest.
+    expect(await Bun.file(join(repo, '.claude/hooks/rafa-tooling-hook.ts')).exists()).toBe(true);
+  });
+
+  test('prints the same kept line in the dry run and writes nothing', async () => {
+    const { repo, bin } = await plantSkill('skill-differs-dry', OWN_SKILL);
+    const run = install(repo, `${bin}:${toolPath()}`, '--dry-run');
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout.split('\n')).toContain(KEPT_LINE);
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(OWN_SKILL);
+    // A file, not `.claude/hooks`: Bun.file(<directory>).exists() is false even when the directory is there.
+    expect(await Bun.file(join(repo, '.claude/hooks/rafa-tooling-hook.ts')).exists()).toBe(false);
+  });
+
+  test('writes the template over a differing skill with --overwrite-skill', async () => {
+    const { repo, bin } = await plantSkill('skill-overwrite', OWN_SKILL);
+    const run = install(repo, `${bin}:${toolPath()}`, '--overwrite-skill');
+    expect(run.exitCode).toBe(0);
+    expect(skillRow(run.stdout)).toBe(`  updated   ${SKILL}`);
+    expect(run.stdout).not.toContain('kept');
+    expect(await Bun.file(join(repo, SKILL)).text()).toBe(await Bun.file(TEMPLATE).text());
   });
 });

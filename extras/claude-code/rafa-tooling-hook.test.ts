@@ -410,7 +410,10 @@ describe('judgeLine: board reads past the comment gate', () => {
     ['gh issue list --json number,body', 'rafa issue show <n> --comments'],
     ['gh pr view 41 --json reviews', 'rafa pr show 41 --comments'],
     ['gh pr view 41 --json=number,comments', 'rafa pr show 41 --comments'],
-    ['gh pr view 41 --json body --jq .body', 'rafa pr show 41 --comments'],
+    ['gh pr view 41 --json body --jq .body', 'rafa pr show 41 --body'],
+    ['gh pr view --json "title,body"', 'rafa pr show --body'],
+    ['gh pr view 41 --json body,reviews', 'rafa pr show 41 --body --comments'],
+    ['gh pr view 41 --comments --json body', 'rafa pr show 41 --body --comments'],
     ['gh issue view 202 --comments -R open-tomato/rafa', 'rafa issue show 202 --comments'],
     ['gh api repos/{owner}/{repo}/issues/202/comments', 'rafa issue show 202 --comments'],
     ['gh api /repos/open-tomato/rafa/pulls/41/reviews/', 'rafa pr show 41 --comments'],
@@ -477,6 +480,20 @@ describe('judgeLine: board reads past the comment gate', () => {
     for (const field of BOARD_TEXT_FIELDS) {
       expect(judgeLine(`gh issue view 9 --json ${field}`, OWN)?.reason).toContain(`\`${gatedReadLine('issue', '9')}\``);
     }
+  });
+
+  test.each([
+    ['gh pr view 41 --json body', 'rafa pr show 41 --body', ['body']],
+    ['gh api repos/open-tomato/rafa/pulls/41/comments', 'rafa pr show 41 --comments', ['comments']],
+  ])('refuses %s naming %s, each of whose flags pr show declares', (line, rafa, named) => {
+    const verdict = judgeLine(line, OWN);
+    expect(verdict?.decision).toBe('deny');
+    expect(verdict?.reason).toContain(`\`${rafa}\``);
+    const show = describeRegistry(CORE_REGISTRY, '0.0.0').subjects
+      .find((held) => held.name === 'pr')?.actions.find((action) => action.name === 'show');
+    const declared = (show?.flags ?? []).map((flag) => flag.name);
+    for (const flag of named) expect(declared).toContain(flag);
+    expect(rafa.split(' ').filter((word) => word.startsWith('--'))).toEqual(named.map((flag) => `--${flag}`));
   });
 
   test('every gated read line it names is a rafa show line declaring --comments', () => {

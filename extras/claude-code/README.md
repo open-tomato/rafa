@@ -47,6 +47,9 @@ bun ~/.claude/skills/rafa-hookify/install.ts --dry-run
 Every step checks first, so a second run reports `unchanged` for every
 row. To update a project after pulling a newer pack, copy the folder
 again and rerun `/rafa-hookify`: it replaces only the files that differ.
+The one exception is `.claude/skills/rafa-tooling/SKILL.md`: a project's
+copy that differs from the template is reported as `kept` and left alone,
+so its own sections survive, and `--overwrite-skill` replaces it.
 Skills and hooks load when a session starts, so the pack takes effect in
 the next session.
 
