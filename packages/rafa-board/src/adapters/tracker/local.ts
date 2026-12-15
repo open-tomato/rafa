@@ -81,6 +81,12 @@
  *     {@link parseLocalIssue}, `listPending` is {@link listLocalIssues},
  *     and the `pendingDir` option is `issuesDir`.
  *   - The tracker answered is frozen, as the outputs are.
+ *   - `find` narrows by the query's `labels`, rafa's own field, which
+ *     the source lacks. An issue file holds no labels, so an issue is
+ *     read as carrying its `type:<type>` and `module:<module>` labels,
+ *     the two the `github` adapter files a draft's type and module as,
+ *     and no other; it matches when it carries every label named, and a
+ *     query naming any other label matches no local issue.
  *   - `openIssues`, rafa's own reading, which the source lacks. It
  *     reads the issue files as `find` does, keeps those of the type whose
  *     state is not one of {@link CLOSED_STATES}, and answers each with
@@ -170,6 +176,13 @@ const ISSUE_NUMBER = /^[1-9]\d*$/;
  * (`REST_STATES` in `github.ts`); every other state is open.
  */
 export const CLOSED_STATES: ReadonlySet<IssueState> = new Set(['done', 'released', 'cancelled']);
+
+/**
+ * What opens the type and module labels a local issue is read as
+ * carrying: `GITHUB_LABELS.typePrefix` and `modulePrefix` in `github.ts`,
+ * spelled here so this adapter imports nothing of the `github` one.
+ */
+const LABEL_PREFIXES = Object.freeze({ type: 'type:', module: 'module:' });
 
 /** What an issue file's name ends with. */
 const ISSUE_EXTENSION = '.md';
@@ -489,12 +502,22 @@ export async function listLocalIssues(
   });
 }
 
+/**
+ * The labels `find` reads a local issue as carrying: the `type:<type>`
+ * and `module:<module>` the `github` adapter files a draft with, spelled
+ * from {@link LABEL_PREFIXES}. An issue file holds no other label.
+ */
+function labelsOf(draft: IssueDraft): readonly string[] {
+  return [`${LABEL_PREFIXES.type}${draft.type}`, `${LABEL_PREFIXES.module}${draft.module}`];
+}
+
 /** True when an issue's record matches every field `query` narrows by. */
 function matchesQuery(record: LocalIssueRecord, query: IssueQuery): boolean {
   const { draft } = record;
   if (query.module !== undefined && draft.module !== query.module) return false;
   if (query.type !== undefined && draft.type !== query.type) return false;
   if (query.state !== undefined && record.state !== query.state) return false;
+  if (!(query.labels ?? []).every((label) => labelsOf(draft).includes(label))) return false;
   if (query.text === undefined) return true;
   return `${draft.title}\n${draft.body}`.toLowerCase().includes(query.text.toLowerCase());
 }

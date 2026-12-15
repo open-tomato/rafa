@@ -36,10 +36,6 @@
       "value": "labels",
       "source": "default"
     },
-    "boardTrustedAuthors": {
-      "value": [],
-      "source": "default"
-    },
     "bugsRecheckRuns": {
       "value": 5,
       "source": "default"
@@ -483,6 +479,33 @@
       "value": 0.15,
       "source": "default"
     },
+    "trustAuthors": {
+      "value": [],
+      "source": "default"
+    },
+    "trustLinkHostsOwn": {
+      "value": [
+        "github.com",
+        "docs.github.com",
+        "www.npmjs.com"
+      ],
+      "source": "default"
+    },
+    "trustLinkHostsPrivate": {
+      "value": [],
+      "source": "default"
+    },
+    "trustLinkHostsWellKnown": {
+      "value": [
+        "react.dev",
+        "eslint.org",
+        "bun.sh",
+        "developer.mozilla.org",
+        "nodejs.org",
+        "typescriptlang.org"
+      ],
+      "source": "default"
+    },
     "version": {
       "value": 1,
       "source": "local"
@@ -493,7 +516,7 @@
   "userPath": null,
   "userLocalPath": "<home>/.rafa/config.yaml",
   "warnings": [
-    "rafa config: unknown key \"unknownParityKey\" in <project>/.rafa/config.yaml has no effect in this version (known keys: version, store, effort, hub, plan, specs, tracker, learning, output, prerequisites, tracking, modules, allowList, loop, pr, board, roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)"
+    "rafa config: unknown key \"unknownParityKey\" in <project>/.rafa/config.yaml has no effect in this version (known keys: version, store, effort, hub, plan, specs, tracker, learning, output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)"
   ],
   "extras": [],
   "localExtras": [
@@ -505,6 +528,6 @@
   "userExtras": [],
   "userLocalExtras": [],
   "printedWarnings": [
-    "rafa config: unknown key \"unknownParityKey\" in <project>/.rafa/config.yaml has no effect in this version (known keys: version, store, effort, hub, plan, specs, tracker, learning, output, prerequisites, tracking, modules, allowList, loop, pr, board, roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)"
+    "rafa config: unknown key \"unknownParityKey\" in <project>/.rafa/config.yaml has no effect in this version (known keys: version, store, effort, hub, plan, specs, tracker, learning, output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)"
   ]
 }

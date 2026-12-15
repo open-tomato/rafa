@@ -1,12 +1,14 @@
 /**
- * Tests for the five `rafa status` readings (`sections.ts`).
+ * Tests for the six `rafa status` readings (`sections.ts`).
  *
  * Every case but the housekeeping ones runs over scripted seams: a git that
  * answers `rev-parse --abbrev-ref HEAD` and refuses the rest, a `gh` opener
  * that records each command and the time it was given, the pull request double
  * (`packages/rafa/src/pr/pull-requests-double.ts`), a scripted board and
  * blocked-issue listing, a scripted `origin` and pid probe, and a cleanup whose
- * git refuses. The session records and trackers are the loop's own fixtures
+ * git refuses. The cases of this device's store swap in a git that also lists
+ * two claim branches and reads their claim commits, and plant the store's
+ * reading through `deviceStore`, so no case opens an effort store. The session records and trackers are the loop's own fixtures
  * (`../tests/loop-session-fixtures.ts`), planted in a project of each case's
  * own, so no case spawns git or `gh` or reaches the network.
  *
@@ -19,6 +21,7 @@
  * Every reading that a section was NOT read sits beside one where it
  * was, so a section that always answered `read: false` would fail.
  */
+import type { DeviceStoreReading } from './claims.js';
 import type { StatusConfig, StatusSeams, StatusSections } from './sections.js';
 import type { ScratchRepository } from '../cleanup/scratch-repository.js';
 import type { PlantedProject } from '../tests/cli-capture.js';
@@ -39,6 +42,7 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
+import { formatClaimMessage } from '@open-tomato/rafa/claims/record';
 import { runsDir } from '@open-tomato/rafa/core/loop';
 import { createPullRequestsDouble } from '@open-tomato/rafa/pr/pull-requests-double';
 import { positionFilePath, writePositionFile } from '@open-tomato/rafa/project/position';
@@ -76,6 +80,8 @@ const CONFIG: StatusConfig = {
   cleanupStaleDays: 30,
   cleanupWorktreeIdleDays: 7,
   loopWorktreeDir: '.rafa/worktrees',
+  namingBranch: 'feat/{stub}',
+  store: 'sqlite',
 };
 
 /** A time past `cleanup.worktreeIdleDays` before {@link SCRATCH_NOW}. */
@@ -931,5 +937,100 @@ describe('the board section under naming.branch', () => {
   it('hands the board work/{stub} when the config names it, and the default when it names the default', async () => {
     expect(await handedTemplate('work/{stub}')).toEqual(['work/{stub}']);
     expect(await handedTemplate('feat/{stub}')).toEqual(['feat/{stub}']);
+  });
+});
+
+describe('this device\'s store in the claims section', () => {
+  /** The store this device answers to in the planted reading. */
+  const MINE = 'store-mine';
+
+  /** The committer time, in seconds, of every scripted claim branch's tip. */
+  const TIP_SECONDS = Math.floor(SCRATCH_NOW.getTime() / 1000) - 3_600;
+
+  /** The claim branches the scripted git lists, each with its tip and the store its one ownership commit names. */
+  const OWNED = [
+    { branch: 'feat/rafa-7-mine', tip: 'a'.repeat(40), issue: 7, store: MINE },
+    { branch: 'feat/rafa-8-theirs', tip: 'b'.repeat(40), issue: 8, store: 'store-theirs' },
+  ] as const;
+
+  /** The planted reading of a store minted as {@link MINE}. */
+  const PLANTED: DeviceStoreReading = { ok: true, storeId: MINE, replacedIds: [], mintedAt: '2026-01-01T00:00:00.000Z' };
+
+  /** A git answering the branch, listing {@link OWNED} on origin when `listed`, and reading each one's claim commit. */
+  function claimGit(listed: boolean): GitRunner {
+    const ok = (stdout: string): GitResult => ({ ok: true, stdout, stderr: '' });
+    return (args) => {
+      const line = args.join(' ');
+      if (line === 'rev-parse --abbrev-ref HEAD') return ok(`${BRANCH}\n`);
+      if (args[0] === 'for-each-ref') {
+        return ok(listed
+          ? OWNED.map((one) => `${one.branch}\n`).join('')
+          : '');
+      }
+      const one = OWNED.find((owned) => line.includes(owned.branch) || line.endsWith(owned.tip));
+      if (one === undefined) return REFUSED;
+      if (args[0] === 'rev-parse') return ok(`${one.tip}\n`);
+      if (line === `log -1 --format=%ct ${one.tip}`) return ok(`${String(TIP_SECONDS)}\n`);
+      return ok(`${one.tip}\n${formatClaimMessage({ action: 'claim', issue: one.issue, store: one.store })}\0`);
+    };
+  }
+
+  /** The sections of `project` over the scripted claim git, listing claims when `listed`, and `deviceStore`. */
+  function claimSections(deviceStore: StatusSeams['deviceStore'], listed = true, project = projectWith()): Promise<StatusSections> {
+    return sections(project, { ...world().seams, openGit: () => claimGit(listed), deviceStore });
+  }
+
+  /** Each claim row's owner and whether it is marked as this store's, or null when the section was not read. */
+  function marks(read: StatusSections): readonly (readonly [string | null, boolean])[] | null {
+    return read.claims.read
+      ? read.claims.claims.map((row) => [row.owner, row.mine])
+      : null;
+  }
+
+  /** The claims notes about this device's store. */
+  function deviceNotes(read: StatusSections): readonly string[] | null {
+    return read.claims.read
+      ? read.claims.notes.filter((note) => note.startsWith('this device'))
+      : null;
+  }
+
+  it('marks the claim the planted store owns, handing the reader the root and config.store, and not another store\'s', async () => {
+    const handed: { root: string; store: string }[] = [];
+    const project = projectWith();
+
+    const read = await claimSections((root, config) => {
+      handed.push({ root, store: config.store });
+      return PLANTED;
+    }, true, project);
+    const elsewhere = await claimSections(() => ({ ...PLANTED, storeId: 'store-elsewhere' }));
+
+    expect(handed).toEqual([{ root: project.root, store: 'sqlite' }]);
+    expect(marks(read)).toEqual([[MINE, true], ['store-theirs', false]]);
+    expect(marks(elsewhere)).toEqual([[MINE, false], ['store-theirs', false]]);
+    expect(deviceNotes(read)).toEqual([]);
+  });
+
+  it('reads the claims all the same when the reader throws, marking none and naming the cause in one note', async () => {
+    const read = await claimSections(() => {
+      throw new Error('database is locked');
+    });
+
+    expect(marks(read)).toEqual([[MINE, false], ['store-theirs', false]]);
+    expect(deviceNotes(read)).toEqual([
+      'this device\'s store was not read (unreadable), so no claim is marked as this store\'s: the effort store could not be read: database is locked',
+    ]);
+    expect(read.branch.read).toBe(true);
+  });
+
+  it('asks no store when no branch carries a claim', async () => {
+    let asked = 0;
+
+    const read = await claimSections(() => {
+      asked += 1;
+      return PLANTED;
+    }, false);
+
+    expect(read.claims).toEqual({ read: true, claims: [], notes: [] });
+    expect(asked).toBe(0);
   });
 });

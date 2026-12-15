@@ -45,6 +45,16 @@
  * is written anyway: it tells an operator the key exists and what it
  * takes, which is the whole point of a template of commented settings.
  *
+ * `trust.linkHosts.private` is the one setting with no line to
+ * uncomment: its line is a comment inside a comment, `# private: []`
+ * under `linkHosts`, which uncommenting the file's lines leaves a
+ * comment. The key is read from the gitignored `.rafa/config.local.yaml`
+ * and the user scope's files alone, and refused in the project's
+ * `.rafa/config.yaml` (`core/config/config-keys.ts`), and the
+ * project's file is written from these same lines, so an uncommentable
+ * line would make the project's file refuse itself. The tests name it
+ * beside the nine.
+ *
  * The `tiers`, `routing`, `task`, `tests` and `checks` sections close
  * the template. `tiers.skills` and `tiers.agents` are written as `{}`, their
  * empty default, and `routing` as one line per row of
@@ -99,6 +109,11 @@ export const USER_TREE: readonly ['instincts'] = Object.freeze(['instincts'] as 
 /** `patterns` as a YAML flow list, each double-quoted. See the module note. */
 function globsLine(patterns: readonly string[]): string {
   return `[${patterns.map((pattern) => JSON.stringify(pattern)).join(', ')}]`;
+}
+
+/** `hosts` as a YAML flow list of bare host names. */
+function hostsLine(hosts: readonly string[]): string {
+  return `[${hosts.join(', ')}]`;
 }
 
 /** `names` as a YAML flow list of bare check names. */
@@ -185,8 +200,13 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `#   duplicates: ${CONFIG_DEFAULTS.mergeDuplicates}               # warn | error | allow, two entries of one file setting one key`,
   '# naming:',
   `#   branch: ${CONFIG_DEFAULTS.namingBranch}          # the branch loop start creates, {stub} once for the plan's stub`,
+  '# trust:',
+  '#   authors: []                  # logins trusted with board text besides the repo write-holders',
+  '#   linkHosts:',
+  `#     own: ${hostsLine(CONFIG_DEFAULTS.trustLinkHostsOwn)}  # hosts the project runs, whose links reach an agent`,
+  `#     wellKnown: ${hostsLine(CONFIG_DEFAULTS.trustLinkHostsWellKnown)}  # documentation hosts; a list here replaces this one whole`,
+  '#     # private: []              # hosts no tracked file names; set in .rafa/config.local.yaml or ~/.rafa/config.yaml, refused here',
   '# board:',
-  '#   trustedAuthors: []           # logins trusted with board text besides the repo write-holders',
   `#   relationships: ${CONFIG_DEFAULTS.boardRelationships}        # labels | native, where epics and blockers are recorded`,
   '#   project:',
   `#     template: ${CONFIG_DEFAULTS.boardProjectTemplate}   # the project URL rafa init --board --project copies`,

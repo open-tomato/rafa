@@ -506,7 +506,7 @@ function planEdit(request: EditRequest, found: EditableIssue, now: Date): Planne
 /** The sentence a trusted reading is printed as. */
 function trustedLine(reading: TrustReading, repo: string): string {
   return reading.source === 'allow-list'
-    ? `${reading.login}, listed in board.trustedAuthors`
+    ? `${reading.login}, listed in trust.authors`
     : `${reading.login}, who has write access to ${repo}`;
 }
 
@@ -791,7 +791,7 @@ export interface IssueEditResult extends EditReport {
 /**
  * Runs the edit a line asks for: the line and its text read first, then
  * the tracker through the chain, the project's `specs.dir`,
- * `naming.branch` and `board.trustedAuthors`, and {@link runIssueEdit}
+ * `naming.branch` and `trust.authors`, and {@link runIssueEdit}
  * over them, the trust
  * read over `seams.gh` (the tracker's own runner) and the repository
  * label over `seams.openGit`.
@@ -816,7 +816,7 @@ export async function editIssue(context: RafaContext, seams: EditSeams): Promise
     branchTemplate: config.namingBranch,
     trust: () => ghBoardTrust({
       gh,
-      trustedAuthors: config.boardTrustedAuthors,
+      trustedAuthors: config.trustAuthors,
       repo: boardRepoLabel(openGit(project.root)),
     }),
     editor: createGhEditorLogin({ gh }),

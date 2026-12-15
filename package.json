@@ -1,6 +1,6 @@
 {
   "name": "@open-tomato/rafa",
-  "version": "0.57.0",
+  "version": "0.59.0",
   "description": "Alpha. Runs a plan through the ralph loop: one Claude Code session per task, one commit per task, then a pull request and a CI wait.",
   "private": false,
   "publishConfig": {
@@ -166,9 +166,9 @@
     "@open-tomato/rafa-run": "workspace:*",
     "@open-tomato/typescript-config": "^0.1.1",
     "@types/bun": "^1.4.5",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "eslint": "^9.39.4",
-    "turbo": "^2.11.13",
+    "turbo": "^2.11.14",
     "typescript": "^5.9.3"
   }
 }

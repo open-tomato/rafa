@@ -70,7 +70,7 @@ afterAll(() => {
 /** How long a case may take: a handful of sequential local `gh` and `git` reads, none of them network. */
 const RUN_TIMEOUT = { timeout: 30_000 };
 
-/** The login every planted issue is authored by, and the one `board.trustedAuthors` names. */
+/** The login every planted issue is authored by, and the one `trust.authors` names. */
 const AUTHOR_LOGIN = 'octocat';
 
 /** One `gh issue view`/`issue list` row, labels already named. */
@@ -185,7 +185,7 @@ function writeGhStub(scratch: ScratchRepo, issues: readonly object[], pulls: rea
 /** Plants a scratch repository, its config, its git history and its `gh` stand-in, ready for the case to plant its own position and hop files. */
 function plantFixture(issues: readonly object[], pulls: readonly object[] = []): ScratchRepo {
   const scratch = plantScratchRepo(tempBase, { project: false });
-  plantProjectConfig(scratch.repo, `${projectConfigText()}pr:\n  provider: gh\n  base: main\nboard:\n  trustedAuthors:\n    - ${AUTHOR_LOGIN}\n`);
+  plantProjectConfig(scratch.repo, `${projectConfigText()}pr:\n  provider: gh\n  base: main\ntrust:\n  authors:\n    - ${AUTHOR_LOGIN}\n`);
   gitSetup(scratch);
   writeGhStub(scratch, issues, pulls);
   return scratch;

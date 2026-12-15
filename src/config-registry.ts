@@ -219,9 +219,12 @@ const CORE_PLAN_TO_LOOP = [
   'loopWorktreeSetup',
 ] as const;
 
-/** Core's `board` settings, before the `board.project` limits. */
+/** Core's `trust` and `board` settings, before the `board.project` limits. */
 const CORE_BOARD = [
-  'boardTrustedAuthors',
+  'trustAuthors',
+  'trustLinkHostsOwn',
+  'trustLinkHostsWellKnown',
+  'trustLinkHostsPrivate',
   'boardRelationships',
   'boardProjectTemplate',
   'boardProjectNumber',

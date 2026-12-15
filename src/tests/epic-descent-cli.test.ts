@@ -60,7 +60,7 @@ afterAll(() => {
   rmSync(tempBase, { recursive: true, force: true });
 });
 
-/** The login every planted issue is authored by, and the one `board.trustedAuthors` names. */
+/** The login every planted issue is authored by, and the one `trust.authors` names. */
 const AUTHOR_LOGIN = 'octocat';
 
 /** The roadmap issue's number, named by `roadmap.issue`. */
@@ -158,9 +158,9 @@ function writeGhStub(bin: string, issues: readonly SpecIssue[], listing: readonl
   chmodSync(gh, 0o755);
 }
 
-/** The project config: `pr.provider`, `board.trustedAuthors` and `roadmap.issue`, over `rafa init`'s own text. */
+/** The project config: `pr.provider`, `trust.authors` and `roadmap.issue`, over `rafa init`'s own text. */
 function configText(): string {
-  return `${projectConfigText()}pr:\n  provider: gh\n  base: main\nboard:\n  trustedAuthors:\n    - ${AUTHOR_LOGIN}\nroadmap:\n  issue: ${String(ROADMAP)}\n`;
+  return `${projectConfigText()}pr:\n  provider: gh\n  base: main\ntrust:\n  authors:\n    - ${AUTHOR_LOGIN}\nroadmap:\n  issue: ${String(ROADMAP)}\n`;
 }
 
 /**

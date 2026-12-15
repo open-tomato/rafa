@@ -33,7 +33,8 @@
  *     this call or an earlier one. The sentence names both packages, the
  *     one holding the name first.
  *   - A file key defined by one section and again by another under a
- *     different setting name. Two settings read off one key would
+ *     different setting name, a setting's `deprecatedKey` counted
+ *     among its file keys. Two settings read off one key would
  *     answer one value under two names, so the sentence names both
  *     packages and both setting names, the one holding the key first.
  *   - A file key opening with `dangerous.` defined by one section and
@@ -80,7 +81,9 @@
  * dotted file key names; {@link activeSectionPaths}, every dotted prefix
  * a setting sits under, which are the sections a file may open; and
  * {@link activeKnownKeysAbove}, the keys a warning about an unknown key
- * lists. Each is built on first read and kept per registry, so a
+ * lists. None of the three holds a setting's `deprecatedKey`:
+ * {@link activeDeprecatedKeys} is their fourth index, answering the
+ * setting each one names and the key it moved to. Each is built on first read and kept per registry, so a
  * registration or a restore is read at once and a registry is indexed
  * once. Keys are looked up in a `Map` and a `Set`, never with `in` or an
  * object index: `Bun.YAML.parse` returns a key spelled `constructor`,
@@ -239,13 +242,20 @@ interface Owners {
   readonly keys: Map<string, KeyOwner>;
 }
 
+/** Every file key `spec` is read off: its key, then the deprecated key it moved from, if any. */
+function fileKeysOf(spec: SettingSpec<ConfigSetting> | undefined): string[] {
+  if (spec === undefined) return [];
+  return spec.deprecatedKey === undefined
+    ? [spec.key]
+    : [spec.key, spec.deprecatedKey];
+}
+
 /** Records the setting names and file keys of `section` in `owners`. */
 function recordOwners(owners: Owners, section: ConfigSection): void {
   for (const [name, spec] of Object.entries(section.settings)) {
     if (!owners.names.has(name)) owners.names.set(name, section.package);
-    const key = spec?.key;
-    if (key !== undefined && !owners.keys.has(key)) {
-      owners.keys.set(key, { package: section.package, name });
+    for (const key of fileKeysOf(spec)) {
+      if (!owners.keys.has(key)) owners.keys.set(key, { package: section.package, name });
     }
   }
 }
@@ -279,14 +289,13 @@ function collisionsOf(owners: Owners, section: ConfigSection): string[] {
           + ` and again by package ${quoted(section.package)}`,
       );
     }
-    const key = spec?.key;
-    const keyOwner = key === undefined
-      ? undefined
-      : owners.keys.get(key);
-    const keyProblem = key === undefined || keyOwner === undefined
-      ? null
-      : keyCollisionOf(keyOwner, key, name, section);
-    if (keyProblem !== null) problems.push(keyProblem);
+    for (const key of fileKeysOf(spec)) {
+      const keyOwner = owners.keys.get(key);
+      const keyProblem = keyOwner === undefined
+        ? null
+        : keyCollisionOf(keyOwner, key, name, section);
+      if (keyProblem !== null) problems.push(keyProblem);
+    }
     return problems;
   });
 }
@@ -439,6 +448,16 @@ interface KeyIndex {
   readonly sectionPaths: ReadonlySet<string>;
   /** The keys known under each path, `''` for the top and `<list>[]` for an item. */
   readonly knownUnder: ReadonlyMap<string, readonly string[]>;
+  /** Each deprecated key: the setting it names and the key it moved to. */
+  readonly deprecated: ReadonlyMap<string, DeprecatedKey>;
+}
+
+/** What a deprecated file key stands for: its setting, and the key that setting moved to. */
+export interface DeprecatedKey {
+  /** The setting the deprecated key is read as. */
+  readonly setting: ConfigSetting;
+  /** The setting's current file key, the one a warning names as the rename to make. */
+  readonly movedTo: string;
 }
 
 /** `plan.inject` → `['plan']`; `a.b.c` → `['a', 'a.b']`; `store` → `[]`. */
@@ -451,6 +470,7 @@ function prefixesOf(key: string): string[] {
 function keyIndexOf(registry: ConfigSectionRegistry): KeyIndex {
   const settingByKey = new Map<string, ConfigSetting>();
   const knownUnder = new Map<string, string[]>();
+  const deprecated = new Map<string, DeprecatedKey>();
   const add = (parent: string, name: string): void => {
     const names = knownUnder.get(parent) ?? [];
     if (!names.includes(name)) knownUnder.set(parent, [...names, name]);
@@ -461,9 +481,12 @@ function keyIndexOf(registry: ConfigSectionRegistry): KeyIndex {
     const parts = spec.key.split('.');
     parts.forEach((part, index) => add(parts.slice(0, index).join('.'), part));
     for (const item of spec.itemKeys ?? []) add(`${spec.key}[]`, item);
+    if (spec.deprecatedKey !== undefined) {
+      deprecated.set(spec.deprecatedKey, { setting: name as ConfigSetting, movedTo: spec.key });
+    }
   }
   const sectionPaths = new Set([...settingByKey.keys()].flatMap(prefixesOf));
-  return { settingByKey, sectionPaths, knownUnder };
+  return { settingByKey, sectionPaths, knownUnder, deprecated };
 }
 
 /** The indexes built so far, one per registry, so a registry is indexed once. */
@@ -486,6 +509,17 @@ export function activeSettingByKey(): ReadonlyMap<string, ConfigSetting> {
 /** Every dotted prefix a registered setting sits under: the sections a file opens. */
 export function activeSectionPaths(): ReadonlySet<string> {
   return activeKeyIndex().sectionPaths;
+}
+
+/**
+ * Every registered deprecated key, dotted, with the setting it is read
+ * as and the key that setting moved to: `board.trustedAuthors` names
+ * `trustAuthors`, moved to `trust.authors`. No other index holds a
+ * deprecated key: {@link activeSettingByKey}, {@link activeSectionPaths}
+ * and {@link activeKnownKeysAbove} answer the current spellings alone.
+ */
+export function activeDeprecatedKeys(): ReadonlyMap<string, DeprecatedKey> {
+  return activeKeyIndex().deprecated;
 }
 
 /** The path a key sits under: `plan` for `plan.depth`, `''` at the top. */

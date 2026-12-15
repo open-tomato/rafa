@@ -165,10 +165,29 @@ export interface BoardProjectShape extends BoardProjectLimitsShape {
   readonly number: number;
 }
 
+/**
+ * The `trust.linkHosts` namespace, core's: the hosts whose links in board
+ * text reach an agent, each an exact host or a `*.` wildcard over one.
+ */
+export interface TrustLinkHostsShape {
+  /** `trust.linkHosts.own`: the hosts the project runs. */
+  readonly own: readonly string[];
+  /** `trust.linkHosts.wellKnown`: documentation hosts; a list here replaces the default whole. */
+  readonly wellKnown: readonly string[];
+  /** `trust.linkHosts.private`: hosts no tracked file names, read from `.rafa/config.local.yaml` and the user scope alone. */
+  readonly private: readonly string[];
+}
+
+/** The `trust` namespace, core's: who and what board text is trusted from. */
+export interface TrustShape {
+  /** `trust.authors`: the GitHub logins whose board items are read without a prompt. */
+  readonly authors: readonly string[];
+  /** The `trust.linkHosts` keys. */
+  readonly linkHosts: TrustLinkHostsShape;
+}
+
 /** The `board` namespace, core's, with the shared {@link BoardProjectShape} under `project`. */
 export interface BoardShape {
-  /** `board.trustedAuthors`: the GitHub logins whose board items are read without a prompt. */
-  readonly trustedAuthors: readonly string[];
   /** `board.relationships`: how a parent and its children are linked. */
   readonly relationships: BoardRelationshipMode;
   /** The `board.project` keys. */
@@ -267,6 +286,8 @@ export interface ConfigShape extends
   readonly allowList: readonly string[];
   /** The `loop` keys. */
   readonly loop: LoopShape;
+  /** The `trust` keys. */
+  readonly trust: TrustShape;
   /** The `board` keys. */
   readonly board: BoardShape;
   /** The `roadmap` keys. */

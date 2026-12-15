@@ -78,7 +78,7 @@
  * One mutation of the reader behind the setting was driven the same way
  * against `config-sections.test.ts` and this file's own config case:
  * `isGitHubLogin` accepting any non-whitespace string reddened 8 cases
- * there, including the `board.trustedAuthors` refusal in
+ * there, including the `trust.authors` refusal in
  * `config.test.ts`.
  *
  * The editor check `rafa issue edit` runs — `createGhEditorLogin`,

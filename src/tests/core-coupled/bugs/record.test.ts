@@ -240,6 +240,34 @@ describe('the body of a bug record', () => {
     expect(parseBugRecord('## Artifact\n\n```\n~~~\n## What\n```\n').artifact).toBe('~~~\n## What');
   });
 
+  it('reads a Rerun section with no update as its fenced command, and leaves nothing beside it', () => {
+    const body = '## Rerun\n\n```\nbun test src/a.test.ts\n```\n\n## Versions\n\n```\nrafa: 0.52.0\n```\n';
+
+    expect(parseBugRecord(body).rerun).toBe('bun test src/a.test.ts');
+    expect(otherSections(body)).toBe('');
+  });
+
+  it('reads a fence left open as text, whole, with nothing kept after it', () => {
+    const body = '## Rerun\n\n```\nbun test src/a.test.ts\n\n**Updated 2026-11-08, x:**\n\ny\n';
+
+    expect(parseBugRecord(body).rerun).toBe('```\nbun test src/a.test.ts\n\n**Updated 2026-11-08, x:**\n\ny');
+    expect(otherSections(body)).toBe('');
+  });
+
+  it('ends a fenced value at its closing fence: #1554\'s update below Rerun stays out of rerun and is kept', () => {
+    const body = '## Rerun\n\n```\nbun test src/a.test.ts\n```\n\n**Updated 2026-11-08, x:**\n\ny\n';
+
+    expect(parseBugRecord(body).rerun).toBe('bun test src/a.test.ts');
+    expect(otherSections(body)).toBe('**Updated 2026-11-08, x:**\n\ny\n');
+  });
+
+  it('keeps the text below a field\'s fence in body order, among the sections that are no field', () => {
+    const body = '## What\n\n```\nx\n```\nnote\n\n## Expected\n\ny\n\n## Rerun\n\n```\nbun test src/a.test.ts\n```\n\nupdate\n';
+
+    expect(parseBugRecord(body)).toMatchObject({ what: 'x', rerun: 'bun test src/a.test.ts' });
+    expect(otherSections(body)).toBe('note\n\n## Expected\n\ny\n\nupdate\n');
+  });
+
   it('reads a long body in one pass: a hundred thousand lines in well under two seconds', () => {
     const body = `## Artifact\n\n\`\`\`\n${'a line of output\n'.repeat(100_000)}\`\`\`\n\n## Module\n\nloop\n`;
     const started = performance.now();

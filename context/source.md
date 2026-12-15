@@ -40,7 +40,10 @@ spells out, and the shapes the lint config forces.
   --fix-dry-run --format json <file>`, not from this page. This holds in tests
   too: a colocated test's `import type` of its sibling under test, or a second
   sibling type import, lands where the lint message says (`./release.js` type
-  import should occur before type import of `../../adapters/tracker/github.js`).
+  import should occur before type import of `../../adapters/tracker/github.js`),
+  and so do siblings sharing a stem: in `packages/rafa-hub/src`, a type import
+  of `./config.js` beside `./config-login.js` and `./config-store.js` lands
+  after `./config-store.js`, as the message says.
   Value imports differ: the `parent` group (`../`) comes before the `sibling`
   group (`./`), a blank line between them; a core file importing both by
   value without it gets "There should be at least one empty line between

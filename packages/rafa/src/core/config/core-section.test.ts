@@ -58,7 +58,10 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['settingSources', 'loop.settingSources'],
   ['loopWorktreeDir', 'loop.worktreeDir'],
   ['loopWorktreeSetup', 'loop.worktreeSetup'],
-  ['boardTrustedAuthors', 'board.trustedAuthors'],
+  ['trustAuthors', 'trust.authors'],
+  ['trustLinkHostsOwn', 'trust.linkHosts.own'],
+  ['trustLinkHostsWellKnown', 'trust.linkHosts.wellKnown'],
+  ['trustLinkHostsPrivate', 'trust.linkHosts.private'],
   ['boardRelationships', 'board.relationships'],
   ['boardProjectTemplate', 'board.project.template'],
   ['boardProjectNumber', 'board.project.number'],
@@ -123,7 +126,10 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   settingSources: ['project', 'local'],
   loopWorktreeDir: join('.rafa', 'worktrees'),
   loopWorktreeSetup: null,
-  boardTrustedAuthors: [],
+  trustAuthors: [],
+  trustLinkHostsOwn: ['github.com', 'docs.github.com', 'www.npmjs.com'],
+  trustLinkHostsWellKnown: ['react.dev', 'eslint.org', 'bun.sh', 'developer.mozilla.org', 'nodejs.org', 'typescriptlang.org'],
+  trustLinkHostsPrivate: [],
   boardRelationships: 'labels',
   boardProjectTemplate: 'https://github.com/orgs/open-tomato/projects/6',
   boardProjectNumber: null,
@@ -239,7 +245,7 @@ describe('the defaults of core', () => {
   it('is frozen, with the section, its settings record and every list default', () => {
     const lists = Object.values(CORE_SECTION.defaults).filter((value) => Array.isArray(value));
 
-    expect(lists.length).toBe(9);
+    expect(lists.length).toBe(12);
     expect(lists.every((list) => Object.isFrozen(list))).toBe(true);
     expect(Object.isFrozen(CORE_SECTION.defaults)).toBe(true);
     expect(Object.isFrozen(CORE_SECTION.settings)).toBe(true);
@@ -324,6 +330,62 @@ describe('loop.worktreeSetup', () => {
     const reading = spec.read(7, at);
     expect(reading.value).toBeUndefined();
     expect(reading.problems).toEqual(['loop.worktreeSetup is 7, expected a shell command']);
+  });
+});
+
+describe('trust.linkHosts', () => {
+  const own = CORE_SECTION.settings.trustLinkHostsOwn;
+  const at = { label: own.key, key: own.key };
+
+  it('defaults own to github.com, docs.github.com and www.npmjs.com alone, none of the opt-in hosts', () => {
+    expect(CORE_SECTION.defaults.trustLinkHostsOwn).toEqual(['github.com', 'docs.github.com', 'www.npmjs.com']);
+    for (const optIn of ['gist.github.com', 'raw.githubusercontent.com', '*.github.io']) {
+      expect(CORE_SECTION.defaults.trustLinkHostsOwn).not.toContain(optIn);
+    }
+  });
+
+  it('defaults wellKnown to the six documentation hosts', () => {
+    expect(CORE_SECTION.defaults.trustLinkHostsWellKnown).toEqual([
+      'react.dev',
+      'eslint.org',
+      'bun.sh',
+      'developer.mozilla.org',
+      'nodejs.org',
+      'typescriptlang.org',
+    ]);
+  });
+
+  it('defaults private to an empty list, frozen', () => {
+    expect(CORE_SECTION.defaults.trustLinkHostsPrivate).toEqual([]);
+    expect(Object.isFrozen(CORE_SECTION.defaults.trustLinkHostsPrivate)).toBe(true);
+  });
+
+  it('takes no flag for any of the three, and marks private alone as read from the user scope', () => {
+    const specs = [own, CORE_SECTION.settings.trustLinkHostsWellKnown, CORE_SECTION.settings.trustLinkHostsPrivate];
+    expect(specs.map((spec) => spec.cli)).toEqual([false, false, false]);
+    const userScopeOnly = Object.entries(CORE_SECTION.settings)
+      .filter(([, spec]) => spec.userScopeOnly === true)
+      .map(([setting]) => setting);
+    expect(userScopeOnly).toEqual(['trustLinkHostsPrivate']);
+  });
+
+  it('keeps an exact host, a wildcard and an IDN host as written', () => {
+    const hosts = ['Docs.GitHub.com', '*.example.org', 'bücher.example', '192.168.1.10'];
+    expect(own.read(hosts, at)).toEqual({ value: hosts, problems: [], extras: [] });
+  });
+
+  it('refuses a URL, a port, userinfo, a path and an empty label, naming each place', () => {
+    const reading = own.read(['https://github.com', 'github.com:443', 'me@github.com', 'github.com/x', 'github..com', '*'], at);
+    expect(reading.value).toBeUndefined();
+    const expected = 'expected a host name, such as docs.github.com or *.example.org';
+    expect(reading.problems).toEqual([
+      `trust.linkHosts.own[0] is "https://github.com", ${expected}`,
+      `trust.linkHosts.own[1] is "github.com:443", ${expected}`,
+      `trust.linkHosts.own[2] is "me@github.com", ${expected}`,
+      `trust.linkHosts.own[3] is "github.com/x", ${expected}`,
+      `trust.linkHosts.own[4] is "github..com", ${expected}`,
+      `trust.linkHosts.own[5] is "*", ${expected}`,
+    ]);
   });
 });
 

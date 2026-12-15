@@ -119,8 +119,9 @@
  * `packages/rafa-pr/src/commands/pr/triage-trust.ts` is where that check lives, and
  * `rafa pr triage` reads its marker comment through it: a comment from
  * an account without write access is dropped from the list and reported,
- * so a planted one supplies neither the stored head, the attempt count
- * nor the follow-up prompt. `packages/rafa-pr/src/commands/pr/last-triage.ts`, which
+ * so a planted one supplies neither the stored head nor the attempt count.
+ * The follow-up prompt is never read back from the comment: `pr triage`
+ * builds it again on each run. `packages/rafa-pr/src/commands/pr/last-triage.ts`, which
  * `pr show` reads through, still takes the newest marker comment
  * whoever wrote it, and prints the author beside it.
  */

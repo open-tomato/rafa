@@ -9,6 +9,34 @@ a phase is a minor, a fix between phases is a patch. Each released
 version is tagged `v<version>` (`v0.1.0` was never tagged;
 `f9954e2..da0a76c` is its range).
 
+## 0.59.0 — 2026-12-15, chore(deps): bump the minor-and-patch group across 1 directory with 7 updates; One trust policy for board text (rafa-1635, stretch 119 lane); Bug sweep 53 — epic new's refusal, label fakes, init's .gitignore, Rerun, the wait's warning, nothing to tag; Lift the development-tool advisories in bun.lock; Gap sweep: "this store" on a claim, and `issue list --label`
+<!-- rafa:fragments dependabot-1726 rafa-1635-spec-one-trust-policy rafa-1733-bug-sweep-53 rafa-1742-fix-lift-development-tool rafa-1743-gap-sweep -->
+
+- chore(deps): bump the minor-and-patch group across 1 directory with 7 updates
+- config: The trusted-authors key is now `trust.authors` (`board.trustedAuthors` still reads, with a deprecation warning; a file setting both is refused), and new `trust.linkHosts.own`, `trust.linkHosts.wellKnown` and `trust.linkHosts.private` keys name the hosts whose links may reach an agent, with private hosts accepted only from gitignored local config.
+- board: Board text handed to an agent is filtered: hidden text is stripped and links to hosts outside `trust.linkHosts` are replaced with a held marker.
+- board: `rafa epic new` no longer says it read only the first 100 labels when the label read fails.
+- board: Issue trackers can narrow a listing to the issues carrying every label named: the GitHub tracker passes each label to `gh issue list`, and the local tracker matches an issue's `type:` and `module:` labels.
+- plan create: The spec snapshot and epic criteria go through the read-time filter, and an epic opened by an untrusted account is left out with a warning.
+- issue: `rafa issue show` filters the body it prints and names what it held, and `--comments` prints comments through the trust gate (trusted ones in full and filtered, others as held stubs), with `--show-held` quoting held text for a person.
+- issue: `rafa issue list --label=<name>` lists only the issues carrying every label named; it repeats, and narrows under `--roadmap` and `--upstream` as well.
+- pr: `rafa pr show --comments` prints comments and reviews through the same trust gate with `--show-held`, and `rafa pr triage` filters the follow-up prompt it hands a session.
+- extras: The rafa tooling hook refuses `gh` reads of issue and pull request comments, bodies and reviews, pointing at the gated `rafa` reads, and rafa-hookify installs those rules and writes `WebFetch(domain:<host>)` allow entries from `trust.linkHosts`, private hosts only to the gitignored `.claude/settings.local.json`.
+- docs: The pull-requests page, the rafa-tooling skill and the Claude Code README document the trust keys, the comment gate and the gated reads agents use.
+- init: `rafa init` now adds `.env`, `.env.*` (keeping `.env.example` tracked), `node_modules/` and `dist/` to a `.gitignore` that lacks them, on its first write only, and prints the lines it added.
+- bugs: a bug record's Rerun, and every other fenced field, now ends at its closing fence, so an update appended below it no longer turns `rafa bug recheck`'s verdict manual.
+- loop: `rafa loop wait` now says a run has not written its events file yet and keeps waiting, and names an older rafa only for a record written by one.
+- release: `rafa release tag` with every unit already tagged now prints one tagged line per unit and exits 0, with no error or usage lines and a result under `--output=json`.
+- Dependencies: the development lockfile now resolves cross-spawn 7.1.2, ws 8.23.2, glob 13.0.7, brace-expansion 5.1.4 under minimatch 10, and typescript-eslint 8.75.0 (taking its minimatch copy to 11.0.13), cutting `bun audit` from 17 advisories to 9 with no critical left; no published package's dependencies change.
+- status: `rafa status` marks a claim's owner, or the store a handover is offered to, with `(this store)` when it is this device's store; `--output=json` carries `mine` on each claim row.
+
+## 0.58.0 — 2026-12-14, Atlas — the eight cards still not wired on the live page
+<!-- rafa:fragments atlas-remaining-cards -->
+
+- modules: A module manifest can declare `provides.config`, the one top-level config key the module reads (a blank key or a core section name is refused), and the module's commands receive that key's value as `context.moduleConfig`.
+- config: A module can add its own top-level key to `rafa.config.ts` by merging into `ModuleSections` from `@open-tomato/rafa/config`; the config load no longer warns about a key a mounted module declares and answers its value from the highest config file that sets it.
+- atlas: The live page now draws every card: the out-of-scope tile, the task pile, work done, the balance radar, the package size rose, the composition sunburst and the import flow by layer read from the replica, and the on-time tile asks for a due date on plans. The replica moves to version 5 (rewritten on the first build), with docs, config and fixture lines per module (snapshots no longer count as tests), each module's layer stamped from the project's `atlas.layers` section, each issue's type from its first `type:` label, and change entries served as `local.changes`; build and serve run in the working directory's project and refuse a layers section that does not parse.
+
 ## 0.57.0 — 2026-12-09, chore(deps): bump the minor-and-patch group with 8 updates; rafa-1703 — Bug sweep 52: eight bugs read at the start of stretch 118; Gap sweep — the stretch-tool gaps; A plan's close-out runs the tests its strings reach; The spec planner lists every Updated block; The wrap-up skips the base merge only for older work below the claim
 <!-- rafa:fragments dependabot-1687 rafa-1703-bug-sweep-52 rafa-1704-gap-sweep rafa-1705-spec-plan-s-close rafa-1706-spec-planner-lists-every rafa-1713-spec-wrap-up-skips -->
 

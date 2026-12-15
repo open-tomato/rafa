@@ -118,7 +118,8 @@ export function restoredMapping({ config, provenance }: LoadResult): Mapping {
 
 /**
  * The last entry that touched each registered setting of a module file,
- * its key or a key below it: what `provenance` names.
+ * its key, its deprecated key or a key below either: what `provenance`
+ * names.
  *
  * @param provenance - The loader's record of every key the file's entries set.
  * @returns The entry by setting, for the settings the file touched.
@@ -127,9 +128,11 @@ export function entriesOf(provenance: Provenance): ReadonlyMap<ConfigSetting, nu
   const entries = new Map<ConfigSetting, number>();
   for (const [setting, spec] of Object.entries(activeSettings())) {
     if (spec === undefined) continue;
-    const below = `${spec.key}.`;
+    const keys = spec.deprecatedKey === undefined
+      ? [spec.key]
+      : [spec.key, spec.deprecatedKey];
     for (const [path, records] of provenance) {
-      if (path !== spec.key && !path.startsWith(below)) continue;
+      if (!keys.some((key) => path === key || path.startsWith(`${key}.`))) continue;
       const last = Math.max(...records.map((record) => record.entry));
       entries.set(setting as ConfigSetting, Math.max(last, entries.get(setting as ConfigSetting) ?? 0));
     }

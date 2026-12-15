@@ -611,7 +611,7 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
   const recheckConfig: ItemRecheckConfig = {
     bugsRecheckRuns: config.bugsRecheckRuns,
     bugsRecheckTimeoutSeconds: config.bugsRecheckTimeoutSeconds,
-    boardTrustedAuthors: config.boardTrustedAuthors,
+    trustAuthors: config.trustAuthors,
     secrets: namedSecrets(config, context.env),
   };
   const checksBound = checksBoundOf(line, config);

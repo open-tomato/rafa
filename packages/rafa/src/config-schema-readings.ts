@@ -28,13 +28,14 @@
  * typed would be one this module invented. That is "the reason the `pr`
  * section gives".
  *
- * ## The `board` section
+ * ## The `trust.authors` key
  *
  * `.rafa/specs/rafa-20-pr-commands.md` names `board.trustedAuthors` as the
  * allow-list beside the permission reading `packages/rafa-board/src/board/trust.ts` makes:
  * text off the board reaches an agent's prompt, so its author must hold
- * write access on the repository or be listed here. Two readings it
- * leaves to this module:
+ * write access on the repository or be listed here. The key moved to
+ * `trust.authors`, and the old spelling is read as its deprecated key
+ * (`core/config/config-keys.ts`). Two readings it leaves to this module:
  *
  *   - It defaults to the EMPTY list, and empty is a working default
  *     rather than a placeholder: with nothing listed, the permission
@@ -48,6 +49,8 @@
  *     because a login from this setting is spliced into the
  *     collaborators path; `config-sections.ts` records what that
  *     narrower shape refuses and why.
+ *
+ * ## The `board` section
  *
  * `board.relationships` names where the board's epics and blockers
  * live: `labels`, the `epic:` labels, `spec:blocked` and `Blocked by:`
@@ -122,7 +125,7 @@
  *     a state either can be left in. Both go through `dayCount`, which
  *     refuses zero, a fraction and a quoted number.
  *   - `cleanup.keep` defaults to the EMPTY list, as
- *     `board.trustedAuthors` does: with nothing kept, no branch is
+ *     `trust.authors` does: with nothing kept, no branch is
  *     spared by name, and inventing a pattern as a default would spare
  *     a branch nobody named. Each entry is a glob pattern kept as
  *     written, through `text`; what a pattern matches is
@@ -234,7 +237,7 @@
  *
  *   - `tiers.rafa` defaults to `on`: a project that has said nothing is
  *     served rafa's core roster, which is the point of shipping it.
- *   - Both maps default to EMPTY, as `board.trustedAuthors` does: with
+ *   - Both maps default to EMPTY, as `trust.authors` does: with
  *     nothing pinned and nothing turned off, the fixed order project →
  *     rafa → user decides alone, and a pin as a default would override
  *     a holder nobody named.

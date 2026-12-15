@@ -13,7 +13,9 @@
  * Each reason sits beside a control: the default set skips a
  * `task-blocked` line that `--until=blocked` answers on the same file; a
  * suspend of an hour leaves `quiet` waiting for its awake minutes; the
- * note for a missing events file is counted across several polls.
+ * note for a missing events file is counted across several polls, and
+ * names an older rafa only for a fixture record holding a task but no
+ * phase, a current record's note saying the file is not written yet.
  *
  * The cases of a held stop a `--continue` decision ends (#1672) plant no
  * events: `rafa-run`'s own `createRunDecisions`, bound to the case's
@@ -56,7 +58,7 @@ import {
 } from '../../tests/loop-session-fixtures.js';
 import { readLoopEnding } from '../stretch/item-merge.js';
 
-import { createLoopWaitCommand, WAIT_POLL_MS } from './wait.js';
+import { createLoopWaitCommand, isFromOlderRafa, noEventsNote, WAIT_POLL_MS } from './wait.js';
 
 /** A temporary directory of this file's own. */
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-loop-wait-')));
@@ -305,8 +307,64 @@ describe('rafa loop wait, a run that ends', () => {
   });
 });
 
+/** The events file's path as the note names it, from the project root. */
+const EVENTS_PATH = `.rafa/runs/${SESSION_ID}.events.ndjson`;
+
+/** The note for a record from an older rafa: a task and no phase. */
+const OLDER_NOTE = `Session ${SESSION_ID} has no events file at ${EVENTS_PATH}: its record holds a task but no phase,`
+  + ' as a run from an older rafa, which writes none, leaves it; the wait goes on, and no event can answer'
+  + ' until one appears.';
+
+/** The note for a current record whose run has not written its events file yet. */
+const NOT_YET_NOTE = `Session ${SESSION_ID} has not written its events file at ${EVENTS_PATH} yet: the wait goes on,`
+  + ' and no event can answer until the file appears.';
+
+describe('noEventsNote, over fixture records', () => {
+  it('names an older rafa for a record holding a task but no phase', () => {
+    const older = sessionRecord();
+
+    expect(older.phase).toBeUndefined();
+    expect(isFromOlderRafa(older)).toBe(true);
+    expect(noEventsNote(older, EVENTS_PATH)).toBe(OLDER_NOTE);
+  });
+
+  it('names no older rafa for a current record holding its phase, saying the file is not written yet', () => {
+    const current = sessionRecord({ phase: 'task' });
+
+    expect(isFromOlderRafa(current)).toBe(false);
+    expect(noEventsNote(current, EVENTS_PATH)).toBe(NOT_YET_NOTE);
+    expect(noEventsNote(current, EVENTS_PATH)).not.toContain('older rafa');
+  });
+
+  it('names no older rafa for a current record before its first task, during the baseline suite run', () => {
+    const baseline = sessionRecord({ task: null });
+
+    expect(isFromOlderRafa(baseline)).toBe(false);
+    expect(noEventsNote(baseline, EVENTS_PATH)).toBe(NOT_YET_NOTE);
+  });
+});
+
 describe('rafa loop wait, a run with no events file', () => {
-  it('notes the missing file once across every poll, then answers exit when the pid goes', async () => {
+  it('notes a current record\'s missing file as not written yet, and waits until the file appears', async () => {
+    const { project, file } = projectWith(null, sessionRecord({ phase: 'task' }));
+    const { seams, sleeps } = clocked({
+      onSleep: (count) => {
+        if (count === 3) appendFileSync(file, eventLine(eventOf('pr')));
+      },
+    });
+
+    const run = await wait(project, [], seams);
+
+    expect(run.stdout).toBe([
+      `warn: ${NOT_YET_NOTE}`,
+      'rafa· pr #41 opened',
+      '',
+    ].join('\n'));
+    expect(run.exitCode).toBe(0);
+    expect(sleeps).toHaveLength(3);
+  });
+
+  it('notes an older rafa\'s record once across every poll, then answers exit when the pid goes', async () => {
     const { project } = projectWith(null);
     let alive = true;
     const { seams, sleeps } = clocked({
@@ -319,8 +377,7 @@ describe('rafa loop wait, a run with no events file', () => {
     const run = await wait(project, [], seams);
 
     expect(run.stdout).toBe([
-      `warn: Session ${SESSION_ID} has no events file at .rafa/runs/${SESSION_ID}.events.ndjson: a run from an`
-      + ' older rafa writes none, and no event can answer until one appears.',
+      `warn: ${OLDER_NOTE}`,
       `rafa· exit             session ${SESSION_ID} stopped, pid ${PID} not alive`,
       '',
     ].join('\n'));

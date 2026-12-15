@@ -90,7 +90,7 @@
  *      (`../bug/recheck-judge.ts`) over the bugs filed since, as
  *      `rafa bug recheck` judges them and with no comment posted. The
  *      judge runs under {@link FinishInput}'s `recheckConfig` (the runs,
- *      the deadline, `board.trustedAuthors` and the named secrets, which
+ *      the deadline, `trust.authors` and the named secrets, which
  *      `./item.ts` reads from the config and the line's environment),
  *      with the project root as the checkout and the item's environment
  *      as the base one. It weighs authors by a `ghBoardTrust` over the
@@ -218,7 +218,7 @@ export interface ItemMergeSeams extends WaitSeams {
 }
 
 /** What the recheck reading judges each bug with, read from the config and the line's environment by `./item.ts`. */
-export interface ItemRecheckConfig extends Pick<RafaConfig, 'bugsRecheckRuns' | 'bugsRecheckTimeoutSeconds' | 'boardTrustedAuthors'> {
+export interface ItemRecheckConfig extends Pick<RafaConfig, 'bugsRecheckRuns' | 'bugsRecheckTimeoutSeconds' | 'trustAuthors'> {
   /** The named secrets left out of a recheck's environment, as `namedSecrets` answers them. */
   readonly secrets: readonly NamedSecret[];
 }
@@ -506,7 +506,7 @@ function itemJudge(context: RafaContext, item: FinishInput, gh: GhRunner, tracke
   const config = item.recheckConfig;
   let board: BoardTrust | undefined;
   const trust = (): BoardTrust => {
-    board ??= ghBoardTrust({ gh, trustedAuthors: config.boardTrustedAuthors, repo: boardRepoLabel(seams.git(item.root)) });
+    board ??= ghBoardTrust({ gh, trustedAuthors: config.trustAuthors, repo: boardRepoLabel(seams.git(item.root)) });
     return board;
   };
   return (bugs) => judgeBugs(bugs, {

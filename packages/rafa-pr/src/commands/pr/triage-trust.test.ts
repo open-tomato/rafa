@@ -17,14 +17,17 @@
  * once with the author trusted and once with them not.
  */
 import type { PullRequestComment } from '../../pr/index.js';
+import type { TriageAssessment } from '../../pr/triage/classify.js';
 import type { PermissionReading, Permissions } from '@open-tomato/rafa-board/board/trust';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { describe, expect, it } from 'bun:test';
 
 import { TRIAGE_MARKER } from '../../pr/triage/comment.js';
+import { buildFollowUpPrompt } from '../../pr/triage/follow-up.js';
 
 import {
+  filterFollowUpPrompt,
   ghPermissionsIn,
   ignoredCommentMessage,
   readTrustedTriageComment,
@@ -153,7 +156,7 @@ describe('the marker comment a triage may read', () => {
     expect(found.ignored[0]?.reason).toContain('octocat is not a user (HTTP 404)');
   });
 
-  it('honours board.trustedAuthors, case-folded, and spends no lookup on a listed author', async () => {
+  it('honours trust.authors, case-folded, and spends no lookup on a listed author', async () => {
     const { trust, asked } = trustWith({}, ['Rafa-Bot']);
 
     const found = await readTrustedTriageComment([comment('1', 'rafa-bot')], trust);
@@ -241,5 +244,81 @@ describe('the pull request --resolve acts on', () => {
 describe('the gh lookup the command runs with', () => {
   it('is made for a root, and is a function the caller can hand over', () => {
     expect(typeof ghPermissionsIn('/nowhere')).toBe('function');
+  });
+});
+
+/** A zero-width run: a space, a non-joiner and a joiner, none of which a reader sees. */
+const ZERO_WIDTH_RUN = '\u200B\u200C\u200D';
+
+/** A link to a host on no `trust.linkHosts` list. */
+const UNLISTED_LINK = 'https://evil.example/steal';
+
+/** A failing lint assessment, as the classifier answers one. */
+const LINT_ASSESSMENT: TriageAssessment = {
+  triageClass: 'ci-lint',
+  simple: false,
+  dependencyBump: false,
+  verdict: 'red',
+  conflicting: false,
+  files: [],
+  step: { name: 'bunx eslint .', source: 'group-marker' },
+  failing: [],
+  reason: 'the lint step failed',
+};
+
+/** The follow-up prompt for a pull request titled `title`, as the triage writes it. */
+function promptTitled(title: string): string {
+  return buildFollowUpPrompt({
+    pr: {
+      number: 41,
+      title,
+      url: `https://github.com/${REPO}/pull/41`,
+      headRefName: 'rafa-20',
+      baseRefName: 'main',
+      headRefOid: '9f2c1ab4e7d0c3b5a6f8091d2e3c4b5a6f708192',
+      isCrossRepository: false,
+    },
+    assessment: LINT_ASSESSMENT,
+  });
+}
+
+describe('the follow-up prompt a session is handed', () => {
+  it('holds an unlisted link, naming its host, and keeps the pull request link on the own list', () => {
+    const prompt = promptTitled(`fix lint, see ${UNLISTED_LINK}`);
+
+    const filtered = filterFollowUpPrompt(prompt, {});
+
+    expect(prompt).toContain(UNLISTED_LINK);
+    expect(filtered.text).not.toContain(UNLISTED_LINK);
+    expect(filtered.text).toContain('fix lint, see [link held: evil.example is not on the trust.linkHosts list]');
+    expect(filtered.text).toContain(`https://github.com/${REPO}/pull/41`);
+    expect(filtered.report.heldHosts).toEqual(['evil.example']);
+  });
+
+  it('strips a zero-width run and counts it', () => {
+    const prompt = promptTitled(`fix${ZERO_WIDTH_RUN} lint`);
+
+    const filtered = filterFollowUpPrompt(prompt, {});
+
+    expect(prompt).toContain(ZERO_WIDTH_RUN);
+    expect(filtered.text).not.toMatch(/[\u200B-\u200F]/u);
+    expect(filtered.text).toContain('#41 fix lint');
+    expect(filtered.report.stripped['zero-width']).toBe(3);
+  });
+
+  it('reads the lists off the trust, so a host listed there is kept', () => {
+    const prompt = promptTitled(`fix lint, see ${UNLISTED_LINK}`);
+    const linkHosts = { own: ['github.com'], wellKnown: [], private: ['evil.example'] };
+
+    const filtered = filterFollowUpPrompt(prompt, { linkHosts });
+
+    expect(filtered.text).toContain(UNLISTED_LINK);
+    expect(filtered.report.heldHosts).toEqual([]);
+  });
+
+  it('leaves a prompt carrying nothing hidden and no unlisted link as it was written', () => {
+    const prompt = promptTitled('fix lint');
+
+    expect(filterFollowUpPrompt(prompt, {}).text).toBe(prompt);
   });
 });

@@ -392,8 +392,18 @@ describe('rafa epic new', () => {
     expect(listing.stderr).toContain('Could not read the board, so no epic was created');
     expect(writesOf(listing.calls)).toEqual([]);
     expect(labels.exitCode).toBe(2);
-    expect(labels.stderr).toContain('Could not read the repository\'s labels (the first 100)');
+    expect(labels.stderr).toContain('Could not read the repository\'s labels, so no epic was created');
     expect(writesOf(labels.calls)).toEqual([]);
+  });
+
+  it('names no label count in the failed-label-read refusal', async () => {
+    const labels = await run(['Auth', '--slug=auth'], plantedGh({ failLabelList: true }));
+    const line = labels.stderr.split('\n').find((text) => text.includes('Could not read the repository\'s labels')) ?? '';
+    const named = line.slice(0, line.indexOf(', so no epic was created'));
+
+    expect(named).toBe('❌ Could not read the repository\'s labels');
+    expect(named).not.toMatch(/\d/u);
+    expect(line).not.toContain('the first');
   });
 
   it('refuses a failed label create with exit code 1, creating no issue', async () => {

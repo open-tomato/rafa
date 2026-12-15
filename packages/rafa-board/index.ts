@@ -60,11 +60,19 @@ export {
   invalidateRows,
 } from './src/board/board-cache.js';
 
+export {
+  readBoardComments,
+  readBoardReviews,
+} from './src/board/board-comments.js';
+
 export type { OwnedBoard } from './src/board/board-owns.js';
 export {
   ownedBoard,
   owningBoard,
 } from './src/board/board-owns.js';
+
+export type { FilteredBoardText } from './src/board/board-text.js';
+export { filterBoardText } from './src/board/board-text.js';
 
 export type { DefaultBoard } from './src/board/boards.js';
 export {
@@ -78,6 +86,12 @@ export { scanClaimBranches } from './src/board/branch-scan.js';
 
 export type { Codeowners } from './src/board/codeowners.js';
 export { readCodeowners } from './src/board/codeowners.js';
+
+export type { CommentEntry } from './src/board/comment-gate.js';
+export {
+  SHOWN_INDENT,
+  gateBoardComments,
+} from './src/board/comment-gate.js';
 
 export { readConfiguredRelations } from './src/board/configured-relations.js';
 
@@ -139,15 +153,22 @@ export {
   readGateFlags,
 } from './src/board/gate.js';
 
+export { readIssueTemplateTexts } from './src/board/hidden-text.js';
+
 export type { IssueBoard } from './src/board/issue-board.js';
 export { createGhIssueBoard } from './src/board/issue-board.js';
 
 export type {
   SpecIssue,
   SpecIssueReader,
-  StretchRules,
 } from './src/board/issue.js';
 export { createGhSpecIssueReader } from './src/board/issue.js';
+
+export type {
+  LinkHostLists,
+  LinkHostSettings,
+} from './src/board/link-hosts.js';
+export { linkHostListsOf } from './src/board/link-hosts.js';
 
 export { firstNowEpic } from './src/board/now-epic.js';
 
@@ -179,6 +200,7 @@ export type {
   ReadyOfferRequest,
 } from './src/board/plan-spec.js';
 export {
+  DEFAULT_LINK_HOST_LISTS,
   boardRepoLabel,
   resolvePlanSpec,
 } from './src/board/plan-spec.js';
@@ -356,6 +378,8 @@ export {
   writeShippedFile,
 } from './src/board/setup.js';
 
+export type { StretchRules } from './src/board/snapshot-change.js';
+
 export type {
   RefreshOffer,
   RefreshOfferRequest,
@@ -435,10 +459,9 @@ export { EPIC_SUBJECT } from './src/commands/epic/declarations.js';
 
 export { NATIVE_MODE } from './src/commands/epic/move-native.js';
 
-export {
-  ISSUE_LIST_FLAGS,
-  ISSUE_SUBJECT,
-} from './src/commands/issue/declarations.js';
+export { ISSUE_SUBJECT } from './src/commands/issue/declarations-shared.js';
+
+export { ISSUE_LIST_FLAGS } from './src/commands/issue/declarations.js';
 
 export type {
   EditReport,
@@ -471,9 +494,10 @@ export {
   resolveIssueTracker,
 } from './src/commands/issue/issue-tracker.js';
 
-// Type-only on purpose: a value export would load the issue-ready command
-// module with the facade, and the roster keeps feature command modules lazy.
-export type { ReadyReport, runIssueReady } from './src/commands/issue/ready.js';
+export type { ReadyReport } from './src/commands/issue/ready.js';
+export { runIssueReady } from './src/commands/issue/ready.js';
+
+export { heldLine } from './src/commands/issue/show.js';
 
 export {
   CREATE_DANGEROUS_PHRASES,

@@ -37,10 +37,11 @@
  * check lives where the comment is read as a STORE —
  * `packages/rafa-pr/src/commands/pr/triage-trust.ts`, which `rafa pr triage` finds its
  * marker comment through, dropping an untrusted one and reporting it, so
- * that neither the stored head, the attempt count nor the follow-up
- * prompt can come from a planted comment. So a triage `pr show` displays
- * is always attributed, and one nobody trusted is a login the operator
- * does not recognise beside a class they did not ask for.
+ * that neither the stored head nor the attempt count can come from a
+ * planted comment. The follow-up prompt is not read back from the comment
+ * at all. So a triage `pr show` displays is always attributed, and one
+ * nobody trusted is a login the operator does not recognise beside a class
+ * they did not ask for.
  */
 import type { PullRequestComment } from '../../pr/index.js';
 import type { TriageBlock } from '../../pr/triage/comment.js';

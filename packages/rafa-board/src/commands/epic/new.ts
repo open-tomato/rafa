@@ -154,7 +154,7 @@ import { resolvePlace } from '../../board/place.js';
 import { createGhBoardListing } from '../../board/roadmap-board.js';
 import { HORIZONS } from '../../board/roadmap-epic-rows.js';
 import { createGhRoadmapBody } from '../../board/roadmap-tick.js';
-import { LABEL_LIST_LIMIT, listBoardLabels } from '../../board/setup.js';
+import { listBoardLabels } from '../../board/setup.js';
 import { issueProject, issueSubjectConfig, lineRefusal, readChoiceFlag, readRequiredFlag } from '../issue/issue-tracker.js';
 
 import { DEFAULT_HORIZON, EPIC_NEW_DECLARATION } from './declarations.js';
@@ -456,7 +456,7 @@ export async function createEpic(context: RafaContext, seams: EpicNewSeams): Pro
   const opened = await openBoard(context, seams);
   const carrying = issuesLabelled(draft.slug, opened.listing);
   if (carrying.length > 0) throw refusal(takenSlugMessage(draft.slug, carrying));
-  const held = await readOrRefuse(`the repository's labels (the first ${String(LABEL_LIST_LIMIT)})`, () => listBoardLabels(opened.gh));
+  const held = await readOrRefuse('the repository\'s labels', () => listBoardLabels(opened.gh));
   const boardNumber = await currentBoard(context, opened);
 
   const issues = createGhIssueBoard({ gh: opened.gh });
