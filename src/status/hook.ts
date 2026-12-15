@@ -40,7 +40,10 @@
  *
  * The reading is `seen.ts`'s, which runs git at the project root with no
  * fetch and builds no `gh` runner and no pull request provider, so
- * neither half waits on the network.
+ * neither half waits on the network. The snapshot file is read and
+ * written, and the sessions and run records the reading counts are read,
+ * under the project's state root (`ProjectFound.stateRoot`), the main
+ * checkout's folder for a linked worktree that defers its state.
  */
 import type { SeenConfig, SeenInput, SeenReading, SeenSnapshot } from './seen.js';
 import type { CommandHook } from '../cli/dispatch.js';
@@ -69,7 +72,7 @@ export interface StatusHookSeams {
 
 /** The config `loadConfig` resolves for `project`, its warnings dropped. Throws on one it refuses. */
 async function projectConfig(project: ProjectFound): Promise<StatusHookConfig> {
-  return (await loadConfig({ root: project.root, home: project.home }, {}, () => undefined)).config;
+  return (await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, () => undefined)).config;
 }
 
 /** True for a core command `before` answers no line for. */
@@ -86,7 +89,7 @@ export function createStatusHook(seams: StatusHookSeams = {}): CommandHook {
   const snapshot = async (project: ProjectFound): Promise<SeenSnapshot | null> => {
     const config = await configOf(project);
     if (!config.statusNotice) return null;
-    const reading = await take({ root: project.root, home: project.home, config });
+    const reading = await take({ root: project.root, stateRoot: project.stateRoot, home: project.home, config });
     if (!reading.ok) throw new Error(`the status reading failed: ${reading.detail}`);
     return reading.snapshot;
   };
@@ -97,11 +100,11 @@ export function createStatusHook(seams: StatusHookSeams = {}): CommandHook {
       const current = await snapshot(project);
       return current === null
         ? null
-        : noticeLine(readSeenFile(project.root), current);
+        : noticeLine(readSeenFile(project.stateRoot), current);
     },
     after: async (_route: CommandRoute, project: ProjectFound): Promise<void> => {
       const current = await snapshot(project);
-      if (current !== null) writeSeenFile(project.root, current);
+      if (current !== null) writeSeenFile(project.stateRoot, current);
     },
   });
 }

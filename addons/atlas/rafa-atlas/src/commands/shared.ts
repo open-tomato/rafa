@@ -8,12 +8,19 @@
  * run outside any as `no_project` before the command starts, and hands
  * them the project's `atlas` section as `moduleConfig`. `describe` opens
  * no replica and keeps `needsProject: false`, so it answers outside a
- * project too. The data root is `ATLAS_PROJECT_ROOT` when it is set, the
- * context's project when the dispatcher handed one, and the working
- * directory otherwise. A worktree holds no effort store, so a run from
- * one names the main checkout through `ATLAS_PROJECT_ROOT`, which moves
- * only where the data is read: the layers still come from the project
- * the command was placed in. `RAFA_EFFORT_DIR` still wins for the store
+ * project too.
+ *
+ * The data has two roots, as core's `ProjectFound` holds them. The
+ * checkout, where git and `gh` run and the module tree is read, is the
+ * context's `project.root`; the state root, whose `.rafa/` holds the
+ * effort store, the board cache, the plans, the Atlas config and the
+ * replica, is its `project.stateRoot`. A run from a linked worktree whose
+ * state is the main checkout's so reads the worktree's history and the
+ * main checkout's state. `ATLAS_PROJECT_ROOT`, when it is set, names a
+ * checkout and stays one: it is both roots, so its own `.rafa/` is read,
+ * and it moves only where the data is read, since the layers still come
+ * from the project the command was placed in. With neither, both roots
+ * are the working directory. `RAFA_EFFORT_DIR` still wins for the store
  * itself, as the build reads it.
  *
  * A module cannot throw core's `CommandExit` reliably, since the repo's
@@ -55,11 +62,22 @@ export function execLine(action: string, rest = ''): string {
     : ` ${rest}`}`;
 }
 
-/** The project root the command reads; see the module note. */
-export function projectRootOf(context: RafaContext, cwd: string = process.cwd()): string {
+/** The checkout `ATLAS_PROJECT_ROOT` names, resolved; null when it is unset or empty. */
+function namedRootOf(context: RafaContext): string | null {
   const named = context.env['ATLAS_PROJECT_ROOT'];
-  if (named !== undefined && named !== '') return resolve(named);
-  return context.project?.root ?? cwd;
+  return named === undefined || named === ''
+    ? null
+    : resolve(named);
+}
+
+/** The checkout the command reads git and the module tree from; see the module note. */
+export function projectRootOf(context: RafaContext, cwd: string = process.cwd()): string {
+  return namedRootOf(context) ?? context.project?.root ?? cwd;
+}
+
+/** The folder whose `.rafa/` the command reads and writes state under; see the module note. */
+export function stateRootOf(context: RafaContext, cwd: string = process.cwd()): string {
+  return namedRootOf(context) ?? context.project?.stateRoot ?? cwd;
 }
 
 /** The `--github` flag `build` and `serve` declare. */
@@ -78,13 +96,14 @@ export function githubFlagOf(context: RafaContext): boolean {
 }
 
 /**
- * The build options of the context: its root, its environment, `--github`
+ * The build options of the context: its two roots, its environment, `--github`
  * and the layers of its `atlas` section; `gh`, when given, stands in for
  * `gh`. Throws `AtlasConfigError` for a section that does not parse.
  */
 export function buildOptionsOf(context: RafaContext, gh?: GhRunner): BuildOptions {
   return {
     projectRoot: projectRootOf(context),
+    stateRoot: stateRootOf(context),
     env: context.env,
     github: githubFlagOf(context),
     layers: readAtlasLayers(context.moduleConfig),

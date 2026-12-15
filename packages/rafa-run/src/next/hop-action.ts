@@ -73,7 +73,7 @@ export const NO_REHOME = '--no-rehome';
 
 /** What the two actions read, write and print through; `./actions.ts` builds it off the caller's context. */
 export interface HopActionWorld {
-  /** The project root whose `.rafa/` holds the position and the hop record. */
+  /** The project's state root, whose `.rafa/` holds the position and the hop record. */
   readonly root: string;
   /** Runs the registered `rafa switch` with these words after it. */
   readonly switchTo: (argv: readonly string[]) => Promise<void>;

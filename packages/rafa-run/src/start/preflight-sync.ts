@@ -65,10 +65,16 @@ export function syncRefusal(reading: DoctorEffortSyncReading): string {
 /**
  * Refuses the run when the project's `effort.sync` names a kind no
  * adapter serves, throwing `CommandExit` with exit code 1; answers the
- * passing reading otherwise. See the module note.
+ * passing reading otherwise. The store is read under `stateRoot`, the
+ * folder whose `.rafa/` is the project scope, `repoRoot` when left out.
+ * See the module note.
  */
-export async function refuseUnservedSync(repoRoot: string, sync: StartPreflightSync): Promise<DoctorEffortSyncReading> {
-  const reading = await readDoctorEffortSync({ root: repoRoot, home: sync.home, resolved: sync.resolved }, sync.seams);
+export async function refuseUnservedSync(
+  repoRoot: string,
+  sync: StartPreflightSync,
+  stateRoot: string = repoRoot,
+): Promise<DoctorEffortSyncReading> {
+  const reading = await readDoctorEffortSync({ root: repoRoot, stateRoot, home: sync.home, resolved: sync.resolved }, sync.seams);
   if (reading.outcome === 'fail') throw new CommandExit(1, syncRefusal(reading));
   return reading;
 }

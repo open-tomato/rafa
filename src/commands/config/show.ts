@@ -255,7 +255,7 @@ async function runShow(context: RafaContext): Promise<void> {
   const project = requireProject(context, COMMAND_NAME);
   let resolved: ResolvedConfig;
   try {
-    resolved = await loadConfig({ root: project.root, home: project.home });
+    resolved = await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home });
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     throw new CommandExit(REFUSED_EXIT, [`❌ ${COMMAND_NAME}: the config cannot be used:`, ...error.problems.map((problem) => `  ${problem}`)].join('\n'));

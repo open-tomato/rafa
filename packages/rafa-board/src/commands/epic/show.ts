@@ -282,14 +282,14 @@ interface ChosenBoard {
  * `ROADMAP_REFUSAL_EXIT` when the default board cannot be found or the
  * board read cannot be.
  */
-async function readRoadmap(config: RafaConfig, gh: GhRunner, root: string, read: LineRowsOptions): Promise<ChosenBoard> {
+async function readRoadmap(config: RafaConfig, gh: GhRunner, stateRoot: string, read: LineRowsOptions): Promise<ChosenBoard> {
   try {
     const { number: fallback } = await resolveDefaultBoard({
       configured: config.roadmapIssue,
       listBoards: createGhBoardLister({ gh }),
       search: createGhRoadmapSearch({ gh }),
     });
-    const { place, notices } = await readCurrentPlace(root, read.board, fallback);
+    const { place, notices } = await readCurrentPlace(stateRoot, read.board, fallback);
     const number = place?.board ?? fallback;
     const epic = place?.epic ?? null;
     if (epic !== null) return { number, lines: [], epic, notices };
@@ -329,11 +329,12 @@ function isNative(seams: EpicShowSeams): boolean {
 
 /** The seams the rows and the claims read through, each asked once; see the module note. */
 function rowSeams(context: RafaContext, seams: EpicShowSeams, config: RafaConfig, gh: GhRunner): LineRowsOptions {
-  const { root } = issueProject(context);
+  const project = issueProject(context);
+  const { root, stateRoot } = project;
   const refresh = readSwitch('refresh', context.flags['refresh'], SWITCH_HINT);
-  const board = roadmapBoard(seams, gh, root, refresh, seams.relations?.mode ?? 'labels');
+  const board = roadmapBoard(seams, gh, stateRoot, refresh, seams.relations?.mode ?? 'labels');
   const refs: RoadmapRefs = async (issues) => roadmapRefsCells(await readDoctorRefs(
-    { root, specsDir: config.specsDir, gh, roster: registryRoster(context.registry), env: context.env, issues, listing: board },
+    { root, stateRoot, specsDir: config.specsDir, gh, roster: registryRoster(context.registry), env: context.env, issues, listing: board },
     { refsVerifier: seams.refsVerifier },
   ));
   return onceSeams({
@@ -341,7 +342,7 @@ function rowSeams(context: RafaContext, seams: EpicShowSeams, config: RafaConfig
     git: seams.git ?? createGitRunner(root),
     branchTemplate: config.namingBranch,
     pullRequests: createGhOpenPullRequests({ gh }),
-    planNames: (seams.planNames ?? createPlanDirNames)(plansDirAt(root, config.planDir).path),
+    planNames: (seams.planNames ?? createPlanDirNames)(plansDirAt(project, config.planDir).path),
     refs,
     ...seams.relations === undefined
       ? {}
@@ -365,7 +366,7 @@ export async function readEpicsView(context: RafaContext, seams: EpicShowSeams):
   const gh = seams.gh ?? createGhRunner({ cwd: project.root });
   const read = rowSeams(context, seams, config, gh);
   const roadmap = asked === null
-    ? await readRoadmap(config, gh, project.root, read)
+    ? await readRoadmap(config, gh, project.stateRoot, read)
     : null;
   const notices = roadmap?.notices ?? [];
   for (const notice of notices) warn(notice);

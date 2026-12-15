@@ -59,7 +59,7 @@ import { join } from 'node:path';
 
 import { epicSlugsOf, horizonOf, stageOf } from '@open-tomato/rafa-board';
 
-/** The cache file under the project root; the facade does not export rafa-board's own constant. */
+/** The cache file under the state root; the facade does not export rafa-board's own constant. */
 const BOARD_CACHE_FILE = join('.rafa', 'cache', 'board.json');
 
 /** The cache shape version this reader takes. */
@@ -163,7 +163,7 @@ export interface IssueGithubFacts {
 
 /** What one board ingest is handed. */
 export interface BoardIngestOptions {
-  /** The project root: the main checkout, which holds the cache. */
+  /** The state root: the folder whose `.rafa/` holds the cache. */
   readonly root: string;
   /** The GitHub source's facts, under `--github` with a read that gave them; offline when left out. */
   readonly github?: IssueGithubFacts;

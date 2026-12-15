@@ -40,7 +40,7 @@ import { join } from 'node:path';
 
 import { countTasks, isFile, isStampableStub, parsePlan, planFileName } from '@open-tomato/rafa-core/core/plan';
 
-/** Core's default `plan.dir`, relative to the project root. */
+/** Core's default `plan.dir`, relative to the state root. */
 export const DEFAULT_PLAN_DIR: string = join('.rafa', 'plans');
 
 /** The file a plan's reading came from: `plan_facts.plan_source`. */

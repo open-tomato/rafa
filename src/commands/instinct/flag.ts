@@ -4,7 +4,9 @@
  *
  * The adapter is the one the project's `learning.adapter` names, made
  * as the loop makes it after a task's report (`start/dispatch.ts`): from
- * {@link CORE_ADAPTER_REGISTRY}, over the project root, with the home
+ * {@link CORE_ADAPTER_REGISTRY}, over the project's state root
+ * (`ProjectFound.stateRoot`, the main checkout's folder in a linked
+ * worktree deferring its state), with the home
  * the dispatcher resolved and `learning.bless.minConfidence`. So a flag
  * written here is the one the loop's next pull reads. Under `local` that
  * is one line appended to `.rafa/instincts/flags.ndjson`, naming the id,
@@ -109,7 +111,7 @@ export async function flagInstinct(context: RafaContext, seams: InstinctFlagSeam
   });
   const kind = config.learningAdapter;
   const adapter = makeAdapter(seams.registry ?? CORE_ADAPTER_REGISTRY, kind, {
-    repoRoot: project.root,
+    repoRoot: project.stateRoot,
     home: project.home,
     minConfidence: config.learningBlessMinConfidence,
   });

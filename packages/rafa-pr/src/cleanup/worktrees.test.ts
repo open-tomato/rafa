@@ -67,6 +67,8 @@ interface Checkout {
   /** Every path's time; a path left out reads OLD. Null reads as unreadable. */
   readonly times?: Record<string, Date | null>;
   readonly sessions?: readonly SessionRecord[] | Error;
+  /** What its own `.rafa/` lists as island entries; empty when left out. */
+  readonly islands?: readonly string[] | Error;
 }
 
 interface Script {
@@ -110,6 +112,12 @@ function scripted(script: Script): { seams: WorktreeSeams; log: string[] } {
       return OLD;
     },
     realPath: (path) => script.links?.[path] ?? path,
+    islandEntries: (dir) => {
+      log.push(`islands ${dir}`);
+      const answer = checkout(dir.replace(/\/\.rafa$/, '')).islands ?? [];
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
   };
   return { seams, log };
 }
@@ -283,6 +291,34 @@ describe('readWorktrees: what blocks a tick', () => {
       .toEqual([{ kind: 'locked', reason: 'locked' }]);
   });
 
+  it('blocks a worktree whose own .rafa/ holds island entries, naming them and the state root\'s .rafa/', () => {
+    const row = onlyRow({ islands: ['effort/', 'runs/'] });
+    const reason = `${CLAUDE}/a/.rafa holds effort/, runs/, which belong in ${REPO}/.rafa/`;
+    expect(row.blockers).toEqual([{ kind: 'island', reason }]);
+    expect([row.tickable, row.ticked, row.reason]).toEqual([false, false, reason]);
+  });
+
+  it('names the state root\'s .rafa/ when it differs from the project root', () => {
+    const path = `${CLAUDE}/a`;
+    const { seams } = scripted({ list: said(listing(block(path, 'done'))), checkouts: { [path]: { islands: ['plans/'] } } });
+    const [row] = rows(seams, settings({ projectRoot: `${REPO}/sub`, stateRoot: '/main' }));
+    expect(row?.blockers).toEqual([{ kind: 'island', reason: `${path}/.rafa holds plans/, which belong in /main/.rafa/` }]);
+  });
+
+  it('control: ticks the same worktree on a merged branch when its .rafa/ lists nothing', () => {
+    const row = onlyRow({ islands: [] });
+    expect([row.blockers, row.ticked]).toEqual([[], true]);
+  });
+
+  it('blocks a worktree whose own .rafa/ cannot be listed', () => {
+    const row = onlyRow({ islands: new Error('EACCES: permission denied') });
+    expect(row.blockers).toEqual([{
+      kind: 'unreadable',
+      reason: `its ${CLAUDE}/a/.rafa could not be listed: EACCES: permission denied`,
+    }]);
+    expect(row.ticked).toBe(false);
+  });
+
   it('blocks the worktree the command runs from, and one it runs inside', () => {
     for (const cwd of [`${CLAUDE}/a`, `${CLAUDE}/a/src/deep`]) {
       const { seams } = scripted({ list: said(listing(block(`${CLAUDE}/a`, 'done'), block(`${CLAUDE}/ab`, 'done'))) });
@@ -411,14 +447,16 @@ describe('readWorktrees: what blocks a tick', () => {
           status: said('?? new\n'),
           sessions: [record('s1', 'done', 'running')],
           times: { [path]: NOW },
+          islands: ['effort/'],
         },
       },
     });
     const [row] = rows(seams, settings({ cwd: path }));
-    expect(row?.blockers.map((blocker) => blocker.kind)).toEqual(['dirty', 'locked', 'current', 'session', 'recent']);
+    expect(row?.blockers.map((blocker) => blocker.kind)).toEqual(['dirty', 'locked', 'island', 'current', 'session', 'recent']);
     expect(row?.reason).toBe([
       '1 untracked file',
       'locked',
+      `${path}/.rafa holds effort/, which belong in ${REPO}/.rafa/`,
       'rafa cleanup runs from it',
       'loop session s1 is running in it',
       'modified today, within cleanup.worktreeIdleDays (7)',
@@ -513,5 +551,47 @@ describe('readWorktrees over a real repository', () => {
     });
     if (!now.ok) throw new Error(now.detail);
     expect(now.worktrees.every((row) => row.blockers.some((blocker) => blocker.kind === 'recent'))).toBe(true);
+  });
+
+  it('holds a worktree whose ignored .rafa/ keeps state, and ticks one keeping status-seen.json alone', () => {
+    const repo = join(tempBase, 'island-repo');
+    mkdirSync(repo);
+    git(repo, 'init', '-q', '-b', 'main');
+    writeFileSync(join(repo, '.gitignore'), '.rafa/\n');
+    git(repo, 'add', '.gitignore');
+    git(repo, 'commit', '-q', '-m', 'first');
+    git(repo, 'worktree', 'add', '-q', '-b', 'done', '.claude/worktrees/island');
+    git(repo, 'worktree', 'add', '-q', '-b', 'seen', '.claude/worktrees/seen');
+    const island = join(repo, '.claude/worktrees/island');
+    mkdirSync(join(island, '.rafa', 'effort'), { recursive: true });
+    writeFileSync(join(island, '.rafa', 'effort', 'effort.sqlite'), 'x');
+    writeFileSync(join(island, '.rafa', 'status-seen.json'), '{}');
+    const seen = join(repo, '.claude/worktrees/seen');
+    mkdirSync(join(seen, '.rafa'));
+    writeFileSync(join(seen, '.rafa', 'status-seen.json'), '{}');
+
+    const reading = readWorktrees(defaultWorktreeSeams(repo), {
+      home: join(tempBase, 'island-home'),
+      cwd: repo,
+      projectRoot: repo,
+      worktreeDir: '.rafa/worktrees',
+      idleDays: 7,
+      now: new Date(Date.now() + 30 * DAY),
+      mergedBranches: ['done', 'seen'],
+    });
+
+    if (!reading.ok) throw new Error(reading.detail);
+    const real = realpathSync(repo);
+    const read = reading.worktrees.map(({ path, ticked, blockers }) => ({ path, ticked, blockers }));
+    expect([...read].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+      {
+        path: join(real, '.claude/worktrees/island'),
+        ticked: false,
+        blockers: [{ kind: 'island', reason: `${join(real, '.claude/worktrees/island/.rafa')} holds effort/, which belong in ${join(repo, '.rafa')}/` }],
+      },
+      // Control: the same layout with status-seen.json alone is ticked,
+      // so the hold above is the effort/ entry and not the folder.
+      { path: join(real, '.claude/worktrees/seen'), ticked: true, blockers: [] },
+    ]);
   });
 });

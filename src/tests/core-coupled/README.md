@@ -43,6 +43,7 @@ file: back into the package once its coupling is gone, or into the module it rea
 | `config-schema-triage.test.ts` | `src/config-registry.ts` |
 | `config-schema-wrap-up.test.ts` | `src/config-registry.ts` |
 | `core/command/version.test.ts` | `package.json`, the root manifest |
+| `core/config/config-load-state-root.test.ts` | `src/config-registry.ts` |
 | `core/config/config-load-templates.test.ts` | `src/config-registry.ts` |
 | `core/config/config-load.test.ts` | `src/config-registry.ts` |
 | `core/config/config-schema-board.test.ts` | `src/config-registry.ts` |

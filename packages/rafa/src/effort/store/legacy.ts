@@ -53,7 +53,7 @@ import { messageOf } from '../../core/config/sections.js';
 import { EFFORT_STORE_DIR, effortStoreFileName } from './ndjson-files.js';
 import { SQLITE_STORE_FILE_NAME } from './sqlite.js';
 
-/** Where the store sat before phase 1, under the project root: `.ralph/effort`. */
+/** Where the store sat before phase 1, under the project's state root: `.ralph/effort`. */
 export const LEGACY_EFFORT_STORE_DIR: string = join('.ralph', 'effort');
 
 /** Every NDJSON row kind, so a kind added to `EffortRowKind` fails to compile here until it is named. */
@@ -72,9 +72,9 @@ export const STORE_FILE_NAMES: readonly string[] = Object.freeze([
 
 /** What {@link readLegacyStore} answers. */
 export interface LegacyStoreReading {
-  /** `<root>/.ralph/effort`. */
+  /** `<stateRoot>/.ralph/effort`. */
   readonly legacyDir: string;
-  /** `<root>/.rafa/effort`, the directory both backends write. */
+  /** `<stateRoot>/.rafa/effort`, the directory both backends write. */
   readonly storeDir: string;
   /** The store files `legacyDir` holds, in {@link STORE_FILE_NAMES} order. */
   readonly legacyFiles: readonly string[];
@@ -119,13 +119,13 @@ function legacyWarning(legacyDir: string, storeDir: string, legacyFiles: readonl
 }
 
 /**
- * Which store files `<root>/.ralph/effort` and `<root>/.rafa/effort` hold,
+ * Which store files `<stateRoot>/.ralph/effort` and `<stateRoot>/.rafa/effort` hold,
  * and the warning to print when only the old directory holds any. Throws,
  * naming the path, for a path that cannot be checked. See the module note.
  */
-export function readLegacyStore(root: string): LegacyStoreReading {
-  const legacyDir = join(root, LEGACY_EFFORT_STORE_DIR);
-  const storeDir = join(root, EFFORT_STORE_DIR);
+export function readLegacyStore(stateRoot: string): LegacyStoreReading {
+  const legacyDir = join(stateRoot, LEGACY_EFFORT_STORE_DIR);
+  const storeDir = join(stateRoot, EFFORT_STORE_DIR);
   const legacyFiles = storeFilesIn(legacyDir);
   const storeFiles = storeFilesIn(storeDir);
   const warning = legacyFiles.length > 0 && storeFiles.length === 0

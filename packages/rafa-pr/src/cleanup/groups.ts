@@ -41,7 +41,7 @@
  * cannot delete branch 'w' used by worktree at '<path>'`, `./steps.ts`).
  * A ticked worktree is removed first and its branch's delete waits for
  * it. A listed worktree that cannot be ticked (`./worktrees.ts`: dirty,
- * locked, current, a live session, recent or unreadable) is never
+ * locked, an island, current, a live session, recent or unreadable) is never
  * removed, so a branch it holds, in any of the three groups, starts
  * UNticked, carries the holder (its row's `heldBy`), and its
  * reason ends with `checked out in <worktree name> (<blocker>)`: the

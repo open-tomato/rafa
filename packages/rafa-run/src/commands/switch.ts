@@ -374,13 +374,13 @@ async function moveCheckout(context: RafaContext, seams: SwitchSeams): Promise<S
     defaultBoard,
   };
 
-  const resolved = await resolvePlace({ root: project.root, listing, defaultBoard });
+  const resolved = await resolvePlace({ root: project.stateRoot, listing, defaultBoard });
   for (const notice of resolved.notices) {
     if (notice.kind === 'lost' || notice.reason !== 'absent') warn(notice.message);
   }
   const epics = readListedEpics({ issues: listing, claims: new Set(), today: new Date(), relations });
   const moved = target.kind === 'back'
-    ? { kind: 'back' as const, place: await previousPlace(resolved, board, project.root) }
+    ? { kind: 'back' as const, place: await previousPlace(resolved, board, project.stateRoot) }
     : await numberPlace(target.number, resolved, board, epics);
 
   const base: Position = {
@@ -391,7 +391,7 @@ async function moveCheckout(context: RafaContext, seams: SwitchSeams): Promise<S
   const position = rehomed
     ? rehome(base, moved.place)
     : hop(base, moved.place);
-  writePosition(project.root, position);
+  writePosition(project.stateRoot, position);
   const result: SwitchResult = Object.freeze({
     asked: moved.kind,
     current: position.current,

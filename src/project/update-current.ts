@@ -7,7 +7,9 @@
  *
  *   1. **Folders.** The folders of `.rafa/` that `rafa init` writes and
  *      the project lacks ({@link PROJECT_TREE}), written through
- *      `writeProjectScope`, which writes only what is missing.
+ *      `writeProjectScope`, which writes only what is missing. They sit
+ *      under the state root (`ProjectFound.stateRoot`), the main
+ *      checkout's folder in a linked worktree deferring its state.
  *   2. **Board labels.** The board labels the repository does not carry
  *      (`missingBoardLabels`), created through `setUpLabels`, on a `gh`
  *      board alone. A listing that fails skips the step with its reason
@@ -63,14 +65,21 @@ export type LockChange = 'created' | 'updated' | 'unchanged';
 
 /** Everything `update current` would change, read before anything is written. */
 export interface UpdatePlan {
+  /** The checkout the project was found in. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/` the folders step writes under,
+   * `ProjectFound.stateRoot`: the main checkout's folder in a linked
+   * worktree deferring its state, `root` otherwise.
+   */
+  readonly stateRoot: string;
   /** The directory `rafa.lock` is read from and written to; see the module note. */
   readonly lockRoot: string;
   /** The version the lock records, null when there is no lock. */
   readonly from: string | null;
   /** The installed version the project is brought to. */
   readonly to: string;
-  /** The `.rafa/` folders to create, relative to the root. */
+  /** The `.rafa/` folders to create, relative to the state root. */
   readonly folders: readonly string[];
   readonly board: BoardReading;
   readonly deprecations: readonly Deprecation[];
@@ -118,19 +127,24 @@ function fromOf(range: AllowedRange): string | null {
   return null;
 }
 
-/** Reads what `update current` would change under `root`; writes nothing. */
+/**
+ * Reads what `update current` would change: the folders under
+ * `roots.stateRoot` (`roots.root` when left out), the lock under
+ * `roots.lockRoot`; writes nothing.
+ */
 export async function readUpdatePlan(
-  roots: { readonly root: string; readonly lockRoot: string },
+  roots: { readonly root: string; readonly stateRoot?: string; readonly lockRoot: string },
   range: AllowedRange,
   board: BoardAccess,
 ): Promise<UpdatePlan> {
-  const { root, lockRoot } = roots;
+  const { root, stateRoot = root, lockRoot } = roots;
   return {
     root,
+    stateRoot,
     lockRoot,
     from: fromOf(range),
     to: range.to,
-    folders: missingFolders(root),
+    folders: missingFolders(stateRoot),
     board: await readBoard(board),
     deprecations: DEPRECATIONS,
     lock: lockChangeOf(range),
@@ -172,13 +186,13 @@ export class UpdateStepError extends Error {
 
 /** The planned folders that are there now, for a folder step that stopped part-way. */
 function foldersNowThere(plan: UpdatePlan): readonly string[] {
-  return plan.folders.filter((relative) => existsSync(join(plan.root, relative)));
+  return plan.folders.filter((relative) => existsSync(join(plan.stateRoot, relative)));
 }
 
 function writeFolders(plan: UpdatePlan): readonly string[] {
   if (plan.folders.length === 0) return [];
   try {
-    return writeProjectScope(plan.root)
+    return writeProjectScope(plan.stateRoot)
       .filter((write) => write.change === 'created')
       .map((write) => write.path);
   } catch (error) {

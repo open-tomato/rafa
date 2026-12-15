@@ -71,7 +71,7 @@ function plantProject(text?: string): ProjectFound {
   const home = mkdtempSync(join(tempBase, 'home-'));
   if (text === undefined) plantProjectConfig(root);
   else plantProjectConfig(root, text);
-  return { found: true, root, home, project: scopeAt(root), user: scopeAt(home) };
+  return { found: true, root, stateRoot: root, home, project: scopeAt(root), user: scopeAt(home) };
 }
 
 /** What a resolution warned about, collected. */

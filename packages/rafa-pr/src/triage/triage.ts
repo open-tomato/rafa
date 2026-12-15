@@ -339,7 +339,7 @@ import { triageStaleDocs } from './stale-docs.js';
 
 export type { AppendUpdate, RecurrenceAppend, RecurrenceAppendOutcome } from './recurrence-append.js';
 
-/** Where security bugs are filed, under a repository root. */
+/** Where security bugs are filed, under a project's state root. */
 export const PRIVATE_TRIAGE_DIR: string = join('.rafa', 'triage', 'private');
 
 /** What joins the text of one report's blockers in the line's one comment. */
@@ -451,8 +451,15 @@ export interface TriageResult {
 
 /** What {@link triageReport} needs to triage one report. */
 export interface TriageOptions {
-  /** The repo root the store lives under. */
+  /** The repo root: its paths are taken out of every filed text, and the checkout defaults to it. */
   readonly repoRoot: string;
+  /**
+   * The project's state root, whose `.rafa/` holds the store the tracker
+   * references are kept in and the private tracker's
+   * {@link PRIVATE_TRIAGE_DIR}: the main checkout's folder for a linked
+   * worktree that defers its state to it. `repoRoot` when left out.
+   */
+  readonly stateRoot?: string;
   /** The tracker file holding the task's line, and half of the key of each bug naming no test case. */
   readonly trackerPath: string;
   /** The task's line, counting from zero, as `findNextTask` answered it. */
@@ -467,7 +474,7 @@ export interface TriageOptions {
   readonly tracker: Tracker;
   /**
    * Where security bugs go. {@link createPrivateTriageTracker} over
-   * `repoRoot` when left out. Refused unless of kind `local` and not
+   * {@link stateRoot} when left out. Refused unless of kind `local` and not
    * `tracker` itself.
    */
   readonly privateTracker?: Tracker;
@@ -512,7 +519,7 @@ export interface TriageOptions {
   /**
    * The checkout the task ran in: the project root itself, or a worktree
    * of it, under the root or anywhere else. Its paths are taken out of
-   * every filed text together with `repoRoot`'s, and the `Refs` section is
+   * every filed text together with `repoRoot`'s and {@link stateRoot}'s, and the `Refs` section is
    * read in it; see the module note. `repoRoot` when left out.
    */
   readonly checkout?: string;
@@ -541,18 +548,18 @@ export interface TriageOptions {
   readonly appendUpdate?: AppendUpdate;
 }
 
-/** Where a security bug's issue files live under a repository root. */
-export function privateTriageDir(repoRoot: string): string {
-  return join(repoRoot, PRIVATE_TRIAGE_DIR);
+/** Where a security bug's issue files live under a project's state root. */
+export function privateTriageDir(stateRoot: string): string {
+  return join(stateRoot, PRIVATE_TRIAGE_DIR);
 }
 
 /** The private tracker: a `local` tracker over {@link privateTriageDir}, reached by no fallback. */
 export function createPrivateTriageTracker(
-  repoRoot: string,
+  stateRoot: string,
   options: Pick<LocalTrackerOptions, 'now' | 'warn'> = {},
 ): Tracker {
   return createLocalTracker({
-    issuesDir: privateTriageDir(repoRoot),
+    issuesDir: privateTriageDir(stateRoot),
     fallbackReason: null,
     now: options.now,
     warn: options.warn,
@@ -1033,20 +1040,21 @@ function checkPrivateTracker(tracker: Tracker, privateTracker: Tracker): void {
  */
 export async function triageReport(options: TriageOptions): Promise<TriageResult> {
   const { repoRoot } = options;
-  const privateTracker = options.privateTracker ?? createPrivateTriageTracker(repoRoot);
+  const stateRoot = options.stateRoot ?? repoRoot;
+  const privateTracker = options.privateTracker ?? createPrivateTriageTracker(stateRoot);
   checkPrivateTracker(options.tracker, privateTracker);
 
   const blocker = triageBlockers(options);
   const checkout = options.checkout ?? repoRoot;
-  const local = localPathRedactor([checkout, repoRoot], options.home ?? homedir());
+  const local = localPathRedactor([checkout, repoRoot, stateRoot], options.home ?? homedir());
   const redact = (text: string): string => redactSecrets(local(text), options.secrets);
   const verifyRefs = options.verifyRefs ?? createArtifactRefsVerifier(checkout, options.env);
   const routes: Readonly<Record<TrackedChannel, Route>> = {
     public: {
       channel: 'public',
       tracker: options.tracker,
-      readStored: (key) => readTrackerRef(repoRoot, key),
-      store: (key, ref, supersedes) => writeTrackerRef(repoRoot, {
+      readStored: (key) => readTrackerRef(stateRoot, key),
+      store: (key, ref, supersedes) => writeTrackerRef(stateRoot, {
         dispatch: options.dispatch,
         outcome: options.outcome,
         artifact: key,

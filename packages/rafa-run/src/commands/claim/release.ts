@@ -128,7 +128,7 @@ export interface ClaimCommandSeams {
   readonly git: GitRunner;
   /** The board the stage labels are written on, or null when it is not `gh`. */
   readonly board: IssueBoard | null;
-  /** This device's store id; `readDeviceStoreId` over the project. */
+  /** This device's store id; `readDeviceStoreId` over the project's state root. */
   readonly readStoreId: () => DeviceStoreId;
   /**
    * The `naming.branch` template the claim branches are named under,
@@ -137,8 +137,12 @@ export interface ClaimCommandSeams {
   readonly branchTemplate?: string;
 }
 
-/** Makes the seams for the project at `root` under `config`. */
-export type ClaimSeamsFactory = (root: string, config: RafaConfig) => ClaimCommandSeams;
+/**
+ * Makes the seams for the project at `root` under `config`: git and gh
+ * in `root`, the checkout the dispatcher found, and the store id read
+ * under `stateRoot`, the folder whose `.rafa/` holds the effort store.
+ */
+export type ClaimSeamsFactory = (root: string, config: RafaConfig, stateRoot: string) => ClaimCommandSeams;
 
 /** What one release did. */
 export interface ClaimReleaseResult {
@@ -300,7 +304,7 @@ export async function releaseClaim(context: RafaContext, makeSeams: ClaimSeamsFa
   const issue = readIssueArgument(context.args, USAGE);
   const project = requireProject(context, COMMAND);
   const config = await resolveProjectConfig(project, COMMAND, (message) => context.output.warn(message));
-  const seams = makeSeams(project.root, config);
+  const seams = makeSeams(project.root, config, project.stateRoot);
   const device = readClaimDevice(seams, refuse);
   const { storeId } = device;
   const template = seams.branchTemplate ?? DEFAULT_BRANCH_TEMPLATE;
@@ -324,8 +328,8 @@ export function renderRelease(result: ClaimReleaseResult): string {
  * The default seams: the ones `loop start`'s claim check reads through,
  * with the claim branches named under `config.namingBranch`.
  */
-const DEFAULT_SEAMS: ClaimSeamsFactory = (root, config) => ({
-  ...createStartPreflightClaim(root, config),
+const DEFAULT_SEAMS: ClaimSeamsFactory = (root, config, stateRoot) => ({
+  ...createStartPreflightClaim(root, config, stateRoot),
   branchTemplate: config.namingBranch,
 });
 

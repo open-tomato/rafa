@@ -35,6 +35,14 @@
  * The spec is read by `readSpecNeeds`: every inventory name its text
  * mentions as a whole word.
  *
+ * The checkout the dispatcher found runs git and `gh` and holds the
+ * stack markers, skills and agents. What the project keeps under `.rafa/`
+ * is read under its state root (`ProjectFound.stateRoot`), the main
+ * checkout's folder in a linked worktree deferring its state: a `.rafa/`
+ * `plan.dir` and `specs.dir` (`projectPath`), the instincts tier and the
+ * local YAML config layer. A plan under the state root is labelled
+ * relative to it ({@link projectLabel}).
+ *
  * A plan beside `--spec` or `--issue`, and `--spec` beside `--issue`,
  * are refused with exit code 1, as are a plan named that is no file, no
  * default plan, and a config `loadConfig` refuses.
@@ -98,7 +106,7 @@ import { DEFAULT_PLAN_FILE, resolvePlanPath } from '@open-tomato/rafa-run';
 
 import { expectAtMostOneArgument, readSwitch, requireProject } from '@open-tomato/rafa/commands/plan/plan-files';
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { ConfigError } from '@open-tomato/rafa/core/config';
+import { ConfigError, projectPath } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { isFile, plural } from '@open-tomato/rafa/core/plan';
 import { loadModules, moduleSettings } from '@open-tomato/rafa/modules/load';
@@ -199,6 +207,19 @@ export function labelOf(root: string, path: string): string {
   return under === '' || under.startsWith('..') || isAbsolute(under)
     ? path
     : under;
+}
+
+/**
+ * `path` as a label: under the checkout `root` relative to it, else under
+ * the state root relative to that, else whole. A plan under a `.rafa/`
+ * `plan.dir` sits under the state root, the main checkout's folder in a
+ * linked worktree deferring its state.
+ */
+export function projectLabel(project: Pick<ProjectFound, 'root' | 'stateRoot'>, path: string): string {
+  const label = labelOf(project.root, path);
+  return label === path
+    ? labelOf(project.stateRoot, path)
+    : label;
 }
 
 /** The plan the line names, resolved against the project root, or the default plan; exit 1 for either that is no file. */
@@ -356,7 +377,7 @@ async function readMachine(
   seams: PlanNeedsSeams,
 ): Promise<{ readonly config: Awaited<ReturnType<typeof loadConfig>>['config']; readonly needs: NeedsSeams }> {
   try {
-    const resolved = await loadConfig({ root: project.root, home: project.home }, {}, (message) => {
+    const resolved = await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, (message) => {
       context.output.warn(message);
     });
     const loaded = await loadModules(moduleSettings(resolved, project), seams.modules);
@@ -366,6 +387,7 @@ async function readMachine(
       needs: {
         home: project.home,
         projectRoot: project.root,
+        stateRoot: project.stateRoot,
         entry: seams.entry(),
         pathDirs: pathDirectories(context.env['PATH']),
         settingSources: config.settingSources,
@@ -395,7 +417,7 @@ async function routedSpec(
   const resolution = await resolveCreateSpec({
     args: words,
     repoRoot: project.root,
-    specsDir: config.specsDir,
+    specsDir: projectPath(project, config.specsDir),
     roadmapIssue: config.roadmapIssue,
     trustedAuthors: config.trustAuthors,
     linkHosts: linkHostListsOf(config),
@@ -428,9 +450,9 @@ async function runNeeds(context: RafaContext, seams: PlanNeedsSeams): Promise<vo
     ? 'plan'
     : 'spec';
   const path = words === null
-    ? needsPlanPath(project.root, config.planDir, typed)
+    ? needsPlanPath(project.root, projectPath(project, config.planDir), typed)
     : await routedSpec(words, project, context, config, seams);
-  const target: NeedsTarget = { kind, path, label: labelOf(project.root, path) };
+  const target: NeedsTarget = { kind, path, label: projectLabel(project, path) };
   const reading = kind === 'plan'
     ? await readPlanNeeds(path, needs)
     : await readSpecNeeds(path, needs);

@@ -3,8 +3,10 @@
  * each with its scope, what it is about and whether it reads as a
  * record at all.
  *
- * The scopes are `<root>/.rafa/instincts` and `~/.rafa/instincts`
- * (`packages/rafa/src/schema/tiers.ts`), nearest the work first, and what counts as
+ * The scopes are `<stateRoot>/.rafa/instincts` and `~/.rafa/instincts`
+ * (`packages/rafa/src/schema/tiers.ts`; the state root is
+ * `ProjectFound.stateRoot`, the main checkout's folder in a linked
+ * worktree deferring its state), nearest the work first, and what counts as
  * a record there is `packages/rafa-inventory/src/schema/scope-records.ts`'s: a top-level `.md`, with
  * the Learning adapter's `instincts.ndjson` and `flags.ndjson` passed
  * over without a word. So the count this prints is a count of records,
@@ -104,7 +106,7 @@ const HUNDREDTHS = 100;
 
 /** What json mode gives as the terminal result's `data`. */
 export interface InstinctListResult {
-  /** The project the project scope was read under. */
+  /** The state root the project scope was read under (`ProjectFound.stateRoot`). */
   readonly projectRoot: string;
   /** One entry per scope, nearest the work first. */
   readonly scopes: readonly ScopeListing[];
@@ -165,7 +167,7 @@ export interface InstinctConflict {
 
 /** What `--conflicts` gives as the terminal result's `data`. */
 export interface InstinctConflictsResult {
-  /** The project the project scope was read under. */
+  /** The state root the project scope was read under (`ProjectFound.stateRoot`). */
   readonly projectRoot: string;
   /** One entry per flagged trigger, the project scope's first. */
   readonly conflicts: readonly InstinctConflict[];
@@ -280,7 +282,7 @@ async function blessedLessons(context: RafaContext, seams: InstinctPromoteSeams)
   const adapter = makeLearningAdapter(
     seams.registry ?? CORE_ADAPTER_REGISTRY,
     kind,
-    { repoRoot: project.root, home: project.home, minConfidence },
+    { repoRoot: project.stateRoot, home: project.home, minConfidence },
     NAME,
   );
   try {
@@ -293,17 +295,17 @@ async function blessedLessons(context: RafaContext, seams: InstinctPromoteSeams)
 /** Both scopes' flagged triggers; see the module note. */
 function conflicts(context: RafaContext): InstinctConflictsResult {
   const project = instinctProject(context, NAME);
-  const scopes = readScopes({ home: project.home, projectRoot: project.root });
-  return { projectRoot: project.root, conflicts: scopes.flatMap((listing) => scopeConflicts(listing)) };
+  const scopes = readScopes({ home: project.home, projectRoot: project.root, stateRoot: project.stateRoot });
+  return { projectRoot: project.stateRoot, conflicts: scopes.flatMap((listing) => scopeConflicts(listing)) };
 }
 
 /** Both scopes, every record; see the module note. */
 function everyRecord(context: RafaContext): InstinctListResult {
   const project = instinctProject(context, NAME);
-  const scopes = readScopes({ home: project.home, projectRoot: project.root });
+  const scopes = readScopes({ home: project.home, projectRoot: project.root, stateRoot: project.stateRoot });
   const records = allRecords(scopes);
   return {
-    projectRoot: project.root,
+    projectRoot: project.stateRoot,
     scopes,
     total: records.length,
     clean: records.filter((entry) => entry.instinct !== null).length,

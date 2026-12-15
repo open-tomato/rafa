@@ -123,7 +123,8 @@ gone because it was cleaned up.
 
 ### The snapshot file
 
-`<root>/.rafa/status-seen.json` holds the previous reading as a `SeenSnapshot`:
+`<stateRoot>/.rafa/status-seen.json` (the main checkout's, from a linked
+worktree deferring its state) holds the previous reading as a `SeenSnapshot`:
 worktrees (paths and last-access times), merged branches, sessions (id, state,
 blocked lines). The file is written by `writeSeenFile` after every command and
 read by `readSeenFile` before the next. A missing file (first run, or

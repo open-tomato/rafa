@@ -346,7 +346,7 @@ export interface RoadmapRowsOptions {
   readonly refsWhen?: 'always' | 'plain';
   /** Keep the ticked lines too; `--all`. */
   readonly all?: boolean;
-  /** The project root whose position file names the current place; left out, the default board is read. */
+  /** The folder whose `.rafa/position.json` names the current place, a project's state root; left out, the default board is read. */
   readonly root?: string;
   /** The board's relationships, which read the `blocked by` column; `labels` mode when left out. See the module note. */
   readonly relations?: EpicRelations;

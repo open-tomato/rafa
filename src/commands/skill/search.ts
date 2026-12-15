@@ -248,10 +248,10 @@ function projectOf(context: RafaContext, kind: InventoryKind): ProjectFound {
   return context.project;
 }
 
-/** The store the `search` rows go to: the one the project's config names. */
+/** The store the `search` rows go to: the one the project's config names, under its state root. */
 async function storeOf(project: ProjectFound): Promise<EffortStore> {
-  const resolved = await loadConfig({ root: project.root, home: project.home }, {}, () => undefined);
-  return selectEffortStore(project.root, resolved.config);
+  const resolved = await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, () => undefined);
+  return selectEffortStore(project.stateRoot, resolved.config);
 }
 
 /** Runs one search command. See the module note. */

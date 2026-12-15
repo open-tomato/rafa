@@ -5,9 +5,13 @@
  * so branch code can run over real data with `RAFA_EFFORT_DIR` pointing
  * at the copy. Starts no Claude session and declares no `spends`.
  *
- * The store copied is always `<root>/.rafa/effort/`. The copy lands in
- * `--to`, resolved against the project root when relative, or in
- * `<root>/.rafa/scratch/effort-<stamp>/` by default, the stamp read off
+ * The store copied is always `<stateRoot>/.rafa/effort/`, the state root
+ * being the folder whose `.rafa/` is the project scope
+ * (`ProjectFound.stateRoot`), the main checkout's folder in a linked
+ * worktree deferring its state. The copy lands in `--to`, placed as
+ * `projectPath` places a configured path when relative (a `.rafa/` path
+ * under the state root, any other under the project root), or in
+ * `<stateRoot>/.rafa/scratch/effort-<stamp>/` by default, the stamp read off
  * the clock as `fileStamp` (`packages/rafa-effort/src/effort/file-stamp.ts`) spells it. The
  * command prints the directory and the `RAFA_EFFORT_DIR=` line to put
  * in front of each command that should use it.
@@ -25,6 +29,7 @@
  * the data of the terminal result.
  */
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
+import type { ProjectFound } from '@open-tomato/rafa/project/scope';
 import type { EffortCopyResult } from '@open-tomato/rafa/store/copy';
 
 import { join, resolve } from 'node:path';
@@ -33,6 +38,7 @@ import { fileStamp } from '@open-tomato/rafa-effort';
 
 import { expectNoArgument, requireProject } from '@open-tomato/rafa/commands/plan/plan-files';
 import { CommandExit } from '@open-tomato/rafa/core/command';
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { copyEffortStore, EffortCopyFailure, EffortCopyRefusal } from '@open-tomato/rafa/store/copy';
 import { EFFORT_DIR_VARIABLE } from '@open-tomato/rafa/store/location';
 import { EFFORT_STORE_DIR } from '@open-tomato/rafa/store/ndjson-files';
@@ -66,13 +72,13 @@ export function effortDirLine(directory: string): string {
 }
 
 /** The directory `--to` names, resolved against `root`, or null when the line leaves it out. */
-function readTarget(context: RafaContext, root: string): string | null {
+function readTarget(context: RafaContext, project: Pick<ProjectFound, 'root' | 'stateRoot'>): string | null {
   const value = context.flags[TO_FLAG];
   if (value === undefined) return null;
   if (typeof value !== 'string' || value === '') {
     throw new CommandExit(REFUSED_EXIT, `❌ --${TO_FLAG} takes a directory: --${TO_FLAG}=<dir>\nUsage: ${COPY_USAGE}`);
   }
-  return resolve(root, value);
+  return resolve(projectPath(project, value));
 }
 
 /** Refuses while `RAFA_EFFORT_DIR` names a store: a copy is taken from the project's own. */
@@ -98,8 +104,9 @@ export function renderCopy(result: EffortCopyResult): string[] {
 /** Runs one invocation. See the module note. */
 export function runCopy(context: RafaContext, seams: CopyCommandSeams): void {
   expectNoArgument(context.args, COPY_USAGE);
-  const root = requireProject(context, COMMAND_NAME).root;
-  const named = readTarget(context, root);
+  const project = requireProject(context, COMMAND_NAME);
+  const root = project.stateRoot;
+  const named = readTarget(context, project);
   refuseEffortDirOverride(context);
   const target = named ?? join(root, SCRATCH_DIR, `effort-${fileStamp((seams.now ?? ((): Date => new Date()))())}`);
 

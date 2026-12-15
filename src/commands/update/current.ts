@@ -29,8 +29,10 @@
  *
  * ## Where the lock is
  *
- * `.rafa/` is the main checkout's, and `rafa.lock` is the checkout's the
- * command runs in ({@link checkoutLockRoot}): run in a linked worktree,
+ * `.rafa/` is the state root's (`ProjectFound.stateRoot`), the main
+ * checkout's folder in a linked worktree deferring its state, and
+ * `rafa.lock` is the checkout's the command runs in
+ * ({@link checkoutLockRoot}): run in a linked worktree,
  * the lock lands on that worktree's branch, beside the change it goes
  * with, and its line names the path when it differs from the project
  * root.
@@ -138,7 +140,7 @@ function projectOf(context: RafaContext): ProjectFound {
 async function boardAccess(project: ProjectFound, seams: UpdateCurrentSeams): Promise<BoardAccess> {
   let configured;
   try {
-    configured = (await loadConfig({ root: project.root, home: project.home }, {}, () => {})).config.prProvider;
+    configured = (await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, () => {})).config.prProvider;
   } catch (error) {
     throw couldNotRun(`config: ${messageOf(error)}`);
   }
@@ -227,7 +229,7 @@ function readRange(root: string, installed: string): Exclude<ReturnType<typeof r
 
 /** Refuses, before anything is read further, a `.rafa/` path that holds something else. */
 function refuseConflicts(project: ProjectFound): void {
-  const conflicts = scaffoldConflicts(project.root, project.home);
+  const conflicts = scaffoldConflicts(project.stateRoot, project.home);
   if (conflicts.length === 0) return;
   throw couldNotRun(`the project scope cannot be written:\n${conflicts.map((conflict) => `  ${conflict}`).join('\n')}`);
 }
@@ -278,7 +280,7 @@ async function runUpdateCurrent(context: RafaContext, seams: UpdateCurrentSeams)
   const range = readRange(lockRoot, seams.installed);
   refuseConflicts(project);
   const access = await boardAccess(project, seams);
-  const plan = await readUpdatePlan({ root: project.root, lockRoot }, range, access);
+  const plan = await readUpdatePlan({ root: project.root, stateRoot: project.stateRoot, lockRoot }, range, access);
   for (const line of planLines(plan)) context.output.info(line);
 
   const finish = (applied: UpdateApplied | null): void => {

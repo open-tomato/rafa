@@ -186,7 +186,7 @@ export async function guardBeforeMerge(step: MergeGuardStep): Promise<MergeGuard
     head: step.detail.headRefName,
     pullRequest: step.detail.number,
     now: step.now,
-    readNotes: localPlanNotes(root),
+    readNotes: localPlanNotes(step.pr.project.stateRoot),
   });
   const refused = readHeadPackageFragments({ git: step.git, settings, head: step.detail.headRefName });
   if (refused.length > 0) {

@@ -88,6 +88,21 @@
  * place, and the refusal names the copies made before it. A remove git refuses is a refusal too, quoting git and naming
  * the copies that were made, and the caller merges nothing after
  * either. Nothing here passes `--force`.
+ *
+ * ## Where the copies land
+ *
+ * Every "main checkout's" path above is placed under the project's two
+ * roots, as `ProjectFound` names them (`packages/rafa/src/core/config/scope.ts`):
+ * {@link LoopWorktreeReading.mainCheckout} for git and for a relative
+ * path outside `.rafa/`, and {@link LoopWorktreeReading.stateRoot} for
+ * {@link NOTES_DIR}, a relative `plan.dir` and a relative
+ * `loop.worktreeDir` under `.rafa/`, through `projectPath` and
+ * `worktreeDirAt`. The holder's own files are read under its own path,
+ * as configured. The copy still carries something only for a holder
+ * that kept its own state: an explicit island, with a
+ * `.rafa/config.yaml` of its own. A loop worktree that defers its state
+ * to the main checkout writes its plan files and notes there already,
+ * so its copies read `absent` and the remove takes nothing with it.
  */
 import type { GitResult, GitRunner, WorktreeEntry } from '../../pr/index.js';
 import type { PidProbe, SessionRecord } from '@open-tomato/rafa/core/loop';
@@ -95,6 +110,7 @@ import type { PidProbe, SessionRecord } from '@open-tomato/rafa/core/loop';
 import { copyFileSync, mkdirSync, realpathSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { readSessions } from '@open-tomato/rafa/core/loop';
 import { worktreeDirAt } from '@open-tomato/rafa/start/worktree-dir';
@@ -108,8 +124,8 @@ const REFUSAL_PREFIX = 'rafa pr merge refuses';
 
 /**
  * Where a run's notes file sits, `<NOTES_DIR>/<stub>.md`, read from the
- * holder and from the main checkout alike: a fixed path under the
- * checkout, not a configured one like `plan.dir`.
+ * holder and from the state root alike: a fixed path, not a configured
+ * one like `plan.dir`.
  */
 export const NOTES_DIR = '.rafa/notes';
 
@@ -141,16 +157,31 @@ export interface LoopWorktreeReading {
   readonly branch: string;
   /** The main checkout, as git prints it; the copies land under it. */
   readonly mainCheckout: string;
-  /** `loop.worktreeDir` as configured, read from {@link mainCheckout}. */
+  /**
+   * The project's state root, whose `.rafa/` the copies land under;
+   * {@link mainCheckout} when left out. See the module note.
+   */
+  readonly stateRoot?: string;
+  /** `loop.worktreeDir` as configured, placed under {@link mainCheckout} and {@link stateRoot} by `worktreeDirAt`. */
   readonly worktreeDir: string;
-  /** `plan.dir` as configured, read from the holder and from {@link mainCheckout}. */
+  /** `plan.dir` as configured, read from the holder and placed under {@link mainCheckout} and {@link stateRoot}. */
   readonly planDir: string;
   /** The loop session records; those reading `running` or `paused` count. */
   readonly liveLoops: readonly SessionRecord[];
 }
 
 /** What tells whether the head branch's holder is a loop worktree at all. */
-export type LoopHolderPlace = Pick<LoopWorktreeReading, 'worktrees' | 'branch' | 'mainCheckout' | 'worktreeDir'>;
+export type LoopHolderPlace = Pick<LoopWorktreeReading, 'worktrees' | 'branch' | 'mainCheckout' | 'stateRoot' | 'worktreeDir'>;
+
+/** The project's two roots a reading places its paths under; see the module note. */
+function rootsOf(place: Pick<LoopWorktreeReading, 'mainCheckout' | 'stateRoot'>): { readonly root: string; readonly stateRoot: string } {
+  return { root: place.mainCheckout, stateRoot: place.stateRoot ?? place.mainCheckout };
+}
+
+/** `plan.dir` in the main checkout, placed under the two roots. */
+function planDirInto(reading: LoopWorktreeReading): string {
+  return resolve(projectPath(rootsOf(reading), reading.planDir));
+}
 
 /** A loop worktree that may be freed. */
 export interface LoopHolder {
@@ -240,7 +271,7 @@ export function readLoopHolder(seams: LoopWorktreeSeams, reading: LoopWorktreeRe
  * answers a refusal before the remove, naming the copies already made.
  */
 export function freeLoopWorktree(seams: LoopWorktreeSeams, reading: LoopWorktreeReading, holder: LoopHolder): FreeOutcome {
-  const into = resolve(reading.mainCheckout, reading.planDir);
+  const into = planDirInto(reading);
   const files: PlanFileCopy[] = [];
   for (const source of copySources(reading, holder)) {
     const to = join(source.into, source.name);
@@ -351,7 +382,7 @@ interface CopySource {
 
 /** The two plan files into `plan.dir`, then the notes file into {@link NOTES_DIR}, in copy order. */
 function copySources(reading: LoopWorktreeReading, holder: LoopHolder): readonly CopySource[] {
-  const planInto = resolve(reading.mainCheckout, reading.planDir);
+  const planInto = planDirInto(reading);
   const notes = `${holder.stub}.md`;
   return [
     ...planFileNames(holder.stub).map((name) => ({
@@ -360,13 +391,13 @@ function copySources(reading: LoopWorktreeReading, holder: LoopHolder): readonly
       into: planInto,
       optional: false,
     })),
-    { name: notes, from: resolve(holder.path, NOTES_DIR, notes), into: resolve(reading.mainCheckout, NOTES_DIR), optional: true },
+    { name: notes, from: resolve(holder.path, NOTES_DIR, notes), into: resolve(rootsOf(reading).stateRoot, NOTES_DIR), optional: true },
   ];
 }
 
 /** The holder's stub when it sits one directory below `loop.worktreeDir`, else null. */
 function loopStubOf(seams: LoopWorktreeSeams, reading: LoopHolderPlace, path: string): string | null {
-  const dir = worktreeDirAt(reading.mainCheckout, reading.worktreeDir);
+  const dir = worktreeDirAt(rootsOf(reading), reading.worktreeDir);
   const forms = [...new Set([dir, seams.realPath(dir)])];
   for (const form of forms) {
     const below = relative(form, path);

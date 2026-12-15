@@ -8,7 +8,9 @@
  *
  * The config `loadConfig` resolves for the project root, through
  * `resolveProjectConfig` (`./plan/plan-files.ts`), then
- * `readStatusSections` over that root, the home and the config. The
+ * `readStatusSections` over that root, the state root
+ * (`ProjectFound.stateRoot`, whose `.rafa/` holds the runs, the plans and
+ * the position), the home and the config. The
  * reader adds nothing of its own: every section is a reader that
  * already exists, the local ones read first and the network ones under
  * `STATUS_NETWORK_TIMEOUT_MS`.
@@ -117,7 +119,7 @@ export async function statusBeforeRead(input: PullBeforeReadInput): Promise<HubS
     if (error instanceof ConfigError) return null;
     throw error;
   }
-  return createHubContact({ root: roots.root, home: roots.home, resolved, warn }).status();
+  return createHubContact({ root: roots.stateRoot ?? roots.root, home: roots.home, resolved, warn }).status();
 }
 
 /** The hub line a `status()` reading makes, or null when the pull did not answer and its own line stands instead. */
@@ -151,11 +153,11 @@ export async function runStatus(context: RafaContext, seams: StatusCommandSeams)
   const warn = (message: string): void => {
     context.output.warn(message);
   };
-  const reading = await (seams.pull ?? statusBeforeRead)({ roots: { root: project.root, home: project.home }, warn });
+  const reading = await (seams.pull ?? statusBeforeRead)({ roots: { root: project.root, stateRoot: project.stateRoot, home: project.home }, warn });
   const line = hubLineOf(reading);
   if (line !== null) context.output.info(line);
   const read = seams.read ?? ((input: StatusInput): Promise<StatusSections> => readStatusSections(input));
-  const sections = await read({ root: project.root, home: project.home, config });
+  const sections = await read({ root: project.root, stateRoot: project.stateRoot, home: project.home, config });
 
   if (context.outputMode === 'json') {
     context.output.result(statusData(sections));

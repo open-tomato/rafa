@@ -293,7 +293,7 @@ function projectOf(context: RafaContext): ProjectFound {
 /** The `pr` settings as the config resolves for the project, refusing a config `loadConfig` refuses. */
 async function prConfig(project: ProjectFound, warn: (message: string) => void): Promise<PrConfig> {
   try {
-    return (await loadConfig({ root: project.root, home: project.home }, {}, warn)).config;
+    return (await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn)).config;
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     throw new CommandExit(

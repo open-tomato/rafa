@@ -25,11 +25,19 @@
  * `rafa effort report --output=json --kind=task` hands `report`
  * `['--kind=task']`. The words from a `--` on are handed over whole.
  *
- * The function is also handed, after the words, the root of the project
- * the dispatcher resolved for the command (`RafaContext.project`): the
- * directory `start`, `plan`, `effort collect` and `effort report` act
- * on, in place of the git root of the working directory each took before.
- * A wrapped command runs inside a project, so
+ * The function is also handed, after the words, the two roots of the
+ * project the dispatcher resolved for the command (`RafaContext.project`):
+ * `root`, the checkout its walk found, and `stateRoot`, the folder whose
+ * `.rafa/` is the project scope, the main checkout's folder in a linked
+ * worktree deferring its state. They are the directories `start`, `plan`,
+ * `effort collect` and `effort report` act on, in place of the git root
+ * of the working directory each took before. `start` reads both
+ * (`src/start.ts`); `plan` reads `root` alone; `effort collect` and
+ * `effort report` act on the state root alone, handed it as their one
+ * root through {@link onStateRoot}, since the store, the session logs of
+ * the main checkout and its worktrees, and the config they select it by
+ * are the project's state. In a main checkout the two roots are one
+ * folder. A wrapped command runs inside a project, so
  * its declaration leaves `needsProject` unset. Run with a context holding
  * no project, it rejects before the function is called.
  *
@@ -55,8 +63,16 @@ import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 /** The global flag the dispatcher reads the output mode from, which no phase 0 command is handed. */
 const OUTPUT_FLAG = 'output';
 
-/** A phase 0 command: the words of its line and the project root in, its writes and its refusal out. */
-export type PhaseZeroCommand = (args: string[], root: string) => Promise<void>;
+/**
+ * A phase 0 command: the words of its line and the project's two roots
+ * in, its writes and its refusal out. See the module note.
+ */
+export type PhaseZeroCommand = (args: string[], root: string, stateRoot: string) => Promise<void>;
+
+/** `command`, which takes one root, handed the project's state root as that root; see the module note. */
+export function onStateRoot(command: (args: string[], root: string) => Promise<void>): PhaseZeroCommand {
+  return async (args, ...roots) => command(args, roots[1]);
+}
 
 /** Everything a `RafaCommand` declares but `run`. */
 export type CommandDeclaration = Omit<RafaCommand, 'run'>;
@@ -100,23 +116,23 @@ export function withoutOutputFlag(argv: readonly string[]): string[] {
   return kept;
 }
 
-/** The root of the project `context` carries, or an error naming the command `name` when it carries none. */
-function projectRootOf(context: RafaContext, name: string): string {
+/** The two roots of the project `context` carries, or an error naming the command `name` when it carries none. */
+function projectRootsOf(context: RafaContext, name: string): readonly [string, string] {
   if (context.project === null) {
     throw new Error(`${name}: runs inside a rafa project, and its context carries none`);
   }
-  return context.project.root;
+  return [context.project.root, context.project.stateRoot];
 }
 
 /**
  * The declaration as a frozen `RafaCommand` whose `run` hands `command`
- * the context's `argv` without `--output`, then the root of the project
- * the context carries; see the module note.
+ * the context's `argv` without `--output`, then the two roots of the
+ * project the context carries; see the module note.
  */
 export function wrapPhaseZeroCommand(declaration: CommandDeclaration, command: PhaseZeroCommand): RafaCommand {
   const wrapped: RafaCommand = {
     ...declaration,
-    run: async (context) => command(withoutOutputFlag(context.argv), projectRootOf(context, declaration.name)),
+    run: async (context) => command(withoutOutputFlag(context.argv), ...projectRootsOf(context, declaration.name)),
   };
   return Object.freeze(wrapped);
 }

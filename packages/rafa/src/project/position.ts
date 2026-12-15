@@ -1,8 +1,12 @@
 /**
- * The position file: where this checkout stands among the project's
- * boards and epics, kept in `<project>/.rafa/position.json` beside
- * `status-seen.json`, in the project scope directory (`scopeAt(root).dir`),
- * so a nested `.rafa/config.yaml` in a monorepo package keeps its own.
+ * The position file: where this project stands among its boards and
+ * epics, kept in `<stateRoot>/.rafa/position.json` beside
+ * `status-seen.json`, in the project scope directory
+ * (`scopeAt(stateRoot).dir`), so a nested `.rafa/config.yaml` in a
+ * monorepo package keeps its own. Every function here takes that base as
+ * `stateRoot`, `ProjectFound.stateRoot` (`../core/config/scope.ts`): a
+ * linked worktree that defers its state to the main checkout reads and
+ * writes the main checkout's file.
  *
  * ## The triple
  *
@@ -75,9 +79,9 @@ export type PositionReading =
   | { readonly set: true; readonly position: Position }
   | { readonly set: false; readonly reason: PositionUnsetReason; readonly detail: string };
 
-/** `<root>/.rafa/position.json`. */
-export function positionFilePath(root: string): string {
-  return join(scopeAt(root).dir, POSITION_FILE);
+/** `<stateRoot>/.rafa/position.json`. */
+export function positionFilePath(stateRoot: string): string {
+  return join(scopeAt(stateRoot).dir, POSITION_FILE);
 }
 
 /** `value` as a position, or null when it is not one. */
@@ -93,9 +97,9 @@ function asPosition(value: unknown): Position | null {
   return { current, previous, home };
 }
 
-/** Reads `.rafa/position.json`; see the module note. */
-export function readPositionFile(root: string): PositionReading {
-  const file = positionFilePath(root);
+/** Reads `.rafa/position.json` under `stateRoot`; see the module note. */
+export function readPositionFile(stateRoot: string): PositionReading {
+  const file = positionFilePath(stateRoot);
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
@@ -117,9 +121,9 @@ export function readPositionFile(root: string): PositionReading {
     : { set: true, position };
 }
 
-/** Writes `position` to `.rafa/position.json` whole; see the module note. Throws when it cannot. */
-export function writePositionFile(root: string, position: Position): void {
-  const file = positionFilePath(root);
+/** Writes `position` to `.rafa/position.json` under `stateRoot` whole; see the module note. Throws when it cannot. */
+export function writePositionFile(stateRoot: string, position: Position): void {
+  const file = positionFilePath(stateRoot);
   mkdirSync(dirname(file), { recursive: true });
   const temporary = `${file}.${String(process.pid)}.${randomUUID()}.tmp`;
   const { current, previous, home } = position;

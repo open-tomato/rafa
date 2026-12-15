@@ -127,7 +127,7 @@ export interface DoctorBoardsReport {
 export interface DoctorBoardsOptions {
   /** Runs the owner lookups and the title search. */
   readonly gh: GhRunner;
-  /** The project root whose `.rafa/position.json` is read. */
+  /** The project's state root, whose `.rafa/position.json` is read (`ProjectFound.stateRoot`). */
   readonly root: string;
   /** `roadmap.issue` as the layers resolved it, or null when none named one. */
   readonly configured: number | null;

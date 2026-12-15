@@ -16,12 +16,21 @@
  * Each is read from two places, its MODULE place and its LOCAL place
  * over it:
  *
- * | Scope   | Directory | Module place, first that is a file      | Local place          |
- * |---------|-----------|-----------------------------------------|----------------------|
- * | user    | `~/.rafa` | `rafa.config.ts`, `rafa.config.mjs`     | `config.yaml`        |
- * | project | the root  | `rafa.config.ts`, `rafa.config.mjs`     | `.rafa/config.yaml`  |
+ * | Scope   | Module place, first that is a file  | Its folder | Local place         | Its folder     |
+ * |---------|-------------------------------------|------------|---------------------|----------------|
+ * | user    | `rafa.config.ts`, `rafa.config.mjs` | `~/.rafa`  | `config.yaml`       | `~/.rafa`      |
+ * | project | `rafa.config.ts`, `rafa.config.mjs` | the root   | `.rafa/config.yaml` | the state root |
  *
- * The YAML file of each scope is where it always was. Each place has a
+ * The project's two places sit under two folders of {@link ConfigRoots}:
+ * its module file under `root`, the checkout the walk found, and its
+ * YAML file under `stateRoot`, the folder whose `.rafa/` is the project
+ * scope (`ProjectFound.stateRoot`, `scope.ts`), `root` when none is
+ * given. In a main checkout the two are one folder. In a linked worktree
+ * that defers its state to the main checkout, the module file is the
+ * branch's own, so an edit to it on that branch is read in its worktree,
+ * while a key `rafa config set` wrote to the main checkout's YAML file
+ * is read from every worktree of it. The YAML file of the user scope is
+ * where it always was. Each place has a
  * loader of its own: `createLoader` from `@open-tomato/define-config`
  * shares one lookup list across its layers, and the two places of a
  * scope are two layers that list could not tell apart. {@link loadConfig}
@@ -157,8 +166,8 @@
  * setting, so one load decides it: define-config's loader takes its
  * `duplicates` option before it reads a file.
  *
- * A root that IS the home, compared after symlinks are followed, is read
- * as the project scope alone. Read as both, it would read
+ * A state root that IS the home, compared after symlinks are followed, is
+ * read as the project scope alone. Read as both, it would read
  * `~/.rafa/config.yaml` twice and warn twice about each unknown key.
  *
  * ## A mounted module's own key
@@ -267,8 +276,17 @@ import { schemaSectionsOf } from './standard-schema.js';
 
 /** The two directories {@link loadConfig} reads a config file under. */
 export interface ConfigRoots {
-  /** The project root: its scope's files sit here and under its `.rafa/`. */
+  /**
+   * The project root: the project's module file sits here, and its YAML
+   * file under its `.rafa/` when no `stateRoot` is given.
+   */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/config.yaml` is the project's local layer,
+   * `root` when left out: a `ProjectFound` hands its own, the main
+   * checkout's folder for a linked worktree that defers its state.
+   */
+  readonly stateRoot?: string;
   /** The home directory: the user scope's files sit under its `.rafa/`. */
   readonly home: string;
 }
@@ -404,24 +422,25 @@ function placesOf(layer: ConfigScopeName, dir: string, yaml: string): ScopePlace
   };
 }
 
-/** The project scope's two places under `root`. */
-function projectPlaces(root: string): ScopePlaces {
-  return placesOf('project', root, CONFIG_FILE);
+/** The project scope's two places: its module file under `root`, its YAML file under `stateRoot`. */
+function projectPlaces(root: string, stateRoot: string = root): ScopePlaces {
+  const places = placesOf('project', root, CONFIG_FILE);
+  return { ...places, local: { ...places.local, dir: stateRoot } };
 }
 
 /**
  * The scopes to read, the user's first: none for the user when the home
- * is the root. Refuses a home that is not an absolute path; see the
+ * is the state root. Refuses a home that is not an absolute path; see the
  * module note.
  */
-function scopesOf({ root, home }: ConfigRoots): readonly ScopePlaces[] {
+function scopesOf({ root, stateRoot = root, home }: ConfigRoots): readonly ScopePlaces[] {
   if (!isAbsolute(home)) {
     throw new ConfigError([
       `home directory is ${describeValue(home)}, expected an absolute path`,
     ]);
   }
-  const project = projectPlaces(root);
-  if (isSameDirectory(root, home)) return [project];
+  const project = projectPlaces(root, stateRoot);
+  if (isSameDirectory(stateRoot, home)) return [project];
   return [placesOf('user', join(home, dirname(CONFIG_FILE)), basename(CONFIG_FILE)), project];
 }
 
@@ -722,7 +741,8 @@ export async function readProjectScope(root: string): Promise<ProjectScopeFiles>
 
 /**
  * Reads the user scope's two files under `roots.home` and the project's
- * two under `roots.root`, ranks the four against `cli`, and prints a
+ * two, its module file under `roots.root` and its YAML file under
+ * `roots.stateRoot` (`roots.root` when left out), ranks the four against `cli`, and prints a
  * warning per key set twice in one file and per unknown key through
  * `warn`, the active output's `warn` when none is given. After them it
  * writes one pass line per `dangerous.*` key set off its default

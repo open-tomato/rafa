@@ -9,8 +9,10 @@
  * ## The saved copy
  *
  * The copy is found by number, not by title, so no board read is spent
- * on finding it: the one file under `specs.dir` (resolved against the
- * project root) named `rafa-<n>-<slug>.md`, the local notes file
+ * on finding it: the one file under `specs.dir` (placed as `projectPath`
+ * places it: under the state root when it opens with `.rafa/`, so a
+ * linked worktree that defers its state finds the main checkout's copy,
+ * else under the project root) named `rafa-<n>-<slug>.md`, the local notes file
  * `rafa-<n>-notes.md` aside. A copy is written by `plan create
  * --issue=<n>`, so none there is refused with exit code 1 and that
  * spelling. Two there — an issue retitled after its copy was written
@@ -65,6 +67,7 @@ import type { RefRow } from '../../refs/reading.js';
 import type { LiveReading, RefState } from '../../refs/stamp.js';
 import type { RefVerifier } from '../../refs/verify.js';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
+import type { ProjectFound } from '@open-tomato/rafa/core/config';
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -72,6 +75,7 @@ import { join, resolve } from 'node:path';
 import { boardId, notesFileName, SPEC_EXTENSION } from '@open-tomato/rafa/board/naming';
 import { readSwitch } from '@open-tomato/rafa/commands/plan/plan-files';
 import { CommandExit } from '@open-tomato/rafa/core/command';
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 
 import { memoiseVerifier } from '../../board/refs-gate.js';
@@ -166,12 +170,21 @@ function copyNames(dir: string, issue: number): readonly string[] {
 }
 
 /**
- * The saved copy of `issue` under `specsDir`, read against `root`: its
- * path as configured and resolved. Refuses none and two with exit code
- * 1; see the module note.
+ * The saved copy of `issue` under `specsDir`, read against `at`: its
+ * path as configured and resolved. `at` is a project's two roots, which
+ * place `specsDir` as `projectPath` does, or one folder every relative
+ * `specsDir` is read from. Refuses none and two with exit code 1; see
+ * the module note.
  */
-export function findSavedCopy(root: string, specsDir: string, issue: number): { readonly path: string; readonly absolute: string } {
-  const names = copyNames(resolve(root, specsDir), issue);
+export function findSavedCopy(
+  at: string | Pick<ProjectFound, 'root' | 'stateRoot'>,
+  specsDir: string,
+  issue: number,
+): { readonly path: string; readonly absolute: string } {
+  const place = (path: string): string => typeof at === 'string'
+    ? resolve(at, path)
+    : resolve(projectPath(at, path));
+  const names = copyNames(place(specsDir), issue);
   const [only] = names;
   if (only === undefined) throw new CommandExit(1, missingCopyMessage(issue, specsDir));
   if (names.length > 1) {
@@ -181,7 +194,7 @@ export function findSavedCopy(root: string, specsDir: string, issue: number): { 
     ].join('\n'));
   }
   const path = join(specsDir, only);
-  return { path, absolute: resolve(root, path) };
+  return { path, absolute: place(path) };
 }
 
 /** A reading as one word. */
@@ -277,7 +290,7 @@ export async function checkIssue(context: RafaContext, seams: IssueCheckSeams = 
   const config = await issueSubjectConfig(project, (message) => {
     context.output.warn(message);
   });
-  const copy = findSavedCopy(project.root, config.specsDir, issue);
+  const copy = findSavedCopy(project, config.specsDir, issue);
   const makeVerifier = seams.verifier ?? ((root: string) => createPlanRefsVerifier(root, registryRoster(context.registry)));
   const verify = makeVerifier(project.root);
   try {

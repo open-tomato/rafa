@@ -225,7 +225,7 @@ export async function acceptClaim(context: RafaContext, makeSeams: ClaimSeamsFac
   const issue = readIssueArgument(context.args, USAGE);
   const project = requireProject(context, COMMAND);
   const config = await resolveProjectConfig(project, COMMAND, (message) => context.output.warn(message));
-  const seams: ClaimCommandSeams = makeSeams(project.root, config);
+  const seams: ClaimCommandSeams = makeSeams(project.root, config, project.stateRoot);
   const device = readClaimDevice(seams, refuse);
   const { storeId } = device;
   const template = seams.branchTemplate ?? DEFAULT_BRANCH_TEMPLATE;
@@ -241,8 +241,8 @@ export function renderAccept(result: ClaimAcceptResult): string {
 }
 
 /** The default seams: the ones `loop start`'s claim check reads through, with the project's `naming.branch` template. */
-const DEFAULT_SEAMS: ClaimSeamsFactory = (root, config) => ({
-  ...createStartPreflightClaim(root, config),
+const DEFAULT_SEAMS: ClaimSeamsFactory = (root, config, stateRoot) => ({
+  ...createStartPreflightClaim(root, config, stateRoot),
   branchTemplate: config.namingBranch,
 });
 

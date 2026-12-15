@@ -1,6 +1,6 @@
 /**
  * `openAtlasRegistry`: the sources and the metric catalogue the handler
- * serves, over the replica under a project root.
+ * serves, over the replica under a project's state root.
  *
  * The registry opens one replica reader and defines every source of
  * `SOURCE_SPECS` over it, so each call answers from the replica the build
@@ -13,7 +13,7 @@ import type { DataSource, TableSourceOptions } from '@open-tomato/atlas-data/sou
 import { openReplica } from '@open-tomato/atlas-data/replica';
 import { defineTableSource } from '@open-tomato/atlas-data/source';
 
-import { replicaPathOf } from './build/index.js';
+import { replicaPathOf, stateRootOfBuild } from './build/index.js';
 import { METRIC_CATALOGUE } from './metrics/catalogue.js';
 import { SOURCE_SPECS } from './sources.js';
 
@@ -31,9 +31,11 @@ export interface AtlasRegistry {
 }
 
 export interface RegistryOptions {
-  /** The project root: the main checkout, which holds the replica. */
+  /** The checkout the replica was built from; its state root unless `stateRoot` names another. */
   readonly projectRoot: string;
-  /** The replica file; defaults to `<projectRoot>/.rafa/atlas/atlas.sqlite`. */
+  /** The folder whose `.rafa/` holds the replica; `projectRoot` when left out. */
+  readonly stateRoot?: string;
+  /** The replica file; defaults to `<stateRoot>/.rafa/atlas/atlas.sqlite`. */
   readonly replicaPath?: string;
   /** Handed to every source: the clock a `last` window counts back from, and the scan cap. */
   readonly sourceOptions?: TableSourceOptions;
@@ -41,7 +43,7 @@ export interface RegistryOptions {
 
 /** Open the registry over the replica `options` name; throws `ReplicaUnavailable` when there is none. */
 export async function openAtlasRegistry(options: RegistryOptions): Promise<AtlasRegistry> {
-  const reader = openReplica(options.replicaPath ?? replicaPathOf(options.projectRoot));
+  const reader = openReplica(options.replicaPath ?? replicaPathOf(stateRootOfBuild(options)));
   const sources = SOURCE_SPECS.map((spec) => defineTableSource(reader, spec, options.sourceOptions));
   return {
     sources: new Map(sources.map((source) => [source.id, source])),

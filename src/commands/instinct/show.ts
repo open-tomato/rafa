@@ -162,7 +162,7 @@ export function unknownIdMessage(id: string, scopes: readonly ScopeListing[]): s
 function runShow(context: RafaContext): void {
   const id = expectOneArgument(context.args, USAGE);
   const project = instinctProject(context, 'rafa instinct show');
-  const scopes = readScopes({ home: project.home, projectRoot: project.root });
+  const scopes = readScopes({ home: project.home, projectRoot: project.root, stateRoot: project.stateRoot });
   const found = findRecords(scopes, id);
   if (found.length === 0) throw new CommandExit(1, unknownIdMessage(id, scopes));
 

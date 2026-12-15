@@ -199,7 +199,7 @@ async function landTracker(config: RafaConfig, project: ProjectFound, seams: Iss
   try {
     const resolution = await resolveTracker({
       config,
-      context: { repoRoot: project.root, gh: seams.gh },
+      context: { repoRoot: project.root, stateRoot: project.stateRoot, gh: seams.gh },
       registry: seams.registry,
     });
     return resolution.tracker;
@@ -222,7 +222,7 @@ async function readLines(context: RafaContext, seams: IssueSeams): Promise<{
   const reading = await readOpenStaleDocLines(tracker);
   if (reading.problem !== null) throw refusal(`the stale-docs issues cannot be read: ${reading.problem}`);
   if (reading.count === 0) throw refusal('no stale-docs line is open, so there is nothing to plan');
-  return { lines: reading.lines, plansDir: plansDirAt(project.root, config.planDir) };
+  return { lines: reading.lines, plansDir: plansDirAt(project, config.planDir) };
 }
 
 /** True when `error` is a file system error of `code`. */

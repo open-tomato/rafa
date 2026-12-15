@@ -202,10 +202,12 @@ export interface CleanUpOutcome {
 /** What the clean-up reads off the merged pull request. */
 export type MergedPull = Pick<PullRequestDetail, 'number' | 'headRefName' | 'baseRefName'>;
 
-/** Where the follow-ups are read: the project root, the home, and the base the fragments wait on. */
+/** Where the follow-ups are read: the project root, its state root, the home, and the base the fragments wait on. */
 export interface FollowUpPlace extends SettleWaitingPlace {
   /** The project root, whose `package.json` names the version. */
   readonly root: string;
+  /** The project's state root, whose `.rafa/runs/` holds the live loops' records; {@link root} when left out. */
+  readonly stateRoot?: string;
   /** The home, whose runtime directory says whether the version is installed. */
   readonly home: string;
   /** The merged pull request's base branch, read as `origin/<base>`. */
@@ -411,7 +413,7 @@ function textOf(path: string): string {
   }
 }
 
-/** The live loops' branches under `root`, or null when a record cannot be read; see `merge-followups.ts`. */
+/** The live loops' branches under the state root `root`, or null when a record cannot be read; see `merge-followups.ts`. */
 function liveLoopBranchesOf(root: string, isAlive?: PidProbe): readonly string[] | null {
   try {
     return liveLoopsOf(root, isAlive).map((loop) => loop.branch);
@@ -428,7 +430,7 @@ export function followUpsFor(place: FollowUpPlace, git: GitRunner): readonly Fol
     rafaCheckout: facts.rafaCheckout,
     runtimeInstalled: facts.version !== null && existsSync(join(place.home, RUNTIME_SUBDIR, facts.version)),
     settle: settleWaitingOn(place, git),
-    liveLoopBranches: liveLoopBranchesOf(place.root, place.isAlive),
+    liveLoopBranches: liveLoopBranchesOf(place.stateRoot ?? place.root, place.isAlive),
   });
 }
 

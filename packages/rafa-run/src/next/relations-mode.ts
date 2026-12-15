@@ -36,6 +36,7 @@
 import type { NextSourceSeams } from './sources.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
+import type { ConfigRoots } from '@open-tomato/rafa/core/config/load';
 import type { EpicRelations, GhRunner } from '@open-tomato/rafa-board';
 
 import { ConfigError } from '@open-tomato/rafa/core/config';
@@ -44,9 +45,9 @@ import { createGhRunner, readBoardRepository, selectBoardRelations } from '@open
 import { resolvePrProvider } from '@open-tomato/rafa-pr';
 
 /** The settings the mode is read from, or null where `openNextSources` refuses the config. */
-async function modeConfig(root: string, home: string): Promise<RafaConfig | null> {
+async function modeConfig(roots: ConfigRoots): Promise<RafaConfig | null> {
   try {
-    return (await loadConfig({ root, home }, {}, () => undefined)).config;
+    return (await loadConfig(roots, {}, () => undefined)).config;
   } catch (error) {
     if (error instanceof ConfigError) return null;
     throw error;
@@ -65,7 +66,7 @@ export async function openNextRelations(
 ): Promise<EpicRelations | undefined> {
   const { project } = context;
   if (project === null) return undefined;
-  const config = await modeConfig(project.root, project.home);
+  const config = await modeConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home });
   if (config?.boardRelationships !== 'native') return undefined;
   const provider = resolvePrProvider({ configured: config.prProvider, dir: project.root, readRemote: seams.readRemote });
   if (provider.provider !== 'gh') return undefined;

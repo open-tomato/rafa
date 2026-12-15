@@ -275,7 +275,7 @@ export function untaggedNext(root: string, git: GitRunner, skills: boolean): rea
 /** The two settings this action reads, refusing a config `loadConfig` refuses. */
 async function publishConfig(project: ProjectFound, warn: (message: string) => void): Promise<PublishSettings> {
   try {
-    const { config } = await loadConfig({ root: project.root, home: project.home }, {}, warn);
+    const { config } = await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn);
     return {
       versionFile: config.releaseVersionFile,
       publishCommand: config.releasePublishCommand,

@@ -10,6 +10,11 @@
  * file, splits the one argument, hands both to the editor, and writes
  * the text it answers only when that text differs from the file.
  *
+ * The file is the one under the project's state root
+ * (`ProjectFound.stateRoot`): in a linked worktree that defers its state,
+ * the main checkout's `.rafa/config.yaml`, the local layer `loadConfig`
+ * reads there; in a worktree holding its own, that one.
+ *
  * ## The argument
  *
  * One word, split at its first `=`: the key before it and the value
@@ -158,7 +163,7 @@ export function setConfig(context: RafaContext): ConfigSetResult {
   const word = expectOneArgument(context.args, CONFIG_SET_USAGE);
   const { key, value } = splitAssignment(word);
   if (isDangerousKey(key) && isAgentShell(context.env)) throw agentRefusal(key, value);
-  const path = configFilePath(project.root);
+  const path = configFilePath(project.stateRoot);
   const text = readText(path);
 
   let edit: ReturnType<typeof withConfigSetting>;

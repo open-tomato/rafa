@@ -208,6 +208,12 @@ export type PlanPromptBuilder = (specContent: string, stub: string, planDir: str
 export interface AdapterContext {
   /** The repository the adapter acts on. */
   readonly repoRoot: string;
+  /**
+   * The folder whose `.rafa/` holds the project's state, a found
+   * project's `stateRoot`. Read by the `local` tracker alone, whose
+   * `.rafa/issues/` sits under it; `repoRoot` when left out.
+   */
+  readonly stateRoot?: string;
   /** Where an output adapter writes. Read by the outputs alone; `process.stdout` when left out. */
   readonly stream?: OutputStream;
   /** How much the `text` output writes, and from which verbosity a logger writes `debug` and `api`; 0 when left out. */

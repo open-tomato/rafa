@@ -56,27 +56,31 @@ addons/atlas/rafa-atlas`, with the commands entry `(mounted)`. Run it before
 any build.
 
 **The live effort store is copied, never opened in place.** The build
-takes a `vacuumInto` snapshot under `<root>/.rafa/atlas/snapshot/` and
+takes a `vacuumInto` snapshot under `<stateRoot>/.rafa/atlas/snapshot/` and
 opens the copy read-only, so a dev build never migrates the loop's store
 and no reader goes through `withSqliteStore`. The replica it writes is
-`<root>/.rafa/atlas/atlas.sqlite`, built beside and renamed over the old
+`<stateRoot>/.rafa/atlas/atlas.sqlite`, built beside and renamed over the old
 file, so a reader sees one whole replica or the other.
 
-**A worktree holds neither the store nor the board cache.** A run against
-real data names the main checkout through `ATLAS_PROJECT_ROOT`;
-`RAFA_EFFORT_DIR` wins over both, as it does for every store reader.
+**A build reads two roots.** Git, `gh` and the module tree are read in the
+checkout, the project's `root`; the store, the board cache, the plans, the
+Atlas config and the replica sit under its `stateRoot`. From a linked
+worktree that defers its state, the commands read the worktree's history and
+the main checkout's state with nothing set. `ATLAS_PROJECT_ROOT` names
+another checkout as both roots; `RAFA_EFFORT_DIR` wins over both for the
+store, as it does for every store reader.
 
 **`rafa-atlas` is a rafa module, reached through exec.** Its commands are
 `rafa module exec @open-tomato/rafa-atlas build|serve|describe`; `rafa
 atlas` routes nothing. `build` writes the replica. `serve` builds one when
 none exists, then serves the API at `/api/atlas` on `127.0.0.1:4317` (the
 port `--port` changes), with the targets of
-`<root>/.rafa/atlas/config.json` laid over the metrics: `budget.tokensPerWeek`
-and `wipLimit`, both null when unset. `describe` opens no replica. The module
-imports core types with `import type` and calls only pure core functions,
-because the repo's source can be a second copy of core beside the runtime
-that loaded the module: a refusal is `ctx.output.error` plus a plain
-`Error`, never a `CommandExit`.
+`<stateRoot>/.rafa/atlas/config.json` laid over the metrics:
+`budget.tokensPerWeek` and `wipLimit`, both null when unset. `describe` opens
+no replica. The module imports core types with `import type` and calls only
+pure core functions, because the repo's source can be a second copy of core
+beside the runtime that loaded the module: a refusal is `ctx.output.error`
+plus a plain `Error`, never a `CommandExit`.
 
 **The demo's `?source=live` switch.** The demo page draws the seeded mock
 unless the URL says `?source=live`, and no capture sets it. Live reads the

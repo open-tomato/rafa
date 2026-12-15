@@ -85,7 +85,7 @@ function plantProject(config: string): ProjectFound {
   mkdirSync(join(root, '.rafa'), { recursive: true });
   mkdirSync(home, { recursive: true });
   writeFileSync(join(root, '.rafa', 'config.yaml'), config);
-  return { found: true, root, home, project: scopeAt(root), user: scopeAt(home) };
+  return { found: true, root, stateRoot: root, home, project: scopeAt(root), user: scopeAt(home) };
 }
 
 /** How this board answers `gh repo view`: a repository and its visibility, or a failure. */

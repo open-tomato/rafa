@@ -138,18 +138,22 @@ export function sessionLine(record: SessionRecord): string {
     + ` pid ${record.pid}, started ${record.startedAt}`;
 }
 
-/** `.rafa/runs/`, as a refusal names it. */
-export function runsLabel(root: string): string {
-  return `${relative(root, runsDir(root))}/`;
+/** `.rafa/runs/` under `stateRoot`, as a refusal names it. */
+export function runsLabel(stateRoot: string): string {
+  return `${relative(stateRoot, runsDir(stateRoot))}/`;
 }
 
-/** Every record under the root, each with the state it reads as; records that cannot be read are refused. */
-export function readRecords(root: string, seams: Pick<ResolvedLoopSeams, 'isAlive'>): readonly SessionRecord[] {
+/**
+ * Every record under `stateRoot`, the folder whose `.rafa/` is the
+ * project scope, each with the state it reads as; records that cannot be
+ * read are refused.
+ */
+export function readRecords(stateRoot: string, seams: Pick<ResolvedLoopSeams, 'isAlive'>): readonly SessionRecord[] {
   try {
-    return readSessions(root, { isAlive: seams.isAlive });
+    return readSessions(stateRoot, { isAlive: seams.isAlive });
   } catch (error) {
     if (!(error instanceof SessionRecordError)) throw error;
-    throw refusal(`The session records under ${runsLabel(root)} cannot be read.`, messageOf(error));
+    throw refusal(`The session records under ${runsLabel(stateRoot)} cannot be read.`, messageOf(error));
   }
 }
 

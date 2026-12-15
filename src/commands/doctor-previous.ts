@@ -16,12 +16,15 @@
  * whatever this reading says. This module prints nothing.
  */
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
+import type { ProjectFound } from '@open-tomato/rafa/project/scope';
 
 import {
   PREVIOUS_COPY_WARN_ABOVE,
   countPreviousCopies,
   previousDir,
 } from '@open-tomato/rafa-board';
+
+import { projectPath } from '@open-tomato/rafa/core/config';
 
 /** What `rafa doctor` learns about `previous/` under `specs.dir`. */
 export interface PreviousCopiesReading {
@@ -42,11 +45,15 @@ export function previousCopiesWarning(specsDir: string, count: number): string {
 
 /**
  * Counts the previous copies under `config.specsDir`, resolved against
- * `repoRoot`, and answers the warning only when the count is above
+ * `at`: a folder, or a project's root and state root apart, which place
+ * a `specs.dir` under `.rafa/` under the state root (`projectPath`).
+ * Answers the warning only when the count is above
  * {@link PREVIOUS_COPY_WARN_ABOVE}.
  */
-export function readPreviousCopies(repoRoot: string, config: Pick<RafaConfig, 'specsDir'>): PreviousCopiesReading {
-  const count = countPreviousCopies(repoRoot, config.specsDir);
+export function readPreviousCopies(at: string | Pick<ProjectFound, 'root' | 'stateRoot'>, config: Pick<RafaConfig, 'specsDir'>): PreviousCopiesReading {
+  const count = typeof at === 'string'
+    ? countPreviousCopies(at, config.specsDir)
+    : countPreviousCopies(at.root, projectPath(at, config.specsDir));
   const warning = count > PREVIOUS_COPY_WARN_ABOVE
     ? previousCopiesWarning(config.specsDir, count)
     : null;
