@@ -240,7 +240,7 @@ import { claimPlanIssue } from '@open-tomato/rafa-run';
 
 import { CORE_ADAPTER_REGISTRY } from '@open-tomato/rafa/core/adapters';
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { ConfigError } from '@open-tomato/rafa/core/config';
+import { ConfigError, projectPath } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { activeOutput } from '@open-tomato/rafa/core/output';
 import { planStubFromPath } from '@open-tomato/rafa/core/plan';
@@ -589,9 +589,9 @@ export function runBranchLine(planPath: string): string | null {
  * named, as `rafa start` refuses one, before any session starts: a
  * `CommandExit` with exit code 1 whose message is the whole refusal.
  */
-async function resolvePlanConfig(repoRoot: string, home: string): Promise<RafaConfig> {
+async function resolvePlanConfig(repoRoot: string, stateRoot: string, home: string): Promise<RafaConfig> {
   try {
-    return (await loadConfig({ root: repoRoot, home })).config;
+    return (await loadConfig({ root: repoRoot, stateRoot, home })).config;
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     const problems = error.problems.map((problem) => `   ${problem}`);
@@ -604,9 +604,10 @@ export default async function plan(
   repoRoot: string,
   roster: DescribeDocument,
   registry: AdapterRegistry = CORE_ADAPTER_REGISTRY,
+  stateRoot: string = repoRoot,
 ): Promise<void> {
   const home = homedir();
-  const config = await resolvePlanConfig(repoRoot, home);
+  const config = await resolvePlanConfig(repoRoot, stateRoot, home);
   const {
     settingSources,
     routing,
@@ -640,7 +641,7 @@ export default async function plan(
     prepare: async (spec) => {
       const stub = argValue(args, '--stub') ?? stubFromSpecPath(path.resolve(repoRoot, spec.path));
       const planFile = planFilePath(planDir, `PLAN-${stub}.md`);
-      if (fs.existsSync(path.resolve(repoRoot, planFile))) {
+      if (fs.existsSync(projectPath({ root: repoRoot, stateRoot }, planFile))) {
         throw new CommandExit(1, `❌ ${planFile} already exists — remove it or pass a different --stub.`);
       }
       // Check 4: the references the saved copy names, read against its
@@ -648,7 +649,7 @@ export default async function plan(
       await checkCreateRefs({ spec, repoRoot, args, acceptStaleRefs: dangerousAcceptStaleRefs, roster });
       return stub;
     },
-    claim: (request) => claimPlanIssue(request, createPlanClaimContext(repoRoot, config)),
+    claim: (request) => claimPlanIssue(request, createPlanClaimContext(repoRoot, config, stateRoot)),
     output: activeOutput(),
     claimsAhead: config.claimsAhead,
   });
@@ -658,6 +659,10 @@ export default async function plan(
   if (resolved.outcome === 'stopped') return;
 
   const { stub } = resolved;
+  // Plan files sit under the state root when `plan.dir` is a `.rafa/` path.
+  const planRoot = projectPath({ root: repoRoot, stateRoot }, planDir) === path.resolve(repoRoot, planDir)
+    ? repoRoot
+    : stateRoot;
   const specRequest = resolved.spec.path;
   const specPath = path.resolve(repoRoot, specRequest);
   const planFile = planFilePath(planDir, `PLAN-${stub}.md`);
@@ -682,6 +687,7 @@ export default async function plan(
   const skillIndex = readPlanSkillIndex(repoRoot, home, config, fileURLToPath(import.meta.url));
   const planner = registry.resolve('planner', 'claude').create({
     repoRoot,
+    stateRoot,
     planDir,
     settingSources,
     planPrompt: (specContent, planStub, absolutePlanDir) => buildPlanPrompt(
@@ -699,7 +705,7 @@ export default async function plan(
 
   const gate: GateBase = {
     source: resolved.spec.source,
-    repoRoot,
+    repoRoot: planRoot,
     planPath: planFile,
     prerequisitesPath: planFilePath(planDir, `PREREQUISITES-${stub}.md`),
     issue: resolved.gate,
@@ -716,16 +722,16 @@ export default async function plan(
   // The store rules `loop start`'s preflight repeats, read as
   // `plan validate` reads them, before the gate settles a verdict over a
   // plan the loop would refuse anyway.
-  enforceStoreRules(repoRoot, answered);
+  enforceStoreRules(planRoot, answered);
 
   // Never a refusal: a note per bundled agent or skill a task edits, its
   // tier pin written as a [human] prerequisite of the plan.
-  const generated = notePlanBundledEdits(repoRoot, answered);
+  const generated = notePlanBundledEdits(planRoot, answered);
 
   await settleReview(gate, generated, flags.skipReview);
 
   if (resolved.spec.issue !== null) {
-    recordPlanIssue(repoRoot, generated.planPath, resolved.spec.issue);
+    recordPlanIssue(planRoot, generated.planPath, resolved.spec.issue);
   }
 
   activeOutput().info(`\n✅ Plan ready: ${generated.planPath}`);

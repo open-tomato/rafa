@@ -184,7 +184,7 @@ export const CORE_ADAPTERS: readonly AnyAdapter[] = [
     port: 'planner',
     kind: 'claude',
     portVersion: PORT_VERSIONS.planner,
-    create: ({ repoRoot, settingSources, planPrompt, planDir, claude }) => {
+    create: ({ repoRoot, stateRoot, settingSources, planPrompt, planDir, claude }) => {
       if (!Array.isArray(settingSources)) {
         throw new TypeError(
           `${REFUSAL}: planner/claude has settingSources ${describeValue(settingSources)} in its context,`
@@ -203,7 +203,7 @@ export const CORE_ADAPTERS: readonly AnyAdapter[] = [
             + ' expected a directory path',
         );
       }
-      return createClaudePlanner({ repoRoot, planDir, settingSources, buildPrompt: planPrompt, spawn: claude });
+      return createClaudePlanner({ repoRoot, stateRoot, planDir, settingSources, buildPrompt: planPrompt, spawn: claude });
     },
   },
   {

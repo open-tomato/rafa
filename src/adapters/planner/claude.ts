@@ -156,6 +156,7 @@ import { posix, resolve } from 'node:path';
 
 import { parseSpecReview } from '@open-tomato/rafa-board';
 
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { claudeArgs, spawnClaudeCaptured } from '@open-tomato/rafa/core/loop';
 
 export type { PlanPromptBuilder } from '@open-tomato/rafa/core/adapters';
@@ -176,6 +177,8 @@ export function planFilePath(planDir: string, fileName: string): string {
 export interface ClaudePlannerOptions {
   /** The repository plans are written under, and spec paths resolved against. */
   readonly repoRoot: string;
+  /** The folder whose `.rafa/` holds the plans, a found project's `stateRoot`; `repoRoot` when left out. */
+  readonly stateRoot?: string;
   /** Where plans are written: the run's resolved `plan.dir`, relative to `repoRoot` or absolute. */
   readonly planDir: string;
   /** What the session loads settings from: the run's resolved `loop.settingSources`. */
@@ -214,19 +217,20 @@ export class ClaudePlannerError extends Error {
  * what `create` does. The planner answered is frozen.
  */
 export function createClaudePlanner(options: ClaudePlannerOptions): Planner {
-  const { repoRoot, planDir, settingSources, buildPrompt, spawn = spawnClaudeCaptured } = options;
+  const { repoRoot, stateRoot = repoRoot, planDir, settingSources, buildPrompt, spawn = spawnClaudeCaptured } = options;
   const root = resolve(repoRoot);
+  const found = { root, stateRoot: resolve(stateRoot) };
 
   const create = async ({ specPath, stub }: PlanRequest): Promise<GeneratedPlan> => {
     const planPath = planFilePath(planDir, `PLAN-${stub}.md`);
     const prerequisitesPath = planFilePath(planDir, `PREREQUISITES-${stub}.md`);
-    const isWritten = (path: string): boolean => existsSync(resolve(root, path));
+    const isWritten = (path: string): boolean => existsSync(projectPath(found, path));
 
     if (isWritten(planPath)) {
       throw new ClaudePlannerError(`${planPath} already exists`, FAILURE_EXIT_CODE);
     }
     const specContent = await readFile(resolve(root, specPath), 'utf8');
-    const absolutePlanDir = resolve(root, planDir);
+    const absolutePlanDir = projectPath(found, planDir);
     await mkdir(absolutePlanDir, { recursive: true });
 
     const prompt = buildPrompt(specContent, stub, absolutePlanDir);
@@ -239,7 +243,7 @@ export function createClaudePlanner(options: ClaudePlannerOptions): Planner {
     if (!isWritten(planPath)) {
       throw new ClaudePlannerError(
         `The session finished but ${planPath} was not created under ${root}: no file at`
-        + ` ${resolve(root, planPath)} — inspect the output above.`,
+        + ` ${projectPath(found, planPath)} — inspect the output above.`,
         FAILURE_EXIT_CODE,
         review,
       );

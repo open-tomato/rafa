@@ -254,6 +254,7 @@ export async function resolveAndClaim(seams: ClaimRouteSeams): Promise<ClaimedRo
 export function createPlanClaimContext(
   repoRoot: string,
   config: Pick<RafaConfig, 'prProvider' | 'store' | 'claimsStaleAfter' | 'claimsAhead' | 'namingBranch'> & RefreshConfig,
+  stateRoot: string = repoRoot,
 ): PlanClaimContext {
   const provider = resolvePrProvider({ configured: config.prProvider, dir: repoRoot }).provider;
   return {
@@ -261,7 +262,7 @@ export function createPlanClaimContext(
     board: provider === 'gh'
       ? createRefreshingGhIssueBoard({ gh: createGhRunner({ cwd: repoRoot }), config })
       : null,
-    readStoreId: () => readDeviceStoreId(repoRoot, config),
+    readStoreId: () => readDeviceStoreId(stateRoot, config),
     staleAfter: config.claimsStaleAfter,
     claimsAhead: config.claimsAhead,
     now: new Date(),

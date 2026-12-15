@@ -202,7 +202,7 @@ const wrapped: RafaCommand = {
   ...declaration,
   run: async (context) => wrapPhaseZeroCommand(
     declaration,
-    (args, root) => plan(args, root, registryRoster(context.registry)),
+    (args, root, stateRoot) => plan(args, root, registryRoster(context.registry), undefined, stateRoot),
   ).run(context),
 };
 
