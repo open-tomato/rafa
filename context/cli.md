@@ -136,7 +136,7 @@ module's note is the long form.
 | `src/cleanup/scratch-repository.ts` | the test fixture, not a reader: a bare remote and a clone holding one merged, one squash-merged, one stale, one unpushed and one `[gone]` branch, and a clean merged, a dirty and a locked worktree under `.claude/worktrees/`. `{ pastHead: true }` adds the branches past a pull request's head, and `{ remoteOnly: true }` three branches on the remote with no local copy (`REMOTE_ONLY_BRANCHES`: one unmerged, one whose every commit has a patch-equal copy on `main`, one `stretch/9`); the default build holds neither set. Not a test file so `check-types` opens it, and not re-exported from `./index.js`; the `readCleanup`, `rafa cleanup` and `rafa doctor` integration tests build it |
 | `src/commands/cleanup-render.ts` | rendering the six groups as lines: `renderCleanup` prints the listing, Run records under `CLEANUP_GROUP_TITLES.runs` and last the unmerged branches only on `origin` under `CLEANUP_GROUP_TITLES.remoteOnly` (`Only on origin`); `branchRowLine`, `worktreeRowLine`, `runRowLine` and `remoteOnlyRowLine` each row as name, date and reason (a run record's name its plan, its date the day it started, its reason its session id and whether its events file goes with it; a branch only on `origin` its name without `origin/`, its tip's date and the reading's own reason, which says how many of its commits have no patch-equal copy on the base or that every commit has one, and names no command), and `cleanupNameWidth(read, kind)` measures the longest name per kind of row (`branches` over Merged, Stale and Not pushed, `worktrees` over the paths, `runs` over the plans, `remoteOnly` over the names on `origin`), so a long worktree path never pads a branch row; the listing and the `rafa cleanup` checklist pad each kind to its own column; `cleanupData` carries the run records as `runs` and the branches only on `origin` as `remoteOnly` (name, `lastCommit`, `commits`, `uncopied`, reason, and `ticked`, false for every one), beside counts that stay on local branches and worktrees |
 | `src/status/sections.ts` | the six readers `readStatusSections` holds and calls: branch and plan, loops, pull request, board (with the current place, `resolvePlace` over the one board listing, when the project has a position file or a `type:roadmap` issue), claims (wired from `src/status/claims.ts`, with this device's store read through the `deviceStore` seam, `readDeviceStoreId` by default, only when a branch carries a claim), housekeeping, each with its own seams to the git, session, plan, pull request and GitHub providers and the effort store |
-| `src/status/claims.ts` | the claims section's reader: `readClaimBranches` lists the `origin` remote-tracking refs under the `naming.branch` template's claim glob (`feat/rafa-*` by default; `rafa status` passes `config.namingBranch`) as last fetched, with no fetch, passing over a branch with no claim commit, and `readClaims` gives each claim its owner store id (or who released it, and a pending handover's receiver), the stage labels read off the one board listing, and `readClaimState`'s stale state; labels not read are a note and read as in development |
+| `src/status/claims.ts` | the claims section's reader: `readClaimBranches` lists the `origin` remote-tracking refs under the `naming.branch` template's claim glob (`feat/rafa-*` by default; `rafa status` passes `config.namingBranch`) as last fetched, with no fetch, passing over a branch with no claim commit, and `readClaims` gives each claim its owner store id (or who released it, and a pending handover's receiver), the stage labels read off the one board listing, this device's store read through `readDeviceStoreId` (the `deviceStore` seam `sections.ts` passes) so each row carries `mine` and `handingToMine`, true when the owner or the pending handover's receiver is this store (its id or one it replaced) and false for every row when the store is not read, and `readClaimState`'s stale state; labels not read are a note and read as in development, and a store not read adds one note naming its cause (`readClaimsDevice`) when a claim branch was found |
 | `src/status/render.ts` | `renderStatus` and `statusData`, the text and json output formats of `rafa status` |
 | `src/status/blocked-count.ts` | `readBlockedCount`, the count ending the Board line in the board's relationships mode: the open issues labelled `spec:blocked` in `labels` mode, or those a blocker still holds on the one board listing in `native` mode, which `render.ts` words as issues with an open blocker |
 | `src/status/seen.ts` | the local reading `takeSeenSnapshot` takes at the start of every command and writes for the next, held in `<root>/.rafa/status-seen.json`, through `readSeenFile` and `writeSeenFile` |
@@ -1668,8 +1668,10 @@ New; it replaces no earlier text. What a row or an action added to
   its checks); board (the Roadmap's next unblocked issue if the provider is `gh`,
   whether it is ready, how many issues carry `spec:blocked`); claims (each
   `feat/rafa-<n>` claim branch on `origin` as last fetched, nothing fetched,
-  with the store that owns it, the stage label its issue carries off the one
-  board listing, and whether it is stale, from `src/status/claims.ts`);
+  with the store that owns it, marked ` (this store)` when this device's
+  store is that one (a pending handover's receiver alike), the stage label
+  its issue carries off the one board listing, and whether it is stale, from
+  `src/status/claims.ts`);
   housekeeping (the branches and worktrees `rafa cleanup` would list,
   counted per group, nothing fetched). The pull request, board and claims' stage labels go through `gh` under a short deadline; the rest are read with no network. A section that could
   not be read — git refusing, `gh` timing out, a provider that is not `gh` —
@@ -2168,12 +2170,12 @@ New; it replaces no earlier text. What a row or an action added to
   it on a ref whose `repo` is the upstream over `upstreamGhRunner`, with
   no chain resolved; `list --upstream=rafa` passes the same gate, its
   refusals ending `Nothing was read.`, and lists the upstream's issues
-  over `upstreamGhRunner` (`issue/list-upstream.ts`), narrowed by
-  `--search`, `--type`, `--module` and `--limit`, with `--roadmap` and
-  `--state` refused beside it. Plain `list --label=<name>` (repeatable)
-  keeps the issues carrying every label named, compared by exact name
-  (`issue/list-label.ts`), and narrows the Roadmap's spec rows as `--type`
-  does. Each upstream line first passes that gate
+  over `upstreamGhRunner` (`issue/list-upstream.ts`), narrowed by `--search`,
+  `--type`, `--module`, `--label` and `--limit`, with `--roadmap` and `--state`
+  refused beside it. Plain `list --label=<name>` (repeatable) keeps the issues
+  carrying every label named, compared by exact name (`issue/list-label.ts`),
+  and narrows the Roadmap's spec rows as `--type` does. Each upstream line first
+  passes that gate
   (`issue/upstream.ts`), which refuses with exit code 1, before any `gh`
   call, a `collaborate.rafa` left unset, an owner differing from this
   board's (ignoring case), or this board's owner unread, each refusal
