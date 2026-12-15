@@ -15,8 +15,9 @@ Ten actions read and control pull requests:
   provider links that the body does not name, and one the body names by
   keyword that the provider does not link, are marked), under `--body` the
   body, each check with its state and link, last triage comment, and under
-  `--comments` the comments and then the reviews; the body, comments and
-  reviews pass the comment gate (the TENTH trust reader below)
+  `--comments` the comments, then the reviews with their inline comments; the
+  body, comments, reviews and inline comments pass the comment gate (the TENTH
+  trust reader below)
 - `pr view [<n>]` — open it in the browser
 - `pr list` — open PRs: `#n`, title, branch, age, checks verdict, mergeable, and
   where the release is on the forecast its body carries, marked `(base moved)`
@@ -730,8 +731,8 @@ stub, each line prefixed `> `, and it is for a person. An agent
 does not pass `--show-held`, and a session that needs a held comment's words
 asks a person. In json mode a held entry's `raw` is null unless `--show-held`
 is given. `pr show --comments` also prints the reviews as their own section,
-and `pr show --body` the pull request's body through the same gate (the TENTH
-route above).
+each with its inline comments under it, and `pr show --body` the pull
+request's body through the same gate (the TENTH route above).
 
 #### Trust keys
 
