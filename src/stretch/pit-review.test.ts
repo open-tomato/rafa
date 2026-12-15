@@ -5,7 +5,7 @@
  * from them.
  *
  * No case reads a real tracker. The text a case needs is written here, or
- * read from `testdata/close-out-rafa-1703.md`, a copy of lines 105 to 379
+ * read from `testdata/close-out-rafa-1703.txt`, a copy of lines 105 to 379
  * of `PLAN_TRACKER-rafa-1703-bug-sweep-52.md` as it stood on 15 Dec, its
  * stages from Measure to the end; a fixture line is the tracker's line
  * less 104. The file cases write under a temp folder.
@@ -24,7 +24,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { missingTrackerReason, readReviewNotes, renderReviewNotes, reviewNotesOf } from './pit-review.js';
 
 const DIR = mkdtempSync(join(tmpdir(), 'pit-review-'));
-const FIXTURE_1703 = join(import.meta.dir, 'testdata', 'close-out-rafa-1703.md');
+const FIXTURE_1703 = join(import.meta.dir, 'testdata', 'close-out-rafa-1703.txt');
 
 afterAll(() => {
   rmSync(DIR, { recursive: true, force: true });
