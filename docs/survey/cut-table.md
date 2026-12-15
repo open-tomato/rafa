@@ -21,7 +21,7 @@ An upward edge leaves a package for one further down this table. A file left to 
 | 9 | `rafa-effort` | 58 | 36 | 22 | 0 | 0 | 0 | 0 |
 | 10 | `rafa-hub` | 70 | 11 | 50 | 9 | 0 | 0 | 0 |
 | 11 | `rafa-sync-service` | 13 | 4 | 7 | 2 | 0 | 0 | 0 |
-| 12 | `@open-tomato/rafa` | 814 | 178 | 614 | 22 | 0 | 0 | 0 |
+| 12 | `@open-tomato/rafa` | 815 | 178 | 615 | 22 | 0 | 0 | 0 |
 
 ## What each package holds by rule
 

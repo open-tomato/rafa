@@ -625,13 +625,13 @@ describe('the refusals', () => {
 });
 
 describe('the command itself', () => {
-  it('routes as pr show, declares both renderings, takes one optional argument and the two comment switches, and is frozen', () => {
+  it('routes as pr show, declares both renderings, takes one optional argument and the three gated-text switches, and is frozen', () => {
     const command = createPrShowCommand();
 
     expect([command.subject, command.action, command.name]).toEqual(['pr', 'show', 'pr show']);
     expect(command.outputs).toEqual(['text', 'json']);
     expect(command.args.map((arg) => [arg.name, arg.required ?? false])).toEqual([['n', false]]);
-    expect(command.flags.map((flag) => [flag.name, flag.type])).toEqual([['comments', 'boolean'], ['show-held', 'boolean']]);
+    expect(command.flags.map((flag) => [flag.name, flag.type])).toEqual([['comments', 'boolean'], ['body', 'boolean'], ['show-held', 'boolean']]);
     expect(Object.isFrozen(command)).toBe(true);
   });
 
@@ -646,6 +646,7 @@ describe('the command itself', () => {
       'rafa pr show 41 --output=json',
       'rafa pr show 41 --comments',
       'rafa pr show 41 --comments --show-held',
+      'rafa pr show 41 --body',
     ]);
   });
 });
@@ -952,7 +953,7 @@ describe('rafa pr show --comments, dispatched', () => {
   });
 
   it.each([
-    [['41', '--show-held'], `❌ --show-held quotes held comments, so it needs --comments\nUsage: ${USAGE}`],
+    [['41', '--show-held'], `❌ --show-held quotes held comments and bodies, so it needs --comments or --body\nUsage: ${USAGE}`],
     [
       ['--comments', '41'],
       `❌ --comments takes no value, and read "41" as one; type the pull request number before the flags\nUsage: ${USAGE}`,

@@ -10,12 +10,13 @@ Ten actions read and control pull requests:
 
 - `pr current` — one line: `#n`, title, state, checks verdict, URL (URL
   alone when that is all `gh` answers)
-- `pr show [<n>] [--comments [--show-held]]` — details: title, author,
-  branch → base, mergeable, the issues it closes (an issue the provider links
-  that the body does not name, and one the body names by keyword that the
-  provider does not link, are marked), each check with its state and link,
-  last triage comment, and under `--comments` the comments and then the
-  reviews through the comment gate (the TENTH trust reader below)
+- `pr show [<n>] [--body] [--comments] [--show-held]` — details: title,
+  author, branch → base, mergeable, the issues it closes (an issue the
+  provider links that the body does not name, and one the body names by
+  keyword that the provider does not link, are marked), under `--body` the
+  body, each check with its state and link, last triage comment, and under
+  `--comments` the comments and then the reviews; the body, comments and
+  reviews pass the comment gate (the TENTH trust reader below)
 - `pr view [<n>]` — open it in the browser
 - `pr list` — open PRs: `#n`, title, branch, age, checks verdict, mergeable, and
   where the release is on the forecast its body carries, marked `(base moved)`
@@ -630,6 +631,13 @@ wrote both is looked up once. They print as their own `reviews` section
 after the comments, each line opening `review by <login>`, a shown one's
 header naming its state; json mode carries `reviews` and `reviewsProblem`.
 A review's own body is read; the inline comments on a diff line are not.
+`pr show --body` hands the pull request's body to the same gate as one more
+entry, its author the pull request's, in the same call as the comments when
+both switches are typed. It prints after the head section as `body by
+<login>:` and its filtered text with its `Held:` line, or as the stub `body by
+<login> (not trusted, <n> chars): held`, which `--show-held` quotes raw; an
+empty body is `body none` and asks no trust. Json mode carries `body`, the
+gated entry or null for an empty body.
 
 **The read-time filter runs after the gate, in the same place.** A trusted
 author is only a trusted writer, so a reader that hands board text to an agent
@@ -708,12 +716,14 @@ back an untrusted author's text. Each command prints the body or the
 pull request's detail first and the comments after. A comment is either
 shown, its text filtered, or a stub line such as `comment by <login> (not
 trusted, <n> chars): held`, or `(minimized: <reason>, <n> chars): held`.
-`--show-held` is refused without `--comments`; it quotes a held comment's raw
-text under its stub, each line prefixed `> `, and it is for a person. An agent
+`--show-held` is refused without `--comments` (on `pr show`, with neither
+`--comments` nor `--body`); it quotes a held comment's raw text under its
+stub, each line prefixed `> `, and it is for a person. An agent
 does not pass `--show-held`, and a session that needs a held comment's words
 asks a person. In json mode a held entry's `raw` is null unless `--show-held`
-is given. `pr show --comments` also prints the reviews as their own section
-(the TENTH route above).
+is given. `pr show --comments` also prints the reviews as their own section,
+and `pr show --body` the pull request's body through the same gate (the TENTH
+route above).
 
 #### Trust keys
 
