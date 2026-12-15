@@ -7011,6 +7011,7 @@
         "src/stretch/operators.ts",
         "src/stretch/pit-readings.test.ts",
         "src/stretch/pit-readings.ts",
+        "src/stretch/pit-review.test.ts",
         "src/stretch/prompt.test.ts",
         "src/stretch/prompt.ts",
         "src/stretch/stretch-folders.integration.test.ts"
