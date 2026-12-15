@@ -150,7 +150,7 @@ export function testContext(
     outputMode: 'text',
     verbosity: 1,
     signal: new AbortController().signal,
-    project: { root },
+    project: { root, stateRoot: root },
   } as unknown as RafaContext;
   return { context, printed };
 }
