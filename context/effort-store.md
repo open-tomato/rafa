@@ -317,6 +317,16 @@ directory structure it sits under is not part of the exchange; only the
 database file matters. Importing each other's files in a loop is safe
 and idempotent: a repeat of the same file merges nothing new.
 
+**A linked worktree writes the main checkout's store.** A worktree with no
+`.rafa/config.yaml` of its own takes `project.dir` from the main checkout
+(`<main>/.rafa`, the same relative folder there when it holds a module
+config), so `rafa effort` run in the worktree opens
+`<main>/.rafa/effort/effort.sqlite` and no `.rafa/effort/` appears in the
+worktree. A worktree with its own `.rafa/config.yaml` (an island, as `rafa
+init` writes in it) keeps a store of its own under its `.rafa/effort/`. Island
+data merges back into the main store with `rafa effort import <file>`, taking
+that island's `effort.sqlite` as the exchange file above.
+
 **The `service` strategy syncs rows through a wire format over HTTP, defined in
 `packages/rafa/src/effort/store/wire.ts`, and merged only by `mergeStore`.**
 Push exports rows the local store wrote (identified by its origin pair) past a
