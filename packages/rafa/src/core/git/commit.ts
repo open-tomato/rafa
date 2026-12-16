@@ -50,6 +50,8 @@
  */
 import { spawnSync } from 'node:child_process';
 
+import { MAX_GIT_BUFFER } from './git.js';
+
 /**
  * Conventional type of a derived subject.
  *
@@ -553,9 +555,6 @@ export interface CommitOptions {
   /** Runner override. Defaults to a real `git` spawn in `cwd`. */
   runGit?: GitRunner;
 }
-
-/** Bytes a single git invocation may print before it is cut off. */
-const MAX_GIT_BUFFER = 16 * 1024 * 1024;
 
 /**
  * Joins what a failed invocation printed, stderr first.

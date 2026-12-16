@@ -49,6 +49,17 @@
  * says is read by a person out of a report and matched by tests, and a
  * localised git would write both in another language.
  *
+ * ## How much one command may print
+ *
+ * `spawnSync` cuts a child off at `maxBuffer` bytes and answers
+ * `ENOBUFS` through `error`; left unset, the limit is 1 MiB. The claim
+ * reader's walk (`packages/rafa/src/claims/git.ts`) prints the body of
+ * every commit naming `rafa-claim`, and each squash-merged loop adds
+ * one: a branch from `stretch/120` printed 1,052,803 bytes on
+ * 2026-12-15, and every `loop start` on it refused (#1781). So the
+ * runner takes {@link MAX_GIT_BUFFER}, the limit `./commit.ts` already
+ * gave its own runner.
+ *
  * ## What the working tree reader keeps verbatim
  *
  * A {@link WorkingTreeStatus} entry, and a tracked one, is the porcelain
@@ -78,6 +89,9 @@ export interface GitResult {
 /** Runs git with the arguments after its name, in the directory it was made for. */
 export type GitRunner = (args: readonly string[]) => GitResult;
 
+/** Bytes a single git invocation may print before it is cut off. */
+export const MAX_GIT_BUFFER: number = 16 * 1024 * 1024;
+
 /**
  * Makes the runner that spawns `git` in `cwd`, under `LC_ALL=C`, with
  * its output read as UTF-8. It never throws; see the module note.
@@ -88,6 +102,7 @@ export function createGitRunner(cwd: string): GitRunner {
       cwd,
       encoding: 'utf8',
       env: { ...process.env, LC_ALL: 'C' },
+      maxBuffer: MAX_GIT_BUFFER,
     });
     if (result.error !== undefined) {
       return { ok: false, stdout: '', stderr: `could not run git in ${cwd}: ${messageOf(result.error)}` };
