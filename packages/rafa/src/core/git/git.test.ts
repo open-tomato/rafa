@@ -19,7 +19,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
-import { createGitRunner, gitSaid, parseWorkingTree, unquoteGitPath } from './git.js';
+import { createGitRunner, gitSaid, MAX_GIT_BUFFER, parseWorkingTree, unquoteGitPath } from './git.js';
 
 /** A temporary directory of this file's own. */
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-pr-git-')));
@@ -94,6 +94,37 @@ describe('a git that could not be started', () => {
     expect(said.ok).toBe(false);
     expect(said.stderr).toContain(`could not run git in ${missing}`);
     expect(said.stdout).toBe('');
+  });
+});
+
+/** Node's default `maxBuffer`, the limit #1781 met: 1 MiB. */
+const DEFAULT_SPAWN_BUFFER = 1024 * 1024;
+
+/** How many claim-trailer commits the long-history case plants. */
+const CLAIM_COMMITS = 20;
+
+/** The body size of each planted commit: 20 of them pass 1 MiB together. */
+const CLAIM_BODY_BYTES = 64 * 1024;
+
+describe('a command that prints more than 1 MiB', () => {
+  it('answers the claim walk in full, where the default buffer cut it off with ENOBUFS (#1781)', () => {
+    const root = plantRepo('long-claim-history');
+    const git = createGitRunner(root);
+    const message = join(tempBase, 'claim-message.txt');
+    const filler = 'x'.repeat(CLAIM_BODY_BYTES);
+    for (let index = 0; index < CLAIM_COMMITS; index += 1) {
+      writeFileSync(message, `claim(rafa-${String(index)}): claim\n\n${filler}\n\nRafa-Claim: claim\n`, 'utf8');
+      expect(git(['commit', '--quiet', '--allow-empty', '--file', message]).ok).toBe(true);
+    }
+
+    // The walk `readClaimRef` runs in `packages/rafa/src/claims/git.ts`.
+    const walked = git(['log', '-z', '--reverse', '--regexp-ignore-case', '--fixed-strings', '--grep=rafa-claim', '--format=%H%n%B', 'HEAD']);
+
+    expect(walked.stderr).toBe('');
+    expect(walked.ok).toBe(true);
+    expect(walked.stdout.length).toBeGreaterThan(DEFAULT_SPAWN_BUFFER);
+    expect(walked.stdout.split('\0').filter((entry) => entry.includes('Rafa-Claim: claim'))).toHaveLength(CLAIM_COMMITS);
+    expect(MAX_GIT_BUFFER).toBeGreaterThan(walked.stdout.length);
   });
 });
 
