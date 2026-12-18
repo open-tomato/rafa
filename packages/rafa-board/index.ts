@@ -60,8 +60,13 @@ export {
   invalidateRows,
 } from './src/board/board-cache.js';
 
+export type {
+  BoardComment,
+  BoardReviewComment,
+} from './src/board/board-comments.js';
 export {
   readBoardComments,
+  readBoardReviewComments,
   readBoardReviews,
 } from './src/board/board-comments.js';
 
@@ -90,6 +95,7 @@ export { readCodeowners } from './src/board/codeowners.js';
 export type { CommentEntry } from './src/board/comment-gate.js';
 export {
   SHOWN_INDENT,
+  commentAuthorLabel,
   gateBoardComments,
 } from './src/board/comment-gate.js';
 

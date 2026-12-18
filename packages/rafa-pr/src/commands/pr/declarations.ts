@@ -114,7 +114,7 @@ export const PR_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandDecl
   name: 'pr show',
   subject: PR_SUBJECT.name,
   action: 'show',
-  summary: 'show one pull request in detail, with its checks, its last triage and, asked, its comments and reviews',
+  summary: 'show one pull request in detail, with its checks, its last triage and, asked, its body, comments and reviews',
   description: 'Reads one pull request in full and prints its number and title, its state, author, head branch,'
     + ' base branch and mergeability, its URL, the issues it closes, every check with its state and its link, and'
     + ' the last rafa triage comment made on it. The closes line marks an issue the provider links that the body'
@@ -125,12 +125,17 @@ export const PR_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandDecl
     + ' `checks none`. With `--output=json` the data of the terminal result event holds the fields '
     + PR_SHOW_JSON_FIELDS.map((field) => `\`${field}\``).join(', ')
     + ': the pull request, the issues its body closes by keyword, the checks, the triage and the rendered text,'
-    + ' each read that failed carrying its problem. With `--comments` a comments section follows the triage, read'
+    + ' each read that failed carrying its problem. With `--body` the body follows the head section under the same'
+    + ' rule as a comment: printed, its links and hidden text filtered, only when the pull request\'s author is'
+    + ' trusted, a one-line `held` stub otherwise, and `body none` for an empty body; json mode then adds `body`.'
+    + ' With `--comments` a comments section follows the triage, read'
     + ' apart from it: a comment is printed, its links and hidden text filtered, only when it is not minimized and'
     + ' its author is trusted (`trust.authors` or write access); every other one is a one-line `held` stub, and a'
     + ' comment read that failed says so in the section. A reviews section follows it under the same rule, each'
-    + ' review\'s own text with its state; the inline comments on a diff line are not read. Json mode then adds'
-    + ' `comments`, `commentsProblem`, `reviews` and `reviewsProblem`.'
+    + ' review\'s own text with its state, then under it each inline comment it left on a diff line, opening'
+    + ' `<path>:<line>` or `<path>:outdated`; an inline comment of no review read prints in a trailing group, and'
+    + ' an inline read that failed says so at the section\'s end. Json mode then adds `comments`,'
+    + ' `commentsProblem`, `reviews`, `reviewsProblem`, `reviewComments` and `reviewCommentsProblem`.'
     + ' Refuses with exit code 2 where `pr.provider` is not `gh`.',
   args: [
     {
@@ -142,14 +147,21 @@ export const PR_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandDecl
   flags: [
     {
       name: 'comments',
-      description: 'Print the comments, then the reviews, after the triage, oldest first: in full and filtered for'
-        + ' a trusted author\'s comment or review no maintainer minimized, a one-line held stub for every other.',
+      description: 'Print the comments, then the reviews with their inline comments, after the triage, oldest first:'
+        + ' in full and filtered for a trusted author\'s text no maintainer minimized, a one-line held stub for every'
+        + ' other.',
+      type: 'boolean',
+    },
+    {
+      name: 'body',
+      description: 'Print the body after the head section: in full and filtered when its author is trusted, a'
+        + ' one-line held stub otherwise, `body none` when it is empty.',
       type: 'boolean',
     },
     {
       name: 'show-held',
-      description: 'With --comments, print each held comment\'s or review\'s raw text under its stub, every line'
-        + ' prefixed `> `, for a person to read. Refused without --comments.',
+      description: 'With --comments or --body, print each held comment\'s, review\'s or body\'s raw text under its'
+        + ' stub, every line prefixed `> `, for a person to read. Refused with neither.',
       type: 'boolean',
     },
   ],
@@ -173,6 +185,10 @@ export const PR_SHOW_DECLARATION: CommandDeclaration = Object.freeze<CommandDecl
     {
       cmd: 'rafa pr show 41 --comments --show-held',
       note: 'Shows the same, with each held comment\'s raw text quoted under its stub, for a person.',
+    },
+    {
+      cmd: 'rafa pr show 41 --body',
+      note: 'Shows pull request 41 and its body: in full when its author is trusted, as a held stub otherwise.',
     },
   ],
   outputs: ['text', 'json'],

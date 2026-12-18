@@ -1,0 +1,15 @@
+`rafa epic new` reads the board's native field before it writes one.
+
+## Design
+
+- The command reads the field through the board port.
+
+## Lane
+
+- `packages/rafa-board/src/commands/epic/new.ts`, with
+  `src/tests/board-coupled/commands/epic/new-native.test.ts`.
+- The help snapshot of `epic new`.
+
+## Definition of done
+
+- `bun test src/tests/board-coupled/commands/epic/` passes from the root.

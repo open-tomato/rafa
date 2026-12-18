@@ -1,9 +1,9 @@
 /**
- * `rafa pr show [<n>] [--comments [--show-held]]`: one pull request in
- * detail — its title, its author, the branch it is from into the branch
- * it is into, whether it merges, every check with its state and its
- * link, the last triage made on it, and under `--comments` its comments
- * through the comment gate.
+ * `rafa pr show [<n>] [--body] [--comments] [--show-held]`: one pull
+ * request in detail — its title, its author, the branch it is from into
+ * the branch it is into, whether it merges, every check with its state
+ * and its link, the last triage made on it, under `--body` its body and
+ * under `--comments` its comments, both through the comment gate.
  *
  * ## The reads, and the two that are allowed to fail
  *
@@ -100,8 +100,23 @@
  * and gated in the SAME gate call as the comments, so a login that wrote
  * both is looked up once. They are a fifth section after the comments,
  * each entry a review's lines (`review by <login> ...`, a shown one's
- * header naming its state). Only a review's own body is read; the
- * inline comments on a diff line are not.
+ * header naming its state).
+ *
+ * The inline comments a review left on a diff line are a third read,
+ * `readBoardReviewComments` (one `gh api .../pulls/<n>/comments
+ * --paginate`), gated in that SAME call after the reviews. Each prints
+ * under the review it belongs to, after the review's own lines, every
+ * line indented by `SHOWN_INDENT` and its first opening with where it
+ * sits, `<path>:<line>`, or `<path>:outdated` ({@link OUTDATED}) where
+ * the diff no longer holds its line, then the gate's line: `src/a.ts:12
+ * — comment by <login>, <createdAt>:` for a shown one, the `held` stub
+ * for any other. A comment names its review by the REST id
+ * (`pull_request_review_id`), which a read review carries as the end of
+ * its URL, `#pullrequestreview-<id>`. A comment whose review is not
+ * among those read — none named, or the review read refused — is never
+ * dropped: it prints in a trailing group at the end of the reviews
+ * section, `inline comments of no read review <count>` ({@link
+ * ORPHAN_GROUP}), in the same shape.
  *
  * Each section opens `comments <count>` or `comments none` (`reviews
  * <count>`, `reviews none`), then each entry after a blank line, oldest
@@ -110,11 +125,36 @@
  * read the comment module refused is DEGRADED as the checks are:
  * `comments could not be read — <detail>` (`reviews could not be read`),
  * which names the gap rather than printing a thread with a hole in it,
- * and each of the two reads degrades alone. Json mode adds `comments`
- * and `reviews`, each entry as the gate answered it or null, and
- * `commentsProblem` and `reviewsProblem`, under `--comments` only, so a
- * line without it gives the same fields it always did. Neither switch
- * starts a session.
+ * and each of the three reads degrades alone: a refused inline read is
+ * one last line of the reviews section, `inline comments could not be
+ * read — <detail>`, the comments and reviews printed above it. Json mode
+ * adds `comments`, `reviews` and `reviewComments`, each entry as the
+ * gate answered it (an inline one with its `path`, `line` and
+ * `reviewId`) or null, and `commentsProblem`, `reviewsProblem` and
+ * `reviewCommentsProblem`, under `--comments` only, so a line without it
+ * gives the same fields it always did. Neither switch starts a session.
+ *
+ * ## The body
+ *
+ * `--body` adds a section between the head and the checks: the pull
+ * request's body, gated as a comment is, since its author is whoever
+ * opened the pull request. The body is handed to `gateBoardComments` as
+ * one more entry, its author `detail.author.login`, never minimized, in
+ * the SAME call as the comments and reviews when `--comments` is typed
+ * too, so the author's trust is asked once. A trusted author's body is
+ * printed under `body by <login>:`, its text filtered with
+ * `filterBoardText` — every hidden shape stripped, every link to an
+ * unlisted host held — and followed by its indented `Held:` line when
+ * the filter held anything. Any other author's body is the one stub line
+ * `body by <login> (not trusted, <n> chars): held`, and `--show-held`
+ * quotes its raw text under the stub, every line prefixed `> `. The
+ * lines are the gate's own with `comment by` read as `body by`, and the
+ * shown header names no time, since the detail carries none for the
+ * body: the entry's `createdAt` is the pull request's `updatedAt`.
+ *
+ * A body holding nothing but whitespace is the one line `body none`,
+ * gated not at all and asking no trust. Json mode adds `body` under
+ * `--body` only: the gated entry, or null for an empty body.
  *
  * ## Refusals
  *
@@ -123,8 +163,8 @@
  * cannot be used, a branch that cannot be read, a detached HEAD and a
  * branch with no open pull request — and one of its own: exit 1 for a
  * number the repository has no pull request under, and a switch typed
- * with a value or `--show-held` without `--comments`, both read before
- * the number so neither reaches the provider. A checks read and a
+ * with a value or `--show-held` with neither `--comments` nor `--body`,
+ * both read before the number so neither reaches the provider. A checks read and a
  * comments read that failed are not refusals; see above.
  */
 import type { LastTriage } from './last-triage.js';
@@ -132,12 +172,13 @@ import type { PrContext, PrSeams } from './pr-context.js';
 import type { ChecksReading, ClosingIssue, PullRequestDetail } from '../../pr/index.js';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
+import type { BoardComment, BoardReviewComment } from '@open-tomato/rafa-board/board/board-comments';
 import type { CommentEntry } from '@open-tomato/rafa-board/board/comment-gate';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { closedIssuesIn, createGhRunner, ghBoardTrust } from '@open-tomato/rafa-board';
-import { readBoardComments, readBoardReviews } from '@open-tomato/rafa-board/board/board-comments';
-import { gateBoardComments, SHOWN_INDENT } from '@open-tomato/rafa-board/board/comment-gate';
+import { readBoardComments, readBoardReviewComments, readBoardReviews } from '@open-tomato/rafa-board/board/board-comments';
+import { commentAuthorLabel, gateBoardComments, SHOWN_INDENT } from '@open-tomato/rafa-board/board/comment-gate';
 import { readIssueTemplateTexts } from '@open-tomato/rafa-board/board/hidden-text';
 import { heldLine } from '@open-tomato/rafa-board/commands/issue/show';
 
@@ -179,8 +220,26 @@ export const OTHER_REPOSITORY = 'another repository';
 /** The switch that reads the pull request's comments through the comment gate. */
 export const COMMENTS_FLAG = 'comments';
 
-/** The switch that quotes each held comment's raw text; refused without {@link COMMENTS_FLAG}. */
+/** The switch that prints the pull request's body through the comment gate. */
+export const BODY_FLAG = 'body';
+
+/** The switch that quotes each held text's raw words; refused without {@link COMMENTS_FLAG} or {@link BODY_FLAG}. */
 export const SHOW_HELD_FLAG = 'show-held';
+
+/** What the gate's first line of an entry opens with. */
+const COMMENT_NOUN = 'comment by ';
+
+/** What the body section's first line opens with in its place. */
+const BODY_NOUN = 'body by ';
+
+/** What an inline comment's location names in place of the line the diff no longer holds. */
+export const OUTDATED = 'outdated';
+
+/** The heading of the group of inline comments whose review was not read, before their count. */
+export const ORPHAN_GROUP = 'inline comments of no read review';
+
+/** The REST id a review's URL ends in, the id an inline comment names its review by. */
+const REVIEW_URL_ID = /#pullrequestreview-(\d+)$/u;
 
 /** The `owner/name` a GitHub pull request URL is under. */
 const PULL_URL_REPOSITORY = /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/pull\/\d+\/?$/u;
@@ -203,6 +262,8 @@ export interface PrShowReading {
   readonly triage: LastTriage | null;
   /** What the comments read said when it failed, and null when it did not. */
   readonly triageProblem: string | null;
+  /** Under `--body` only: the body's gated entry, or null for a body holding nothing but whitespace. */
+  readonly body?: CommentEntry | null;
   /** Under `--comments` only: each comment's gated entry, oldest first, or null when they could not be read. */
   readonly comments?: readonly CommentEntry[] | null;
   /** Under `--comments` only: what the comment read said when it was refused, and null when it was not. */
@@ -211,7 +272,17 @@ export interface PrShowReading {
   readonly reviews?: readonly CommentEntry[] | null;
   /** Under `--comments` only: what the review read said when it was refused, and null when it was not. */
   readonly reviewsProblem?: string | null;
+  /** Under `--comments` only: each inline review comment's gated entry, oldest first, or null when they could not be read. */
+  readonly reviewComments?: readonly ReviewCommentEntry[] | null;
+  /** Under `--comments` only: what the inline comment read said when it was refused, and null when it was not. */
+  readonly reviewCommentsProblem?: string | null;
 }
+
+/** Where an inline review comment sits and the review it belongs to, as `readBoardReviewComments` read them. */
+export type InlinePlace = Pick<BoardReviewComment, 'path' | 'line' | 'reviewId'>;
+
+/** One inline review comment's gated entry, with where it sits and the REST id of its review; see the module note. */
+export type ReviewCommentEntry = CommentEntry & InlinePlace;
 
 /** How `pr show` reaches the provider, the branch and the comment read; see the module note. */
 export interface PrShowSeams extends PrSeams {
@@ -360,6 +431,16 @@ function triageLines(reading: PrShowReading): readonly string[] {
 /** What a gated section is called: the comments, or the reviews. */
 export type GatedSection = 'comments' | 'reviews';
 
+/** The lines of one gated entry: its own, then a shown one's `Held:` line when its filter held anything. */
+function entryLines(entry: CommentEntry): readonly string[] {
+  return [
+    ...entry.lines,
+    ...entry.verdict === 'shown'
+      ? heldLine(entry.held).map((held) => `${SHOWN_INDENT}${held}`)
+      : [],
+  ];
+}
+
 /**
  * The comments section, or under `section` the reviews section: its
  * count or `none`, then each entry after a blank line with a shown
@@ -376,22 +457,90 @@ export function commentsLines(
       : 'review';
     return [`${section} could not be read${SEPARATOR}${problem ?? `the ${read} read gave no reason`}`];
   }
-  const entries = comments.flatMap((entry) => [
-    '',
-    ...entry.lines,
-    ...entry.verdict === 'shown'
-      ? heldLine(entry.held).map((held) => `${SHOWN_INDENT}${held}`)
-      : [],
-  ]);
+  const entries = comments.flatMap((entry) => ['', ...entryLines(entry)]);
   return [`${section} ${comments.length === 0
     ? 'none'
     : String(comments.length)}`, ...entries];
 }
 
+/** Where an inline comment sits: `<path>:<line>`, or `<path>:outdated` where the diff no longer holds its line. */
+export function inlineLocation(comment: Pick<ReviewCommentEntry, 'path' | 'line'>): string {
+  return `${comment.path}:${comment.line === null
+    ? OUTDATED
+    : String(comment.line)}`;
+}
+
+/** The lines of one inline comment, indented under its review, its first line opening with where it sits. */
+function inlineLines(comment: ReviewCommentEntry): readonly string[] {
+  return entryLines(comment).map((line, index) => {
+    if (index === 0) return `${SHOWN_INDENT}${inlineLocation(comment)}${SEPARATOR}${line}`;
+    return line === ''
+      ? ''
+      : `${SHOWN_INDENT}${line}`;
+  });
+}
+
+/** The REST id a review's URL ends in (`#pullrequestreview-<id>`), which an inline comment names its review by, or null. */
+function reviewRestId(review: CommentEntry): number | null {
+  const id = REVIEW_URL_ID.exec(review.url.trim())?.[1];
+  return id === undefined
+    ? null
+    : Number(id);
+}
+
 /**
- * The whole report for a reading: the pull request, its checks, its
- * last triage and, when the reading carries them, its comments, one
- * section each, blank line between. Pure and total; see the module note.
+ * The reviews section: {@link commentsLines}' with each review's inline
+ * comments under it, those of no review read in a trailing group, and
+ * a refused inline read named at its end; see the module note.
+ */
+export function reviewsLines(
+  reviews: readonly CommentEntry[] | null,
+  problem: string | null,
+  inline: readonly ReviewCommentEntry[] | null = [],
+  inlineProblem: string | null = null,
+): readonly string[] {
+  const ids = new Set((reviews ?? []).map(reviewRestId).filter((id): id is number => id !== null));
+  const placed = (inline ?? []).filter((comment) => comment.reviewId !== null && ids.has(comment.reviewId));
+  const unplaced = (inline ?? []).filter((comment) => !placed.includes(comment));
+  const head = reviews === null
+    ? commentsLines(null, problem, 'reviews')
+    : [
+      `reviews ${reviews.length === 0
+        ? 'none'
+        : String(reviews.length)}`,
+      ...reviews.flatMap((review) => {
+        const id = reviewRestId(review);
+        const own = placed.filter((comment) => id !== null && comment.reviewId === id);
+        return ['', ...entryLines(review), ...own.flatMap(inlineLines)];
+      }),
+    ];
+  const orphans = unplaced.length === 0
+    ? []
+    : ['', `${ORPHAN_GROUP} ${String(unplaced.length)}`, ...unplaced.flatMap(inlineLines)];
+  const refused = inline === null
+    ? ['', `inline comments could not be read${SEPARATOR}${inlineProblem ?? 'the inline comment read gave no reason'}`]
+    : [];
+  return [...head, ...orphans, ...refused];
+}
+
+/**
+ * The body section: `body none` for an empty body, else the gated
+ * entry's lines, a shown one followed by its `Held:` line when its
+ * filter held anything; see the module note.
+ */
+export function bodyLines(body: CommentEntry | null): readonly string[] {
+  if (body === null) return ['body none'];
+  const held = body.verdict === 'shown'
+    ? heldLine(body.held).map((line) => `${SHOWN_INDENT}${line}`)
+    : [];
+  return [...body.lines, ...held];
+}
+
+/**
+ * The whole report for a reading: the pull request, its body when the
+ * reading carries it, its checks, its last triage and, when the reading
+ * carries them, its comments and reviews, one section each, blank line
+ * between. Pure and total; see the module note.
  */
 export function renderShow(reading: PrShowReading): string {
   const url = reading.detail.url.trim();
@@ -405,6 +554,9 @@ export function renderShow(reading: PrShowReading): string {
   ];
   return [
     head.join('\n'),
+    ...reading.body === undefined
+      ? []
+      : [bodyLines(reading.body).join('\n')],
     checksLines(reading).join('\n'),
     triageLines(reading).join('\n'),
     ...reading.comments === undefined
@@ -412,7 +564,14 @@ export function renderShow(reading: PrShowReading): string {
       : [commentsLines(reading.comments, reading.commentsProblem ?? null).join('\n')],
     ...reading.reviews === undefined
       ? []
-      : [commentsLines(reading.reviews, reading.reviewsProblem ?? null, 'reviews').join('\n')],
+      : [reviewsLines(
+        reading.reviews,
+        reading.reviewsProblem ?? null,
+        reading.reviewComments === undefined
+          ? []
+          : reading.reviewComments,
+        reading.reviewCommentsProblem ?? null,
+      ).join('\n')],
   ].join('\n\n');
 }
 
@@ -431,66 +590,169 @@ async function probe<T>(call: () => Promise<T>): Promise<Probe<T>> {
   }
 }
 
-/** What a line asks of `show` beyond the number: the two comment switches; see the module note. */
+/** What a line asks of `show` beyond the number: the body and comment switches; see the module note. */
 export interface PrShowSwitches {
+  /** `--body`: print the body through the comment gate. */
+  readonly body: boolean;
   /** `--comments`: read the comments through the comment gate. */
   readonly comments: boolean;
-  /** `--show-held`: quote each held comment's raw text under its stub. */
+  /** `--show-held`: quote each held text's raw words under its stub. */
   readonly showHeld: boolean;
 }
 
-/** The two switches, refusing `--show-held` without `--comments` with exit code 1; see the module note. */
+/** The three switches, refusing `--show-held` with neither `--comments` nor `--body` with exit code 1; see the module note. */
 export function readShowSwitches(flags: RafaContext['flags']): PrShowSwitches {
+  const body = readBooleanFlag(flags, BODY_FLAG, USAGE);
   const comments = readBooleanFlag(flags, COMMENTS_FLAG, USAGE);
   const showHeld = readBooleanFlag(flags, SHOW_HELD_FLAG, USAGE);
-  if (showHeld && !comments) {
-    throw lineRefusal(`--${SHOW_HELD_FLAG} quotes held comments, so it needs --${COMMENTS_FLAG}`, USAGE);
+  if (showHeld && !comments && !body) {
+    throw lineRefusal(
+      `--${SHOW_HELD_FLAG} quotes held comments and bodies, so it needs --${COMMENTS_FLAG} or --${BODY_FLAG}`,
+      USAGE,
+    );
   }
-  return { comments, showHeld };
+  return { body, comments, showHeld };
 }
 
-/** The comments and reviews of pull request `detail`, gated in one call, or what refused each read; see the module note. */
-async function readComments(
-  pr: PrContext,
-  seams: PrShowSeams,
-  detail: PullRequestDetail,
-  showHeld: boolean,
-): Promise<Pick<PrShowReading, 'comments' | 'commentsProblem' | 'reviews' | 'reviewsProblem'>> {
-  const root = pr.project.root;
-  const gh = seams.gh ?? createGhRunner({ cwd: root });
-  const comments = await readBoardComments({ gh }, detail.number);
-  const reviews = await readBoardReviews({ gh }, detail.number);
-  const read = [
-    ...comments.ok
-      ? comments.comments
-      : [],
-    ...reviews.ok
-      ? reviews.reviews
-      : [],
-  ];
-  const trust = ghBoardTrust({ gh, trustedAuthors: pr.trustedAuthors, repo: repoLabel(detail.url, null) });
-  const filter = { lists: pr.linkHosts, templateTexts: await readIssueTemplateTexts(root) };
-  const entries = await gateBoardComments(read, { trust, filter, showHeld });
-  const split = comments.ok
-    ? comments.comments.length
-    : 0;
+/** The body of `detail` as the gate reads a comment, or null when it holds nothing but whitespace. */
+function bodyComment(detail: PullRequestDetail): BoardComment | null {
+  if (detail.body.trim() === '') return null;
   return {
-    comments: comments.ok
-      ? entries.slice(0, split)
-      : null,
-    commentsProblem: comments.ok
-      ? null
-      : comments.detail,
-    reviews: reviews.ok
-      ? entries.slice(split)
-      : null,
-    reviewsProblem: reviews.ok
-      ? null
-      : reviews.detail,
+    id: `pull-request-${detail.number}-body`,
+    author: detail.author.login,
+    authorAssociation: '',
+    body: detail.body,
+    isMinimized: false,
+    minimizedReason: null,
+    createdAt: detail.updatedAt,
+    url: detail.url,
   };
 }
 
-/** Reads one pull request, its checks, its last triage and, asked, its comments; see the module note. */
+/** The gate's entry for the body, its lines read as the body's: `body by` where the gate wrote `comment by`. */
+function asBodyEntry(entry: CommentEntry): CommentEntry {
+  const [first = '', ...rest] = entry.lines;
+  const opening = entry.verdict === 'shown'
+    ? `${BODY_NOUN}${commentAuthorLabel(entry.author)}:`
+    : first.replace(COMMENT_NOUN, BODY_NOUN);
+  return { ...entry, lines: [opening, ...rest] };
+}
+
+/** What the gated reads answer: the body under `--body`, the comments, reviews and inline comments under `--comments`. */
+type GatedReading = Pick<
+  PrShowReading,
+  'body' | 'comments' | 'commentsProblem' | 'reviews' | 'reviewsProblem' | 'reviewComments' | 'reviewCommentsProblem'
+>;
+
+/** What one of the `--comments` reads answered: its texts, or null and why it was refused. */
+interface ReadPart<T extends BoardComment> {
+  readonly read: readonly T[] | null;
+  readonly problem: string | null;
+}
+
+/** The three `--comments` reads of pull request `number`, each refused alone; see the module note. */
+async function readCommentParts(gh: GhRunner, number: number): Promise<{
+  readonly comments: ReadPart<BoardComment>;
+  readonly reviews: ReadPart<BoardComment>;
+  readonly inline: ReadPart<BoardReviewComment>;
+}> {
+  const comments = await readBoardComments({ gh }, number);
+  const reviews = await readBoardReviews({ gh }, number);
+  const inline = await readBoardReviewComments({ gh }, number);
+  return {
+    comments: comments.ok
+      ? { read: comments.comments, problem: null }
+      : { read: null, problem: comments.detail },
+    reviews: reviews.ok
+      ? { read: reviews.reviews, problem: null }
+      : { read: null, problem: reviews.detail },
+    inline: inline.ok
+      ? { read: inline.comments, problem: null }
+      : { read: null, problem: inline.detail },
+  };
+}
+
+/** The gate's entries for `inline`, each with where its comment sits and the review it belongs to. */
+function withPlaces(entries: readonly CommentEntry[], inline: readonly BoardReviewComment[]): readonly ReviewCommentEntry[] {
+  return entries.map((entry, index) => {
+    const comment = inline[index];
+    return {
+      ...entry,
+      path: comment?.path ?? '',
+      line: comment?.line ?? null,
+      reviewId: comment?.reviewId ?? null,
+    };
+  });
+}
+
+/**
+ * The body, comments, reviews and inline review comments of pull
+ * request `detail` the switches ask for, gated in one call, or what
+ * refused each read; see the module note.
+ */
+async function readGated(
+  pr: PrContext,
+  seams: PrShowSeams,
+  detail: PullRequestDetail,
+  switches: PrShowSwitches,
+): Promise<GatedReading> {
+  if (!switches.body && !switches.comments) return {};
+  const root = pr.project.root;
+  const gh = seams.gh ?? createGhRunner({ cwd: root });
+  const body = switches.body
+    ? bodyComment(detail)
+    : null;
+  const parts = switches.comments
+    ? await readCommentParts(gh, detail.number)
+    : null;
+  const commentsRead = parts?.comments.read ?? [];
+  const reviewsRead = parts?.reviews.read ?? [];
+  const inlineRead = parts?.inline.read ?? [];
+  const read = [
+    ...body === null
+      ? []
+      : [body],
+    ...commentsRead,
+    ...reviewsRead,
+    ...inlineRead,
+  ];
+  const trust = ghBoardTrust({ gh, trustedAuthors: pr.trustedAuthors, repo: repoLabel(detail.url, null) });
+  const filter = { lists: pr.linkHosts, templateTexts: await readIssueTemplateTexts(root) };
+  const entries = read.length === 0
+    ? []
+    : await gateBoardComments(read, { trust, filter, showHeld: switches.showHeld });
+  const offset = body === null
+    ? 0
+    : 1;
+  const reviewsFrom = offset + commentsRead.length;
+  const inlineFrom = reviewsFrom + reviewsRead.length;
+  const bodyEntry = body === null || entries[0] === undefined
+    ? null
+    : asBodyEntry(entries[0]);
+  return {
+    ...switches.body
+      ? { body: bodyEntry }
+      : {},
+    ...parts === null
+      ? {}
+      : {
+        comments: parts.comments.read === null
+          ? null
+          : entries.slice(offset, reviewsFrom),
+        commentsProblem: parts.comments.problem,
+        reviews: parts.reviews.read === null
+          ? null
+          : entries.slice(reviewsFrom, inlineFrom),
+        reviewsProblem: parts.reviews.problem,
+        reviewComments: parts.inline.read === null
+          ? null
+          : withPlaces(entries.slice(inlineFrom), inlineRead),
+        reviewCommentsProblem: parts.inline.problem,
+      },
+  };
+}
+
+/** Reads one pull request, its checks, its last triage and, asked, its body and its comments; see the module note. */
 export async function readShow(context: RafaContext, seams: PrShowSeams): Promise<PrShowResult> {
   const switches = readShowSwitches(context.flags);
   const asked = readPullArgument(context.args, USAGE);
@@ -511,9 +773,7 @@ export async function readShow(context: RafaContext, seams: PrShowSeams): Promis
       ? null
       : readLastTriage(comments.value),
     triageProblem: comments.problem,
-    ...switches.comments
-      ? await readComments(pr, seams, detail, switches.showHeld)
-      : {},
+    ...await readGated(pr, seams, detail, switches),
   };
   return { ...reading, text: renderShow(reading) };
 }

@@ -536,6 +536,8 @@ interface WaitInput {
   readonly recheckConfig: ItemRecheckConfig;
   /** How long the merge half waits for the pull request's checks. */
   readonly checksBound: ChecksBound;
+  /** The main checkout's `plan.dir`, where the merge half reads the plan and its tracker. */
+  readonly plans: PlansDir;
 }
 
 /** Step 5: `rafa loop wait` on the session, then the merge half over its exit code. */
@@ -557,6 +559,7 @@ async function waitStep(context: RafaContext, wait: WaitInput, seams: StretchIte
     env,
     recheckConfig: wait.recheckConfig,
     checksBound: wait.checksBound,
+    plans: wait.plans,
   }, exitCode, seams);
 }
 
@@ -591,7 +594,7 @@ async function resumeStep(context: RafaContext, step: ResumeStepInput, seams: St
     n,
     issue,
     plans: issuePlans(step.plans, issue),
-    plansLabel: step.plans.label,
+    plansDir: step.plans,
     log,
     env: childEnv(context),
     recheckConfig: step.recheckConfig,
@@ -659,7 +662,7 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
     info(`wait on it with: rafa loop wait --session-id=${record.sessionId}`);
     return;
   }
-  await waitStep(context, { root, n, issue: line.issue, stub, record, log, recheckConfig, checksBound }, seams);
+  await waitStep(context, { root, n, issue: line.issue, stub, record, log, recheckConfig, checksBound, plans }, seams);
 }
 
 /** Runs `argv` on this terminal; null when it could not start. */
@@ -735,7 +738,10 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       + ' runs `rafa pr merge <pr> --yes`, waits for the run on the merge commit to end, appends the item to'
       + ' `.rafa/stretch/<n>/items.ndjson`, runs `rafa effort collect` and prints the pit-stop readings: CI on the'
       + ' integration branch, the open bugs, the bugs filed since the last item, the item\'s effort against the'
-      + ' effort store\'s baseline, and a recheck of each bug filed since, judged as `rafa bug recheck` judges it.'
+      + ' effort store\'s baseline, a recheck of each bug filed since, judged as `rafa bug recheck` judges it, the review'
+      + ' notes (the `Design note for review` and `Out of lane` bullets of the plan\'s tracker) and the lane check (the'
+      + ' merged pull request\'s changed files that the spec\'s `## Lane` does not name), which decide nothing.'
+      + ' `--output=json` adds one `stretch-item-closed` event carrying every reading.'
       + ' A loop that opened no pull request has its reason printed, merges nothing and exits with'
       + ' `loop wait`\'s code. With `--resume` instead of `--wait` it starts no planning session and no loop: it'
       + ' finishes an item whose loop has ended from the last `rafa· pr #<n> opened` line of its log, skipping'
@@ -782,7 +788,7 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       { cmd: 'rafa stretch item 812 --resume', note: 'Finishes #812 once its loop has ended, from the pull request its log names.' },
       { cmd: 'rafa stretch item 812 --resume --checks-wait=40m', note: 'Finishes #812, waiting up to 40 minutes for its checks.' },
     ],
-    outputs: ['text'],
+    outputs: ['text', 'json'],
     spends: { when: 'unless', flag: '--dry-run', what: 'one planning session and the loop it starts' },
     run: async (context) => runStretchItem(context, seams ?? defaultStretchItemSeams()),
   };

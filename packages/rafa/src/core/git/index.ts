@@ -104,7 +104,7 @@ export type {
   SubjectOptions,
 } from './commit.js';
 
-export { createGitRunner, gitSaid, parseWorkingTree, unquoteGitPath } from './git.js';
+export { createGitRunner, gitSaid, MAX_GIT_BUFFER, parseWorkingTree, unquoteGitPath } from './git.js';
 export { placeLine, readTopLevel } from './placed-line.js';
 export {
   buildCommitMessage,

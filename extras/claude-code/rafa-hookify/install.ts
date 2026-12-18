@@ -4,7 +4,10 @@
  * so a second run changes nothing, and a run after this folder is updated
  * replaces only the files that differ.
  *
- * 1. `.claude/skills/rafa-tooling/SKILL.md` and its `help-tree.ts`.
+ * 1. `.claude/skills/rafa-tooling/SKILL.md` and its `help-tree.ts`. A
+ *    project's `SKILL.md` that differs from the pack's template is `kept`,
+ *    not replaced, since a project may carry sections of its own; with
+ *    `--overwrite-skill` the template replaces it as an `updated` row.
  * 2. `.claude/hooks/rafa-tooling-hook.ts`, the `board-read-rules.ts` it
  *    imports beside it, and `.claude/hooks/rafa-session-hook.ts`.
  * 3. In `.claude/settings.json`, the PreToolUse entry for the tooling hook
@@ -25,8 +28,9 @@
  * 5. The pointer line in `AGENTS.md`, or `CLAUDE.md` when there is no
  *    `AGENTS.md`.
  *
- * Usage: `bun install.ts [--dry-run]`. Exit 0 on success, 2 when it refuses,
- * which it does before writing anything: outside a rafa project's checkout,
+ * Usage: `bun install.ts [--dry-run] [--overwrite-skill]`. Exit 0 on
+ * success, 2 when it refuses, which it does before writing anything:
+ * outside a rafa project's checkout,
  * with no `rafa` on the PATH, when `rafa config show` fails or answers with
  * no `trust.linkHosts` (a rafa older than the trust keys), and when a
  * private host would land in a `.claude/settings.local.json` git does not
@@ -36,7 +40,7 @@
 
 import { dirname, join } from 'node:path';
 
-type Change = 'added' | 'removed' | 'updated' | 'unchanged';
+type Change = 'added' | 'kept' | 'removed' | 'updated' | 'unchanged';
 
 interface Step {
   change: Change;
@@ -114,6 +118,8 @@ const POINTER = [
 const WEB_FETCH_DOMAIN = 'WebFetch(domain:';
 /** A host as a `trust.linkHosts` list may hold it: letters, digits, dots, hyphens and a leading `*.`. */
 const HOST_SHAPE = /^(?:\*\.)?[\p{L}\p{N}.-]+$/u;
+/** What a `kept` row of the skill says after its path. */
+const KEPT_SKILL_NOTE = 'it differs from the pack\'s template; --overwrite-skill replaces it';
 /** The line that reads the policy. */
 const CONFIG_SHOW = ['config', 'show', '--output=json'];
 
@@ -126,6 +132,14 @@ const readText = async (path: string): Promise<string | null> => {
   const file = Bun.file(path);
   return await file.exists()
     ? file.text()
+    : null;
+};
+
+/** The file's bytes, so a comparison sees every byte, or null when there is no file. */
+const readBytes = async (path: string): Promise<Buffer | null> => {
+  const file = Bun.file(path);
+  return await file.exists()
+    ? Buffer.from(await file.arrayBuffer())
     : null;
 };
 
@@ -200,14 +214,22 @@ const readLinkHosts = async (root: string): Promise<LinkHosts> => {
   };
 };
 
-const copyStep = async (root: string, from: string, to: string): Promise<Step> => {
-  const wanted = await readText(join(SOURCE, from));
+/**
+ * The step that puts the pack's `from` at `to`. A differing skill at
+ * {@link SKILL_PATH} is `kept`, with no content to write, unless
+ * `overwriteSkill` is set.
+ */
+const copyStep = async (root: string, from: string, to: string, overwriteSkill: boolean): Promise<Step> => {
+  const wanted = await readBytes(join(SOURCE, from));
   if (wanted === null) return refuse(`the pack is missing ${join(SOURCE, from)}`);
-  const current = await readText(join(root, to));
-  if (current === wanted) return { change: 'unchanged', path: to, content: null };
+  const current = await readBytes(join(root, to));
+  if (current?.equals(wanted) === true) return { change: 'unchanged', path: to, content: null };
+  if (current !== null && to === SKILL_PATH && !overwriteSkill) {
+    return { change: 'kept', path: to, label: `${to}: ${KEPT_SKILL_NOTE}`, content: null };
+  }
   return { change: current === null
     ? 'added'
-    : 'updated', path: to, content: wanted };
+    : 'updated', path: to, content: wanted.toString('utf8') };
 };
 
 const isOurHook = (entry: HookEntry, spec: HookSpec): boolean => (entry.hooks ?? []).some((hook) => hook.command?.includes(spec.file) ?? false);
@@ -353,12 +375,13 @@ const apply = async (root: string, step: Step): Promise<void> => {
 };
 
 const dryRun = process.argv.includes('--dry-run');
+const overwriteSkill = process.argv.includes('--overwrite-skill');
 const root = await projectRoot();
 const linkHosts = await readLinkHosts(root);
 const publicHosts = [...new Set([...linkHosts.own, ...linkHosts.wellKnown])];
 const privateHosts = [...new Set(linkHosts.private)].filter((host) => !publicHosts.includes(host));
 const steps = [
-  ...await Promise.all(COPIES.map(({ from, to }) => copyStep(root, from, to))),
+  ...await Promise.all(COPIES.map(({ from, to }) => copyStep(root, from, to, overwriteSkill))),
   ...await settingsSteps(root, publicHosts),
   ...await localSettingsSteps(root, privateHosts),
   await pointerStep(root),
@@ -371,7 +394,7 @@ console.log(`${dryRun
   ? 'Would change'
   : 'Changed'} in ${root}:`);
 for (const step of steps) console.log(`  ${step.change.padEnd(9)} ${step.label ?? step.path}`);
-const changed = steps.some((step) => step.change !== 'unchanged');
+const changed = steps.some((step) => step.change !== 'unchanged' && step.change !== 'kept');
 if (dryRun) console.log('--dry-run: nothing was written.');
 else if (changed) console.log('Start a new Claude Code session: skills and hooks load when a session starts.');
 else console.log('Everything was already in place.');

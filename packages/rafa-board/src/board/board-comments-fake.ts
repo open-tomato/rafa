@@ -27,11 +27,20 @@
  * `.../pull/<n>#pullrequestreview-<id>`. An issue's number, or one
  * nothing is held under, answers {@link missingPullRequest}.
  *
+ * The inline review comment read is answered by
+ * {@link renderReviewCommentsAnswer}: ONE JSON array, as `gh` 2.103.3
+ * wrote for every page of `--paginate` merged, each object carrying the
+ * REST fields the read keeps (`id`, `user`, `author_association`, `body`,
+ * `path`, `line`, `pull_request_review_id`, `created_at`, `html_url`),
+ * a bot's login with its `[bot]` suffix as planted. A pull request with
+ * none answers `[]`; an issue's number, or one nothing is held under,
+ * answers {@link missingPullRequestComments}, the recorded 404.
+ *
  * ## Strict
  *
  * {@link answerCommentsRead} answers only the argv
- * `boardCommentsArgs` and `boardReviewsArgs` build, with their query
- * text exactly, and answers
+ * `boardCommentsArgs`, `boardReviewsArgs` and `boardReviewCommentsArgs`
+ * build, the first two with their query text exactly, and answers
  * null for any other argv so a broader fake can hand it the calls it
  * does not know. {@link createFakeCommentsGh} refuses whatever it is
  * handed that is not the read, with `ok` false and a message opening
@@ -40,7 +49,7 @@
 import type { BoardItemKind } from './trust.js';
 import type { GhResult, GhRunner } from '../adapters/tracker/github.js';
 
-import { BOARD_COMMENTS_QUERY, BOARD_REVIEWS_QUERY, COMMENT_PAGE_SIZE } from './board-comments.js';
+import { BOARD_COMMENTS_QUERY, BOARD_REVIEWS_QUERY, boardReviewCommentsArgs, COMMENT_PAGE_SIZE } from './board-comments.js';
 
 /** The repository the fake answers for when none is given. */
 export const FAKE_COMMENTS_REPOSITORY = 'open-tomato/rafa';
@@ -70,6 +79,16 @@ export interface FakeBoardReview extends FakeBoardComment {
   readonly state?: string;
 }
 
+/** One inline review comment the fake holds. */
+export interface FakeBoardReviewComment extends FakeBoardComment {
+  /** The diff's file. `src/index.ts` when left out. */
+  readonly path?: string;
+  /** The diff line, or null for an outdated comment. `1` when left out. */
+  readonly line?: number | null;
+  /** The REST id of the review it belongs to. Required, as a caller groups by it. */
+  readonly reviewId: number | null;
+}
+
 /** One issue or pull request the fake holds. */
 export interface FakeCommentedItem {
   readonly number: number;
@@ -77,6 +96,8 @@ export interface FakeCommentedItem {
   readonly comments: readonly FakeBoardComment[];
   /** A pull request's reviews, oldest first. None when left out; an issue's are never read. */
   readonly reviews?: readonly FakeBoardReview[];
+  /** A pull request's inline review comments, oldest first. None when left out. */
+  readonly reviewComments?: readonly FakeBoardReviewComment[];
 }
 
 /** What the fake is made with. */
@@ -192,6 +213,59 @@ export function renderCommentsPage(item: FakeCommentedItem, start: number, repo:
   });
 }
 
+/** One REST inline comment object, the fields the read keeps in the order GitHub writes them. */
+function renderReviewCommentNode(comment: FakeBoardReviewComment, item: FakeCommentedItem, index: number, repo: string): Record<string, unknown> {
+  const restId = FIRST_REST_ID + index;
+  return {
+    pull_request_review_id: comment.reviewId,
+    id: restId,
+    path: comment.path ?? 'src/index.ts',
+    user: comment.author === null
+      ? null
+      : { login: comment.author },
+    body: comment.body,
+    created_at: comment.createdAt ?? DEFAULT_CREATED_AT,
+    html_url: `https://github.com/${repo}/pull/${String(item.number)}#discussion_r${String(restId)}`,
+    line: comment.line === undefined
+      ? 1
+      : comment.line,
+    author_association: comment.authorAssociation ?? (comment.author === null
+      ? 'NONE'
+      : 'MEMBER'),
+  };
+}
+
+/**
+ * Every inline review comment of pull request `item` as `gh api
+ * .../pulls/<n>/comments --paginate` writes them: one array, no trailing newline.
+ */
+export function renderReviewCommentsAnswer(item: FakeCommentedItem, repo: string = FAKE_COMMENTS_REPOSITORY): string {
+  const comments = item.reviewComments ?? [];
+  return JSON.stringify(comments.map((comment, index) => renderReviewCommentNode(comment, item, index, repo)));
+}
+
+/** The recorded failure of the inline review comment read for a number that names no pull request. */
+export function missingPullRequestComments(): GhResult {
+  const body = {
+    message: 'Not Found',
+    documentation_url: 'https://docs.github.com/rest/pulls/comments#list-review-comments-on-a-pull-request',
+    status: '404',
+  };
+  return { ok: false, stdout: JSON.stringify(body), stderr: 'gh: Not Found (HTTP 404)\n' };
+}
+
+/** The answer to the inline review comment read when `args` is it, or null when it is not. */
+function answerReviewCommentsRead(args: readonly string[], items: readonly FakeCommentedItem[], repo: string): GhResult | null {
+  const match = /^repos\/\{owner\}\/\{repo\}\/pulls\/(\d+)\/comments$/.exec(args[1] ?? '');
+  if (match === null) return null;
+  const number = Number(match[1]);
+  const expected = boardReviewCommentsArgs(number);
+  if (args.length !== expected.length || args.some((arg, index) => arg !== expected[index])) return null;
+  const item = items.find((held) => held.number === number && held.kind === 'pull request');
+  if (item === undefined) return missingPullRequestComments();
+  return { ok: true, stdout: renderReviewCommentsAnswer(item, repo), stderr: '' };
+}
+
 /** The recorded failure of the review read for a number that names no pull request. */
 export function missingPullRequest(number: number): GhResult {
   const message = `Could not resolve to a PullRequest with the number of ${String(number)}.`;
@@ -262,15 +336,17 @@ function answerReviewsRead(
 }
 
 /**
- * The answer to `args` when it is the comment read or the review read,
- * over `items`, or null when it is neither, so a broader fake can answer
- * it otherwise.
+ * The answer to `args` when it is the comment read, the review read or
+ * the inline review comment read, over `items`, or null when it is none
+ * of them, so a broader fake can answer it otherwise.
  */
 export function answerCommentsRead(
   args: readonly string[],
   items: readonly FakeCommentedItem[],
   repo: string = FAKE_COMMENTS_REPOSITORY,
 ): GhResult | null {
+  const inline = answerReviewCommentsRead(args, items, repo);
+  if (inline !== null) return inline;
   const fields = fieldsOf(args);
   const read = fields === null
     ? null
@@ -287,14 +363,14 @@ export function answerCommentsRead(
   return { ok: true, stdout: renderCommentsPage(item, index + 1, repo), stderr: '' };
 }
 
-/** A runner answering the comment and review reads over `options.items` and refusing anything else. */
+/** A runner answering the comment, review and inline review comment reads over `options.items` and refusing anything else. */
 export function createFakeCommentsGh(options: FakeCommentsGhOptions): FakeCommentsGh {
   const repo = options.repository ?? FAKE_COMMENTS_REPOSITORY;
   const calls: (readonly string[])[] = [];
   const gh: GhRunner = (args) => {
     calls.push([...args]);
     const answer = answerCommentsRead(args, options.items, repo)
-      ?? refused(`not the comment or review read: gh ${args.join(' ').slice(0, COMMENT_PAGE_SIZE)}`);
+      ?? refused(`not the comment, review or inline review comment read: gh ${args.join(' ').slice(0, COMMENT_PAGE_SIZE)}`);
     return Promise.resolve(answer);
   };
   return { gh, calls: () => calls.slice() };

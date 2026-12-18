@@ -128,6 +128,45 @@ judged as `rafa bug recheck` judges it, with no comment posted. A collect
 that does not end 0 prints the `Effort:` line as not read. It decides
 nothing; the pit stop does.
 
+After the `Recheck` lines the closing output prints two review readings.
+They decide nothing either, and no exit code changes because of them. Both
+are read from the main checkout's `plan.dir`, never from a loop worktree,
+and `--resume` reads them the same way. The lightest case, a plan with no
+notes and a lane that holds, prints `Review notes: none.` and
+`Outside the lane: 0.`.
+
+The review notes read the plan's tracker, `PLAN_TRACKER-<stub>.md`: every
+`- Design note for review:` and `- Out of lane:` bullet of its close-out
+notes, each printed under the `Close-out notes — <subject>` title above it.
+A tracker with none prints `Review notes: none.`. Otherwise it prints
+`Review notes: <n>, in <path>.`, then one line a note, `<label> (line <n>):
+<text>`. A tracker that is not there prints
+`Review notes: not read, <path> is missing.`, which is not the same as no
+notes: an item resumed from another checkout has no tracker to read.
+
+The lane check reads the spec the plan names in its `spec:` field, resolved
+from the project root, and the merged pull request's changed files, through
+one `gh pr view <n> --json files`. It prints `Outside the lane: <n>.` with
+each file outside the spec's `## Lane` on a line of its own, or
+`Outside the lane: 0.` when every changed file is named there. A `### Lane`
+in the newest `**Updated …**` block replaces the section, and a line
+`Lane read from "<updated>", line <n>.` names it. A spec with no Lane prints
+`Lane: not read, the spec has no "Lane" section.`. A plan that is not there
+prints `Lane: not read, <path> is missing.`, naming the plan's path, since
+the spec path falls back to it. A plan that names no spec prints
+`Lane: not read, the plan <path> names no spec.`. A list of 100 files, the
+most `gh` answers, adds a line naming the cap, since any past it were not
+checked.
+
+Under `--output=json` the closing output also emits one
+`stretch-item-closed` event once the readings are printed; the text output
+emits none. Its `data` holds `issue`, `stub`, `pullRequest`, `base` and
+`mergeCommit`, then each reading: `ci`, `openBugs`, `filedSince`, `effort`,
+`rechecks`, `reviewNotes` and `lane`. A reading is `{ ok: true, value }` or
+`{ ok: false, reason }`, the reason being the one the printed line names.
+The review notes' value holds `path` and `notes`; the lane's holds
+`specPath`, `lane`, `changed` and `outside`.
+
 `--resume` finishes an item whose loop has ended, as after an item that
 ended on a refused merge: it starts no plan and no loop, reads the pull
 request from the last `rafa· pr #<n> opened` line of the item's log, and

@@ -3079,6 +3079,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/show-board-text.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/show.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6088,7 +6093,7 @@
       "edges": [],
       "fileCounts": {
         "source": 178,
-        "test": 614,
+        "test": 615,
         "testSupport": 22
       },
       "files": [
@@ -6752,6 +6757,7 @@
         "src/tests/pr-coupled/commands/pr/open.test.ts",
         "src/tests/pr-coupled/commands/pr/pr-context.test.ts",
         "src/tests/pr-coupled/commands/pr/retarget.test.ts",
+        "src/tests/pr-coupled/commands/pr/show-board-text.test.ts",
         "src/tests/pr-coupled/commands/pr/show.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-config-trust.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-fixtures.test.ts",
@@ -7003,8 +7009,14 @@
         "src/stretch/launch.ts",
         "src/stretch/operators.test.ts",
         "src/stretch/operators.ts",
+        "src/stretch/pit-effort.test.ts",
+        "src/stretch/pit-effort.ts",
         "src/stretch/pit-readings.test.ts",
         "src/stretch/pit-readings.ts",
+        "src/stretch/pit-recheck.test.ts",
+        "src/stretch/pit-recheck.ts",
+        "src/stretch/pit-review.test.ts",
+        "src/stretch/pit-review.ts",
         "src/stretch/prompt.test.ts",
         "src/stretch/prompt.ts",
         "src/stretch/stretch-folders.integration.test.ts"

@@ -27,7 +27,7 @@ Between two items the closing output of `rafa stretch item` is the whole
 pit stop. Its readings are printed there, and the decision is the only
 step left for you. Read them there; do not run the checks again.
 
-## The five checks
+## The checks
 
 | Check | Line | What is wrong |
 |---|---|---|
@@ -36,6 +36,8 @@ step left for you. Read them there; do not run the checks again.
 | Delivery | `rafa loop status`, `rafa pr list` | the run is done with no pull request, or its pull request did not merge |
 | Conflicts | `rafa pr show <pr>` | the pull request conflicts with the integration branch |
 | CI | the `CI:` line of the item's closing output (`rafa ci status --branch=stretch/<n>` gives the same verdict) | the run failed (use `gh run view <id> --log-failed` to see why), or is still running |
+| Review notes | the `Review notes:` line of the item's closing output | a `Design note for review` or `Out of lane` bullet in the plan's close-out notes that the merge did not settle |
+| Lane | the `Outside the lane:` line of the item's closing output (`Lane: not read` when the spec cannot be read) | a changed file of the merged pull request that the spec's `## Lane` does not name |
 
 A CI failure already red in the local runs is inherited and noted in the pit-stop entry.
 A new failure is filed as one bug after a search for an existing one. A run still in progress
