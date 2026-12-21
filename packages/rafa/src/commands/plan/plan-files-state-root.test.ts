@@ -31,9 +31,16 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { afterAll, afterEach, describe, expect, it } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 
 import { setActiveLoggerSettings } from '../../adapters/logger/settings.js';
+import { CORE_SECTION } from '../../core/config/core-section.js';
+import {
+  EMPTY_CONFIG_REGISTRY,
+  registerConfigSections,
+  restoreConfigSections,
+  setConfigLoadHook,
+} from '../../core/config/section.js';
 import { readSessions } from '../../core/loop/index.js';
 import { effortStoreDir } from '../../effort/store/location.js';
 import { setActiveStoreSettings } from '../../effort/store/settings.js';
@@ -144,6 +151,24 @@ const RECORD = {
 };
 
 describe('the plans a linked worktree lists, read from the state root', () => {
+  // resolvePlansDir loads the config, which needs core's section registered. Run with the whole
+  // suite an earlier file registers it; run per package, as CI does, nothing has (#1129).
+  let previousSections: ReturnType<typeof registerConfigSections>;
+  let previousHook: ReturnType<typeof setConfigLoadHook>;
+
+  beforeAll(() => {
+    previousSections = registerConfigSections([]);
+    restoreConfigSections(EMPTY_CONFIG_REGISTRY);
+    registerConfigSections([CORE_SECTION]);
+    // The load hook hands the logger this config's `logger` keys, which core's section lacks: off here.
+    previousHook = setConfigLoadHook(null);
+  });
+
+  afterAll(() => {
+    setConfigLoadHook(previousHook);
+    restoreConfigSections(previousSections);
+  });
+
   it('lists the main checkout\'s .rafa/plans from the worktree, and the worktree\'s own once its state root is its root', async () => {
     const { main, beside } = plantRepository();
     plantFile(main, join('.rafa', 'plans', 'PLAN-feature.md'), PLAN_TEXT);
