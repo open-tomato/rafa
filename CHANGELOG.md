@@ -9,6 +9,19 @@ a phase is a minor, a fix between phases is a patch. Each released
 version is tagged `v<version>` (`v0.1.0` was never tagged;
 `f9954e2..da0a76c` is its range).
 
+## 0.60.0 — 2026-12-18, `rafa stretch item` closing output reads the review notes and the lane; Hookify keeps a project's skill; `pr show` prints the body and inline review comments; The git runner reads past 1 MiB, so loop start reads a claim again on a long history
+<!-- rafa:fragments rafa-1734-stretch-item-s-closing rafa-1766-fix-lift-brace-expansion rafa-1767-fix-hookify-keeps-project rafa-1781-git-runner-buffer -->
+
+- stretch: `rafa stretch item` now closes with two more readings after the pit-stop readings, under `--wait` and `--resume` alike: the plan's review notes (its `Design note for review` and `Out of lane` close-out bullets, under their task titles) and a lane check listing the merged pull request's files the spec's `## Lane` does not name; it also accepts `--output=json`, emitting one `stretch-item-closed` event that carries every reading
+- docs: `context/operators.md` describes the review-notes and lane readings, their "not read" lines and the `stretch-item-closed` event fields
+- docs: The `pr show` docs name the `--body` flag and the inline review comments `--comments` prints.
+- operators: the pit-stop skill's checks table names the review-notes and lane readings
+- extras: `/rafa-hookify`'s install now keeps a project's own `rafa-tooling` skill when it differs from the pack's template, reporting it as `kept`; `--overwrite-skill` replaces it.
+- board: Pull requests' inline review comments can now be read, each keeping its file, line and review.
+- pr: `rafa pr show --body` prints the pull request's body through the trust gate (held for an untrusted author, shown with `--show-held`), and `rafa pr show --comments` now prints each inline review comment under its review as `<path>:<line>` or `<path>:outdated`, with json `body`, `reviewComments` and `reviewCommentsProblem`.
+- hookify: The tooling hook and the `rafa-tooling` skill now point `gh pr view --json body` reads to `rafa pr show <n> --body` and inline-comment reads to `rafa pr show <n> --comments`.
+- claims: the claim walk no longer refuses with ENOBUFS once the history's claim commits print more than 1 MiB
+
 ## 0.59.0 — 2026-12-15, chore(deps): bump the minor-and-patch group across 1 directory with 7 updates; One trust policy for board text (rafa-1635, stretch 119 lane); Bug sweep 53 — epic new's refusal, label fakes, init's .gitignore, Rerun, the wait's warning, nothing to tag; Lift the development-tool advisories in bun.lock; Gap sweep: "this store" on a claim, and `issue list --label`
 <!-- rafa:fragments dependabot-1726 rafa-1635-spec-one-trust-policy rafa-1733-bug-sweep-53 rafa-1742-fix-lift-development-tool rafa-1743-gap-sweep -->
 
