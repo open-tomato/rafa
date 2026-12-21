@@ -149,7 +149,7 @@
  *     (`readLegacyStore` and `readPreInitDirs`), printed as a warning that
  *     the directories could not be checked, and the error.
  *   - `readLegacyStore` (`effort/store/legacy.ts`): `.ralph/effort/` under
- *     the project root holds a store file and `.rafa/effort/` holds none.
+ *     the state root holds a store file and `.rafa/effort/` holds none.
  *   - `readBinPath` (`project/bin-path.ts`): `~/.rafa/bin` of the
  *     project's home is not on the invocation's `PATH` ahead of
  *     `~/.bun/bin`. When it is, text mode says so in an `info` line, so a
@@ -250,6 +250,21 @@
  * a `warn` line, a `log` event in json mode, and so is the risk total, at
  * `info`.
  *
+ * ## Where the state is read
+ *
+ * Every probe, git and `gh` runs in the project root, the checkout the
+ * dispatcher found. What the project keeps under `.rafa/` is read under
+ * its state root (`ProjectFound.stateRoot`), which in a linked worktree
+ * deferring its state is the main checkout's folder: a `plan.dir` and a
+ * `specs.dir` under `.rafa/` (`projectPath`), the run records and the
+ * loop's worktrees the cleanup row counts, the saved copies and outlines
+ * of the refs row, the effort store of both effort rows, the board
+ * position and the local `roadmap:` setting, the stretch folder and its
+ * tmux name, the legacy store, the instincts tier and the local YAML
+ * config layer. Tracked files, the release files, `tsconfig.json`, the
+ * Claude settings and the skills and agents under `.claude/`, stay on
+ * the root. In a main checkout the two are one folder.
+ *
  * ## Seams
  *
  * The project, its home and the environment are the dispatcher's
@@ -292,7 +307,7 @@ import { ghPreflightItems, resolvePrProvider } from '@open-tomato/rafa-pr';
 import { DEFAULT_PLAN_FILE, announceRiskTotal, isFirstDispatch, resolvePlanPath } from '@open-tomato/rafa-run';
 
 import { CommandExit , versionLine } from '@open-tomato/rafa/core/command';
-import { ConfigError } from '@open-tomato/rafa/core/config';
+import { ConfigError, projectPath } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { isFile , trackerPathFor } from '@open-tomato/rafa/core/plan';
@@ -369,16 +384,16 @@ export function readDeepFlag(value: string | boolean | undefined): boolean {
 /** The config as it resolves for the project, refusing one `loadConfig` refuses. */
 async function resolvedConfig(project: ProjectFound, warn: (message: string) => void): Promise<ResolvedConfig> {
   try {
-    return await loadConfig({ root: project.root, home: project.home }, {}, warn);
+    return await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn);
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     throw refusal(['rafa doctor: the config cannot be used:', ...error.problems.map((problem) => `  ${problem}`)]);
   }
 }
 
-/** Where the default plan is looked for, in `resolvePlanPath`'s order, each once. */
+/** Where the default plan is looked for, in `resolvePlanPath`'s order, each once; `planDir` absolute. */
 function defaultPlanPaths(root: string, planDir: string): readonly string[] {
-  return [...new Set([resolve(root, planDir, DEFAULT_PLAN_FILE), resolve(root, DEFAULT_PLAN_FILE)])];
+  return [...new Set([resolve(planDir, DEFAULT_PLAN_FILE), resolve(root, DEFAULT_PLAN_FILE)])];
 }
 
 /** Whether `path` is a file, refusing a path that cannot be checked. */
@@ -391,11 +406,12 @@ function planFileAt(path: string): boolean {
 }
 
 /** The plan the line names, the default plan, or none; see the module note. */
-function choosePlan(root: string, config: RafaConfig, named: string | null): Pick<DoctorPreflight, 'plan' | 'lookedFor'> {
-  const path = resolvePlanPath(root, config.planDir, named ?? undefined);
+function choosePlan(project: ProjectFound, config: RafaConfig, named: string | null): Pick<DoctorPreflight, 'plan' | 'lookedFor'> {
+  const planDir = projectPath(project, config.planDir);
+  const path = resolvePlanPath(project.root, planDir, named ?? undefined);
   if (planFileAt(path)) return { plan: path, lookedFor: [] };
   if (named !== null) throw refusal([`rafa doctor: no plan file at ${path}`]);
-  return { plan: null, lookedFor: defaultPlanPaths(root, config.planDir) };
+  return { plan: null, lookedFor: defaultPlanPaths(project.root, planDir) };
 }
 
 /** The items for `plan`, or the refusal of a PREREQUISITES file that cannot be read. */
@@ -491,7 +507,7 @@ async function checkPreflight(context: RafaContext, project: ProjectFound, seams
   };
   const resolved = await loadDoctorConfig(context, async (sink) => resolvedConfig(project, sink));
   const { config } = resolved;
-  const { plan, lookedFor } = choosePlan(project.root, config, named);
+  const { plan, lookedFor } = choosePlan(project, config, named);
   const items = await loadItems(plan, config);
   refuseMalformedItems(plan, items);
   const automatic = readProvider(project.root, config, seams);
@@ -588,6 +604,15 @@ function projectOf(context: RafaContext): ProjectFound {
   return context.project;
 }
 
+/**
+ * The checkout and the state root of `project`, with its home: git and
+ * `gh` run in `root`, and the project's `.rafa/` state is read under
+ * `stateRoot`. See "Where the state is read" in the module note.
+ */
+function stateRoots(project: ProjectFound): Pick<ProjectFound, 'root' | 'stateRoot' | 'home'> {
+  return { root: project.root, stateRoot: project.stateRoot, home: project.home };
+}
+
 /** Writes `lines` at `info` in text mode, and nothing in json mode. */
 function writeText(context: RafaContext, lines: readonly string[]): void {
   if (context.outputMode === 'json') return;
@@ -615,15 +640,15 @@ async function runDoctor(context: RafaContext, seams: DoctorSeams): Promise<void
   try {
     const preflight = await checkPreflight(context, project, seams);
     const gh = boardRunner(preflight.provider, preflight.root, seams);
-    const cleanup = await readDoctorCleanup({ root: project.root, home: project.home, config: preflight.config, gh }, seams);
+    const cleanup = await readDoctorCleanup({ ...stateRoots(project), config: preflight.config, gh }, seams);
     const roster = registryRoster(context.registry);
-    const refs = await readDoctorRefs({ root: project.root, specsDir: preflight.config.specsDir, gh, roster, env: context.env }, seams);
+    const refs = await readDoctorRefs({ ...stateRoots(project), specsDir: preflight.config.specsDir, gh, roster, env: context.env }, seams);
     const release = readDoctorRelease({ root: project.root, config: preflight.config }, seams);
     const tiers = await checkDoctorTiers({ project, env: context.env, resolved: preflight.resolved, plan: null }, seams);
-    const effortSchema = readDoctorEffortSchema(project.root, context.env);
-    const effortSync = await readDoctorEffortSync({ root: project.root, home: project.home, resolved: preflight.resolved }, seams);
+    const effortSchema = readDoctorEffortSchema(project.stateRoot, context.env);
+    const effortSync = await readDoctorEffortSync({ ...stateRoots(project), resolved: preflight.resolved }, seams);
     const modeSet = preflight.resolved.sources.boardRelationships !== 'default';
-    const board = await readDoctorBoard(gh, project.root, preflight.config.roadmapIssue, preflight.config.boardRelationships, modeSet);
+    const board = await readDoctorBoard(gh, stateRoots(project), preflight.config.roadmapIssue, preflight.config.boardRelationships, modeSet);
     const { boardProjectNumber: number, boardProjectTemplate: template } = preflight.config;
     const projectRows = await readDoctorProject({ gh, number, template, config: preflight.config, retry: commandRetrySeams(context.output, context.outputMode) });
     const readings: BoardReadings = { ...board, project: projectRows, cleanup, refs, release, tiers, effortSchema, effortSync };
@@ -632,7 +657,7 @@ async function runDoctor(context: RafaContext, seams: DoctorSeams): Promise<void
     const repository = [...renderDoctorBoard(readings), ...renderDoctorProject(projectRows), ...renderDoctorCleanup(readings.cleanup)];
     writeText(context, [...repository, ...renderDoctorRefs(readings.refs)]);
     writeDoctorRelease(context, release);
-    writeDoctorStretch(context, project.root, preflight.config.prBase);
+    writeDoctorStretch(context, project.stateRoot, preflight.config.prBase);
     writeText(context, renderDoctorTiers(readings.tiers));
     writeDoctorEffortSchema(context, effortSchema);
     writeText(context, renderDoctorEffortSync(effortSync));

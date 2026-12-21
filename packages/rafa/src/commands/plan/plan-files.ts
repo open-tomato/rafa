@@ -14,8 +14,12 @@
  *
  * `list` and `show` read the directory {@link resolvePlansDir} answers:
  * `plan.dir` of the config that resolves for the project the dispatcher
- * found, resolved against that project's root, which is `.rafa/plans`
- * unless a config names another. That is the directory `rafa plan
+ * found, which is `.rafa/plans` unless a config names another, placed
+ * as `projectPath` places it: a value under `.rafa/` under the project's
+ * state root, any other relative value under its root. A linked worktree
+ * that defers its state to the main checkout therefore lists the main
+ * checkout's plans. The config itself is read with both roots, so the
+ * project's YAML layer is the state root's. That is the directory `rafa plan
  * create` writes `PLAN-<stub>.md` into and the one `rafa loop start`
  * looks for its default plan in, so the readers and the writers are on
  * one directory whatever `plan.dir` is set to. `rafa plan validate` takes
@@ -64,7 +68,7 @@ export async function resolvePlansDir(
   command: string,
   warn: (message: string) => void,
 ): Promise<PlansDir> {
-  return plansDirAt(project.root, (await resolveProjectConfig(project, command, warn)).planDir);
+  return plansDirAt(project, (await resolveProjectConfig(project, command, warn)).planDir);
 }
 
 /**
@@ -77,7 +81,7 @@ export async function resolveProjectConfig(
   warn: (message: string) => void,
 ): Promise<RafaConfig> {
   try {
-    return (await loadConfig({ root: project.root, home: project.home }, {}, warn)).config;
+    return (await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn)).config;
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     throw new CommandExit(1, [

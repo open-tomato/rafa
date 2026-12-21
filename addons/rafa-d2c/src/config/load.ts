@@ -1,5 +1,5 @@
 /**
- * Finds and reads `.rafa/d2c.yaml` at a project root, and warns when git
+ * Finds and reads `.rafa/d2c.yaml` at a project's state root, and warns when git
  * tracks a file that describes the person's local setup.
  */
 
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { readD2cConfig } from './read.js';
 
-/** The config file, from the project root. */
+/** The config file, from the project's state root. */
 export const D2C_CONFIG_FILE = '.rafa/d2c.yaml';
 
 /** The README section the tracked-config warning points to. */
@@ -21,7 +21,12 @@ export interface LoadedConfig {
   readonly config: D2cConfig;
   /** The absolute path of the file read. */
   readonly file: string;
-  /** The project root the file was found under. */
+  /**
+   * The project root: the checkout git asks whether the file is
+   * tracked in. The file itself sits under the state root, which is
+   * the main checkout when the root is a linked worktree that tracks
+   * `rafa.config.ts` and holds no `.rafa/` of its own.
+   */
   readonly root: string;
   /**
    * The checkout the suite runs in: the root itself, or the linked
@@ -37,12 +42,19 @@ function namesLocalSetup(config: D2cConfig): boolean {
 }
 
 /**
- * Reads the config under `root`. Throws naming the file when it is
- * missing or does not parse, and a `D2cConfigError` when it reads wrong.
- * `workRoot` is where the suite's paths resolve, the root when left out.
+ * Reads the config under `stateRoot`, and asks git in `root` whether it
+ * is tracked. Throws naming the file when it is missing or does not
+ * parse, and a `D2cConfigError` when it reads wrong. `workRoot` is where
+ * the suite's paths resolve; it and `stateRoot` are the root when left
+ * out.
  */
-export async function loadD2cConfig(root: string, run: ProcessRunner, workRoot: string = root): Promise<LoadedConfig> {
-  const file = join(root, D2C_CONFIG_FILE);
+export async function loadD2cConfig(
+  root: string,
+  run: ProcessRunner,
+  workRoot: string = root,
+  stateRoot: string = root,
+): Promise<LoadedConfig> {
+  const file = join(stateRoot, D2C_CONFIG_FILE);
   const source = Bun.file(file);
   if (!(await source.exists())) throw new Error(`no d2c config at ${file}; write one as the rafa-d2c README shows`);
   let raw: unknown;

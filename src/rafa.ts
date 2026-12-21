@@ -22,7 +22,9 @@
  * and the command hook handed to it. It first loads the modules of the project the working directory is
  * in (`packages/rafa/src/modules/load.ts`), so a module's actions route, render help
  * and are described, and hands the dispatcher their command entries and
- * the loader's warnings. Before it dispatches, it makes the adapters
+ * the loader's warnings, followed by the island warning
+ * (`packages/rafa/src/project/islands.ts`) when the worktree it runs in
+ * keeps a `.rafa/` of its own that nothing reads. Before it dispatches, it makes the adapters
  * those modules registered the active registry with
  * `activateModuleAdapters` (`packages/rafa/src/modules/activate.ts`), so a module's
  * kind resolves through `CORE_ADAPTER_REGISTRY` for the invocation, and
@@ -66,6 +68,7 @@ import { homedir } from 'node:os';
 import { setModuleConfigKeys } from '@open-tomato/rafa/core/config/load';
 import { activateModuleAdapters } from '@open-tomato/rafa/modules/activate';
 import { loadInvocationModules } from '@open-tomato/rafa/modules/load';
+import { islandWarningsAt } from '@open-tomato/rafa/project/islands';
 
 import { registerCoreAdapters } from './adapter-registry.js';
 import { dispatch } from './cli/dispatch.js';
@@ -87,7 +90,7 @@ const { exitCode } = await dispatch(process.argv.slice(2), {
   registry,
   renderHelp,
   modules: modules.commands,
-  warnings: modules.warnings,
+  warnings: [...modules.warnings, ...islandWarningsAt(process.cwd(), { home: homedir() })],
   commandHook: createStatusHook(),
 });
 process.exitCode = exitCode;

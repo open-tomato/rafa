@@ -6,7 +6,8 @@
  * "Scope resolution" in `.rafa/specs/phase-1-installable.md`.
  *
  * {@link resolveScope} answers one of two shapes. Inside a project it
- * answers the project root and both scopes' paths, and that answer is
+ * answers the project root, the state root whose `.rafa/` is the
+ * project scope, and both scopes' paths, and that answer is
  * itself the `ConfigRoots` that `loadConfig` reads (`config-load.ts`).
  * Outside a project it answers the text of the `rafa init` hint, for
  * the caller to print before it exits nonzero. This module prints
@@ -65,13 +66,25 @@
  *
  * ## A linked worktree
  *
+ * The rule: the project root owns `.rafa/`, and a checkout owns its
+ * branch, its tracked files and its module config. So the answer
+ * carries two folders. {@link ProjectFound.root} is the checkout the
+ * walk found, the base for git, gh, tracked files and the module config
+ * file `rafa.config.ts` or `.mjs`. `stateRoot` is the folder whose
+ * `.rafa/` is the project scope, and the project scope's `dir` is
+ * `<stateRoot>/.rafa`. In a main checkout, and outside any linked
+ * worktree, the two are the same folder.
+ *
+ * ### Where the walk stops
+ *
  * `.rafa/` is gitignored, so a linked worktree of a project's
- * repository holds none of its own, and a walk from a worktree beside
- * the main checkout reaches no project of its own. Worse, it may reach
- * someone else's: a worktree beside the main checkout under a parent
- * folder that holds its own `.rafa/config.yaml` would climb straight
- * past the repository into the parent's project. A parent holding
- * `rafa.config.ts` alone is the same trap.
+ * repository holds no `.rafa/` of its own, and a walk from a worktree
+ * whose repository tracks no module config file reaches no project of
+ * its own. Worse, it may reach someone else's: a worktree beside the
+ * main checkout under a parent folder that holds its own
+ * `.rafa/config.yaml` would climb straight past the repository into
+ * the parent's project. A parent holding `rafa.config.ts` alone is the
+ * same trap.
  *
  * So the walk STOPS at the top level of the git working tree holding
  * the start: the first directory, climbing, whose {@link GIT_MARKER}
@@ -83,31 +96,66 @@
  * directory holds the marker, the resolution asks for the MAIN CHECKOUT
  * of the repository holding the start, `mainCheckoutOf` in
  * `worktree-root.ts`, and answers it as the root when it holds any of
- * the three names, probed in the walk's order. Only when it does not does the walk go on above
- * the top level to the filesystem root, so a repository inside a
- * project, such as a checkout under a project's folder with no config
- * of its own, still runs in that project.
+ * the three names, probed in the walk's order. Only when it does not
+ * does the walk go on above the top level to the filesystem root, so a
+ * repository inside a project, such as a checkout under a project's
+ * folder with no config of its own, still runs in that project.
  *
  * The fallback runs only once the walk below the top level has found
  * nothing, so a start inside a project whose root is at or below its
- * working tree's top level never runs git, and a worktree whose own
- * `.rafa/` holds the file still resolves to itself. A worktree under
- * the main checkout, at `.rafa/worktrees/<name>` say, stops at its own
- * top level and runs git once, answering the main checkout the walk
- * would have climbed to. The fallback checks the main checkout alone and
- * does not climb above it: what is above it is the walk's to climb.
- * The main checkout is not probed when it is the start or a directory
- * above it, which the walk climbs whether or not it stops at the top
- * level, and it is not taken when it is the home, for the reason the
- * home is passed over. When the main checkout it probed holds none of
- * the three either, the hint names it.
+ * working tree's top level runs git only for the state root below. A
+ * worktree under the main checkout, at `.rafa/worktrees/<name>` say,
+ * stops at its own top level and runs git once, answering the main
+ * checkout the walk would have climbed to. The fallback checks the main
+ * checkout alone and does not climb above it: what is above it is the
+ * walk's to climb. The main checkout is not probed when it is the start
+ * or a directory above it, which the walk climbs whether or not it
+ * stops at the top level, and it is not taken when it is the home, for
+ * the reason the home is passed over. When the main checkout it probed
+ * holds none of the three either, the hint names it.
+ *
+ * ### The state root
+ *
+ * A repository that tracks its module config file, as one adopting
+ * config as code does, holds that file in every linked worktree, so the
+ * walk stops at the worktree itself and the fallback never runs. The
+ * root is then right for git and the tracked files, and wrong for the
+ * state: the worktree's own `.rafa/` is an empty island. So once the
+ * root is found, one more step picks the state root:
+ *
+ * - The step runs only when the root holds a module file, holds no
+ *   `.rafa/config.yaml` of its own, and sits in a linked worktree.
+ *   Otherwise the state root is the root.
+ * - A linked worktree is one whose top level, the first directory at or
+ *   above the root holding {@link GIT_MARKER}, holds the marker as a
+ *   FILE. The seam has no "is a file" call, so the step probes
+ *   `.git/HEAD`, which every git directory holds and under a file
+ *   nothing can sit: measured on bun 1.3.14 on macOS, `existsSync`
+ *   answers false for a path under a regular file. A main checkout's
+ *   marker holds it, so a start in a main checkout runs no git.
+ * - In a linked worktree the step asks `mainCheckoutOf` once, about the
+ *   root, and probes the SAME RELATIVE folder of the main checkout in
+ *   the walk's order: from `<worktree>/packages/app` it probes
+ *   `<main>/packages/app`, so a project rooted below the repository's
+ *   top level keeps its own state. A hit is the state root. A miss, a
+ *   repository git answers no main checkout for, and a folder that is
+ *   the home, passed over as the walk passes it, leave it the root.
+ * - A worktree whose own `.rafa/config.yaml` exists is an explicit
+ *   island: that file is untracked and written on purpose, by
+ *   `rafa init` say, so its state root is itself and no git runs.
+ * - A root the fallback answered is the main checkout already, whose
+ *   marker is a git directory, so its state root is itself.
+ *
+ * The project scope's `configFile` stays the file the walk found under
+ * the root, so `dir` and `configFile` may sit in different trees.
  *
  * Git answers the main checkout as a real path, measured in
  * `worktree-root.ts`, so it compares with the real paths the walk
- * climbs. A git that cannot answer, a `WorktreeRootError`, is refused
- * as a {@link ScopeError} carrying it as its cause, so the dispatcher
- * prints it as it prints the walk's other refusals rather than
- * answering "no project" for a start it could not read.
+ * climbs. A git that cannot answer, a `WorktreeRootError`, in the
+ * fallback or in the state-root step, is refused as a
+ * {@link ScopeError} carrying it as its cause, so the dispatcher prints
+ * it as it prints the walk's other refusals rather than answering "no
+ * project", or the worktree's island, for a start it could not read.
  *
  * ## Seams
  *
@@ -380,13 +428,13 @@ function walkUp(
   return { root: null, file: null, passedHomeFile, topLevel: null };
 }
 
-/** The main checkout of the repository holding `realStart`, a refusal wrapped as a {@link ScopeError}. */
-function mainCheckoutAt(realStart: string, mainCheckout: (dir: string) => string | null): string | null {
+/** The main checkout of the repository holding `dir`, a real path, a refusal wrapped as a {@link ScopeError}. */
+function mainCheckoutAt(dir: string, mainCheckout: (dir: string) => string | null): string | null {
   try {
-    return mainCheckout(realStart);
+    return mainCheckout(dir);
   } catch (error) {
     if (!(error instanceof WorktreeRootError)) throw error;
-    const message = `cannot read the main checkout of ${realStart} (${error.message})`;
+    const message = `cannot read the main checkout of ${dir} (${error.message})`;
     throw new ScopeError({ code: 'git:new-context', message, cause: error });
   }
 }
@@ -437,6 +485,57 @@ function walkAbove(lower: Walk, realHome: string | null, fs: ScopeFileSystem): W
 }
 
 /**
+ * The file a main checkout's git directory always holds. A linked
+ * worktree's {@link GIT_MARKER} is a file, under which nothing sits, so
+ * this name tells the two apart through `exists` alone.
+ */
+const GIT_HEAD = 'HEAD';
+
+/**
+ * The top level of the git working tree holding `root`, when it is a
+ * linked worktree's: the first directory at or above `root` whose
+ * {@link GIT_MARKER} exists, answered when that marker holds no
+ * {@link GIT_HEAD}. Null when the first marker found is a main
+ * checkout's git directory, or when no directory holds one.
+ */
+function linkedTopLevelOf(root: string, fs: ScopeFileSystem): string | null {
+  for (const dir of selfAndAncestors(root)) {
+    const marker = join(dir, GIT_MARKER);
+    if (!fs.exists(marker)) continue;
+    return fs.exists(join(marker, GIT_HEAD))
+      ? null
+      : dir;
+  }
+  return null;
+}
+
+/**
+ * The folder whose `.rafa/` is the project scope of the root the walk
+ * found; see "A linked worktree" in the module note. `root` unless the
+ * root holds a module file and no `.rafa/config.yaml`, sits in a linked
+ * worktree, and the same relative folder of its main checkout, other
+ * than the home, holds any of {@link CONFIG_LOOKUP}.
+ */
+function stateRootOf(
+  root: string,
+  file: string,
+  realHome: string | null,
+  fs: ScopeFileSystem,
+  mainCheckout: (dir: string) => string | null,
+): string {
+  const ownYaml = join(root, CONFIG_FILE);
+  if (file === ownYaml || fs.exists(ownYaml)) return root;
+  const topLevel = linkedTopLevelOf(root, fs);
+  if (topLevel === null) return root;
+  const main = mainCheckoutAt(root, mainCheckout);
+  if (main === null) return root;
+  const candidate = join(main, relative(topLevel, root));
+  return candidate !== realHome && lookupIn(candidate, fs) !== null
+    ? candidate
+    : root;
+}
+
+/**
  * `path`, found under the real home `realHome`, spelled under the home
  * as the caller gave it, so the hint names the file where the operator
  * looks for it.
@@ -457,13 +556,17 @@ function homeSpelled(path: string, realHome: string | null, home: string): strin
  * main checkout of the repository holding `start` is the root if it
  * holds any of the three,
  * and only then does the walk go on above the top level to the
- * filesystem root. Answers {@link NoProject}, carrying the `rafa init`
- * hint, when nothing holds any of them.
+ * filesystem root. The state root is the root, or, for a root in a
+ * linked worktree holding a module file and no `.rafa/config.yaml`, the
+ * same relative folder of the main checkout when that folder holds any
+ * of the three; the project scope's `dir` sits under it. Answers
+ * {@link NoProject}, carrying the `rafa init` hint, when nothing holds
+ * any of them.
  *
  * Throws a {@link ScopeError} for a relative start or home, for a
  * start that does not resolve, and for a git that cannot say which
- * main checkout holds the start. See the module note for the walk and
- * the seams.
+ * main checkout holds the start or the root. See the module note for
+ * the walk, the state root and the seams.
  */
 export function resolveScope(start: string, seams: ScopeSeams): ScopeResolution {
   const { home, fs = DISK_FILE_SYSTEM, mainCheckout = mainCheckoutOf } = seams;
@@ -488,5 +591,6 @@ export function resolveScope(start: string, seams: ScopeSeams): ScopeResolution 
       : homeSpelled(walk.passedHomeFile, realHome, home);
     return { found: false, start, home, user, hint: initHint(start, passed, fallback.probed) };
   }
-  return { found: true, root, home, project: scopeAt(root, file), user };
+  const stateRoot = stateRootOf(root, file, realHome, fs, mainCheckout);
+  return { found: true, root, stateRoot, home, project: scopeAt(stateRoot, file), user };
 }

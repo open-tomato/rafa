@@ -14,8 +14,9 @@
  * ## What it does
  *
  * It installs the project root through `installRuntime`: refuses a
- * `package.json` that is not rafa's, reads `plan.dir`, refuses while a
- * tracker there has an open or blocked task and a loop is live, refuses
+ * `package.json` that is not rafa's, reads `plan.dir` (a `.rafa/` one
+ * under the state root), refuses while a tracker there has an open or
+ * blocked task and a loop is live, refuses
  * while `~/.rafa/runtime/<version>/` is already there, warns once of the
  * trackers with a task left it installs beside, runs `bun run build`,
  * copies `dist/` into that directory and links `~/.rafa/bin/rafa` at the
@@ -29,9 +30,11 @@
  * ## A live loop refuses
  *
  * Before the install reads anything, it reads the session records under
- * the project root's `.rafa/runs/` (`readSessions`, `core/loop/sessions.ts`),
- * the project root being the main checkout even when the command runs
- * in a linked worktree (`project/scope.ts`). Each record reading
+ * the state root's `.rafa/runs/` (`readSessions`, `core/loop/sessions.ts`),
+ * the state root (`ProjectFound.stateRoot`, `project/scope.ts`) being the
+ * main checkout's folder when the command runs in a linked worktree that
+ * defers its state to it. The checkout itself, its `package.json` and
+ * its `dist/`, stays the project root the dispatcher found. Each record reading
  * `running` or `paused`, which `readState` answers only while its pid is
  * alive, is a live loop, and the loop runs from the runtime this would
  * replace. While one is live the command exits 1 before building, one
@@ -190,9 +193,9 @@ async function orCouldNotRun<T>(stage: string, read: () => T | Promise<T>): Prom
 
 /** Refuses while a loop of the project is live, unless the config lets it through; see the module note. */
 async function refuseDuringLiveLoop(project: ProjectFound, isAlive: PidProbe): Promise<void> {
-  const loops = await orCouldNotRun('loops', () => liveLoopsOf(project.root, isAlive));
+  const loops = await orCouldNotRun('loops', () => liveLoopsOf(project.stateRoot, isAlive));
   if (loops.length === 0) return;
-  const config = await orCouldNotRun('config', async () => (await loadConfig({ root: project.root, home: project.home }, {}, () => {})).config);
+  const config = await orCouldNotRun('config', async () => (await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, () => {})).config);
   if (config.dangerousSelfUpdateDuringLoop) return;
   throw new CommandExit(1, liveLoopRefusalLines(loops).join('\n'));
 }
@@ -212,11 +215,12 @@ async function runSelfUpdate(context: RafaContext, seams: SelfUpdateSeams): Prom
   const warn = (line: string): void => context.output.warn(line);
   const outcome = await installRuntime({
     repoRoot: project.root,
+    stateRoot: project.stateRoot,
     home: project.home,
     build: (repoRoot) => seams.build(repoRoot, { info, warn }),
     log: info,
     warn,
-    liveLoops: (repoRoot) => liveLoopsOf(repoRoot, isAlive),
+    liveLoops: (stateRoot) => liveLoopsOf(stateRoot, isAlive),
   }, { force });
   if (outcome.kind !== 'done') {
     throw new CommandExit(exitCodeFor(outcome), (outcomeProblem(outcome, project.root) ?? []).join('\n'));

@@ -7,9 +7,13 @@
  *
  * ## Which copies
  *
- * Every file directly under `specs.dir`, resolved against the project
- * root, named `rafa-<n>-<slug>.md`, the local notes file
- * `rafa-<n>-notes.md` aside: the names `rafa issue check` finds a copy
+ * Every file directly under `specs.dir`, placed as `projectPath`
+ * (`packages/rafa/src/core/config/scope.ts`) places it: under the
+ * project's state root ({@link DoctorRefsInput.stateRoot}) when it opens
+ * with `.rafa/`, the default `.rafa/specs` among them, so a linked
+ * worktree that defers its state reads the main checkout's copies, and
+ * under the project root otherwise. Named `rafa-<n>-<slug>.md`, the
+ * local notes file `rafa-<n>-notes.md` aside: the names `rafa issue check` finds a copy
  * by (`./issue/check.ts`). `previous/` is not read, since a copy moved
  * there is no longer the one a plan is made from. Two copies of one
  * issue are both counted, each on its own line. A `specs.dir` that does
@@ -48,7 +52,8 @@
  * The default verifier outlines through `withOutlineCache`
  * (`../refs/outline-cache.ts`), so a file whose content has not changed
  * since an earlier check answers its outline without starting
- * `ts-symbols` again.
+ * `ts-symbols` again. The files outlined are the project root's; the
+ * kept outlines sit under the state root's `.rafa/cache/`.
  *
  * ## The roster
  *
@@ -110,6 +115,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { ID_PREFIX, notesFileName, SPEC_EXTENSION } from '@open-tomato/rafa/board/naming';
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 
@@ -145,8 +151,14 @@ export interface DoctorRefsSeams {
 
 /** What {@link readDoctorRefs} reads from. */
 export interface DoctorRefsInput {
-  /** The project root: `specs.dir` is resolved against it, and git runs in it. */
+  /** The project root: git and `ts-symbols` run in it, and a `specs.dir` outside `.rafa/` is resolved against it. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/` holds the project's state, a found
+   * project's `stateRoot`: a `specs.dir` under `.rafa/` is resolved
+   * against it, and the outlines are kept under it. `root` when left out.
+   */
+  readonly stateRoot?: string;
   /** `specs.dir` as configured. */
   readonly specsDir: string;
   /** The `gh` runner `doctor` opened for the board, or null for a provider that is not `gh`. */
@@ -268,7 +280,7 @@ async function defaultVerifier(input: DoctorRefsInput, issues: IssueReader, seam
   return createRefVerifier({
     issues,
     git: createGitRunner(input.root),
-    outline: withOutlineCache(tsSymbolsOutliner({ cwd: input.root, env: input.env }), input.root),
+    outline: withOutlineCache(tsSymbolsOutliner({ cwd: input.root, env: input.env }), input.root, input.stateRoot),
     roster: await planRoster(input.root, input.roster, { checkoutRoster: seams.checkoutRoster, output: input.output }),
   });
 }
@@ -285,6 +297,11 @@ function boardUnknown(verify: RefVerifier): RefVerifier {
   };
 }
 
+/** Where `path`, a `specs.dir` or a path under it, sits on disk for `input`; see the module note's "Which copies". */
+function placed(input: Pick<DoctorRefsInput, 'root' | 'stateRoot'>, path: string): string {
+  return resolve(projectPath({ root: input.root, stateRoot: input.stateRoot ?? input.root }, path));
+}
+
 /** How many of `states` read `state`. */
 function countOf(states: readonly RefState[], state: RefState): number {
   return states.filter((each) => each === state).length;
@@ -295,7 +312,7 @@ async function readCopy(file: CopyFile, input: DoctorRefsInput, verify: () => Pr
   const path = join(input.specsDir, file.name);
   const empty = { issue: file.issue, path, suspect: 0, dangling: 0, unknown: 0 };
   try {
-    const copy = readFileSync(resolve(input.root, path), 'utf8');
+    const copy = readFileSync(placed(input, path), 'utf8');
     const { rows } = await readRefsText({ copy, issue: file.issue, verify: await verify() });
     const states = rows.map((row) => row.state);
     return Object.freeze({
@@ -323,7 +340,7 @@ function total(copies: readonly DoctorRefsCopy[], field: 'suspect' | 'dangling' 
 export async function readDoctorRefs(input: DoctorRefsInput, seams: DoctorRefsSeams = {}): Promise<DoctorRefsReading> {
   let files: readonly CopyFile[];
   try {
-    const listed = listCopies(resolve(input.root, input.specsDir));
+    const listed = listCopies(placed(input, input.specsDir));
     const only = input.issues === undefined
       ? null
       : new Set(input.issues);

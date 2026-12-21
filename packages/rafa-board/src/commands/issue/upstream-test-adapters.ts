@@ -37,8 +37,8 @@ const UPSTREAM_TEST_ADAPTERS: readonly AnyAdapter[] = [
     port: 'tracker',
     kind: 'local',
     portVersion: PORT_VERSIONS.tracker,
-    create: ({ repoRoot, fallbackReason = null }) => createLocalTracker({
-      issuesDir: localIssuesDir(repoRoot),
+    create: ({ repoRoot, stateRoot = repoRoot, fallbackReason = null }) => createLocalTracker({
+      issuesDir: localIssuesDir(stateRoot),
       fallbackReason,
     }),
   },

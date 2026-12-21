@@ -130,8 +130,8 @@ export interface ClaimTakeSeams extends ClaimCommandSeams {
   readonly now: () => Date;
 }
 
-/** Makes the take seams for the project at `root` under `config`. */
-export type ClaimTakeSeamsFactory = (root: string, config: RafaConfig) => ClaimTakeSeams;
+/** Makes the take seams for the project at `root` under `config`, the store id read under `stateRoot`, as `ClaimSeamsFactory` does. */
+export type ClaimTakeSeamsFactory = (root: string, config: RafaConfig, stateRoot: string) => ClaimTakeSeams;
 
 /** Where a taken claim came from: a stale holder, or a release. */
 export type TakenFrom = 'stale-claimed' | 'stale-in-development' | 'released';
@@ -296,7 +296,7 @@ export async function takeClaim(context: RafaContext, makeSeams: ClaimTakeSeamsF
   const issue = readIssueArgument(context.args, USAGE);
   const project = requireProject(context, COMMAND);
   const config = await resolveProjectConfig(project, COMMAND, (message) => context.output.warn(message));
-  const seams = makeSeams(project.root, config);
+  const seams = makeSeams(project.root, config, project.stateRoot);
   const device = readClaimDevice(seams, refuse);
   const { storeId } = device;
   const template = seams.branchTemplate ?? DEFAULT_BRANCH_TEMPLATE;
@@ -331,8 +331,8 @@ export function renderTake(result: ClaimTakeResult): string {
  * The default seams: `loop start`'s claim seams, the project's `naming.branch`
  * template, the issue's labels read through `gh`, and the wall clock.
  */
-const DEFAULT_SEAMS: ClaimTakeSeamsFactory = (root, config) => {
-  const base = createStartPreflightClaim(root, config);
+const DEFAULT_SEAMS: ClaimTakeSeamsFactory = (root, config, stateRoot) => {
+  const base = createStartPreflightClaim(root, config, stateRoot);
   const reader = base.board === null
     ? null
     : createGhSpecIssueReader({ gh: createGhRunner({ cwd: root }) });

@@ -80,8 +80,13 @@ export interface DoctorEffortSyncSeams {
 
 /** What one run hands {@link readDoctorEffortSync}. */
 export interface DoctorEffortSyncInput {
-  /** The project root, which modules and the adapter resolve against. */
+  /** The project root, which modules resolve against, and the adapter unless `stateRoot` is given. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/` holds the effort store the adapter is made
+   * under, a found project's `stateRoot`. `root` when left out.
+   */
+  readonly stateRoot?: string;
   /** The home, which a user-scope `modules:` source resolves against. */
   readonly home: string;
   /** The config as it resolves for the project. */
@@ -135,7 +140,7 @@ export async function readDoctorEffortSync(
   const strategy = strategyOf(kind);
   try {
     const { registry, source } = await registryFor(input, kind, seams);
-    selectSync(input.root, config, registry);
+    selectSync(input.stateRoot ?? input.root, config, registry);
     return { outcome: 'ok', strategy, source, missingModule: false, problem: null };
   } catch (error) {
     const missingModule = error instanceof SyncModuleMissing;

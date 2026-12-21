@@ -13,7 +13,7 @@ import type { RafaCommand } from '@open-tomato/rafa/core/command';
 
 import { report } from '@open-tomato/rafa-effort';
 
-import { wrapPhaseZeroCommand } from '../wrap.js';
+import { onStateRoot, wrapPhaseZeroCommand } from '../wrap.js';
 
 const command: RafaCommand = wrapPhaseZeroCommand({
   name: 'effort report',
@@ -116,5 +116,5 @@ const command: RafaCommand = wrapPhaseZeroCommand({
     },
   ],
   outputs: ['text', 'json'],
-}, report);
+}, onStateRoot(report));
 export default command;

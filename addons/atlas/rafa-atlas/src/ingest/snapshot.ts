@@ -12,7 +12,7 @@
  *
  * The store is found as every store reader finds it: `effortStoreDir`
  * answers `RAFA_EFFORT_DIR` when it is set and `<root>/.rafa/effort/`
- * otherwise. The snapshot is always written under the project root, so a
+ * otherwise. The snapshot is always written under the state root, so a
  * run with `RAFA_EFFORT_DIR` reads the copy it names and still writes
  * beside the replica.
  *
@@ -32,7 +32,7 @@ import { vacuumInto } from '@open-tomato/rafa-core/store/copy';
 import { effortStoreDir, guardTestProcess } from '@open-tomato/rafa-core/store/location';
 import { SQLITE_STORE_FILE_NAME } from '@open-tomato/rafa-core/store/sqlite';
 
-/** The snapshot's folder under the project root. */
+/** The snapshot's folder under the state root. */
 export const SNAPSHOT_DIR: string = join('.rafa', 'atlas', 'snapshot');
 
 /** The hex digits of the part file's random suffix. */
@@ -43,7 +43,7 @@ export type SnapshotEnvironment = Readonly<Record<string, string | undefined>>;
 
 /** What one snapshot is handed. */
 export interface EffortSnapshotOptions {
-  /** The project root: the main checkout, which holds the store and the replica. */
+  /** The state root: the folder whose `.rafa/` holds the store and the replica. */
   readonly root: string;
   /** Read for `RAFA_EFFORT_DIR`; defaults to `process.env`. */
   readonly env?: SnapshotEnvironment;

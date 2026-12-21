@@ -241,6 +241,7 @@ import type {
 } from '@open-tomato/rafa-board';
 
 import { CommandExit , createLinePrompter } from '@open-tomato/rafa/core/command';
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { activeServices } from '@open-tomato/rafa/core/services';
 import { recordPlanCi } from '@open-tomato/rafa/store/plan-ci';
 import {
@@ -587,8 +588,8 @@ export async function runMerge(context: RafaContext, seams: MergeSeams): Promise
   }
   const checks = await onProvider(`read the checks of #${pick.number}`, () => pr.pulls.checks(pick.number));
   recordPlanCi({
-    repoRoot: pr.project.root,
-    planDir: pr.planDir,
+    repoRoot: pr.project.stateRoot,
+    planDir: projectPath(pr.project, pr.planDir),
     pullRequest: detail,
     rows: checks.rows,
     warn: (message) => {
@@ -673,6 +674,7 @@ export async function runMerge(context: RafaContext, seams: MergeSeams): Promise
   const followUps = reportFollowUps(
     {
       root: pr.project.root,
+      stateRoot: pr.project.stateRoot,
       home: pr.project.home,
       base: detail.baseRefName,
       release: pr.versionGuard,

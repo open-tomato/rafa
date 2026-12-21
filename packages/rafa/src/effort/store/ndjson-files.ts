@@ -69,7 +69,8 @@ import {
 import { dirname, join } from 'node:path';
 
 /**
- * The store directory, relative to the repo root.
+ * The store directory, relative to the state root: the folder whose
+ * `.rafa/` is the project scope (`ProjectFound.stateRoot`).
  *
  * Spelled once on purpose — see the module note. `join` rather than a
  * literal so the separator is the platform's, which keeps a path built
@@ -151,15 +152,15 @@ export function effortStoreFileName(kind: EffortRowKind): string {
 }
 
 /**
- * Resolves one store file under a repo root, always under
+ * Resolves one store file under a state root, always under
  * {@link EFFORT_STORE_DIR}. The NDJSON backend resolves its files
  * through `store/location.ts` instead, which `RAFA_EFFORT_DIR` can move.
  */
 export function effortStorePath(
-  repoRoot: string,
+  stateRoot: string,
   kind: EffortRowKind,
 ): string {
-  return join(repoRoot, EFFORT_STORE_DIR, effortStoreFileName(kind));
+  return join(stateRoot, EFFORT_STORE_DIR, effortStoreFileName(kind));
 }
 
 /**

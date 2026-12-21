@@ -38,6 +38,12 @@
  * already uses (`packages/rafa-effort/src/effort/attribution.ts`): the part of
  * `<type>/<stub>` after the slash, resolved against the plan roster in
  * `plan.dir` exactly or by queue id.
+
+The roster and the notes are project state, read under the project's
+state root (`ProjectFound.stateRoot`): a linked worktree that defers its
+state reads the main checkout's plan files and effort store, while the
+branch, the version file, the changelog and the manifests are read in
+the checkout the command runs in.
  *
  * Where the roster answers nothing the branch's own stub is taken
  * verbatim, and the reading says `branch` rather than `roster` so the
@@ -88,7 +94,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { ConfigError } from '@open-tomato/rafa/core/config';
+import { ConfigError, projectPath } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
@@ -129,8 +135,8 @@ const GAP = '  ';
 export interface ReleaseSeams {
   /** Makes the git runner every read of this action goes through. */
   readonly git?: (root: string) => GitRunner;
-  /** A plan's stored change notes, oldest first. */
-  readonly readNotes?: (repoRoot: string, planStub: string) => readonly PlanChange[];
+  /** A plan's stored change notes, oldest first, from the store under the project's state root. */
+  readonly readNotes?: (stateRoot: string, planStub: string) => readonly PlanChange[];
   /** How many stale-docs lines are open, through the tracker chain (`./status-stale-docs.ts`). */
   readonly readStaleDocs?: StaleDocsReader;
 }
@@ -237,9 +243,12 @@ function readBranch(git: GitRunner): string | null {
     : null;
 }
 
-/** The plan stubs `plan.dir` under `root` holds, and none when it is not there. */
-function planStubsUnder(root: string, planDir: string): readonly string[] {
-  const resolved = join(root, planDir);
+/**
+ * The plan stubs `plan.dir` holds, placed by `projectPath` (a `.rafa/`
+ * path under the state root), and none when it is not there.
+ */
+function planStubsUnder(project: Pick<ProjectFound, 'root' | 'stateRoot'>, planDir: string): readonly string[] {
+  const resolved = projectPath(project, planDir);
   if (!existsSync(resolved)) return [];
   try {
     return planStubsFromFileNames(readdirSync(resolved));
@@ -296,19 +305,22 @@ function pickPlan(
   return { stub: branchStub, source: 'branch', problem: null };
 }
 
-/** What the store holds for the picked plan, the read's own failure kept rather than thrown. */
+/**
+ * What the store under `stateRoot` holds for the picked plan, the read's
+ * own failure kept rather than thrown.
+ */
 export function readPending(
-  root: string,
+  stateRoot: string,
   asked: string | null,
   branch: string | null,
   stubs: readonly string[],
-  readNotes: (repoRoot: string, planStub: string) => readonly PlanChange[],
+  readNotes: (stateRoot: string, planStub: string) => readonly PlanChange[],
 ): PendingNotesReading {
   const pick = pickPlan(asked, branch, stubs);
   const empty = { stub: pick.stub, source: pick.source, branch, notes: [], level: null };
   if (pick.stub === null) return { ...empty, problem: pick.problem };
   try {
-    const notes = readNotes(root, pick.stub);
+    const notes = readNotes(stateRoot, pick.stub);
     return { ...empty, notes, level: highestChangeLevel(notes), problem: pick.problem };
   } catch (error) {
     return { ...empty, problem: `the change notes could not be read: ${messageOf(error)}` };
@@ -437,7 +449,7 @@ async function statusConfig(
   tracker: StaleDocsSettings;
 }> {
   try {
-    const { config } = await loadConfig({ root: project.root, home: project.home }, {}, warn);
+    const { config } = await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn);
     return {
       versionFile: config.releaseVersionFile,
       changelog: config.releaseChangelog,
@@ -500,10 +512,10 @@ export async function readStatus(
     tags,
     untagged: readUntagged(project.root, config.changelog, tags.tags),
     plan: readPending(
-      project.root,
+      project.stateRoot,
       asked,
       readBranch(git),
-      planStubsUnder(project.root, config.planDir),
+      planStubsUnder(project, config.planDir),
       readNotes,
     ),
     waiting,

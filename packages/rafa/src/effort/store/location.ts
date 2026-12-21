@@ -5,8 +5,12 @@
  * ## The directory
  *
  * {@link effortStoreDir} answers the directory the SQLite file and the
- * NDJSON files sit in. It is `<root>/.rafa/effort/` (`EFFORT_STORE_DIR`
- * in `ndjson-files.ts`) unless `RAFA_EFFORT_DIR` names another. Both
+ * NDJSON files sit in. It is `<stateRoot>/.rafa/effort/` (`EFFORT_STORE_DIR`
+ * in `ndjson-files.ts`) unless `RAFA_EFFORT_DIR` names another, with
+ * `stateRoot` the folder whose `.rafa/` is the project scope,
+ * `ProjectFound.stateRoot` (`../../core/config/scope.ts`): the main
+ * checkout's folder for a linked worktree that defers its state to it,
+ * so every worktree of such a project reads and writes one store. Both
  * backends resolve their files under it, so the variable moves the
  * SQLite and the NDJSON files together, and a store cannot end up half
  * in one directory and half in another.
@@ -112,9 +116,9 @@ function isWithin(path: string, dir: string): boolean {
 /**
  * The directory `RAFA_EFFORT_DIR` names, or null when it is unset or
  * empty. Throws when it is relative, or names the store under
- * `repoRoot`; see the module note.
+ * `stateRoot`; see the module note.
  */
-export function readEffortDirOverride(repoRoot: string, env: StoreEnvironment = process.env): string | null {
+export function readEffortDirOverride(stateRoot: string, env: StoreEnvironment = process.env): string | null {
   const value = env[EFFORT_DIR_VARIABLE];
   if (value === undefined || value === '') return null;
 
@@ -124,7 +128,7 @@ export function readEffortDirOverride(repoRoot: string, env: StoreEnvironment = 
         + ` with ${EFFORT_DIR_VARIABLE} set to the absolute path 'rafa effort copy' printed.`,
     );
   }
-  if (canonical(value) === canonical(join(repoRoot, EFFORT_STORE_DIR))) {
+  if (canonical(value) === canonical(join(stateRoot, EFFORT_STORE_DIR))) {
     throw new Error(
       `effort store: ${EFFORT_DIR_VARIABLE} names this project's own store (${value}); it points a command`
         + ' at a copy only. Copy the store with \'rafa effort copy\' and run this command with'
@@ -135,12 +139,12 @@ export function readEffortDirOverride(repoRoot: string, env: StoreEnvironment = 
 }
 
 /**
- * The directory both backends keep the store under `repoRoot` in:
- * `RAFA_EFFORT_DIR` when it is set, and `<root>/.rafa/effort` otherwise.
+ * The directory both backends keep the store under `stateRoot` in:
+ * `RAFA_EFFORT_DIR` when it is set, and `<stateRoot>/.rafa/effort` otherwise.
  * Throws as {@link readEffortDirOverride} does.
  */
-export function effortStoreDir(repoRoot: string, env: StoreEnvironment = process.env): string {
-  return readEffortDirOverride(repoRoot, env) ?? join(repoRoot, EFFORT_STORE_DIR);
+export function effortStoreDir(stateRoot: string, env: StoreEnvironment = process.env): string {
+  return readEffortDirOverride(stateRoot, env) ?? join(stateRoot, EFFORT_STORE_DIR);
 }
 
 /**

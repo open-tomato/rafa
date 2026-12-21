@@ -193,7 +193,16 @@ export interface ScratchOptions {
    * script leans on for `cat` and the like.
    */
   readonly gitOnlyPath?: boolean;
+  /**
+   * Whether the repository tracks a `rafa.config.ts`, committed in one
+   * commit, so a linked worktree of it checks the module config out.
+   * Defaults to false: the repository then holds no commit.
+   */
+  readonly trackedConfig?: boolean;
 }
+
+/** The module config {@link ScratchOptions.trackedConfig} commits. */
+const TRACKED_CONFIG_TEXT = 'import { defineConfig } from \'@open-tomato/rafa/config\';\nexport default defineConfig([{}]);\n';
 
 /**
  * Plants a git repository with no commit under a fresh directory in
@@ -213,6 +222,7 @@ export function plantScratchRepo(base: string, options: ScratchOptions = {}): Sc
     env: { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: join(home, '.gitconfig'), GIT_CONFIG_NOSYSTEM: '1', ...gitIdentityEnv() },
   });
   if (options.project !== false) plantProjectConfig(repo);
+  if (options.trackedConfig === true) commitTrackedConfig(repo, home);
 
   return {
     repo,
@@ -223,6 +233,14 @@ export function plantScratchRepo(base: string, options: ScratchOptions = {}): Sc
       ? builtPath(bin, plantGitOnlyDir(root))
       : builtPath(bin, ...hostToolDirs()),
   };
+}
+
+/** Commits a `rafa.config.ts` at the root of `repo`, under `home`'s isolated git environment. */
+function commitTrackedConfig(repo: string, home: string): void {
+  writeFileSync(join(repo, 'rafa.config.ts'), TRACKED_CONFIG_TEXT, 'utf8');
+  const env = { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: join(home, '.gitconfig'), GIT_CONFIG_NOSYSTEM: '1', ...gitIdentityEnv() };
+  execFileSync('git', ['add', 'rafa.config.ts'], { cwd: repo, stdio: 'pipe', env });
+  execFileSync('git', ['commit', '-q', '-m', 'track rafa.config.ts'], { cwd: repo, stdio: 'pipe', env });
 }
 
 /** Writes a stand-in `claude` into the scratch `bin/`, which reads its stdin, logs the call and exits 0. */

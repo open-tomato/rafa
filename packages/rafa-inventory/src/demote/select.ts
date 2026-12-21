@@ -17,9 +17,19 @@
  * base a project one. So the scope is arithmetic over the path the line
  * named ({@link resolveDemotionScope}) and never a flag, and a
  * directory in any other shape answers null — the pass writes instincts
- * and moves originals under `<base>/.rafa/`, and a `<base>` derived
- * from a path that is not a skills directory would be a directory
- * nobody named.
+ * and moves originals under a `.rafa/` found from `<base>`, and a
+ * `<base>` derived from a path that is not a skills directory would be a
+ * directory nobody named.
+ *
+ * Writes go under the scope's STATE base, which is `<base>` but for one
+ * case: a project scope whose `<base>` is the checkout of a project the
+ * caller hands in ({@link DemotionProject}) writes under that project's
+ * state root, the folder whose `.rafa/` is the project scope
+ * (`ProjectFound.stateRoot`). The skills directory is tracked and read
+ * from the checkout; the demoted originals, the report and the instincts
+ * are project state, so a pass run from a linked worktree that defers
+ * its state to the main checkout files them in the main checkout's
+ * `.rafa/`.
  *
  * The comparison against the home is made on real paths, as
  * `../project/scope.ts` compares them and for its reason: a home
@@ -82,10 +92,10 @@ export const CLAUDE_DIRECTORY = '.claude';
 /** The `origin` a `/learn` run writes, and the one the pass takes. */
 export const AUTO_EXTRACTED_ORIGIN = 'auto-extracted';
 
-/** The directory under `<base>/.rafa/` the originals move into. */
+/** The directory under the state base's `.rafa/` the originals move into. */
 export const DEMOTED_PATH: string = join('.rafa', 'demoted');
 
-/** The directory under `<base>/.rafa/` the instincts are written into. */
+/** The directory under the state base's `.rafa/` the instincts are written into. */
 export const INSTINCTS_PATH: string = join('.rafa', 'instincts');
 
 /** The report's name under {@link DEMOTED_PATH}. */
@@ -99,12 +109,26 @@ export interface DemotionScope {
   readonly dir: string;
   /** `<base>`: the home for a user scope, the project root for a project one. */
   readonly base: string;
-  /** `<base>/.rafa/demoted`, which the originals and the report go under. */
+  /**
+   * The folder whose `.rafa/` the pass writes under: the project's state
+   * root for a project scope whose `<base>` is the checkout of the
+   * {@link DemotionProject} handed in, and `<base>` otherwise.
+   */
+  readonly stateBase: string;
+  /** `<stateBase>/.rafa/demoted`, which the originals and the report go under. */
   readonly demotedDir: string;
-  /** `<base>/.rafa/instincts`, which the records go into. */
+  /** `<stateBase>/.rafa/instincts`, which the records go into. */
   readonly instinctsDir: string;
-  /** `<base>/.rafa/demoted/report.md`. */
+  /** `<stateBase>/.rafa/demoted/report.md`. */
   readonly reportPath: string;
+}
+
+/** The project a pass runs in: its checkout and the folder whose `.rafa/` is its scope (`ProjectFound`). */
+export interface DemotionProject {
+  /** The checkout, whose `.claude/skills` is the project's skills directory. */
+  readonly root: string;
+  /** The folder whose `.rafa/` is the project scope. */
+  readonly stateRoot: string;
 }
 
 /** One file the pass looks at, as this module read it. */
@@ -137,23 +161,33 @@ function samePath(left: string, right: string): boolean {
 /**
  * The scope `dir` is, or null when `dir` is no `<base>/.claude/skills`.
  * `home` decides between the two scopes; see the module note on why the
- * comparison is made on real paths.
+ * comparison is made on real paths. `project`, when handed in, sends a
+ * project scope at its checkout to its state root for the writes.
  */
-export function resolveDemotionScope(dir: string, home: string): DemotionScope | null {
+export function resolveDemotionScope(
+  dir: string,
+  home: string,
+  project: DemotionProject | null = null,
+): DemotionScope | null {
   if (basename(dir) !== SKILLS_DIRECTORY) return null;
   const claude = dirname(dir);
   if (basename(claude) !== CLAUDE_DIRECTORY) return null;
 
   const base = dirname(claude);
-  const demotedDir = join(base, DEMOTED_PATH);
+  const scope: InstinctScope = samePath(base, home)
+    ? 'user'
+    : 'project';
+  const stateBase = scope === 'project' && project !== null && samePath(base, project.root)
+    ? project.stateRoot
+    : base;
+  const demotedDir = join(stateBase, DEMOTED_PATH);
   return {
-    scope: samePath(base, home)
-      ? 'user'
-      : 'project',
+    scope,
     dir,
     base,
+    stateBase,
     demotedDir,
-    instinctsDir: join(base, INSTINCTS_PATH),
+    instinctsDir: join(stateBase, INSTINCTS_PATH),
     reportPath: join(demotedDir, REPORT_FILE),
   };
 }

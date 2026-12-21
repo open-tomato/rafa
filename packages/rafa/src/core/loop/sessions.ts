@@ -1,6 +1,13 @@
 /**
  * The session records of `loop start`: one JSON file per run under
- * `<root>/.rafa/runs/`, named by the session's id.
+ * `<stateRoot>/.rafa/runs/`, named by the session's id.
+ *
+ * Every function here takes that base as `stateRoot`: the folder whose
+ * `.rafa/` is the project scope, `ProjectFound.stateRoot`
+ * (`../config/scope.ts`). It is the checkout's root in a main checkout,
+ * and the main checkout's folder for a linked worktree that defers its
+ * state to it, so a loop run from such a worktree and a `loop list` run
+ * from the main checkout read and write the same records.
  *
  * `.rafa/specs/cli-surface.md`, "Sessions": `loop stop`, `pause`, `resume`,
  * `status` and `list` act on a run through its record, so every
@@ -449,17 +456,17 @@ export class SessionStateError extends Error {
   }
 }
 
-/** `<root>/.rafa/runs`. */
-export function runsDir(root: string): string {
-  return join(scopeAt(root).dir, RUNS_DIR);
+/** `<stateRoot>/.rafa/runs`. */
+export function runsDir(stateRoot: string): string {
+  return join(scopeAt(stateRoot).dir, RUNS_DIR);
 }
 
-/** `<root>/.rafa/runs/<sessionId>.json`. Throws on an id {@link isSessionId} refuses. */
-export function sessionFilePath(root: string, sessionId: string): string {
+/** `<stateRoot>/.rafa/runs/<sessionId>.json`. Throws on an id {@link isSessionId} refuses. */
+export function sessionFilePath(stateRoot: string, sessionId: string): string {
   if (!isSessionId(sessionId)) {
     throw new Error(`session record: unusable session id ${JSON.stringify(sessionId)}`);
   }
-  return join(runsDir(root), `${sessionId}${RECORD_EXTENSION}`);
+  return join(runsDir(stateRoot), `${sessionId}${RECORD_EXTENSION}`);
 }
 
 /** The system's code on a thrown error, such as `ENOENT`, or null when it carries none. */
@@ -519,12 +526,12 @@ function byStart(a: SessionRecord, b: SessionRecord): number {
 }
 
 /**
- * Every record under `<root>/.rafa/runs/`, each with the state it reads as
+ * Every record under `<stateRoot>/.rafa/runs/`, each with the state it reads as
  * ({@link readState}), oldest first. Throws {@link SessionRecordError} for
  * the first file that holds no record.
  */
-export function readSessions(root: string, seams: SessionReadSeams = {}): readonly SessionRecord[] {
-  const dir = runsDir(root);
+export function readSessions(stateRoot: string, seams: SessionReadSeams = {}): readonly SessionRecord[] {
+  const dir = runsDir(stateRoot);
   const isAlive = seams.isAlive ?? isPidAlive;
   const records = recordNames(dir)
     .filter((name) => name.endsWith(RECORD_EXTENSION))
@@ -534,13 +541,13 @@ export function readSessions(root: string, seams: SessionReadSeams = {}): readon
 }
 
 /**
- * The record of `sessionId` under `<root>/.rafa/runs/`, with the state it
+ * The record of `sessionId` under `<stateRoot>/.rafa/runs/`, with the state it
  * reads as ({@link readState}). Throws {@link SessionRecordError} when its
  * file is not there or holds no record, and the error
  * {@link sessionFilePath} throws for an id it refuses.
  */
-export function readSession(root: string, sessionId: string, seams: SessionReadSeams = {}): SessionRecord {
-  const record = readRecordFile(sessionFilePath(root, sessionId));
+export function readSession(stateRoot: string, sessionId: string, seams: SessionReadSeams = {}): SessionRecord {
+  const record = readRecordFile(sessionFilePath(stateRoot, sessionId));
   return Object.freeze({ ...record, state: readState(record, seams.isAlive ?? isPidAlive) });
 }
 
@@ -601,14 +608,14 @@ function writeRecordFile(file: string, record: SessionRecord, isNew: boolean): v
  * already existing included.
  */
 export function beginSession(
-  root: string,
+  stateRoot: string,
   draft: SessionDraft,
   seams: SessionReadSeams = {},
 ): SessionRecord {
-  const file = sessionFilePath(root, draft.sessionId);
+  const file = sessionFilePath(stateRoot, draft.sessionId);
   const record = freezeRecord({ ...draft, state: 'running', task: null });
 
-  const conflicts = sessionConflicts(readSessions(root, seams), record);
+  const conflicts = sessionConflicts(readSessions(stateRoot, seams), record);
   if (conflicts.length > 0) throw new SessionConflictError(conflicts);
 
   writeRecordFile(file, record, true);
@@ -623,8 +630,8 @@ export function beginSession(
  * and {@link SessionStateError} when it stores a state the change's
  * `onlyFrom` leaves out.
  */
-export function updateSession(root: string, sessionId: string, change: SessionChange): SessionRecord {
-  const file = sessionFilePath(root, sessionId);
+export function updateSession(stateRoot: string, sessionId: string, change: SessionChange): SessionRecord {
+  const file = sessionFilePath(stateRoot, sessionId);
   const stored = readRecordFile(file);
   if (change.onlyFrom !== undefined && !change.onlyFrom.includes(stored.state)) {
     throw new SessionStateError(file, stored.state, change.onlyFrom);

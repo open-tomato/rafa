@@ -27,8 +27,9 @@
  * pass lines are no published name.
  *
  * `scope.ts` joined it with a scope's paths, `Scope`, the project the
- * dispatcher resolved, `ProjectFound`, and `scopeAt`, whose walk,
- * `resolveScope`, stays in `packages/rafa/src/project/scope.ts`. It reads `config.ts`
+ * dispatcher resolved, `ProjectFound`, `scopeAt`, and `projectPath`,
+ * which places a configured path under a project's root or state root.
+ * Their walk, `resolveScope`, stays in `packages/rafa/src/project/scope.ts`. It reads `config.ts`
  * and `core-section.ts` by value and `config-load.ts` as a type, so it
  * is no leaf for `sections.ts`, and `load.ts` holds `config-load.ts`
  * alone.
@@ -216,5 +217,5 @@ export {
   setDangerousPhrases,
   writeDangerousPassLines,
 } from './dangerous.js';
-export { scopeAt } from './scope.js';
+export { projectPath, scopeAt } from './scope.js';
 export { DEFAULT_ROUTES, DEFAULT_ROUTING } from './default-routing.js';

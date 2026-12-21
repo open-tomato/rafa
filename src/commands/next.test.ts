@@ -732,7 +732,7 @@ describe('the command, dispatched', () => {
 
     const run = await dispatchInProject(['next', `--${DRY_RUN_FLAG}`], [], [command], project);
 
-    expect(pulls).toEqual([{ roots: { root: project.root, home: project.home }, gitCallsBefore: 0 }]);
+    expect(pulls).toEqual([{ roots: { root: project.root, stateRoot: project.root, home: project.home }, gitCallsBefore: 0 }]);
     // The chain read after it, through the git seam, and printed its lines under the pull's.
     expect(git.calls().length).toBeGreaterThan(0);
     expect(run.stdout).toBe([

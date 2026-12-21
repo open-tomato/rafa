@@ -260,7 +260,7 @@ export interface StartPreflightClaim {
   readonly git: GitRunner;
   /** The board the label is swapped on, or null when it is not `gh`. */
   readonly board: IssueBoard | null;
-  /** This device's store id; `readDeviceStoreId` over the project. */
+  /** This device's store id; `readDeviceStoreId` over the project's state root. */
   readonly readStoreId: () => DeviceStoreId;
   /** `claims.staleAfter`, which dates the stale claim a refusal names. */
   readonly staleAfter: ClaimsStaleAfter;
@@ -285,7 +285,8 @@ export interface StartPreflightClaim {
  * resolves to `pr.provider: gh` and none otherwise, its label writes
  * refreshing the issue on the project (`../board/project/issue-board-refresh.ts`),
  * this device's
- * store id read under `config.store`, `claims.staleAfter`, and the
+ * store id read under `config.store` from the effort store under
+ * `stateRoot` (`repoRoot` when left out), `claims.staleAfter`, and the
  * `naming.branch` template (`config.namingBranch`), and the run's base
  * (`pr.base`, else `origin/HEAD`, read when a held claim's branch is).
  * Resolving the provider reads `origin` unless `pr.provider` is
@@ -294,6 +295,7 @@ export interface StartPreflightClaim {
 export function createStartPreflightClaim(
   repoRoot: string,
   config: Pick<RafaConfig, 'prProvider' | 'store' | 'claimsStaleAfter' | 'namingBranch'> & Partial<Pick<RafaConfig, 'prBase'>> & RefreshConfig,
+  stateRoot: string = repoRoot,
 ): StartPreflightClaim {
   const provider = resolvePrProvider({ configured: config.prProvider, dir: repoRoot }).provider;
   const git = createGitRunner(repoRoot);
@@ -302,7 +304,7 @@ export function createStartPreflightClaim(
     board: provider === 'gh'
       ? createRefreshingGhIssueBoard({ gh: createGhRunner({ cwd: repoRoot }), config })
       : null,
-    readStoreId: () => readDeviceStoreId(repoRoot, config),
+    readStoreId: () => readDeviceStoreId(stateRoot, config),
     staleAfter: config.claimsStaleAfter,
     branchTemplate: config.namingBranch,
     readBase: () => resolveBaseBranch(git, config.prBase ?? null),

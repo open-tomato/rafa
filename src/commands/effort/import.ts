@@ -20,8 +20,9 @@
  * is a file exchange whatever the project carries its store by.
  *
  * This store is the one every other command would open: under
- * `RAFA_EFFORT_DIR` when it is set, and `<root>/.rafa/effort/effort.sqlite`
- * otherwise, read from the command's environment, which the adapter is
+ * `RAFA_EFFORT_DIR` when it is set, and `<stateRoot>/.rafa/effort/effort.sqlite`
+ * otherwise (`ProjectFound.stateRoot`, the main checkout's folder in a
+ * linked worktree deferring its state), read from the command's environment, which the adapter is
  * handed too. `<file>` is read against the directory the command runs
  * from and handed to the adapter absolute, since the adapter reads a
  * relative path against the repository root; it is only ever read.
@@ -94,10 +95,10 @@ export async function runImport(context: RafaContext, seams: ImportCommandSeams)
   const file = expectOneArgument(context.args, IMPORT_USAGE);
   const dryRun = readSwitch(DRY_RUN_FLAG, context.flags[DRY_RUN_FLAG], `Usage: ${IMPORT_USAGE}`);
   const project = requireProject(context, COMMAND_NAME);
-  mergeTargetPath(context, project.root, COMMAND_NAME);
+  mergeTargetPath(context, project.stateRoot, COMMAND_NAME);
   const backend = (await resolveProjectConfig(project, COMMAND_NAME, (message) => context.output.warn(message))).store;
   const otherPath = resolve((seams.cwd ?? ((): string => process.cwd()))(), file);
-  const sync = (seams.createSync ?? createFileSync)(syncOptions(context, project.root, backend, seams));
+  const sync = (seams.createSync ?? createFileSync)(syncOptions(context, project.stateRoot, backend, seams));
 
   const result = await pull(sync, otherPath, dryRun);
 

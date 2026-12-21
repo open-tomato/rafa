@@ -628,7 +628,7 @@ async function moduleConfigOf(route: CommandRoute, project: ProjectFound | null,
     ? undefined
     : settings.configKeys.get(route.module.name);
   if (key === undefined || project === null) return undefined;
-  const loaded = await loadConfig({ root: project.root, home: project.home }, {}, () => {});
+  const loaded = await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, () => {});
   return loaded.moduleConfig.get(key);
 }
 

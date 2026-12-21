@@ -53,11 +53,14 @@
  * `naming.branch` template {@link EditStateInput.branchTemplate} carries
  * (`feat/rafa-<n>-<slug>` under the default).
  */
+import type { ProjectFound } from '@open-tomato/rafa/core/config';
+
 import { readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { boardId, branchName, notesFileName, SPEC_EXTENSION } from '@open-tomato/rafa/board/naming';
 import { CLAIMED_LABEL, IN_DEVELOPMENT_LABEL } from '@open-tomato/rafa/claims/stale';
+import { projectPath } from '@open-tomato/rafa/core/config';
 
 import { SPEC_READY_LABEL } from './readiness.js';
 
@@ -202,11 +205,20 @@ export function isSavedCopyName(name: string, issue: number): boolean {
 
 /**
  * The saved copies of `issue` directly under `specsDir`, read against
- * `root`: their paths as configured, in name order. A missing `specsDir`
- * answers none; any other failure to list it is thrown.
+ * `at`: their paths as configured, in name order. `at` is a project's two
+ * roots, which place `specsDir` as `projectPath` does (under the state
+ * root when it opens with `.rafa/`), or one folder every relative
+ * `specsDir` is read from. A missing `specsDir` answers none; any other
+ * failure to list it is thrown.
  */
-export function findSavedCopies(root: string, specsDir: string, issue: number): readonly string[] {
-  const dir = resolve(root, specsDir);
+export function findSavedCopies(
+  at: string | Pick<ProjectFound, 'root' | 'stateRoot'>,
+  specsDir: string,
+  issue: number,
+): readonly string[] {
+  const dir = typeof at === 'string'
+    ? resolve(at, specsDir)
+    : resolve(projectPath(at, specsDir));
   let names: readonly string[];
   try {
     names = readdirSync(dir);

@@ -11,7 +11,8 @@
  * (`start/plan-path.ts`), so the `rafa plan risk <plan>` the one-line
  * total names works from anywhere in the project. With no plan named it
  * is the default plan `loop start` falls back to: `PLAN.md` in
- * `plan.dir`, else at the project root. A plan named that is no file,
+ * `plan.dir` (a `.rafa/` one under the state root, `projectPath`), else
+ * at the project root. A plan named that is no file,
  * and no default plan at either place, are refused with exit code 1.
  *
  * The rest of the reading is the config that resolves for the project,
@@ -60,6 +61,7 @@ import { DEFAULT_PLAN_FILE, resolvePlanPath } from '@open-tomato/rafa-run';
 
 import { expectAtMostOneArgument, readSwitch, requireProject, resolveProjectConfig } from '@open-tomato/rafa/commands/plan/plan-files';
 import { CommandExit } from '@open-tomato/rafa/core/command';
+import { projectPath } from '@open-tomato/rafa/core/config';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { isFile, plural } from '@open-tomato/rafa/core/plan';
 
@@ -192,7 +194,7 @@ export function createPlanRiskCommand(seams: PlanRiskSeams = {}): RafaCommand {
       const config = await resolveProjectConfig(project, COMMAND, (message) => {
         context.output.warn(message);
       });
-      const path = riskPlanPath(project.root, config.planDir, typed);
+      const path = riskPlanPath(project.root, projectPath(project, config.planDir), typed);
       const report = await readRisk(path, project, config, context, seams);
       const refused = strict && report.total.high > 0;
 

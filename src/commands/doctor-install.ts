@@ -28,8 +28,17 @@ import { readPreInitDirs } from '../project/pre-init-dirs.js';
 
 import { readPreviousCopies } from './doctor-previous.js';
 
-/** The two directories of the project the readings take: its root, and the home its `~/.rafa/bin` is under. */
-type InstallProject = Pick<ProjectFound, 'root' | 'home'>;
+/**
+ * The directories of the project the readings take: its root, the home
+ * its `~/.rafa/bin` is under, and the state root its stores and a
+ * `specs.dir` under `.rafa/` are read from, `root` when left out.
+ */
+type InstallProject = Pick<ProjectFound, 'root' | 'home'> & Partial<Pick<ProjectFound, 'stateRoot'>>;
+
+/** `project`'s root and state root, the state root defaulting to the root. */
+function rootsOf(project: InstallProject): Pick<ProjectFound, 'root' | 'stateRoot' | 'home'> {
+  return { root: project.root, stateRoot: project.stateRoot ?? project.root, home: project.home };
+}
 
 /** The three readings about the install, read before the preflight. */
 export interface InstallReadings {
@@ -52,7 +61,7 @@ export interface InstallReadings {
  */
 async function readPreInit(project: InstallProject): Promise<PreInitDirsReading | null> {
   try {
-    const { config } = await loadConfig({ root: project.root, home: project.home }, {}, () => undefined);
+    const { config } = await loadConfig(rootsOf(project), {}, () => undefined);
     return readPreInitDirs(config);
   } catch {
     return null;
@@ -62,8 +71,9 @@ async function readPreInit(project: InstallProject): Promise<PreInitDirsReading 
 /** The previous-copy count under `specs.dir`; null for a config that could not be loaded or a `previous/` that could not be read. */
 async function readPrevious(project: InstallProject): Promise<PreviousCopiesReading | null> {
   try {
-    const { config } = await loadConfig({ root: project.root, home: project.home }, {}, () => undefined);
-    return readPreviousCopies(project.root, config);
+    const roots = rootsOf(project);
+    const { config } = await loadConfig(roots, {}, () => undefined);
+    return readPreviousCopies(roots, config);
   } catch {
     return null;
   }
@@ -75,7 +85,7 @@ export async function readInstall(context: Pick<RafaContext, 'env'>, project: In
   const preInitDirs = await readPreInit(project);
   const previousCopies = await readPrevious(project);
   try {
-    return { binPath, legacyStore: readLegacyStore(project.root), preInitDirs, previousCopies, storeProblem: null };
+    return { binPath, legacyStore: readLegacyStore(rootsOf(project).stateRoot), preInitDirs, previousCopies, storeProblem: null };
   } catch (error) {
     const storeProblem = `rafa doctor: the effort store directories could not be checked: ${messageOf(error)}`;
     return { binPath, legacyStore: null, preInitDirs, previousCopies, storeProblem };

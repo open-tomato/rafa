@@ -366,7 +366,7 @@ export async function changeEpicHorizon(context: RafaContext, action: HorizonAct
     git: seams.git ?? createGitRunner(project.root),
     branchTemplate: config.namingBranch,
     pullRequests: createGhOpenPullRequests({ gh }),
-    planNames: (seams.planNames ?? createPlanDirNames)(plansDirAt(project.root, config.planDir).path),
+    planNames: (seams.planNames ?? createPlanDirNames)(plansDirAt(project, config.planDir).path),
   });
   const refused = wrongDirection(action, reading.change);
   if (refused !== null) throw refused;

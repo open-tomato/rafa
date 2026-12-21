@@ -6,7 +6,9 @@
  * form). Starts no Claude session and declares no `spends`.
  *
  * Both sides are the ones every other command would open: under
- * `RAFA_EFFORT_DIR` when it is set, and `<root>/.rafa/effort/` otherwise.
+ * `RAFA_EFFORT_DIR` when it is set, and `<stateRoot>/.rafa/effort/` otherwise
+ * (`ProjectFound.stateRoot`, the main checkout's folder in a linked
+ * worktree deferring its state), whose `.rafa/config.yaml` the move sets.
  * The NDJSON files are only read and are left where they are. A move run
  * again adds nothing and changes no config byte, so it is safe to repeat
  * after a loop that started before the move has ended.
@@ -100,14 +102,14 @@ export async function runMove(context: RafaContext): Promise<void> {
   const project = requireProject(context, COMMAND_NAME);
   await resolveProjectConfig(project, COMMAND_NAME, (message) => context.output.warn(message));
   try {
-    effortStoreDir(project.root, context.env);
+    effortStoreDir(project.stateRoot, context.env);
   } catch (error) {
     throw new CommandExit(REFUSED_EXIT, `❌ ${COMMAND_NAME}: ${messageOf(error)}`);
   }
 
   let result: MoveResult;
   try {
-    result = moveToSqlite({ root: project.root });
+    result = moveToSqlite({ root: project.stateRoot });
   } catch (error) {
     throw refusalExit(error) ?? error;
   }

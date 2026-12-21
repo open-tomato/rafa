@@ -15,8 +15,11 @@
  * root: `gh` gives the provider {@link ghPullRequestsIn} makes there,
  * `none` gives none, and the Stale and Not-pushed rows then say
  * `merged state unknown`. The run records are the ones
- * `packages/rafa-run/src/cleanup/runs.ts` lists under the project root's `.rafa/runs/`:
- * every record but a live run's and the newest of each plan's. The
+ * `packages/rafa-run/src/cleanup/runs.ts` lists under the state root's
+ * `.rafa/runs/` (`ProjectFound.stateRoot`, the main checkout's folder in a
+ * linked worktree deferring its state), where a `.rafa/` `loop.worktreeDir`
+ * is placed too: every record but a live run's and the newest of each
+ * plan's. The
  * sixth group is `packages/rafa-run/src/cleanup/remote-only.ts`'s: the branches `origin`
  * holds and this clone does not, not merged into the base and not the
  * head of an open pull request, which the same provider lists. With no
@@ -448,6 +451,7 @@ export async function runCleanup(context: RafaContext, seams: CleanupCommandSeam
     home: project.home,
     cwd,
     projectRoot: project.root,
+    stateRoot: project.stateRoot,
     worktreeDir: config.loopWorktreeDir,
     release: { fragments: config.releaseFragments, changelog: config.releaseChangelog },
   });
@@ -488,7 +492,7 @@ export function createCleanupCommand(seams: CleanupCommandSeams = DEFAULT_CLEANU
       + ' branch, the base and every name a `cleanup.keep` glob matches are never listed. With a terminal'
       + ' the groups are one checklist: space ticks a row, `a` ticks a whole group, and Merged rows, clean'
       + ' worktrees on a Merged branch and run records start ticked, an Only on origin row never; a worktree'
-      + ' that is dirty, locked, the'
+      + ' that is dirty, locked, holding state in its own `.rafa/` (besides `status-seen.json`), the'
       + ' current one, running a loop session or modified within `cleanup.worktreeIdleDays` cannot be ticked,'
       + ' and says why, and a Merged, Stale or Not-pushed branch such a worktree holds starts unticked,'
       + ' naming it, and is not deleted even when ticked: it is printed as `not removed:` with that'

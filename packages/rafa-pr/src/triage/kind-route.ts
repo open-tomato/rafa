@@ -27,8 +27,8 @@
  *      then, only when it is `red` there, on the plan's base, through
  *      {@link KindRouteOptions.runTest}. For such an entry the red step
  *      captures the runner kept are read too (`readKeptCaptures`,
- *      `./runner-evidence.ts`): those under the triage's `repoRoot`
- *      taken at the head or one of the plan's commits. The check then
+ *      `./runner-evidence.ts`): those under the triage's state root
+ *      ({@link stateRootOf}) taken at the head or one of the plan's commits. The check then
  *      reads the entry, those readings, the plan's files and the
  *      captures. The other three kinds are taken as said and run nothing.
  *   4. **The route** of the kind the check answered, from the stage
@@ -100,7 +100,7 @@
  * loop could not take falls on filing, never on hiding.
  *
  * The kept captures are read only when {@link checkedKindOf} is given
- * the `repoRoot` they sit under, as {@link routeByKind} gives it; left
+ * the root they sit under, as {@link routeByKind} gives the state root; left
  * out, the check reads none. A head and plan commits that were not read
  * keep no capture, and a capture or folder that cannot be read is
  * skipped, its problem sentence added to the check's `reason`: each
@@ -144,8 +144,17 @@ export interface KindRouteOptions {
 /** What {@link routeByKind} reads of the triage's options. */
 export type KindRouteContext = Pick<
   TriageOptions,
-  'repoRoot' | 'trackerPath' | 'dispatch' | 'outcome' | 'seams' | 'kinds'
+  'repoRoot' | 'stateRoot' | 'trackerPath' | 'dispatch' | 'outcome' | 'seams' | 'kinds'
 >;
+
+/**
+ * The folder whose `.rafa/` holds the store a `docs` entry is written to
+ * and the kept captures: the triage's `stateRoot`, or its `repoRoot`
+ * when that is left out.
+ */
+function stateRootOf(context: Pick<KindRouteContext, 'repoRoot' | 'stateRoot'>): string {
+  return context.stateRoot ?? context.repoRoot;
+}
 
 /** One entry on its way to {@link routeByKind}. */
 export interface KindRouteEntry {
@@ -240,7 +249,7 @@ export function docsWhereOf(bug: Pick<ReportBug, 'what' | 'artifact'>): string |
 function routeDocs(entry: KindRouteEntry, context: KindRouteContext): KindRouting {
   const name = `out_of_scope_bugs[${entry.index}]`;
   try {
-    const written = writeStaleDocs(context.repoRoot, {
+    const written = writeStaleDocs(stateRootOf(context), {
       dispatch: context.dispatch,
       outcome: context.outcome,
       kind: 'sighting',
@@ -360,7 +369,7 @@ export async function routeByKind(entry: KindRouteEntry, context: KindRouteConte
   const options = context.kinds;
   if (options === undefined) return KINDS_OFF;
   if (entry.bug.security !== false) return { settled: false, kind: entry.bug.kind, inherited: false };
-  return routeChecked(entry, await checkedKindOf(entry.bug, options, context.repoRoot), context, options);
+  return routeChecked(entry, await checkedKindOf(entry.bug, options, stateRootOf(context)), context, options);
 }
 
 /** No capture read, and no problem. */

@@ -214,7 +214,7 @@ describe('resolveScope over the three lookup names', () => {
     },
   );
 
-  it('names rafa.config.ts when a root holds all three, probing nothing after it', () => {
+  it('names rafa.config.ts when a root holds all three, probing no other lookup name, then its own YAML file for the state root', () => {
     const fs = memoryFs({
       dirs: ['/', '/srv', '/srv/app'],
       files: ['/srv/app/rafa.config.ts', '/srv/app/rafa.config.mjs', '/srv/app/.rafa/config.yaml'],
@@ -225,11 +225,12 @@ describe('resolveScope over the three lookup names', () => {
     expect(resolution).toEqual({
       found: true,
       root: '/srv/app',
+      stateRoot: '/srv/app',
       home: '/home/op',
       project: { dir: '/srv/app/.rafa', configFile: '/srv/app/rafa.config.ts' },
       user: { dir: '/home/op/.rafa', configFile: '/home/op/.rafa/config.yaml' },
     });
-    expect(fs.probes).toEqual(['/srv/app/rafa.config.ts']);
+    expect(fs.probes).toEqual(['/srv/app/rafa.config.ts', '/srv/app/.rafa/config.yaml']);
   });
 
   it('names rafa.config.mjs ahead of the YAML file, and the YAML file alone once the module files go', () => {
@@ -242,7 +243,7 @@ describe('resolveScope over the three lookup names', () => {
     if (!fromBoth.found || !fromYaml.found) throw new Error('expected both to find /srv');
     expect(fromBoth.project.configFile).toBe('/srv/rafa.config.mjs');
     expect(fromYaml.project.configFile).toBe('/srv/.rafa/config.yaml');
-    expect(both.probes).toEqual(['/srv/rafa.config.ts', '/srv/rafa.config.mjs']);
+    expect(both.probes).toEqual(['/srv/rafa.config.ts', '/srv/rafa.config.mjs', '/srv/.rafa/config.yaml']);
   });
 
   it('stops at the nearer directory holding a module file over a farther one holding the YAML file', () => {
@@ -292,6 +293,7 @@ describe('resolveScope on disk', () => {
     expect(resolution).toEqual({
       found: true,
       root,
+      stateRoot: root,
       home,
       project: { dir: join(root, '.rafa'), configFile: join(root, '.rafa', 'config.yaml') },
       user: { dir: join(home, '.rafa'), configFile: join(home, '.rafa', 'config.yaml') },

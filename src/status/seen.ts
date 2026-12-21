@@ -95,8 +95,14 @@ export type SeenConfig = Pick<
 
 /** What {@link takeSeenSnapshot} reads. */
 export interface SeenInput {
-  /** The project root: git runs here, and its `.rafa/runs/` holds the sessions. */
+  /** The project root: git runs here. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/` is the project scope
+   * (`ProjectFound.stateRoot`): its `.rafa/runs/` holds the sessions and
+   * the run records the reading counts. `root` when left out.
+   */
+  readonly stateRoot?: string;
   /** The home `~/.rafa/worktrees/` is under. */
   readonly home: string;
   /** The resolved config. */
@@ -118,9 +124,13 @@ export type SeenReading =
   | { readonly ok: true; readonly snapshot: SeenSnapshot }
   | { readonly ok: false; readonly detail: string };
 
-/** `<root>/.rafa/status-seen.json`. */
-export function seenFilePath(root: string): string {
-  return join(scopeAt(root).dir, SEEN_FILE);
+/**
+ * `<stateRoot>/.rafa/status-seen.json`, with `stateRoot` a found
+ * project's `stateRoot`: the main checkout's folder for a linked
+ * worktree that defers its state to it.
+ */
+export function seenFilePath(stateRoot: string): string {
+  return join(scopeAt(stateRoot).dir, SEEN_FILE);
 }
 
 /** Per session id under `root`, its state and blocked lines. Throws on a record that cannot be read. */
@@ -149,7 +159,7 @@ export async function takeSeenSnapshot(input: SeenInput, seams: SeenSeams = {}):
         version: SEEN_VERSION,
         idleWorktrees: [...idle].sort(),
         mergedBranches: [...merged].sort(),
-        sessions: readSeenSessions(input.root, seams.isAlive),
+        sessions: readSeenSessions(input.stateRoot ?? input.root, seams.isAlive),
       },
     };
   } catch (error) {

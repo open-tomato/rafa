@@ -49,6 +49,13 @@
  * and only when a branch carries a claim. It is a local read, never
  * raced, and one that throws or finds no id is a claims note.
  *
+ * git, `gh` and `CODEOWNERS` are read at the project root, the checkout
+ * the dispatcher found. `.rafa/runs/`, the plans of a `.rafa/` `plan.dir`,
+ * the board position and hop, and the run records and loop worktrees
+ * `housekeeping` counts are read under the state root
+ * ({@link StatusInput.stateRoot}), the main checkout's folder in a linked
+ * worktree deferring its state.
+ *
  * ## The network deadline
  *
  * {@link STATUS_NETWORK_TIMEOUT_MS} is measured from the moment the
@@ -365,8 +372,15 @@ export type StatusConfig = Pick<
 
 /** What {@link readStatusSections} reads. */
 export interface StatusInput {
-  /** The project root: git runs here, and its `.rafa/runs/` holds the sessions. */
+  /** The project root: git and `gh` run here, and its `CODEOWNERS` is read. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/` is the project scope
+   * (`ProjectFound.stateRoot`): the sessions under its `.rafa/runs/`, the
+   * plans of a `.rafa/` `plan.dir`, the board position, and the run
+   * records and loop worktrees the housekeeping counts. `root` when left out.
+   */
+  readonly stateRoot?: string;
   /** The home `~/.rafa/worktrees/` is under. */
   readonly home: string;
   /** The resolved config. */
@@ -699,7 +713,7 @@ async function readHousekeeping(
   now: Date,
 ): Promise<Section<HousekeepingReading>> {
   try {
-    const settings = doctorCleanupSettings({ root: input.root, home: input.home, config: input.config, gh: null }, now);
+    const settings = doctorCleanupSettings({ root: input.root, stateRoot: input.stateRoot ?? input.root, home: input.home, config: input.config, gh: null }, now);
     const reading = await readCleanup(cleanup, settings);
     if (!reading.ok) return unread(reading.detail);
     const idle = reading.worktrees.filter((row) => isIdleWorktree(row));
@@ -717,6 +731,7 @@ async function readHousekeeping(
  */
 export async function readStatusSections(input: StatusInput, seams: StatusSeams = {}): Promise<StatusSections> {
   const { root, config } = input;
+  const stateRoot = input.stateRoot ?? root;
   const git = (seams.openGit ?? createGitRunner)(root);
   const openGh = seams.openGh ?? ((cwd: string, timeoutMs: number): GhRunner => createGhRunner({ cwd, timeoutMs }));
   const deadline = openDeadline(seams.timeoutMs ?? STATUS_NETWORK_TIMEOUT_MS);
@@ -732,14 +747,14 @@ export async function readStatusSections(input: StatusInput, seams: StatusSeams 
     : { gh, git, configured: config.roadmapIssue, branchTemplate: config.namingBranch, listing });
   const openGate = seams.ownerGate ?? nextOwnerGate;
   const place: PlaceSources = {
-    root,
+    root: stateRoot,
     pulls,
     ownerGate: () => openGate({ gh, root, pulls, configured: config.roadmapIssue, listing }),
   };
   const sources: NextSources = {
     base: config.prBase ?? DEFAULT_BASE_BRANCH,
-    plans: plansDirAt(root, config.planDir),
-    runs: () => readSessions(root, { isAlive: seams.isAlive }),
+    plans: plansDirAt({ root, stateRoot }, config.planDir),
+    runs: () => readSessions(stateRoot, { isAlive: seams.isAlive }),
     git,
     pulls,
     board,
@@ -747,7 +762,7 @@ export async function readStatusSections(input: StatusInput, seams: StatusSeams 
   };
 
   const branch = localSection(() => readBranchSection(sources));
-  const loops = readLoopsSection(root, sources);
+  const loops = readLoopsSection(stateRoot, sources);
   const claimBranches = localSection(() => readClaimBranches(git, config.namingBranch));
 
   const provider = resolvePrProvider({ configured: config.prProvider, dir: root, readRemote: seams.readRemote });

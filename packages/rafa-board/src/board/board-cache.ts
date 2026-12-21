@@ -81,9 +81,11 @@
  * rewriting it at the same moment can win and lose the record; the next
  * `--refresh` reads the board whole.
  *
- * The cache also belongs to the project root and not to a repository
- * name, so a checkout whose `origin` moved to another repository needs
- * `--refresh` once.
+ * The cache also belongs to the project and not to a repository name,
+ * so a checkout whose `origin` moved to another repository needs
+ * `--refresh` once. It sits under the project's state root, so a linked
+ * worktree that defers its state reads and writes the main checkout's
+ * file: one board, one cache.
  *
  * ## The REST rows
  *
@@ -114,7 +116,7 @@ import { SCOPE_DIR } from '@open-tomato/rafa/project/scope';
 import { nativeChangedArgs, nativeIssuesArgs, nativeRowFields } from './board-cache-native.js';
 import { BOARD_LISTING_LIMIT, createGhBoardListing, parseBoardListing } from './roadmap-board.js';
 
-/** Where the cache is kept, relative to the project root. */
+/** Where the cache is kept, relative to the project's state root. */
 export const BOARD_CACHE_FILE: string = join(SCOPE_DIR, 'cache', 'board.json');
 
 /** The shape version the file is written with; a file of another version is read as no cache. */
@@ -165,7 +167,7 @@ interface BoardCache {
 export interface CachedBoardListingOptions {
   /** Runs every `gh` command the listing sends. */
   readonly gh: GhRunner;
-  /** The project root the cache file sits under. */
+  /** The folder the cache file sits under: a found project's `stateRoot`. */
   readonly root: string;
   /** Read the whole board and rewrite the cache; `--refresh`. */
   readonly refresh?: boolean;
@@ -342,8 +344,9 @@ function changesNothing(
 }
 
 /**
- * The board listing over `options.gh`, kept under the project root and
- * read incrementally once kept; see the module note. Rejects as the
+ * The board listing over `options.gh`, kept under `options.root`, the
+ * project's state root, and read incrementally once kept; see the module
+ * note. Rejects as the
  * listing `createGhBoardListing` makes rejects, and only when the full
  * read fails.
  */
@@ -373,7 +376,7 @@ export function createCachedBoardListing(options: CachedBoardListingOptions): Bo
 
 /**
  * Drops the kept rows of the issues `numbers` from the `native` file
- * under `root` and records them as stale, so the next read reads them
+ * under `stateRoot`, the project's state root, and records them as stale, so the next read reads them
  * again by number; see "Rows a relationship write touched" in the module
  * note. Called after a relationship write, with both ends of the link.
  * Leaves no file, a file this version cannot read and a `labels` file as
@@ -382,10 +385,10 @@ export function createCachedBoardListing(options: CachedBoardListingOptions): Bo
  * written. Throws a `RangeError` naming a number that is not a positive
  * integer.
  */
-export function invalidateRows(root: string, numbers: readonly number[]): boolean {
+export function invalidateRows(stateRoot: string, numbers: readonly number[]): boolean {
   const bad = numbers.find((number) => !isIssueNumber(number));
   if (bad !== undefined) throw new RangeError(`not an issue number: ${String(bad)}`);
-  const path = join(root, BOARD_CACHE_FILE);
+  const path = join(stateRoot, BOARD_CACHE_FILE);
   const cache = readCache(path, 'native');
   if (cache === null) return false;
   if (numbers.length === 0) return true;

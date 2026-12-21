@@ -173,9 +173,18 @@ export interface CleanupSettings {
   readonly home: string;
   /** The directory the command runs from. */
   readonly cwd: string;
-  /** The project root whose `.rafa/runs/` holds the loop's session records, and the run records listed. */
+  /**
+   * The root the dispatcher found, which the state root falls back to
+   * and a relative `loop.worktreeDir` outside `.rafa/` is read from.
+   */
   readonly projectRoot: string;
-  /** `loop.worktreeDir`, resolved from {@link projectRoot}; the loop's worktrees are listed from it. */
+  /**
+   * The state root whose `.rafa/runs/` holds the loop's session records
+   * and the run records listed, and which a relative `loop.worktreeDir`
+   * under `.rafa/` is read from; {@link projectRoot} when left out.
+   */
+  readonly stateRoot?: string;
+  /** `loop.worktreeDir`, placed under the two roots by `worktreeDirAt`; the loop's worktrees are listed from it. */
   readonly worktreeDir: string;
   /**
    * `release.fragments` and `release.changelog`, which tell a Merged
@@ -243,7 +252,8 @@ export function fetchFailedNote(detail: string): string {
  * `settings.fetch` is true, then the branches, their three groups, the
  * worktrees with the Merged branches' names, the branches only on
  * `origin` that the groups' base does not reach, and the run records
- * under `settings.projectRoot`. A remote listing git refuses is passed
+ * under the state root, `settings.stateRoot` or else
+ * `settings.projectRoot`. A remote listing git refuses is passed
  * on as the reading's failure, as a branch listing is; a run-record
  * directory that cannot be read is a note, never a failure.
  */
@@ -274,10 +284,12 @@ export async function readCleanup(seams: CleanupSeams, settings: CleanupSettings
     return groups;
   }
 
+  const stateRoot = settings.stateRoot ?? settings.projectRoot;
   const worktrees = readWorktrees(seams, {
     home: settings.home,
     cwd: settings.cwd,
     projectRoot: settings.projectRoot,
+    stateRoot,
     worktreeDir: settings.worktreeDir,
     idleDays: settings.worktreeIdleDays,
     now: settings.now,
@@ -294,7 +306,7 @@ export async function readCleanup(seams: CleanupSeams, settings: CleanupSettings
   if (!remoteOnly.ok) {
     return remoteOnly;
   }
-  const runs = readRunRecords(settings.projectRoot, seams);
+  const runs = readRunRecords(stateRoot, seams);
 
   return {
     ok: true,

@@ -152,7 +152,12 @@ import { openPullRequestNumber, preserveProgress } from './wrap-up.js';
 export interface WrapUpRunInput {
   /** The run's session record: its id, and told the wrap-up started, each phase of the CI gate, and that the run finished. */
   readonly session: Pick<RunSession, 'id' | 'wrapUpStarted' | 'pullRequestStarted' | 'ciStarted' | 'repairStarted' | 'finished'>;
-  /** The project root, holding `.rafa/`: the store and this device's store id are read there. */
+  /**
+   * The run's state root (`ProjectFound.stateRoot`), the folder whose
+   * `.rafa/` is the project scope: `start()` hands its `stateRoot`, so
+   * the run's record, the store and this device's store id are read
+   * there, the main checkout's even for a run in a linked worktree.
+   */
   readonly repoRoot: string;
   /** The checkout git and the wrap-up session run in (`start/checkout.ts`). */
   readonly checkout: string;
@@ -221,6 +226,8 @@ export async function runWrapUp(input: WrapUpRunInput): Promise<void> {
   // The test files the run's suite steps read red only in the step, off
   // the run's record: the wrap-up session and each retry are asked to
   // list them in the pull request body (`start/step-only-report.ts`).
+  // `repoRoot` is the state root, so this is the record `start()`
+  // reads again at the run's end.
   const stepOnly = readRunStepOnly(repoRoot, session.id);
   activeOutput().info(passedOver.length === 0
     ? '\n✅ All tasks completed!'

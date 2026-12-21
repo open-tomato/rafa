@@ -136,7 +136,14 @@ export type FilingSeams = Pick<
 /** The part of the close's run the filing reads. */
 export interface FilingRun {
   readonly context: Pick<RafaContext, 'env' | 'output' | 'outputMode'>;
+  /** The checkout: `gh`, git and triage run in it. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/` holds the project's state, a found
+   * project's `stateRoot`: the `local` tracker's issues and the
+   * {@link closeTriageFile} base sit under it. `root` when left out.
+   */
+  readonly stateRoot?: string;
   readonly home: string;
   readonly config: RafaConfig;
   readonly seams: FilingSeams;
@@ -153,8 +160,8 @@ function oneLine(text: string): string {
 }
 
 /** The file name half of a failed check's recurrence key; see the module note. Nothing is at this path. */
-export function closeTriageFile(root: string, epic: number): string {
-  return join(root, '.rafa', `epic-${String(epic)}-close`);
+export function closeTriageFile(stateRoot: string, epic: number): string {
+  return join(stateRoot, '.rafa', `epic-${String(epic)}-close`);
 }
 
 /** A failed check's artifact: what stays the same when the close is run again. */
@@ -291,7 +298,8 @@ export async function fileFailures(run: FilingRun, epic: number, failures: reado
   const secrets: readonly NamedSecret[] = namedSecrets(run.config, run.context.env);
   let tracker: Tracker;
   try {
-    const resolved = await (run.seams.resolve ?? resolveTracker)({ config: run.config, context: { repoRoot: run.root } });
+    const context = { repoRoot: run.root, stateRoot: run.stateRoot ?? run.root };
+    const resolved = await (run.seams.resolve ?? resolveTracker)({ config: run.config, context });
     tracker = resolved.tracker;
   } catch (error) {
     run.context.output.warn(`No tracker resolved, so no failed check is filed: ${messageOf(error)}`);
@@ -317,7 +325,7 @@ export async function fileFailures(run: FilingRun, epic: number, failures: reado
     try {
       const result = await triage({
         repoRoot: run.root,
-        trackerPath: closeTriageFile(run.root, epic),
+        trackerPath: closeTriageFile(run.stateRoot ?? run.root, epic),
         lineNum: 0,
         dispatch: { sessionId: failure.sessionId, planStub: null, taskLine: `rafa epic close ${String(epic)}` },
         outcome: 'failed',

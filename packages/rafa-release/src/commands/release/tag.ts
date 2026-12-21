@@ -520,7 +520,7 @@ interface TagRunSettings extends TagSettings {
 /** The settings this action reads, refusing a config `loadConfig` refuses. */
 async function tagConfig(project: ProjectFound, warn: (message: string) => void): Promise<TagRunSettings> {
   try {
-    const { config } = await loadConfig({ root: project.root, home: project.home }, {}, warn);
+    const { config } = await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn);
     return {
       hintsSkills: config.hintsSkills,
       versionFile: config.releaseVersionFile,

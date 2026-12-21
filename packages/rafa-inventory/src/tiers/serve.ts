@@ -195,7 +195,11 @@ export interface ServedSet {
 
 /** Where {@link serveResolution} writes, and by which delivery. */
 export interface ServeOptions {
-  /** The project root, whose `.rafa/runs/` holds the run. */
+  /**
+   * The folder whose `.rafa/runs/` holds the run: the project's state
+   * root (`ProjectFound.stateRoot`), the main checkout's folder for a
+   * linked worktree that defers its state to it.
+   */
   readonly root: string;
   /** The run's session id. */
   readonly run: string;
@@ -215,14 +219,14 @@ interface ReadDefinition {
 }
 
 /**
- * `<root>/.rafa/runs/<run>/served`. Throws on a run id `isSessionId`
+ * `<stateRoot>/.rafa/runs/<run>/served`. Throws on a run id `isSessionId`
  * refuses, so no id can name a path outside `.rafa/runs/`.
  */
-export function servedDirectory(root: string, run: string): string {
+export function servedDirectory(stateRoot: string, run: string): string {
   if (!isSessionId(run)) {
     throw new Error(`served directory: unusable run id ${JSON.stringify(run)}`);
   }
-  return join(runsDir(root), run, SERVED_DIR);
+  return join(runsDir(stateRoot), run, SERVED_DIR);
 }
 
 /** The items of `resolution` served from the rafa tier, in resolution order. */

@@ -175,7 +175,7 @@ export async function syncContact(input: SyncContactInput): Promise<HubSyncReadi
   const { roots, warn, stop } = input;
   // Read silently: the command has read the config already and written its warnings once.
   const resolved: ResolvedConfig = await loadConfig(roots, {}, () => {});
-  return createHubContact({ root: roots.root, home: roots.home, resolved, warn }).sync({ stop });
+  return createHubContact({ root: roots.stateRoot ?? roots.root, home: roots.home, resolved, warn }).sync({ stop });
 }
 
 /** Whether any step of a contacted run failed for a reason the contact names no refusal cause for. */
@@ -351,7 +351,7 @@ export async function runSync(context: RafaContext, seams: SyncCommandSeams): Pr
     lines.push(message);
     context.output.info(message);
   };
-  const reading = await (seams.contact ?? syncContact)({ roots: { root: project.root, home: project.home }, warn, stop });
+  const reading = await (seams.contact ?? syncContact)({ roots: { root: project.root, stateRoot: project.stateRoot, home: project.home }, warn, stop });
   const closing = reading.state === 'contacted'
     ? closingLine(reading)
     : null;

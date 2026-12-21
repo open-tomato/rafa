@@ -201,6 +201,7 @@ describe('resolveScope from a linked worktree on disk', () => {
     expect(resolution).toEqual({
       found: true,
       root: main,
+      stateRoot: main,
       home,
       project: { dir: join(main, '.rafa'), configFile: join(main, '.rafa', 'config.yaml') },
       user: { dir: join(home, '.rafa'), configFile: join(home, '.rafa', 'config.yaml') },
@@ -375,7 +376,14 @@ describe('resolveScope falling back to a main checkout holding a module file', (
     expect(rootOf(resolution)).toBe('/p/main');
     if (!resolution.found) return;
     expect(resolution.project.configFile).toBe('/p/main/rafa.config.mjs');
-    expect(fs.probes).toEqual([...lookups('/p/wt'), '/p/wt/.git', '/p/main/rafa.config.ts', '/p/main/rafa.config.mjs']);
+    expect(fs.probes).toEqual([
+      ...lookups('/p/wt'),
+      '/p/wt/.git',
+      '/p/main/rafa.config.ts',
+      '/p/main/rafa.config.mjs',
+      // The state-root step: the checkout's own YAML file makes it an island.
+      '/p/main/.rafa/config.yaml',
+    ]);
   });
 });
 

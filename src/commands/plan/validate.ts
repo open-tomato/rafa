@@ -195,7 +195,7 @@ export interface PlanValidationResult extends PlanValidation, RosterFindings {
 /** The config as it resolves for the project, refusing one `loadConfig` refuses. */
 async function resolvedConfig(project: ProjectFound, warn: (message: string) => void): Promise<RafaConfig> {
   try {
-    return (await loadConfig({ root: project.root, home: project.home }, {}, warn)).config;
+    return (await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn)).config;
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     throw new CommandExit(1, [

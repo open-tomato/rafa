@@ -12,7 +12,10 @@
  *
  * From the CLI surface spec, "Sessions": every `loop start` writes its
  * record to `.rafa/runs/<session-id>.json` (`core/loop/sessions.ts`), and
- * these commands reach a run through that record alone. Single-thread is
+ * these commands reach a run through that record alone. The records sit
+ * under the project's state root (`ProjectFound.stateRoot`), the main
+ * checkout's folder in a linked worktree deferring its state, so a
+ * worktree's `loop` commands read the runs the main checkout's read. Single-thread is
  * the only mode until phase 6, so a plan runs in one session at a time.
  *
  * ## The session a line picks
@@ -50,6 +53,7 @@ import type {
   SessionEta,
 } from '@open-tomato/rafa/core/loop/readings';
 import type { PlanTask, TaskCounts } from '@open-tomato/rafa/core/plan';
+import type { ProjectFound } from '@open-tomato/rafa/project/scope';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
@@ -97,10 +101,19 @@ export class NoSessionRefusal extends CommandExit {
   }
 }
 
-/** The project root the dispatcher resolved, which it resolves for every `loop` action. */
-export function projectRoot(context: RafaContext): string {
+/** The project the dispatcher resolved, which it resolves for every `loop` action. */
+function projectOf(context: RafaContext): ProjectFound {
   if (context.project === null) throw new Error('rafa loop runs inside a project, and was handed none');
-  return context.project.root;
+  return context.project;
+}
+
+/**
+ * The folder the session records sit under: the state root the
+ * dispatcher resolved (`ProjectFound.stateRoot`), the main checkout's
+ * folder in a linked worktree deferring its state. See the module note.
+ */
+export function projectRoot(context: RafaContext): string {
+  return projectOf(context).stateRoot;
 }
 
 /** The id `--session-id` names, or undefined when the line leaves the flag out. */
@@ -169,7 +182,7 @@ export function pickSession(context: RafaContext, usage: string, pick: SessionPi
   const sessionId = readSessionIdFlag(context, usage);
   const root = projectRoot(context);
   const records = readRecords(root, seams);
-  if (sessionId === undefined) return { root, record: pairedSession(root, records, pick, seams) };
+  if (sessionId === undefined) return { root, record: pairedSession(projectOf(context).root, records, pick, seams) };
 
   const record = records.find((held) => held.sessionId === sessionId);
   if (record !== undefined) return { root, record };

@@ -63,7 +63,7 @@ function plantProject(config: string): ProjectFound {
   mkdirSync(join(root, '.rafa'), { recursive: true });
   mkdirSync(home, { recursive: true });
   writeFileSync(join(root, '.rafa', 'config.yaml'), config);
-  return { found: true, root, home, project: scopeAt(root), user: scopeAt(home) };
+  return { found: true, root, stateRoot: root, home, project: scopeAt(root), user: scopeAt(home) };
 }
 
 /** A context over `project`, recording every warning into `warnings`. */

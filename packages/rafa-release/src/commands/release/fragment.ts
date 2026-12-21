@@ -302,7 +302,7 @@ function checkPackage(root: string, name: string | null): void {
 /** The config that resolves for `project`, refusing one `loadConfig` refuses, with every problem. */
 async function fragmentConfig(project: ProjectFound, warn: (message: string) => void): Promise<ResolvedConfig> {
   try {
-    return await loadConfig({ root: project.root, home: project.home }, {}, warn);
+    return await loadConfig({ root: project.root, stateRoot: project.stateRoot, home: project.home }, {}, warn);
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     throw new CommandExit(1, [

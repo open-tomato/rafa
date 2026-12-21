@@ -30,8 +30,10 @@ code and whether `place` ran clean, and either failing exits 1.
 **The project root comes from the scope walk.** `module exec` resolves
 no project, so `src/project.ts` calls core's `resolveScope` from the
 working folder (exported as `@open-tomato/rafa-core/project/scope`). A
-linked worktree resolves to its main checkout, where `.rafa/d2c.yaml`
-lives. The suite's paths resolve against the work root instead
+linked worktree's root is the worktree the walk found; its state root
+is the main checkout, where `.rafa/d2c.yaml` lives, when the worktree
+tracks a module config and holds no `.rafa/config.yaml` of its own. The
+suite's paths resolve against the work root instead
 (`workRootOf`, `LoadedConfig.workRoot`): the linked worktree the
 command runs from, so each branch tests its own code and two worktrees
 never seed one folder. Every other start answers the project root.

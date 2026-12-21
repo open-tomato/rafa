@@ -176,7 +176,7 @@ describe('before', () => {
 
     await createStatusHook({ config: () => config(true), take }).before(PLAIN, project);
 
-    expect(inputs).toEqual([{ root: project.root, home: HOME, config: config(true) }]);
+    expect(inputs).toEqual([{ root: project.root, stateRoot: project.stateRoot, home: HOME, config: config(true) }]);
   });
 
   it('leaves the file as it was', async () => {

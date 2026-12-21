@@ -224,7 +224,7 @@ describe('the wrap-up branch of start.ts', () => {
     const [input] = callTo(CALLS, 'runWrapUp').args;
     const fields = [
       'session,',
-      'repoRoot,',
+      'repoRoot: stateRoot,',
       'checkout,',
       'settings: runConfig.config,',
       'planStub,',
@@ -265,6 +265,7 @@ describe('the two directories start.ts points each call at', () => {
 
     expect(START).toContain('const { checkout, branch } = await settleRunCheckout({');
     expect(input).toContain('projectRoot: repoRoot,');
+    expect(input).toContain('stateRoot,');
     expect(input).toContain('worktreeDir: runConfig.config.loopWorktreeDir,');
     expect(input).toContain('worktreeSetup: runConfig.config.loopWorktreeSetup,');
     expect(input).toContain('prBase: runConfig.config.prBase,');
@@ -283,7 +284,7 @@ describe('the two directories start.ts points each call at', () => {
   it('guards and records the branch that settling answered, and commits in the checkout', () => {
     expect(callTo(EVERY, 'guardRunBranch').args).toEqual(['planStub', 'branch', 'args', 'runConfig.config.namingBranch']);
     expect(firstArgument('openRunSession')).toContain('branch,');
-    expect(callTo(EVERY, 'announceRunDirs').args).toEqual(['{ projectRoot: repoRoot, checkout }']);
+    expect(callTo(EVERY, 'announceRunDirs').args).toEqual(['{ projectRoot: stateRoot, checkout }']);
     expect(firstArgument('finishCleanExit')).toContain('repoRoot: checkout,');
   });
 
@@ -303,7 +304,7 @@ describe('the two directories start.ts points each call at', () => {
     // The served directory is `.rafa/runs/<id>/served/` under this root
     // (`start/serving.ts`), so a worktree run's sessions are served the
     // main checkout's `.rafa/`, and the same `serving` reaches both doors.
-    expect(START).toContain('const serving: SessionServing = { root: repoRoot, run: session.id,');
+    expect(START).toContain('const serving: SessionServing = { root: stateRoot, run: session.id,');
     expect(firstArgument('dispatchTask')).toContain('serving,');
     // The wrap-up is handed that `serving` too, and hands it to its
     // session (`start/wrap-up-run.test.ts`).
@@ -313,11 +314,11 @@ describe('the two directories start.ts points each call at', () => {
   it('dispatches each task with the project root and the checkout both', () => {
     const input = firstArgument('dispatchTask');
 
-    expect(input).toContain('repoRoot,');
+    expect(input).toContain('repoRoot: stateRoot,');
     expect(input).toContain('checkout,');
     // The type step's recipe is read over the checkout the step runs in.
     expect(input).toContain('typeCheck: readTypeCheckRecipe(checkout, createGitRunner(checkout)),');
-    expect(callTo(EVERY, 'renderProgressForDispatch').args).toEqual(['repoRoot', 'planStub', 'checkout']);
+    expect(callTo(EVERY, 'renderProgressForDispatch').args).toEqual(['stateRoot', 'planStub', 'checkout']);
   });
 
   it('dispatches each task with the HEAD the checkout is held to as its base', () => {
@@ -359,18 +360,22 @@ describe('the two directories start.ts points each call at', () => {
     // pointed at is read beside `start/wrap-up-run.ts`.
     const input = firstArgument('runWrapUp');
 
-    expect(input).toContain('repoRoot,');
+    expect(input).toContain('repoRoot: stateRoot,');
     expect(input).toContain('checkout,');
     expect(input).not.toContain('repoRoot: checkout');
   });
 
   it('keeps the config, the plan, the session record, the preflight, the pause and triage at the project root', () => {
-    expect(firstArgument('loadRunConfig')).toContain('root: repoRoot');
+    // The module config and a `--plan` path are read from the checkout the
+    // walk found; the local config layer, the record, the preflight's
+    // rows, the pause and triage's store sit under the state root.
+    expect(firstArgument('loadRunConfig')).toContain('root: repoRoot, stateRoot');
     expect(firstArgument('resolvePlanPath')).toBe('repoRoot');
-    expect(firstArgument('openRunSession')).toContain('repoRoot,');
+    expect(firstArgument('openRunSession')).toContain('repoRoot: stateRoot,');
     expect(firstArgument('runStartPreflight')).toContain('repoRoot,');
-    expect(firstArgument('holdWhilePaused')).toContain('repoRoot,');
-    expect(firstArgument('createStartTriage')).toContain('repoRoot,');
+    expect(firstArgument('runStartPreflight')).toContain('stateRoot,');
+    expect(firstArgument('holdWhilePaused')).toContain('repoRoot: stateRoot,');
+    expect(firstArgument('createStartTriage')).toContain('repoRoot: stateRoot,');
     for (const name of ['loadRunConfig', 'runStartPreflight', 'holdWhilePaused']) {
       expect(firstArgument(name)).not.toContain('checkout');
     }
@@ -379,7 +384,7 @@ describe('the two directories start.ts points each call at', () => {
     // there, and to its kind check, which runs git and named tests there
     // (`start/triage-kinds.ts`).
     expect(firstArgument('createStartTriage')).not.toContain('repoRoot: checkout');
-    expect(firstArgument('createStartTriage')).toContain('repoRoot, checkout,');
+    expect(firstArgument('createStartTriage')).toContain('repoRoot: stateRoot, checkout,');
     expect(firstArgument('createStartTriage')).toContain('kinds: { checkout,');
     // The session record is written at the project root, and handed the
     // checkout only to record it as the run's `worktree` (`start/session.ts`).
@@ -398,7 +403,7 @@ describe('where start.ts takes the suite steps', () => {
     const input = callTo(EVERY, 'createRunSuiteSteps').args[0] ?? '';
 
     expect(EVERY.filter((call) => call.name === 'createRunSuiteSteps')).toHaveLength(1);
-    for (const field of ['repoRoot,', 'checkout,', 'trackerPath,', 'sessionId: session.id,', 'settings: runConfig.config,', 'planContent,', 'isInterrupted: () => interrupted,']) {
+    for (const field of ['repoRoot: stateRoot,', 'checkout,', 'trackerPath,', 'sessionId: session.id,', 'settings: runConfig.config,', 'planContent,', 'isInterrupted: () => interrupted,']) {
       expect(input).toContain(field);
     }
   });
@@ -419,7 +424,7 @@ describe('where start.ts takes the suite steps', () => {
     // the render with a line about the store (`start/session-guard.ts`).
     expect(EVERY.filter((call) => call.name === 'haltBeforeSession')).toHaveLength(2);
     expect(START).toContain(
-      '      if (haltBeforeSession({ expected, trackerPath, taskInfo })) return;\n      if (!renderProgressForDispatch(repoRoot, planStub, checkout)) return;\n',
+      '      if (haltBeforeSession({ expected, trackerPath, taskInfo })) return;\n      if (!renderProgressForDispatch(stateRoot, planStub, checkout)) return;\n',
     );
   });
 
@@ -442,7 +447,7 @@ describe('where start.ts takes the suite steps', () => {
     const turn = START.indexOf('if (suiteGate === \'repair\') continue;');
     expect(turn).toBeGreaterThan(START.indexOf('const taskInfo = findNextTask(trackerContent, { skipLines: decisions.skipLines(trackerContent) });'));
     expect(START.indexOf('const taskInfo = findNextTask(trackerContent, { skipLines: decisions.skipLines(trackerContent) });')).not.toBe(-1);
-    expect(turn).toBeLessThan(START.indexOf('renderProgressForDispatch(repoRoot'));
+    expect(turn).toBeLessThan(START.indexOf('renderProgressForDispatch(stateRoot'));
     expect(turn).toBeLessThan(START.indexOf('await runWrapUp('));
   });
 
@@ -574,8 +579,8 @@ describe('where start.ts hands a stop to a --continue decision', () => {
     for (const field of ['continueArgs: continueRun,', 'retries,', 'session,', 'isInterrupted: () => interrupted,']) {
       expect(made[0]?.args[0]).toContain(field);
     }
-    expect(made[0]?.args[0]).toContain('seed: continueRun.on\n        ? readPreviousPassOver(repoRoot, runPlace)\n        : [],');
-    expect(made[0]?.args[0]).toContain('previousNeeded: continueRun.directive === null\n        ? null\n        : readPreviousDecisionNeeded(repoRoot, runPlace),');
+    expect(made[0]?.args[0]).toContain('seed: continueRun.on\n        ? readPreviousPassOver(stateRoot, runPlace)\n        : [],');
+    expect(made[0]?.args[0]).toContain('previousNeeded: continueRun.directive === null\n        ? null\n        : readPreviousDecisionNeeded(stateRoot, runPlace),');
     expect(START).toContain('const runPlace = { planPath, planStub, branch, checkout };');
     expect(EVERY.indexOf(callTo(EVERY, 'createRunRetries'))).toBeLessThan(EVERY.indexOf(callTo(EVERY, 'createRunDecisions')));
   });
@@ -679,7 +684,7 @@ describe('the events file start.ts binds around the run', () => {
   const STATEMENTS = sessionStatements(START);
 
   it('binds the run\'s events file under the project root straight after opening the session record', () => {
-    expect(STATEMENTS.next).toBe('bindEventsFile(repoRoot, session.id);');
+    expect(STATEMENTS.next).toBe('bindEventsFile(stateRoot, session.id);');
     expect(importedFrom(START, '@open-tomato/rafa-run')).toEqual(expect.arrayContaining(['bindEventsFile', 'unbindEventsFile']));
   });
 
@@ -688,7 +693,7 @@ describe('the events file start.ts binds around the run', () => {
       'decisionsAtEnd();',
       'staleDocs.atRunEnd();',
       // The test files a suite step read red only in the step, printed as the run's last lines (`start/step-only-report.ts`).
-      'announceRunStepOnly(readRunStepOnly(repoRoot, session.id));',
+      'announceRunStepOnly(readRunStepOnly(stateRoot, session.id));',
       'unbindEventsFile();',
       'session.end();',
     ]);

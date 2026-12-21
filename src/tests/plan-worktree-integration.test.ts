@@ -66,7 +66,7 @@ function git(scratch: ScratchRepo, cwd: string, args: readonly string[]): void {
 
 /** A main checkout holding `spec.md`, one commit, a worktree beside it and one under `.rafa/worktrees`. */
 function plantRepository(): { scratch: ScratchRepo; beside: string; nested: string } {
-  const scratch = plantScratchRepo(tempBase);
+  const scratch = plantScratchRepo(tempBase, { trackedConfig: true });
   writeFileSync(join(scratch.repo, 'spec.md'), SPEC, 'utf8');
   git(scratch, scratch.repo, ['add', 'spec.md']);
   git(scratch, scratch.repo, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init']);
@@ -83,10 +83,10 @@ function plantRepository(): { scratch: ScratchRepo; beside: string; nested: stri
 
 /**
  * Writes a stand-in `claude` into `scratch`'s `bin/` that reads its
- * stdin, writes `PLAN-<stub>.md` under `.rafa/plans` relative to its OWN
- * working directory — the directory the session was spawned in, not a
- * fixed path — and exits 0. A session left in a worktree writes a plan
- * this file can tell apart from one written at the main checkout.
+ * stdin, writes `PLAN-<stub>.md` at the absolute path the prompt names,
+ * as a real session does, and exits 0. The prompt names the plans
+ * directory under the state root, so a plan resolved against the
+ * worktree instead lands where this file can tell it apart.
  */
 function plantPlanningClaude(scratch: ScratchRepo, stub: string): void {
   const claude = join(scratch.bin, 'claude');
@@ -102,9 +102,11 @@ function plantPlanningClaude(scratch: ScratchRepo, stub: string): void {
   ].join('\n');
   writeFileSync(claude, [
     '#!/bin/sh',
-    'while read -r _line; do :; done',
-    'mkdir -p .rafa/plans',
-    `cat > .rafa/plans/PLAN-${stub}.md <<'PLAN_EOF'`,
+    'prompt=$(cat)',
+    `target=$(printf '%s' "$prompt" | grep -o '[^\`[:space:]]*/PLAN-${stub}\\.md' | head -1)`,
+    '[ -n "$target" ] || exit 3',
+    'mkdir -p "$(dirname "$target")"',
+    'cat > "$target" <<\'PLAN_EOF\'',
     plan,
     'PLAN_EOF',
     `echo called >> '${scratch.callLog}'`,

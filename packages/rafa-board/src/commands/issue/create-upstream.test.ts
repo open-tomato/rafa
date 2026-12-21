@@ -104,7 +104,7 @@ function plantProject(config: string): ProjectFound {
   mkdirSync(home, { recursive: true });
   writeFileSync(join(root, '.rafa', 'config.yaml'), config);
   writeFileSync(join(root, 'package.json'), `${JSON.stringify({ name: PACKAGE, version: VERSION })}\n`);
-  return { found: true, root, home, project: scopeAt(root), user: scopeAt(home) };
+  return { found: true, root, stateRoot: root, home, project: scopeAt(root), user: scopeAt(home) };
 }
 
 /** A git on commit `2bdad97` with a clean tree, in no checkout of its own: the project root stands in. */

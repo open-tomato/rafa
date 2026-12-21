@@ -185,7 +185,7 @@ export async function readBoardList(context: RafaContext, seams: BoardListSeams)
   const listing = await readListing(gh);
   const defaultBoard = defaultBoardOnce(config, gh, listing);
 
-  const resolved = await resolvePlace({ root: project.root, listing, defaultBoard });
+  const resolved = await resolvePlace({ root: project.stateRoot, listing, defaultBoard });
   for (const notice of resolved.notices) {
     if (notice.kind === 'lost' || notice.reason !== 'absent') warn(notice.message);
   }

@@ -9,8 +9,8 @@
  * The lessons are read as the wrap-up reads them before its session
  * (`lessonsToPromote` in `start/wrap-up.ts`): the adapter
  * `learning.adapter` names, made from {@link CORE_ADAPTER_REGISTRY} over
- * the project root with the home the dispatcher resolved and
- * `learning.bless.minConfidence`, is asked for its blessed set, and the
+ * the project's state root (`ProjectFound.stateRoot`) with the home the
+ * dispatcher resolved and `learning.bless.minConfidence`, is asked for its blessed set, and the
  * library's `promotable` (`learning/bless.ts`) narrows it at the two
  * `learning.promote.*` keys. So a lesson tasks may not use — flagged,
  * already promoted, or below the bless floor — is never listed, whatever
@@ -138,7 +138,7 @@ export async function promotableLessons(
   });
   const kind = config.learningAdapter;
   const adapter = makeLearningAdapter(seams.registry ?? CORE_ADAPTER_REGISTRY, kind, {
-    repoRoot: project.root,
+    repoRoot: project.stateRoot,
     home: project.home,
     minConfidence: config.learningBlessMinConfidence,
   });

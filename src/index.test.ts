@@ -454,8 +454,9 @@ const REEXPORTS: readonly (readonly [string, unknown, unknown])[] = [
 /**
  * The runtime names the config barrel holds and the root does not
  * publish: core's section, the routing defaults, the item readers and
- * the section registry with its key indexes and its load hook, and the
- * laying of a file's templates under its keys.
+ * the section registry with its key indexes and its load hook, the
+ * laying of a file's templates under its keys, and `projectPath`, which
+ * packages reach through the `core/config` subpath.
  */
 const CONFIG_BARREL_ONLY: readonly string[] = [
   'CORE_SECTION',
@@ -485,6 +486,7 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'moduleSource',
   'optionalPrerequisite',
   'parseConfigDocument',
+  'projectPath',
   'readConfigDocument',
   'registerConfigSections',
   'registeredDefaults',
@@ -535,6 +537,7 @@ const CLI_IMPORTS: ImportList = [
   ['@open-tomato/rafa/core/config/load', ['setModuleConfigKeys']],
   ['@open-tomato/rafa/modules/activate', ['activateModuleAdapters']],
   ['@open-tomato/rafa/modules/load', ['loadInvocationModules']],
+  ['@open-tomato/rafa/project/islands', ['islandWarningsAt']],
   ['./adapter-registry.js', ['registerCoreAdapters']],
   ['./cli/dispatch.js', ['dispatch']],
   ['./cli/help.js', ['renderHelp']],
@@ -588,6 +591,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa-run', ['DEFAULT_PLAN_FILE', 'resolvePlanPath']],
     ['@open-tomato/rafa/commands/plan/plan-files', ['expectAtMostOneArgument', 'readSwitch', 'requireProject', 'resolveProjectConfig']],
     ['@open-tomato/rafa/core/command', ['CommandExit']],
+    ['@open-tomato/rafa/core/config', ['projectPath']],
     ['@open-tomato/rafa/core/git', ['createGitRunner']],
     ['@open-tomato/rafa/core/plan', ['isFile', 'plural']],
   ]],
@@ -597,7 +601,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa-run', ['DEFAULT_PLAN_FILE', 'resolvePlanPath']],
     ['@open-tomato/rafa/commands/plan/plan-files', ['expectAtMostOneArgument', 'readSwitch', 'requireProject']],
     ['@open-tomato/rafa/core/command', ['CommandExit']],
-    ['@open-tomato/rafa/core/config', ['ConfigError']],
+    ['@open-tomato/rafa/core/config', ['ConfigError', 'projectPath']],
     ['@open-tomato/rafa/core/config/load', ['loadConfig']],
     ['@open-tomato/rafa/core/plan', ['isFile', 'plural']],
     ['@open-tomato/rafa/modules/load', ['loadModules', 'moduleSettings']],
@@ -663,11 +667,11 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa-effort', ['collect']],
     ['@open-tomato/rafa/core/output', ['activeOutput']],
     ['../../learning/bug-fix-pass.js', ['runBugFixPass']],
-    ['../wrap.js', ['wrapPhaseZeroCommand']],
+    ['../wrap.js', ['onStateRoot', 'wrapPhaseZeroCommand']],
   ]],
   ['./commands/effort/report.js', [
     ['@open-tomato/rafa-effort', ['report']],
-    ['../wrap.js', ['wrapPhaseZeroCommand']],
+    ['../wrap.js', ['onStateRoot', 'wrapPhaseZeroCommand']],
   ]],
   ['./commands/effort/dashboard.js', [
     ['@open-tomato/rafa-effort', ['formatDashboard', 'parseReportArgs', 'readDashboard']],
@@ -687,6 +691,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa-effort', ['fileStamp']],
     ['@open-tomato/rafa/commands/plan/plan-files', ['expectNoArgument', 'requireProject']],
     ['@open-tomato/rafa/core/command', ['CommandExit']],
+    ['@open-tomato/rafa/core/config', ['projectPath']],
     ['@open-tomato/rafa/store/copy', ['copyEffortStore', 'EffortCopyFailure', 'EffortCopyRefusal']],
     ['@open-tomato/rafa/store/location', ['EFFORT_DIR_VARIABLE']],
     ['@open-tomato/rafa/store/ndjson-files', ['EFFORT_STORE_DIR']],
@@ -1074,7 +1079,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa-pr', ['ghPreflightItems', 'resolvePrProvider']],
     ['@open-tomato/rafa-run', ['DEFAULT_PLAN_FILE', 'announceRiskTotal', 'isFirstDispatch', 'resolvePlanPath']],
     ['@open-tomato/rafa/core/command', ['CommandExit', 'versionLine']],
-    ['@open-tomato/rafa/core/config', ['ConfigError']],
+    ['@open-tomato/rafa/core/config', ['ConfigError', 'projectPath']],
     ['@open-tomato/rafa/core/config/load', ['loadConfig']],
     ['@open-tomato/rafa/core/config/sections', ['messageOf']],
     ['@open-tomato/rafa/core/plan', ['isFile', 'trackerPathFor']],

@@ -20,9 +20,14 @@
  * A {@link PlansDir} carries the two spellings a command needs: `path`,
  * absolute, is the directory read, and `label`, `plan.dir` as the config
  * spells it, is what a path a person reads opens with. {@link plansDirAt}
- * builds one from a project root and a `plan.dir` the caller already
- * holds; the command half's `resolvePlansDir` reads that `plan.dir` off
- * the config first. `rafa plan create` writes `PLAN-<stub>.md` into the
+ * builds one from a project and a `plan.dir` the caller already holds;
+ * the command half's `resolvePlansDir` reads that `plan.dir` off the
+ * config first. Handed the project's two roots, `plansDirAt` places
+ * `plan.dir` as `projectPath` (`../config/scope.ts`) does: a value under
+ * `.rafa/`, the default `.rafa/plans` among them, under the state root,
+ * so a linked worktree that defers its state lists the main checkout's
+ * plans, and any other relative value under the checkout. Handed one
+ * folder, it reads every relative value from that folder. `rafa plan create` writes `PLAN-<stub>.md` into the
  * directory, and the loop keeps its copy of a plan beside it as
  * `PLAN_TRACKER-<stub>.md` (`utils/tracker.ts`) and ticks that copy as
  * tasks finish.
@@ -32,9 +37,12 @@
  * named from one never leaves the directory.
  */
 import type { PlanIssue, PlanTask } from './parse.js';
+import type { ProjectFound } from '../config/scope.js';
 
 import { statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+
+import { projectPath } from '../config/scope.js';
 
 import { isStampableStub } from './plan-stamp.js';
 
@@ -42,13 +50,20 @@ import { isStampableStub } from './plan-stamp.js';
 export interface PlansDir {
   /** `plan.dir` as the config spells it, which is what a path a person reads opens with. */
   readonly label: string;
-  /** The directory read: `label` resolved against the project root, absolute. */
+  /** The directory read: `label` placed under the project, absolute. */
   readonly path: string;
 }
 
-/** Where plans sit for a project `root` and a `planDir`, in both spellings. */
-export function plansDirAt(root: string, planDir: string): PlansDir {
-  return { label: planDir, path: resolve(root, planDir) };
+/**
+ * Where plans sit for `at` and a `planDir`, in both spellings. `at` is
+ * a project's two roots, which place `planDir` as `projectPath` does, or
+ * one folder every relative `planDir` is read from. See the module note.
+ */
+export function plansDirAt(at: string | Pick<ProjectFound, 'root' | 'stateRoot'>, planDir: string): PlansDir {
+  const path = typeof at === 'string'
+    ? resolve(at, planDir)
+    : resolve(projectPath(at, planDir));
+  return { label: planDir, path };
 }
 
 /** A plan's tasks, counted by checkbox. */

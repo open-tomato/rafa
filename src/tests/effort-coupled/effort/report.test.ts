@@ -105,7 +105,10 @@
  * dispatch offering a project skill and a held lesson under a scratch root,
  * and hold `readSkillsReport` to reading the tiers, the lessons and
  * the config under that root, each against a control that reads otherwise
- * once the plant is taken away. The command cases hold `--skills` to the
+ * once the plant is taken away. One case splits the root in two, as a
+ * linked worktree deferring its state does: the store and the lesson
+ * under a state root, the skill under the checkout, against the same
+ * checkout read with no state root, which finds no store. The command cases hold `--skills` to the
  * same report in both output modes, a text run to exactly the formatter's
  * lines, and `--plan=` alone to a refusal naming the flag.
  */
@@ -1368,6 +1371,21 @@ describe('readSkillsReport', () => {
     expect((await readSkillsReport({ repoRoot: root, home: HOME, plans: [SKILLS_PLAN] })).plans).toHaveLength(1);
     expect(await readSkillsReport({ repoRoot: root, home: HOME, plans: ['no-such-plan'] })).toEqual({ plans: [] });
     expect((await readSkillsReport({ repoRoot: root, home: HOME, plans: null })).plans).toHaveLength(1);
+  });
+
+  it('reads the store and the held lesson under the state root and the skill under the root, apart', async () => {
+    const stateRoot = skillsRepo({ skill: false });
+    const checkout = realpathSync(freshRoot());
+    const skill = join(checkout, '.claude', 'skills', 'typescript-patterns', 'SKILL.md');
+    mkdirSync(dirname(skill), { recursive: true });
+    writeFileSync(skill, skillFile('typescript-patterns', ['TS2769']), 'utf8');
+
+    const [arm] = (await readSkillsReport({ repoRoot: checkout, stateRoot, home: HOME })).plans[0]?.resolvers ?? [];
+    const withoutStateRoot = await readSkillsReport({ repoRoot: checkout, home: HOME });
+
+    expect(arm?.skills.map(({ name, signal }) => [name, signal])).toEqual([['typescript-patterns', 'earning']]);
+    expect(arm?.lessons.map(({ id, artifact }) => [id, artifact])).toEqual([['lesson-lint', 'lint / eslint']]);
+    expect(withoutStateRoot).toEqual({ plans: [] });
   });
 
   it('throws the ConfigError of a config the loop cannot run on', async () => {

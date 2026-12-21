@@ -7,7 +7,7 @@
  *    the replica is opened. Without it no `gh` call is made, and the
  *    runner is never asked. A failed read (D18) is kept as its reason, and
  *    every step below runs as without the flag.
- * 1. `ingestEffort` snapshots the effort store under the project root
+ * 1. `ingestEffort` snapshots the effort store under the state root
  *    with `vacuumInto` and fills `task_facts`, `finding_facts`,
  *    `bug_facts`, `change_facts` and `ci_facts`, stamping `local.tasks`,
  *    `local.findings`, `local.bugs`, `local.changes` and `local.ci`. The
@@ -20,7 +20,7 @@
  *    runner. With a GitHub read, a commit whose pull request's head ref
  *    is `stretch/<n>` is a mark too (the third shape). When git gives no
  *    history for the root, both are stamped missing and the build goes on.
- * 3. `ingestBoard` reads the board cache at `<root>/.rafa/cache/board.json`
+ * 3. `ingestBoard` reads the board cache at `<stateRoot>/.rafa/cache/board.json`
  *    once (D14) into `issue_facts` and today's counts by stage into
  *    `board_snapshot`, stamping `local.issues` and `local.board` with the
  *    cache's watermark; the board ingest itself makes no `gh` call. With a
@@ -46,10 +46,17 @@
  *    request's plan, stamping `local.daily` and `local.plans`.
  *
  * Steps 1 to 6 run inside one `writeReplica`, so the replica at
- * `<root>/.rafa/atlas/atlas.sqlite` is replaced whole by one rename, and
- * a failed step leaves the earlier replica as it was.
+ * `<stateRoot>/.rafa/atlas/atlas.sqlite` is replaced whole by one rename,
+ * and a failed step leaves the earlier replica as it was.
  *
- * The options take the project root, its plan folder, the `github`
+ * Two roots, as core's `ProjectFound` holds them: `projectRoot` is the
+ * checkout, where git and `gh` run and the module tree is read, and
+ * `stateRoot` the folder whose `.rafa/` holds the project's state, the
+ * effort store, the board cache, the default plan folder, the snapshot
+ * and the replica. They are one folder unless the caller names both, as
+ * a run from a linked worktree whose state is the main checkout's does.
+ *
+ * The options take the two roots, the plan folder, the `github`
  * switch and the layers of the config's `atlas` section, which the
  * caller reads (`readAtlasLayers`); the targets of `loadAtlasConfig` join
  * them once a source reads them.
@@ -78,14 +85,16 @@ import { deriveBuild } from './derive.js';
 /** The live store file a build reads, so a caller (the demo server) checks for it as the build finds it. */
 export { effortStorePathOf } from '../ingest/snapshot.js';
 
-/** The replica file under the project root. */
+/** The replica file under the state root. */
 export const REPLICA_FILE: string = join('.rafa', 'atlas', 'atlas.sqlite');
 
 /** What one build is handed. */
 export interface BuildOptions {
-  /** The project root: the main checkout, which holds the store and the replica. */
+  /** The checkout: git and `gh` run in it, and its module tree is read. */
   readonly projectRoot: string;
-  /** The plan folder, absolute; defaults to core's default `plan.dir` under the root. */
+  /** The folder whose `.rafa/` holds the store, the board cache and the replica; `projectRoot` when left out. */
+  readonly stateRoot?: string;
+  /** The plan folder, absolute; defaults to core's default `plan.dir` under the state root. */
   readonly planDir?: string;
   /** Read for `RAFA_EFFORT_DIR`; defaults to `process.env`. */
   readonly env?: SnapshotEnvironment;
@@ -113,9 +122,14 @@ export interface BuildSummary {
   readonly sources: readonly SourceStamp[];
 }
 
-/** The replica file under `projectRoot`, whether or not it exists yet. */
-export function replicaPathOf(projectRoot: string): string {
-  return join(projectRoot, REPLICA_FILE);
+/** The replica file under `stateRoot`, whether or not it exists yet. */
+export function replicaPathOf(stateRoot: string): string {
+  return join(stateRoot, REPLICA_FILE);
+}
+
+/** The state root of `options`: its `stateRoot`, or its `projectRoot` when it names none. */
+export function stateRootOfBuild(options: Pick<BuildOptions, 'projectRoot' | 'stateRoot'>): string {
+  return options.stateRoot ?? options.projectRoot;
 }
 
 /** The GitHub read of step 0, or null when `github` is not true: no runner is made or asked then. */
@@ -124,9 +138,10 @@ async function githubReadOf(options: BuildOptions): Promise<GithubRead | null> {
   return readGithub(options.gh ?? createAtlasGhRunner(options.projectRoot));
 }
 
-/** Build the replica under `options.projectRoot`; see the module note for the steps. */
+/** Build the replica under the options' state root; see the module note for the steps. */
 export async function buildAtlas(options: BuildOptions): Promise<BuildSummary> {
-  const replicaPath = replicaPathOf(options.projectRoot);
+  const stateRoot = stateRootOfBuild(options);
+  const replicaPath = replicaPathOf(stateRoot);
   const github = await githubReadOf(options);
   const facts = github?.ok === true
     ? github
@@ -139,7 +154,7 @@ export async function buildAtlas(options: BuildOptions): Promise<BuildSummary> {
       : { now: options.now }),
   }, (build) => {
     const effort = ingestEffort(build, {
-      root: options.projectRoot,
+      root: stateRoot,
       modules: discoverModules(options.projectRoot, DEFAULT_MODULE_GLOBS),
       ...(options.env === undefined
         ? {}
@@ -158,7 +173,7 @@ export async function buildAtlas(options: BuildOptions): Promise<BuildSummary> {
         : { now: options.now }),
     });
     const board = ingestBoard(build, {
-      root: options.projectRoot,
+      root: stateRoot,
       ...(facts === null
         ? {}
         : { github: issueGithubFactsOf(facts) }),
@@ -183,7 +198,7 @@ export async function buildAtlas(options: BuildOptions): Promise<BuildSummary> {
         : { now: options.now }),
     });
     const derived = deriveBuild(build, {
-      planDir: options.planDir ?? join(options.projectRoot, DEFAULT_PLAN_DIR),
+      planDir: options.planDir ?? join(stateRoot, DEFAULT_PLAN_DIR),
       snapshotPath: effort.snapshot.snapshotPath,
       stamps: [...effort.stamps, ...git.stamps, ...board.stamps],
       gitRead: git.read,

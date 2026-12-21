@@ -8,7 +8,7 @@
  *
  * ## The controls
  *
- * Three readings here would pass on a function that answered the same
+ * Four readings here would pass on a function that answered the same
  * thing whatever it was handed, so each is paired:
  *
  *   - **The refused directories.** Four paths answer null. Beside them,
@@ -19,6 +19,12 @@
  *     home that is its base and once with a home that is not, and the
  *     two answers differ. A function ignoring the home would give one
  *     answer to both.
+ *   - **The state base.** A project scope at the checkout of the
+ *     project handed in writes under that project's state root. Beside
+ *     it, a skills directory under another base, the same checkout with
+ *     no project handed in, and the checkout read as the user scope each
+ *     write under their own base, so a function that always answered
+ *     the state root, or never did, would be red.
  *   - **The `learned/` origin rule.** The user-scope case plants three
  *     files and takes two. Beside it, the project-scope case plants the
  *     same three and takes all three, so a selection that read no
@@ -120,6 +126,33 @@ describe('which directory the pass may run over', () => {
 
     expect(resolveDemotionScope(skillsOf(base), base)?.scope).toBe('user');
     expect(resolveDemotionScope(skillsOf(base), elsewhere)?.scope).toBe('project');
+  });
+
+  it('writes a project scope at the handed checkout under its state root, and every other scope under its base', () => {
+    const checkout = plant({ '.claude/skills/': '' });
+    const mainCheckout = plant({ '.rafa/': '' });
+    const other = plant({ '.claude/skills/': '' });
+    const elsewhere = join(tempBase, 'a-home-that-is-not-these-bases');
+    const project = { root: checkout, stateRoot: mainCheckout };
+
+    const deferred = resolveDemotionScope(skillsOf(checkout), elsewhere, project);
+    const notTheCheckout = resolveDemotionScope(skillsOf(other), elsewhere, project);
+    const noProject = resolveDemotionScope(skillsOf(checkout), elsewhere);
+    const user = resolveDemotionScope(skillsOf(checkout), checkout, project);
+
+    expect(deferred).toMatchObject({
+      scope: 'project',
+      dir: skillsOf(checkout),
+      base: checkout,
+      stateBase: mainCheckout,
+      demotedDir: join(mainCheckout, DEMOTED_PATH),
+      instinctsDir: join(mainCheckout, INSTINCTS_PATH),
+      reportPath: join(mainCheckout, DEMOTED_PATH, REPORT_FILE),
+    });
+    expect(notTheCheckout?.instinctsDir).toBe(join(other, INSTINCTS_PATH));
+    expect(noProject?.instinctsDir).toBe(join(checkout, INSTINCTS_PATH));
+    expect(user?.scope).toBe('user');
+    expect(user?.instinctsDir).toBe(join(checkout, INSTINCTS_PATH));
   });
 
   it('refuses a directory that is no <base>/.claude/skills, and resolves one that is', () => {

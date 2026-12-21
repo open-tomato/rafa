@@ -26,12 +26,12 @@ import { existsSync } from 'node:fs';
 
 import { createAtlasHandler, toFetchHandler } from '@open-tomato/atlas-transport/server';
 
-import { buildAtlas, replicaPathOf } from '../build/index.js';
+import { buildAtlas, replicaPathOf, stateRootOfBuild } from '../build/index.js';
 import { loadAtlasConfig, withAtlasTargets } from '../config.js';
 import { openAtlasRegistry } from '../registry.js';
 
 import { runBuild } from './build.js';
-import { buildOptionsOf, execLine, GITHUB_FLAG, projectRootOf, refusing, SUBJECT, wholeFlag } from './shared.js';
+import { buildOptionsOf, execLine, GITHUB_FLAG, refusing, stateRootOf, SUBJECT, wholeFlag } from './shared.js';
 
 /** The port `serve` listens on unless `--port` names another; 0 picks a free one. */
 export const DEFAULT_SERVE_PORT = 4317;
@@ -81,10 +81,11 @@ export async function startAtlasServer(options: ServeOptions): Promise<AtlasServ
   const { context } = options;
   const buildOptions = buildOptionsOf(context, options.gh);
   const { projectRoot } = buildOptions;
-  const config = await loadAtlasConfig(projectRoot);
-  const built = !existsSync(replicaPathOf(projectRoot));
+  const stateRoot = stateRootOfBuild(buildOptions);
+  const config = await loadAtlasConfig(stateRoot);
+  const built = !existsSync(replicaPathOf(stateRoot));
   if (built) await runBuild(context, options.gh);
-  const registry = await openAtlasRegistry({ projectRoot });
+  const registry = await openAtlasRegistry({ projectRoot, stateRoot });
   const handler = createAtlasHandler(servedRegistry(registry, config), {
     onError: (error) => {
       context.output.error(`atlas: ${error instanceof Error
@@ -175,7 +176,7 @@ export const serveCommand: RafaCommand = {
     if (port > MAX_PORT) throw new Error(`--port is ${port}, expected a port from 0 to ${MAX_PORT}`);
     const rebuildEveryMinutes = wholeFlag(context, 'rebuild-every', 0, 0);
     const atlas = await startAtlasServer({ context, port, rebuildEveryMinutes });
-    context.output.info(`atlas: API at ${atlas.apiUrl} over ${replicaPathOf(projectRootOf(context))}${atlas.built
+    context.output.info(`atlas: API at ${atlas.apiUrl} over ${replicaPathOf(stateRootOf(context))}${atlas.built
       ? ', built on this start'
       : ''}`);
     await untilAborted(context.signal);

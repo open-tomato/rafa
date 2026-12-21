@@ -96,8 +96,14 @@ export interface BoardStatus {
 export interface BoardStatusOptions {
   /** Runs every `gh` command, in the repository the board belongs to. */
   readonly gh: GhRunner;
-  /** The project root: where the template and the config are read. */
+  /** The project root: where the template is read. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/config.yaml` the `roadmap:` setting is read
+   * from, a found project's `stateRoot`: the main checkout's folder for a
+   * linked worktree that defers its state to it. `root` when left out.
+   */
+  readonly stateRoot?: string;
 }
 
 /** The `Roadmap issue` row, under the name `./setup.ts` gives its part. */
@@ -230,7 +236,7 @@ export async function readBoardStatus(options: BoardStatusOptions): Promise<Boar
   const { gh, root } = options;
   const labels = await readLabelRows(gh);
   const template = readTemplateRow(root);
-  const roadmap = await readRoadmapRows(gh, root);
+  const roadmap = await readRoadmapRows(gh, options.stateRoot ?? root);
 
   return Object.freeze({
     rows: Object.freeze([...labels, template, ...roadmap.rows]),

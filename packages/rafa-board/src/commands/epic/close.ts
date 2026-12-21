@@ -223,7 +223,7 @@ export interface EpicCloseSeams extends EpicProjectSeams {
   readonly spawn?: CapturingSpawner;
   /** Picks each session's id. `randomUUID` when left out. */
   readonly sessionId?: () => string;
-  /** Opens the effort store the cost is read from. `selectEffortStore` when left out. */
+  /** Opens the effort store the cost is read from, handed the project's state root. `selectEffortStore` when left out. */
   readonly openStore?: (root: string, config: RafaConfig) => EffortStore;
   /** Resolves the public tracker a failed check is filed on. `resolveTracker` when left out. */
   readonly resolve?: (options: ResolveTrackerOptions) => Promise<TrackerResolution>;
@@ -402,7 +402,10 @@ export async function planVerification(input: PlanningInput): Promise<VerifyPlan
 /** Everything a run writes through, and the seams it runs with, resolved. */
 interface CloseRun {
   readonly context: RafaContext;
+  /** The checkout: `gh`, git and the Claude sessions run in it. */
   readonly root: string;
+  /** The project's state root: the effort store, the `local` tracker and the triage file sit under its `.rafa/`. */
+  readonly stateRoot: string;
   readonly home: string;
   readonly config: RafaConfig;
   readonly seams: EpicCloseSeams;
@@ -485,7 +488,7 @@ async function closeWithComment(run: CloseRun, epic: number, passed: readonly Ch
 /** Reads and prints the cost beside the estimate; a store that cannot be read is a warning. */
 function printCost(run: CloseRun, target: EpicToClose): EpicCost | null {
   try {
-    const store = (run.seams.openStore ?? selectEffortStore)(run.root, run.config);
+    const store = (run.seams.openStore ?? selectEffortStore)(run.stateRoot, run.config);
     const cost = readEpicCost(store, target.members.map((member) => member.number));
     for (const line of renderEpicCost(cost, target.body.estimate)) say(run, line);
     return cost;
@@ -503,6 +506,7 @@ export async function closeEpic(context: RafaContext, seams: EpicCloseSeams): Pr
   const run: CloseRun = {
     context,
     root: project.root,
+    stateRoot: project.stateRoot,
     home: project.home,
     config,
     seams,
