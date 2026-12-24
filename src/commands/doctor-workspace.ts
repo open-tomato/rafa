@@ -49,16 +49,17 @@
  * past such a folder.
  */
 import type { RafaContext } from '@open-tomato/rafa/core/command';
-import type { WorkspaceStray } from '@open-tomato/rafa-release/release/workspace-packages';
+import type { WorkspaceStray } from '@open-tomato/rafa-release';
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import {
   workspaceManifestPaths,
   workspaceStrayFolders,
-} from '@open-tomato/rafa-release/release/workspace-packages';
+} from '@open-tomato/rafa-release';
+
+import { messageOf } from '@open-tomato/rafa/core/config/sections';
 
 /** The file name of the root manifest and of each member's. */
 const MANIFEST = 'package.json';
