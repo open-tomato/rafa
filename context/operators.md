@@ -130,6 +130,19 @@ judged as `rafa bug recheck` judges it, with no comment posted. A collect
 that does not end 0 prints the `Effort:` line as not read. It decides
 nothing; the pit stop does.
 
+Every line of `stretch item` runs from the main checkout: `pr.base` as
+`stretch start` set it, the stretch folder, its item logs and
+`items.ndjson` live there alone, and a loop's linked worktree tracks its own
+config. In a linked worktree, as a loop's, `--resume`, `--wait` and
+`--dry-run` alike are refused with exit code 1 before any config is read,
+nothing run. The refusal names the main checkout and the line to run there,
+`cd <main checkout> && rafa stretch item <issue>` with the line's own flags
+after it (`refuseLinkedWorktree`, `src/commands/stretch/item-resume.ts`). A
+checkout is a linked worktree when git's `--git-dir` and `--git-common-dir`
+differ, and its main checkout is the common dir's parent; when that parent
+holds no `.rafa/stretch/` folder, the refusal says the main checkout could
+not be found.
+
 The two bounds of the checks wait are both measured from the wait's own
 start. The first, `stretch.checksWait` or `--checks-wait`, holds while no
 check has started: a check has started once one reads `IN_PROGRESS` or has

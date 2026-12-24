@@ -3459,7 +3459,7 @@ the same process (#863).
   each subject that is left. Its subject's help and its actions' help are
   refused as `unknown_subject`, as in "Routing". The snapshots render
   `CORE_REGISTRY` with every feature on, so no `features.<name>` switch
-  moves one of the ten files.
+  moves one of the eleven files.
 - **Prose wraps at 80 columns.** An example's command is never wrapped.
 - **The snapshots** under `src/cli/testdata/help/` are written by
   `src/cli/help.test.ts` only when `RAFA_UPDATE_HELP_SNAPSHOTS=1` is set.
@@ -3468,14 +3468,15 @@ the same process (#863).
   default reads, runs
   `RAFA_UPDATE_HELP_SNAPSHOTS=1 bun test src/cli/help.test.ts`, reads the
   diff, and keeps this page true.
-- **The frozen set is ten files** — `rafa.txt`, `rafa-loop.txt`,
+- **The frozen set is eleven files** — `rafa.txt`, `rafa-loop.txt`,
   `rafa-loop-start.txt`, `rafa-loop-wait.txt`, `rafa-next.txt`,
   `rafa-issue-ready.txt`, `rafa-issue-edit.txt`, `rafa-release-tag.txt`,
-  `rafa-issue-unblock.txt` and `rafa-stretch-base.txt`, the list `SNAPSHOTS` in
+  `rafa-issue-unblock.txt`, `rafa-stretch-base.txt` and
+  `rafa-stretch-item.txt`, the list `SNAPSHOTS` in
   `src/cli/help.test.ts` spells — and none of them renders another
   command's flag list. A flag added to `init`, to `plan create` or to a
   `pr` action shows only in that command's own `--help`, which is not
-  snapshotted, so the updater legitimately writes all ten back
+  snapshotted, so the updater legitimately writes all eleven back
   BYTE-IDENTICAL. That is the expected reading and not a writer that
   never fired; the control that tells them apart is dirtying one snapshot
   with an extra line and re-running the updater, which returns the file
@@ -3483,7 +3484,7 @@ the same process (#863).
   snapshot byte-identical after the updater, and a dirtied `rafa.txt`
   returned to its sha (measured on 2026-10-13).
 - **A new SUBJECT moves `rafa.txt` alone.** The root roster is the only
-  one of the ten that lists subjects; the other nine render a single
+  one of the eleven that lists subjects; the other ten render a single
   command or subtree and are untouched. Read which files actually differ
   off `git status`, never off the assumption that they all move
   together — registering a subject or a top-level command reddens

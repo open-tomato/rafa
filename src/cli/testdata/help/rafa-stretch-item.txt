@@ -1,0 +1,96 @@
+rafa stretch item — plan one issue of a stretch and start its loop, logging into
+  the stretch folder
+
+Usage:
+  rafa stretch item <issue> [--wait] [--resume] [--refresh]
+    [--checks-wait=<string>] [--dry-run]
+
+Description:
+  Takes the integration branch from `pr.base`, refusing one that names no
+  `stretch/<n>` branch, then runs `rafa plan create --issue=<issue>` on this
+  terminal, keeping a plan of the issue already in `plan.dir` instead, with
+  `--refresh` passed on to it when the line gives it, and starts `rafa loop
+  start --plan=<plan> --as-worktree --no-ci-wait` detached with
+  `RAFA_OUTPUT=events`, its output appended to
+  `.rafa/stretch/<n>/loop-<issue>.log`. Before the loop, `--dry-run` lists the
+  `[start]` items of the plan's `PREREQUISITES-<stub>.md` with their probes, and
+  `--wait` runs a failing one only when it is a `rafa effort copy` into
+  `.rafa/scratch/`, refusing any other. It waits for the loop's session record
+  and prints its id. With `--wait` it then runs `rafa loop wait
+  --session-id=<id>`; once the loop has opened a pull request it refuses one
+  whose base is not a `stretch/*` branch, waits for GitHub to compute its
+  mergeability and for its checks to pass, runs `rafa pr merge <pr> --yes`,
+  waits for the run on the merge commit to end, appends the item to
+  `.rafa/stretch/<n>/items.ndjson`, runs `rafa effort collect` and prints the
+  pit-stop readings: CI on the integration branch, the open bugs, the bugs filed
+  since the last item, the item's effort against the effort store's baseline, a
+  recheck of each bug filed since, judged as `rafa bug recheck` judges it, the
+  review notes (the `Design note for review` and `Out of lane` bullets of the
+  plan's tracker) and the lane check (the merged pull request's changed files
+  that the spec's `## Lane` does not name), which decide nothing.
+  `--output=json` adds one `stretch-item-closed` event carrying every reading. A
+  loop that opened no pull request has its reason printed, merges nothing and
+  exits with `loop wait`'s code. With `--resume` instead of `--wait` it starts
+  no planning session and no loop: it finishes an item whose loop has ended from
+  the last `rafa· pr #<n> opened` line of its log, skipping the merge of a pull
+  request merged already, and refuses an issue the ledger holds; `--refresh` is
+  refused beside it. The wait for the checks runs for up to `stretch.checksWait`
+  (20m when no config names it), or `--checks-wait` over it, while no check has
+  started, then goes on while any runs, up to `stretch.checksCeiling` (90m when
+  no config names it, and never shorter than the first bound); a wait that
+  reaches either bound names what set it. `--dry-run` prints every step in order
+  and runs none. Every line runs from the main checkout: in a linked worktree,
+  as a loop's, `--resume`, `--wait` and `--dry-run` alike are refused before any
+  config is read, naming the main checkout and the line to run there. Exit code
+  1 for a refusal, 2 for a step that failed, and the code of `plan create`,
+  `loop wait` or `pr merge` when it fails.
+
+Spends:
+  🪙 unless --dry-run: one planning session and the loop it starts
+
+Arguments:
+  issue   string, required
+      The number of the `type:spec` issue to plan and run.
+
+Flags:
+  --wait          boolean
+      Wait on the loop through `rafa loop wait`, then wait for its pull
+      request's checks, merge it into the integration branch, wait for CI and
+      print the pit-stop readings.
+  --resume        boolean
+      Finish an item whose loop has ended: read its pull request from the item's
+      log, merge it unless it is merged already, wait for CI, append the ledger
+      line and print the pit-stop readings. Refused beside `--wait`.
+  --refresh       boolean
+      Pass `--refresh` on to `rafa plan create --issue=<issue>`, so a saved copy
+      of an issue amended since it was taken is rebuilt. A plan of the issue
+      already in `plan.dir` runs no plan create. Refused beside `--resume`.
+  --checks-wait   string
+      How long the merge waits for the pull request's first check to start, such
+      as 90s, 40m or 1h, under `--wait` or `--resume`. Overrides
+      `stretch.checksWait`, which is 20m when no config names it. A started
+      check is waited on up to `stretch.checksCeiling` (90m), or this bound when
+      it is longer.
+  --dry-run       boolean
+      Print every step in order, and run none of them.
+
+Examples:
+  rafa stretch item 812 --dry-run
+      Prints the plan create line and the detached loop line.
+  rafa stretch item 812 --wait
+      Plans #812, starts its loop, waits on it and on its pull request's checks,
+      and merges it.
+  rafa stretch item 812 --wait --refresh
+      Plans #812 with `plan create --refresh`, rebuilding a copy of an amended
+      issue.
+  rafa stretch item 812 --resume
+      Finishes #812 once its loop has ended, from the pull request its log
+      names.
+  rafa stretch item 812 --resume --checks-wait=40m
+      Finishes #812, waiting up to 40 minutes for its first check to start.
+
+Outputs:
+  text, json
+
+See also:
+  rafa stretch start, rafa stretch base, rafa stretch end

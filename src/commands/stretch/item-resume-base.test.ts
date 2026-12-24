@@ -172,9 +172,22 @@ function seams(): StretchItemSeams {
 }
 
 async function resume(planted: Planted, ...flags: readonly string[]): Promise<CapturedRun> {
+  return resumeIn(planted.project, ...flags);
+}
+
+/** Runs `rafa stretch item 812 --resume` with `flags` in `project`, whose cwd is the checkout or a worktree of it. */
+async function resumeIn(project: PlantedProject, ...flags: readonly string[]): Promise<CapturedRun> {
   const command = createStretchItemCommand(seams());
   const subject = { name: 'stretch', summary: 'stretches' };
-  return dispatchInProject(['stretch', 'item', '812', '--resume', ...flags], [subject], [command], planted.project, { PATH: '/fake/bin' });
+  return dispatchInProject(['stretch', 'item', '812', '--resume', ...flags], [subject], [command], project, { PATH: '/fake/bin' });
+}
+
+/** Adds the loop's linked worktree under the checkout, whose tracked config names `integration` as `pr.base`. */
+function plantLinkedWorktree(planted: Planted): PlantedProject {
+  const worktree = join(planted.project.root, '.rafa', 'worktrees', 'loop');
+  step(planted.project.root, AFTER_START, 'worktree', 'add', '--quiet', '-b', 'loop', worktree);
+  plantProjectConfig(worktree, 'version: 1\npr:\n  base: integration\n');
+  return { root: worktree, home: planted.project.home };
 }
 
 /** Every file of `root` outside `.git`, by its path from `root`, with its text. */
@@ -241,5 +254,31 @@ describe('rafa stretch item --resume, a default branch moved with a conflict (#1
       },
     });
     expectCheckoutUnchanged(planted.project.root, before);
+  });
+});
+
+describe('rafa stretch item --resume beside the loop\'s linked worktree (#1772)', () => {
+  it('refuses from the worktree with the main-checkout refusal, never the pr.base one', async () => {
+    const planted = plant();
+    const worktree = plantLinkedWorktree(planted);
+
+    const outcome = await resumeIn(worktree);
+
+    expectExit(outcome, 1);
+    expect(outcome.stderr).toContain(`${worktree.root} is a linked worktree`);
+    expect(outcome.stderr).toContain(`cd ${planted.project.root} && rafa stretch item 812 --resume`);
+    expect(outcome.stderr).not.toContain('pr.base is "integration"');
+    expect(outcome.stdout).toBe('');
+  });
+
+  it('reaches the resume steps unchanged from the main checkout', async () => {
+    const planted = plant();
+    plantLinkedWorktree(planted);
+
+    const outcome = await resume(planted);
+
+    expectExit(outcome, 0);
+    expect(outcome.stdout.trimEnd().split('\n')
+      .at(-1)).toBe(`Base: integration at ${planted.moved.slice(0, 7)}, 1 commit since the stretch started; conflicts in shared.txt.`);
   });
 });
