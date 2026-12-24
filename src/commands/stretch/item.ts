@@ -22,6 +22,8 @@
  *     there is no line to pass it to;
  *   - `--checks-wait` with no value, or with one that is no wait
  *     duration ({@link readChecksWait}, `./item-checks.ts`);
+ *   - a linked worktree, before any config is read (`refuseLinkedWorktree`,
+ *     `./item-resume.ts`), naming the main checkout and the line to run there;
  *   - a config `loadConfig` refuses, a `stretch.checksWait` that is no
  *     wait duration among it;
  *   - a `pr.base` that names no `stretch/<n>` branch, the default branch
@@ -123,8 +125,8 @@
  * own code when it ends non-zero, and under `--wait` the codes
  * `./item-merge.ts` names.
  *
- * Every process goes through {@link StretchItemSeams}, so no test runs
- * `rafa`, a planning session or a loop.
+ * Every process but the worktree read's git goes through
+ * {@link StretchItemSeams}, so no test runs `rafa`, a planning session or a loop.
  */
 import type { ChecksBound } from './item-checks.js';
 import type { ItemMergeSeams, ItemRecheckConfig } from './item-merge.js';
@@ -161,7 +163,7 @@ import { STRETCH_RULES_ENV } from '../plan/stretch-rules.js';
 
 import { CHECKS_WAIT_FLAG, checksBoundOf, checksCeilingOf, readChecksWait } from './item-checks.js';
 import { afterLoopWait, mergeDryRunLines } from './item-merge.js';
-import { resumeDryRunLines, resumeItem } from './item-resume.js';
+import { refuseLinkedWorktree, resumeDryRunLines, resumeItem } from './item-resume.js';
 import { startSteps } from './item-start-steps.js';
 import { PR_BASE_KEY, STRETCH_BRANCH_PREFIX } from './start.js';
 
@@ -586,6 +588,8 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
   const line = readItemLine(context);
   const project = requireProject(context, COMMAND_NAME);
   const { root } = project;
+  const names = ['wait', 'resume', REFRESH_FLAG, CHECKS_WAIT_FLAG, 'dry-run'];
+  refuseLinkedWorktree(createGitRunner(root), { root, issue: line.issue, flags: context.flags, names });
   const warn = (text: string): void => context.output.warn(text);
   const config = await resolveProjectConfig(project, COMMAND_NAME, warn);
   const n = requireStretchBase(config.prBase);
