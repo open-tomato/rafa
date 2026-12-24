@@ -367,7 +367,7 @@ function loopLineText(rafa: readonly string[], plan: string | null, placeholder:
 }
 
 /** The environment a child runs with: the line's own, every unset name left out, and `extra` over it. */
-function childEnv(context: RafaContext, extra: Readonly<Record<string, string>> = {}): Record<string, string> {
+export function childEnv(context: RafaContext, extra: Readonly<Record<string, string>> = {}): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(context.env)) {
     if (value !== undefined) env[name] = value;
@@ -647,7 +647,7 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
 }
 
 /** Runs `argv` on this terminal; null when it could not start. */
-async function spawnOnTerminal(argv: readonly string[], cwd: string, env: Readonly<Record<string, string>>): Promise<number | null> {
+export async function spawnOnTerminal(argv: readonly string[], cwd: string, env: Readonly<Record<string, string>>): Promise<number | null> {
   try {
     const child = Bun.spawn([...argv], { cwd, env: { ...env }, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
     return await child.exited;
