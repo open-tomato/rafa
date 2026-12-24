@@ -8,7 +8,9 @@
  * or `{ "packages": [...] }`. A glob opening with `!` excludes what it
  * matches. Matching is {@link workspaceManifestPaths}, which is pure:
  * the two readers differ only in where the candidate paths and the
- * manifest texts come from.
+ * manifest texts come from. {@link workspaceStrayFolders} is its pure
+ * twin for folders: the ones a glob matches that hold no member
+ * manifest, which `rafa doctor` names.
  *
  * - {@link readWorkspacePackages} reads the disk: `Bun.Glob#scanSync`
  *   per glob for the candidates, `readFileSync` for each manifest.
@@ -43,6 +45,9 @@ const MANIFEST = 'package.json';
 
 /** The `/package.json` suffix a member manifest path ends with. */
 const MANIFEST_SUFFIX = `/${MANIFEST}`;
+
+/** The folder name no workspace folder is read below. */
+const NODE_MODULES = 'node_modules';
 
 /** One workspace member, as its manifest declares it. */
 export interface WorkspacePackage {
@@ -86,6 +91,60 @@ export function workspaceManifestPaths(globs: unknown, candidates: readonly stri
   const matches = candidates.filter((path) => included.some((glob) => glob.match(path))
     && !excluded.some((glob) => glob.match(path)));
   return [...new Set(matches)].sort();
+}
+
+/** A folder a `workspaces` glob matches that holds no member manifest. */
+export interface WorkspaceStray {
+  /** The folder relative to the root, `/` between segments (`packages/eslint-config`). */
+  readonly dir: string;
+  /** The first glob, as `workspaces` spells it, that matched the folder. */
+  readonly glob: string;
+}
+
+/**
+ * The stray folders among `folders`: each one some `workspaces` glob
+ * includes and no glob excludes, whose `package.json` is not among
+ * `manifests`. Bun installs past such a folder, but a leftover one
+ * fails every reader that expects a member there.
+ *
+ * Pure, like {@link workspaceManifestPaths}, and matched by the same
+ * normalised globs: a `!` glob removes a folder exactly as it removes
+ * a manifest, and a glob with no wildcard (`addons/rafa-d2c`) matches
+ * its folder only when the caller found that folder. A folder with a
+ * `node_modules` segment is never a candidate, whatever glob names it.
+ *
+ * @param globs - The root manifest's `workspaces` value, in either form
+ *   {@link workspaceManifestPaths} reads.
+ * @param folders - Candidate directories relative to the root, `/`
+ *   between segments, found one directory level per glob segment.
+ * @param manifests - The member manifest paths, `<dir>/package.json`.
+ * @returns Each stray with the first glob that matched it, sorted by
+ *   `dir` and without repeats.
+ */
+export function workspaceStrayFolders(
+  globs: unknown,
+  folders: readonly string[],
+  manifests: readonly string[],
+): WorkspaceStray[] {
+  const patterns = globsOf(globs);
+  const included = patterns.filter((glob) => !glob.startsWith('!'))
+    .map((glob) => ({ glob, matcher: new Bun.Glob(workspaceDir(glob)) }));
+  const excluded = patterns.filter((glob) => glob.startsWith('!'))
+    .map((glob) => new Bun.Glob(workspaceDir(glob.slice(1))));
+  const members = new Set(manifests);
+  const strays = new Map<string, WorkspaceStray>();
+  for (const dir of folders) {
+    if (strays.has(dir) || dir.split('/').includes(NODE_MODULES)) continue;
+    if (members.has(`${dir}${MANIFEST_SUFFIX}`)) continue;
+    if (excluded.some((matcher) => matcher.match(dir))) continue;
+    const first = included.find(({ matcher }) => matcher.match(dir));
+    if (first !== undefined) strays.set(dir, { dir, glob: first.glob });
+  }
+  return [...strays.values()].sort((left, right) => (left.dir < right.dir
+    ? -1
+    : left.dir > right.dir
+      ? 1
+      : 0));
 }
 
 /**
@@ -178,9 +237,13 @@ function globsOf(workspaces: unknown): string[] {
 
 /** The glob a workspace glob names a member's manifest by. */
 function manifestGlob(glob: string): Bun.Glob {
-  const dir = glob.trim().replace(/^(?:\.\/)+/, '')
+  return new Bun.Glob(`${workspaceDir(glob)}${MANIFEST_SUFFIX}`);
+}
+
+/** A workspace glob with its leading `./` and trailing `/` dropped: the folder glob both matchers build on. */
+function workspaceDir(glob: string): string {
+  return glob.trim().replace(/^(?:\.\/)+/, '')
     .replace(/\/+$/, '');
-  return new Bun.Glob(`${dir}${MANIFEST_SUFFIX}`);
 }
 
 /** True for a `package.json` path below the root; the root's own manifest is never a member. */
