@@ -591,6 +591,26 @@ describe('rafa epic close, dispatched', () => {
     expect(closesOf(outcome.ghCalls)).toEqual([]);
   });
 
+  it('names the project\'s pr.base in the bug and the stale-docs line of a failed check', async () => {
+    const script: Script = {
+      plan: planOutput({ 1: { check: 'Read the triage page' }, 2: { check: 'Compare the module with the page' } }),
+      checks: {
+        'Read the triage page': { exitCode: 0, stdout: verdictOutput('fail', 'it names three channels') },
+        'Compare the module with the page': { exitCode: 0, stdout: verdictOutput('fail', 'they disagree') },
+      },
+    };
+
+    const outcome = await run(['46'], { script, project: plantCase(`${LOCAL_CONFIG}pr:\n  base: integration\n`) });
+
+    expect(outcome.exitCode).toBe(EPIC_CLOSE_REFUSAL_EXIT);
+    expect(outcome.trackerBodies).toHaveLength(2);
+    expect(outcome.trackerBodies[0]).toContain('Epic #46 acceptance criterion 1 fails against integration: ');
+    expect(outcome.trackerBodies[1]).toContain('Epic #46 acceptance criterion 2 fails against integration: ');
+    expect(readStaleDocsForPlan(outcome.project.root, null).map((row) => row.what)).toEqual([
+      `Epic #46 acceptance criterion 1 fails against integration: ${PAGE_CRITERION}`,
+    ]);
+  });
+
   it('adds a repeated page-only failure to the same issue once, filing no bug', async () => {
     const script: Script = {
       plan: planOutput({ 1: { check: 'Read the triage page' }, 2: { check: 'Compare the module with the page' } }),

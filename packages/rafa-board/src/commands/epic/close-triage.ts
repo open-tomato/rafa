@@ -37,7 +37,8 @@
  * `packages/rafa/src/ports/unresolved-tracker.ts`
  * standing in for a chain that landed nowhere, so each bug then fails
  * with its refusal). Its
- * `what` names the epic and the criterion, and its `artifact` is
+ * `what` names the epic, the criterion and the branch it was checked
+ * against ({@link CheckedAgainst}), and its `artifact` is
  * {@link failedCheckArtifact}: the epic and the criterion's text on one
  * line, which is what stays the same when the close is run again. The
  * recurrence key is that artifact, stripped of its numbers as
@@ -169,8 +170,16 @@ export function failedCheckArtifact(epic: number, criterion: EpicCriterion): str
   return `epic ${ref(epic)} acceptance criterion: ${oneLine(criterion.text)}`;
 }
 
+/** What the failed checks ran against. */
+export interface CheckedAgainst {
+  /** The branch, as `pr.base` names it: the filed `what` names it. */
+  readonly base: string;
+  /** The commit `origin/<base>` resolved to: the evidence names it. */
+  readonly commit: string;
+}
+
 /** The report one failed check is filed through `triageReport` as; see the module note. */
-export function failedCheckReport(epic: number, failure: CheckAnswered, commit: string): TaskReport {
+export function failedCheckReport(epic: number, failure: CheckAnswered, against: CheckedAgainst): TaskReport {
   const { criterion } = failure.check;
   const feedback = [
     `Epic ${ref(epic)} was being closed through the closing gate, and this acceptance criterion's check failed.`,
@@ -181,7 +190,7 @@ export function failedCheckReport(epic: number, failure: CheckAnswered, commit: 
     'Check:',
     failure.check.check,
     '',
-    `Evidence, against commit ${commit}:`,
+    `Evidence, against commit ${against.commit}:`,
     failure.evidence,
   ].join('\n');
   return Object.freeze({
@@ -191,7 +200,7 @@ export function failedCheckReport(epic: number, failure: CheckAnswered, commit: 
     skillsUsed: [],
     blockers: [],
     outOfScopeBugs: [Object.freeze({
-      what: `Epic ${ref(epic)} acceptance criterion ${String(criterion.number)} fails against main: ${oneLine(criterion.text)}`,
+      what: `Epic ${ref(epic)} acceptance criterion ${String(criterion.number)} fails against ${against.base}: ${oneLine(criterion.text)}`,
       artifact: failedCheckArtifact(epic, criterion),
       security: false,
       kind: 'bug',
@@ -294,7 +303,7 @@ async function addToProject(run: FilingRun, add: AddIssueOptions, criterion: Epi
 }
 
 /** Files each failed check through `triageReport`, the public tracker resolved once; see the module note. */
-export async function fileFailures(run: FilingRun, epic: number, failures: readonly CheckAnswered[], commit: string): Promise<void> {
+export async function fileFailures(run: FilingRun, epic: number, failures: readonly CheckAnswered[], against: CheckedAgainst): Promise<void> {
   const secrets: readonly NamedSecret[] = namedSecrets(run.config, run.context.env);
   let tracker: Tracker;
   try {
@@ -312,7 +321,7 @@ export async function fileFailures(run: FilingRun, epic: number, failures: reado
   const add = addOptionsOf(run);
   let version: string | null = null;
   const docs = {
-    repoRoot: run.root, epic, tracker, seams: run.seams.findings,
+    repoRoot: run.root, epic, base: against.base, tracker, seams: run.seams.findings,
     redact: (text: string): string => local(redactSecrets(text, secrets)),
     version: (): string => version ??= (run.seams.staleDocsVersion ?? (() => activeServices().readStaleDocsVersion({ repoRoot: run.root, checkout: run.root, config: run.config })))(),
   };
@@ -329,7 +338,7 @@ export async function fileFailures(run: FilingRun, epic: number, failures: reado
         lineNum: 0,
         dispatch: { sessionId: failure.sessionId, planStub: null, taskLine: `rafa epic close ${String(epic)}` },
         outcome: 'failed',
-        report: failedCheckReport(epic, failure, commit),
+        report: failedCheckReport(epic, failure, against),
         tracker,
         privateTracker: run.seams.privateTracker,
         secrets,

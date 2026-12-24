@@ -458,7 +458,7 @@ async function weighResults(run: CloseRun, epic: number, ran: VerifyRunRan): Pro
       : ran.removal.said;
     warn(run, `The verification worktree was not removed: ${said}; remove it with ${ran.removal.command}`);
   }
-  if (failed.length > 0) await fileFailures(run, epic, failed, ran.commit);
+  if (failed.length > 0) await fileFailures(run, epic, failed, { base: checkedBase(run.config), commit: ran.commit });
   if (failed.length === 0 && unanswered.length === 0) return answered;
 
   const parts = [

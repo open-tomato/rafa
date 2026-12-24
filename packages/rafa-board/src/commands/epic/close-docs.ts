@@ -33,8 +33,8 @@
  *      call's.
  *
  * The entry names no `where`: a criterion is no file and line. Its `what`
- * is the epic, the criterion's number and its text on one line, the text
- * a bug's `what` would have held. It is redacted of the run's named
+ * is the epic, the criterion's number, the branch it was checked against
+ * and its text on one line, the text a bug's `what` would have held. It is redacted of the run's named
  * secrets and local paths first, as the issue is public; the row holds
  * the same redacted text, so the row and the line agree.
  *
@@ -62,6 +62,8 @@ export function isDocsOnlyCriterion(criterion: EpicCriterion): boolean {
 export interface DocsOnlyFailure {
   readonly repoRoot: string;
   readonly epic: number;
+  /** The branch the check ran against, as `pr.base` names it. */
+  readonly base: string;
   readonly criterion: EpicCriterion;
   /** The check session's id, the row's `session_id`. */
   readonly sessionId: string;
@@ -80,10 +82,10 @@ export interface DocsOnlyLine {
   readonly warn: boolean;
 }
 
-/** The entry's `what`: the epic, the criterion's number and its text, on one line. */
-export function docsOnlyWhat(epic: number, criterion: EpicCriterion): string {
+/** The entry's `what`: the epic, the criterion's number, the branch checked and the criterion's text, on one line. */
+export function docsOnlyWhat(epic: number, criterion: EpicCriterion, base: string): string {
   const text = criterion.text.replace(/\s+/gu, ' ').trim();
-  return `Epic #${String(epic)} acceptance criterion ${String(criterion.number)} fails against main: ${text}`;
+  return `Epic #${String(epic)} acceptance criterion ${String(criterion.number)} fails against ${base}: ${text}`;
 }
 
 /** How a line names an issue: its URL, or its kind and id. */
@@ -110,8 +112,8 @@ export function docsOnlyLine(criterion: EpicCriterion, result: StaleDocLineResul
 
 /** Stores the row and adds the line; see the module note. Never throws. */
 export async function routeDocsOnlyFailure(failure: DocsOnlyFailure): Promise<readonly DocsOnlyLine[]> {
-  const { criterion, epic } = failure;
-  const what = failure.redact(docsOnlyWhat(epic, criterion));
+  const { base, criterion, epic } = failure;
+  const what = failure.redact(docsOnlyWhat(epic, criterion, base));
   const lines: DocsOnlyLine[] = [];
   try {
     const stored = writeStaleDocs(failure.repoRoot, {
