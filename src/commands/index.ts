@@ -206,7 +206,8 @@
  *     pull request closed without merging it after one question, the
  *     reason left as its closing comment and the issues it would have
  *     closed left open; and
- *     `pr triage [<n>] [--no-comment] [--max-attempts=<count>]`, one
+ *     `pr triage [<n>] [--no-comment] [--resolve] [--dry-run]
+ *     [--allow-local-config] [--max-attempts=<count>]`, one
  *     assessed in code into a class with its evidence and a follow-up
  *     prompt, the reading left as one comment per pull request. Each
  *     refuses with exit code 2 where `pr.provider` is not `gh`.

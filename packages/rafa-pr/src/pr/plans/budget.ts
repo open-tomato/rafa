@@ -24,7 +24,7 @@
  *
  * A line inside a fenced block that LOOKS like a task would be
  * rewritten, since this module does not parse markdown. That is
- * deliberate: the four pinned plans carry no such block, the values
+ * deliberate: the five pinned plans carry no such block, the values
  * substituted into them are checked by `./load.ts` before they arrive,
  * and a fence-aware reader here would be a second, weaker copy of
  * `packages/rafa/src/core/plan/blocks.ts` for a file this package ships and controls.
