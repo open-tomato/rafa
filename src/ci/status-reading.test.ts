@@ -252,6 +252,35 @@ describe('branchReading', () => {
   });
 });
 
+describe('branchReading of a head commit named apart from its lines (#1759)', () => {
+  const head = 'a'.repeat(40);
+
+  it('reads a named head with no line as running, exit code 3, on that commit, where no head reads none', () => {
+    expect(branchReading('stretch/9', null, [], head)).toEqual({
+      branch: 'stretch/9',
+      workflow: null,
+      commit: head,
+      verdict: 'running',
+      workflows: [],
+      exitCode: 3,
+    });
+    expect(branchReading('stretch/9', null, [], null).verdict).toBe('none');
+  });
+
+  it('reads lines of the named head as it reads them with none named, and refuses lines of another commit', () => {
+    const lines = newestPerWorkflow(PLANTED).map((run) => lineOf(run));
+
+    expect(branchReading('stretch/111', null, lines, PLANTED_SHA)).toEqual(branchReading('stretch/111', null, lines));
+    expect(() => branchReading('stretch/111', null, lines, head))
+      .toThrow(`ci status: lines of the commits ${head}, ${PLANTED_SHA}, expected one commit`);
+  });
+
+  it('prints one line for a head with no run yet, naming its short commit and the workflow', () => {
+    expect(renderCiBranch(branchReading('stretch/9', null, [], SHA))).toEqual(['⏳ stretch/9: no run of c4da2c4 yet.']);
+    expect(renderCiBranch(branchReading('stretch/9', 'verify', [], SHA))).toEqual(['⏳ stretch/9 (verify): no run of c4da2c4 yet.']);
+  });
+});
+
 describe('renderCiBranch', () => {
   it('prints the planted pair as a red headline and one line per workflow, the verify cases under its line', () => {
     const lines = [

@@ -10,21 +10,25 @@
  * home of its own under this file's temporary directory
  * (`tests/cli-capture.ts`), its config the scaffold's text with a
  * `ci:` block appended where the case names one. No case spawns `gh` or
- * sleeps: each poll's `run list` is answered by the recorded fake
- * (`src/ci/runs-fake.ts`) over that poll's runs, `run view --log-failed`
- * by the captured log under `src/ci/testdata/`, and the sleep moves a
- * fake clock.
+ * `git` or sleeps: each poll's `git ls-remote origin` is answered by the
+ * fake origin and its `run list` by the recorded fake
+ * (`src/ci/runs-fake.ts`), both over that poll's runs and head,
+ * `run view --log-failed` by the captured log under `src/ci/testdata/`,
+ * and the sleep moves a fake clock.
  *
  * Controls: the bound read from `ci.waitTimeout: 40m` is read beside the
  * default bound, so a key the command did not read would show as 20m;
  * the flag over the key is read beside the key alone; the run that ends
  * red reads its failed log once, after the wait, beside the polls that
- * read none; and the line without `--wait` over the same running runs
- * sleeps not at all.
+ * read none; the line without `--wait` over the same running runs
+ * sleeps not at all; and the wait past a first poll holding only the
+ * previous head's ended run is read beside the same polls on a branch
+ * origin no longer holds, which ends on that first poll (#1759).
  */
 import type { CiStatusReading } from './status.js';
 import type { FakeRun } from '../../ci/runs-fake.js';
 import type { CapturedRun, PlantedProject } from '../../tests/cli-capture.js';
+import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { CliEvent } from '@open-tomato/rafa/ports';
 import type { GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 
@@ -36,7 +40,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
 
-import { createFakeRunsGh } from '../../ci/runs-fake.js';
+import { createFakeOrigin, createFakeRunsGh, originHeadsOf } from '../../ci/runs-fake.js';
 import { projectConfigText } from '../../project/scaffold.js';
 import { dispatchInProject, eventsOf, plantProject } from '../../tests/cli-capture.js';
 
@@ -95,38 +99,58 @@ const GREEN = [plantedRun(VERIFY), plantedRun(LINT)];
 /** `verify` ended red beside a green `lint`. */
 const RED = [plantedRun(VERIFY, { conclusion: 'failure' }), plantedRun(LINT)];
 
-/** A case's gh and clock: each poll answered by its own runs, the last runs held once the list runs out. */
+/** A case's gh, git and clock: each poll answered by its own runs and head, the last held once the list runs out. */
 interface CaseRun {
   readonly seams: {
     readonly gh: (root: string) => GhRunner;
+    readonly git: (root: string) => GitRunner;
     readonly now: () => number;
     readonly sleep: (ms: number) => Promise<void>;
   };
   /** Every `gh` call, in order. */
   readonly calls: () => readonly (readonly string[])[];
+  /** Every `git` call, in order. */
+  readonly gitCalls: () => readonly (readonly string[])[];
   /** Every sleep asked for, in milliseconds. */
   readonly sleeps: () => readonly number[];
   /** The roots a runner was made for. */
   readonly made: () => readonly string[];
 }
 
+/** Poll `poll`'s entry of `list`, its last entry once the list runs out. */
+function atPoll<T>(list: readonly T[], poll: number): T | undefined {
+  return list[Math.min(poll, list.length - 1)];
+}
+
 /**
- * A runner answering poll `n` with `polls[n]`: a `run list` with no
- * `--commit` opens a poll, the head read's first call, and its second
- * call is answered from the same runs.
+ * A runner answering poll `n` with `polls[n]`, beside an origin whose
+ * head of {@link BRANCH} is `heads[n]` (null for a branch it does not
+ * hold), or the newest run's commit of `polls[n]` when `heads` is left
+ * out: the `git ls-remote` opens a poll, one per poll, and the `run
+ * list` calls after it are answered from the same runs.
  */
-function caseRun(polls: readonly (readonly FakeRun[])[]): CaseRun {
+function caseRun(polls: readonly (readonly FakeRun[])[], heads?: readonly (string | null)[]): CaseRun {
   const calls: (readonly string[])[] = [];
+  const gitCalls: (readonly string[])[] = [];
   const sleeps: number[] = [];
   const roots: string[] = [];
   let at = 0;
   let poll = -1;
+  const runsNow = (): readonly FakeRun[] => atPoll(polls, poll) ?? [];
   const gh: GhRunner = (args) => {
     calls.push([...args]);
     if (args[0] === 'run' && args[1] === 'view') return Promise.resolve({ ok: true, stdout: THREE_CASES, stderr: '' });
-    if (!args.includes('--commit')) poll += 1;
-    const runs = polls[Math.min(poll, polls.length - 1)] ?? [];
-    return createFakeRunsGh(runs).gh(args);
+    return createFakeRunsGh(runsNow()).gh(args);
+  };
+  const git: GitRunner = (args) => {
+    gitCalls.push([...args]);
+    poll += 1;
+    const head = heads === undefined
+      ? originHeadsOf(runsNow())[BRANCH] ?? null
+      : atPoll(heads, poll) ?? null;
+    return createFakeOrigin(head === null
+      ? {}
+      : { [BRANCH]: head }).git(args);
   };
   return {
     seams: {
@@ -134,6 +158,7 @@ function caseRun(polls: readonly (readonly FakeRun[])[]): CaseRun {
         roots.push(root);
         return gh;
       },
+      git: () => git,
       now: () => at,
       sleep: (ms) => {
         sleeps.push(ms);
@@ -142,6 +167,7 @@ function caseRun(polls: readonly (readonly FakeRun[])[]): CaseRun {
       },
     },
     calls: () => [...calls],
+    gitCalls: () => [...gitCalls],
     sleeps: () => [...sleeps],
     made: () => [...roots],
   };
@@ -305,6 +331,91 @@ describe('rafa ci status --wait, ending on its bound', () => {
     const reading = readingOf(eventsOf(captured.stdout).filter((event) => (event as { name?: string }).name === CI_STATUS_EVENT));
     expect([reading.verdict, reading.exitCode]).toEqual(['running', 3]);
     expect(reading.wait).toEqual({ settled: false, polls: 3, elapsedMs: 40_000, bound: '1m', setBy: '--timeout', running: [VERIFY] });
+  });
+});
+
+/** The head pushed over {@link SHA} (#1759): origin holds it before GitHub registers its runs. Planted. */
+const PUSHED = '572fb0381a2b3c4d5e6f708192a3b4c5d6e7f809';
+const PUSHED_SHORT = '572fb03';
+
+/** A run of `workflow` on {@link PUSHED}, ids apart from the old head's, finished green unless `fields` say otherwise. */
+function pushedRun(workflow: string, fields: Partial<FakeRun> = {}): FakeRun {
+  return plantedRun(workflow, {
+    databaseId: workflow === VERIFY
+      ? VERIFY_ID + 1_000
+      : LINT_ID + 1_000,
+    headSha: PUSHED,
+    createdAt: workflow === VERIFY
+      ? '2026-10-07T04:00:00Z'
+      : '2026-10-07T03:59:00Z',
+    ...fields,
+  });
+}
+
+describe('rafa ci status --wait right after a push, on the head origin holds (#1759)', () => {
+  it('keeps waiting past a first poll holding only the previous head\'s ended runs, then reads the pushed head\'s', async () => {
+    const polls = [GREEN, [pushedRun(VERIFY, { status: 'in_progress', conclusion: '' }), pushedRun(LINT), ...GREEN], [pushedRun(VERIFY), pushedRun(LINT), ...GREEN]];
+    const run = caseRun(polls, [PUSHED]);
+    const gone = caseRun(polls, [null]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait']);
+    const control = await ran(gone, [`--branch=${BRANCH}`, '--wait']);
+
+    expect([captured.exitCode, captured.stderr]).toEqual([0, '']);
+    expect(linesOf(captured)).toEqual([
+      `⏳ waiting for the workflows on ${BRANCH}, up to 20m (ci.waitTimeout)`,
+      `   [0s] no run of ${PUSHED_SHORT} yet`,
+      '   [20s] 1 of 2 workflows ended',
+      '   [40s] 2 of 2 workflows ended',
+      `✅ ${BRANCH}: green on ${PUSHED_SHORT}, 2 workflows.`,
+      `   ✅ ${VERIFY} run ${String(VERIFY_ID + 1_000)} is success.`,
+      `   ✅ ${LINT} run ${String(LINT_ID + 1_000)} is success.`,
+    ]);
+    expect(run.gitCalls()).toEqual(Array.from({ length: 3 }, () => ['ls-remote', 'origin', `refs/heads/${BRANCH}`]));
+    const lists = run.calls().filter((call) => call[1] === 'list');
+    expect([lists.length, lists.every((call) => call.includes(PUSHED))]).toEqual([3, true]);
+    expect([control.exitCode, gone.sleeps(), linesOf(control).slice(1, 3)]).toEqual([0, [], ['   [0s] 2 of 2 workflows ended', `✅ ${BRANCH}: green on ${SHORT}, 2 workflows.`]]);
+  });
+
+  it('stops at its bound while no run of the head has started, saying so, and exits 3 with no workflow still going', async () => {
+    const run = caseRun([RED], [PUSHED]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait', '--timeout=1m', '--output=json']);
+
+    expect(captured.exitCode).toBe(3);
+    expect(run.sleeps()).toHaveLength(pollsWithin(60_000) - 1);
+    expect(run.gitCalls()).toHaveLength(pollsWithin(60_000));
+    expect(viewCalls(run.calls())).toEqual([]);
+    const reading = readingOf(eventsOf(captured.stdout).filter((event) => (event as { name?: string }).name === CI_STATUS_EVENT));
+    expect(reading).toMatchObject({ commit: PUSHED, verdict: 'running', workflows: [], exitCode: 3 });
+    expect(reading.wait).toEqual({ settled: false, polls: 3, elapsedMs: 40_000, bound: '1m', setBy: '--timeout', running: [] });
+  });
+
+  it('prints the bound line naming the head with no run, in text mode', async () => {
+    const run = caseRun([GREEN], [PUSHED]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait', '--timeout=1m']);
+
+    expect(captured.exitCode).toBe(3);
+    expect(linesOf(captured).slice(-2)).toEqual([
+      `⏳ ${BRANCH}: no run of ${PUSHED_SHORT} yet.`,
+      `⏳ rafa ci status: no run of ${PUSHED_SHORT} on ${BRANCH} had started after 1m, the bound --timeout sets.`,
+    ]);
+  });
+
+  it('waits on the newest run\'s commit for a branch origin no longer holds, as it did before origin was read', async () => {
+    const run = caseRun([RUNNING, GREEN], [null]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait']);
+
+    expect(captured.exitCode).toBe(0);
+    expect(run.sleeps()).toEqual([CI_POLL_INTERVAL_MS]);
+    expect(linesOf(captured).slice(1, 4)).toEqual([
+      '   [0s] 1 of 2 workflows ended',
+      '   [20s] 2 of 2 workflows ended',
+      `✅ ${BRANCH}: green on ${SHORT}, 2 workflows.`,
+    ]);
+    expect(run.calls().filter((call) => call[1] === 'list' && !call.includes('--commit'))).toHaveLength(2);
   });
 });
 

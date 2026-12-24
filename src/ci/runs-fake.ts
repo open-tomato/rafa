@@ -67,8 +67,19 @@
  * its case. An empty `--commit` is refused the same way, although `gh`
  * takes it: there it silently reads the branch's newest run, which is
  * the answer a reader asking by commit must never get.
+ *
+ * ## The origin
+ *
+ * {@link createFakeOrigin} stands in for the `git ls-remote origin
+ * refs/heads/<b>` that `readOriginHead` (`./runs.ts`) sends, as a
+ * {@link GitRunner} over a map of branch heads, answering in the bytes
+ * git 2.53.0 wrote on 2026-12-24 (the readings `./runs.ts` lists): one
+ * `<sha><TAB>refs/heads/<b>` line and exit 0 for a branch it holds,
+ * nothing and exit 0 for one it does not. Any other git command is
+ * refused with `ok` false and a message opening `fake git:`.
  */
 import type { RunState } from './runs.js';
+import type { GitResult, GitRunner } from '@open-tomato/rafa/core/git';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 
 /** The fields `gh run list --json` accepts, as its refusal lists them. */
@@ -211,4 +222,53 @@ function refused(message: string): GhResult {
 /** A failure as `gh` wrote it. */
 function failed(stderr: string): GhResult {
   return { ok: false, stdout: '', stderr };
+}
+
+/** The fake origin: a {@link GitRunner} answering `ls-remote`, and what it was handed. */
+export interface FakeOrigin {
+  readonly git: GitRunner;
+  /** Every command handed over, refused ones included, in order. */
+  readonly calls: () => readonly (readonly string[])[];
+}
+
+/**
+ * A fake `origin` holding `heads`, each branch's full head sha by its
+ * name; a branch left out is one `origin` does not hold. See "The origin".
+ */
+export function createFakeOrigin(heads: Readonly<Record<string, string>>): FakeOrigin {
+  const held = new Map(Object.entries(heads));
+  const calls: (readonly string[])[] = [];
+  const git: GitRunner = (args) => {
+    calls.push(Object.freeze([...args]));
+    return answerLsRemote(args, held);
+  };
+  return { git, calls: () => [...calls] };
+}
+
+/**
+ * Each branch's head as `origin` would hold it once every run planted
+ * in `runs` was pushed: the `headSha` of the branch's newest run.
+ */
+export function originHeadsOf(runs: readonly FakeRun[]): Record<string, string> {
+  const newestFirst = [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const heads: Record<string, string> = {};
+  for (const run of newestFirst) heads[run.headBranch] ??= run.headSha;
+  return heads;
+}
+
+/** What git answers to `args` from an origin holding `heads`. */
+function answerLsRemote(args: readonly string[], heads: ReadonlyMap<string, string>): GitResult {
+  const [command, remote, ref, ...rest] = args;
+  const prefix = 'refs/heads/';
+  if (command !== 'ls-remote' || remote !== 'origin' || ref === undefined || !ref.startsWith(prefix) || rest.length > 0) {
+    return { ok: false, stdout: '', stderr: `fake git: command not modelled: ${args.join(' ')}\n` };
+  }
+  const head = heads.get(ref.slice(prefix.length));
+  return {
+    ok: true,
+    stdout: head === undefined
+      ? ''
+      : `${head}\t${ref}\n`,
+    stderr: '',
+  };
 }

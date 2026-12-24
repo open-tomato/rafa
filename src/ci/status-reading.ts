@@ -20,6 +20,12 @@
  * one line. One workflow can hold two runs of one commit (a `push` and a
  * `pull_request` run of `verify`); its line is the newer.
  *
+ * A reading of a head commit that has no run yet (the head on `origin`
+ * right after a push, before GitHub registers its runs) holds that
+ * commit and no line. It reads `running`, since its runs are still to
+ * come, and prints one line, `no run of <sha> yet`, never the verdict of
+ * an older commit.
+ *
  * The planted case, the `90471b00` runs of `stretch/111`: the fragment
  * workflow's run 41456634201 `skipped`, newest, above the `verify` runs
  * 41456633215 and 41456159309, both `failure`. The reading holds two
@@ -38,6 +44,8 @@
  *   `cancelled`, `timed_out`, `action_required`, `startup_failure`,
  *   `stale`), or with none.
  * - `none`: there is no run.
+ *
+ * A head commit with no run yet reads `running` (see above).
  *
  * On a branch ({@link worstVerdict}), the worst of its workflows', worst
  * first: `red`, `running`, `green`, `none`. So one red workflow makes the
@@ -117,7 +125,11 @@ export interface CiBranchReading {
   readonly branch: string;
   /** The workflow the line named, or null for every workflow. */
   readonly workflow: string | null;
-  /** The full sha every line's run ran on, or null when there is no line. */
+  /**
+   * The full sha every line's run ran on: the head commit, which holds
+   * no line yet when its runs are still to come. Null when there is no
+   * line and no head commit was named.
+   */
   readonly commit: string | null;
   /** The worst of the lines' verdicts, `none` when there is no line. */
   readonly verdict: CiVerdict;
@@ -183,18 +195,40 @@ export async function readWorkflowReadings(gh: GhRunner, runs: readonly BranchRu
 
 /**
  * The reading of `branch` from its `workflows` lines, its verdict the
- * worst of theirs. Throws a `TypeError` on two lines of one workflow and
- * on lines whose runs ran on two commits: neither is one commit's
- * reading.
+ * worst of theirs. `head` is the commit the lines must be of, or null
+ * when none was named: with no line, a named head reads `running`, its
+ * runs still to come. Throws a `TypeError` on two lines of one workflow,
+ * on lines whose runs ran on two commits, and on lines of another commit
+ * than `head`: none is one commit's reading.
  */
-export function branchReading(branch: string, workflow: string | null, workflows: readonly CiWorkflowReading[]): CiBranchReading {
+export function branchReading(
+  branch: string,
+  workflow: string | null,
+  workflows: readonly CiWorkflowReading[],
+  head: string | null = null,
+): CiBranchReading {
   const names = workflows.map((line) => line.workflow);
   const twice = names.find((name, index) => names.indexOf(name) !== index);
   if (twice !== undefined) throw new TypeError(`ci status: two lines of the workflow ${twice}, expected one per workflow`);
-  const commits = [...new Set(workflows.map((line) => line.run.commit))];
+  const named = head === null
+    ? []
+    : [head];
+  const commits = [...new Set([...named, ...workflows.map((line) => line.run.commit)])];
   if (commits.length > 1) throw new TypeError(`ci status: lines of the commits ${commits.join(', ')}, expected one commit`);
-  const verdict = worstVerdict(workflows.map((line) => line.verdict));
+  const verdict = workflows.length === 0 && head !== null
+    ? 'running'
+    : worstVerdict(workflows.map((line) => line.verdict));
   return { branch, workflow, commit: commits[0] ?? null, verdict, workflows, exitCode: CI_STATUS_EXIT[verdict] };
+}
+
+/** Whether `reading` is of a head commit whose runs are still to come: a commit and no line. */
+export function awaitsHeadRun(reading: Pick<CiBranchReading, 'commit' | 'workflows'>): boolean {
+  return reading.commit !== null && reading.workflows.length === 0;
+}
+
+/** The line naming a head commit whose runs are still to come, `no run of <sha> yet`. */
+export function noRunYet(commit: string): string {
+  return `no run of ${commit.slice(0, SHORT_COMMIT_LENGTH)} yet`;
 }
 
 /** The run's state as one word: its conclusion once finished, its status before. */
@@ -233,11 +267,13 @@ function workflowLines(line: CiWorkflowReading): string[] {
 /**
  * Every line text mode prints for a branch reading: a headline with the
  * verdict and the short commit, then one line per workflow, each red
- * one followed by its failed cases.
+ * one followed by its failed cases; for a head commit with no run yet,
+ * the one line saying so.
  */
 export function renderCiBranch(reading: CiBranchReading): string[] {
   const where = whereOf(reading.branch, reading.workflow);
   if (reading.commit === null) return [`${MARK.none} No run on ${where}.`];
+  if (awaitsHeadRun(reading)) return [`${MARK.running} ${where}: ${noRunYet(reading.commit)}.`];
   const count = reading.workflows.length;
   const commit = reading.commit.slice(0, SHORT_COMMIT_LENGTH);
   const noun = count === 1

@@ -926,9 +926,10 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/config-schema-ci', ['CI_WAIT_TIMEOUT_KEY']],
     ['@open-tomato/rafa/core/command', ['CommandExit']],
     ['@open-tomato/rafa/core/config/sections', ['messageOf', 'WAIT_DURATION_EXPECTED', 'waitDurationMs']],
+    ['@open-tomato/rafa/core/git', ['createGitRunner']],
     ['@open-tomato/rafa/pr/ci-poll', ['CI_POLL_INTERVAL_MS', 'pollCi']],
-    ['../../ci/runs.js', ['readHeadRuns', 'readNewestRun']],
-    ['../../ci/status-reading.js', ['branchReading', 'newestPerWorkflow', 'readWorkflowReadings', 'renderCiBranch']],
+    ['../../ci/runs.js', ['readHeadRuns', 'readNewestRun', 'readOriginHead']],
+    ['../../ci/status-reading.js', ['awaitsHeadRun', 'branchReading', 'newestPerWorkflow', 'noRunYet', 'readWorkflowReadings', 'renderCiBranch', 'SHORT_COMMIT_LENGTH']],
   ]],
   ['./commands/ci/rerun.js', [
     ['@open-tomato/rafa-board', ['createGhRunner', 'readNonBlankFlag', 'readRequiredFlag']],
