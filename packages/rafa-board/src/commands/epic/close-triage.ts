@@ -51,7 +51,7 @@
  * that path: the report carries no blocker, and a blocker is the only
  * thing `triageReport` writes into its tracker file. The feedback holds
  * the check, the commit and the evidence. Triage is handed the project
- * root as the checkout, the git runner the run reads `origin/main` with
+ * root as the checkout, the git runner the run reads `origin/<base>` with
  * (`EpicCloseSeams.git`), the command's environment and the bug
  * record's rules, `bugRulesOf` over the run's config. When #249's
  * ladder lands it routes these bugs; until then they are filed as out-of-scope bugs are.

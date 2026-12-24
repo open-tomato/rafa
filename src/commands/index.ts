@@ -363,7 +363,7 @@
  *   - `epic close <n> [--accept-unchecked]`: the closing gate, refused
  *     with exit code 2 naming the open members while any is open, then
  *     one planning session turning each acceptance criterion into a
- *     check, each check run as its own session against `origin/main`,
+ *     check, each check run as its own session against `origin/<pr.base>`,
  *     an uncheckable criterion refused unless `--accept-unchecked`, each
  *     failed check filed as a bug and refused, and otherwise the epic
  *     closed as completed with a comment and its cost printed beside its

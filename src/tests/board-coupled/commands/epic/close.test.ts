@@ -165,7 +165,7 @@ const LISTING: readonly object[] = [
 /** The board, parsed as the command reads it. */
 const ISSUES = parseBoardListing(JSON.stringify(LISTING), 'gh issue list');
 
-/** The commit `origin/main` resolves to. */
+/** The commit the base branch resolves to. */
 const COMMIT = 'abc1234def';
 
 /** A planned answer: `check` or `uncheckable` per criterion number. */
@@ -500,6 +500,17 @@ describe('rafa epic close, dispatched', () => {
     expect(costLine).toEndWith(' — estimate: two weeks');
     expect(outcome.stdout).toContain(`Closed epic #40 as completed: 2 criteria passed against ${COMMIT}.`);
     expect(outcome.trackerCalls).toEqual([]);
+  });
+
+  it('checks against the project\'s pr.base and names that branch in the close comment', async () => {
+    const outcome = await run(['40'], { project: plantCase(`${LOCAL_CONFIG}pr:\n  base: integration\n`) });
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.gitCalls.filter((call) => call[0] === 'rev-parse')).toEqual([
+      ['rev-parse', '--verify', 'origin/integration^{commit}'],
+    ]);
+    const [close] = closesOf(outcome.ghCalls);
+    expect(close?.at(-1)).toContain('2 acceptance criteria passed against integration.');
   });
 
   it('files a failed check as one bug and refuses; a second run comments on that issue', async () => {

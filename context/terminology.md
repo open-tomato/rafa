@@ -98,7 +98,7 @@ prints `owner review required` as the halt reason.
 **The closing gate** is the verification step `rafa epic close` runs
 before closing an epic. Every member must be closed first. Then rafa
 plans a verification-only run from the epic's acceptance criteria, where
-each criterion is a check against `origin/main`. If a criterion cannot
+each criterion is a check against `origin/<pr.base>` (`main` when unset). If a criterion cannot
 be checked (it is prose, not runnable), the close refuses unless you
 pass `--accept-unchecked`. If a check fails, the failure is filed as a
 bug, or added as a line to the release's stale-docs issue when its

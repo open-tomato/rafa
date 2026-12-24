@@ -115,6 +115,12 @@ describe('renderCloseComment', () => {
     ].join('\n'));
   });
 
+  test('names the base branch the checks ran against', () => {
+    expect(renderCloseComment({ passed: ['Login works'], unchecked: [], base: 'integration' }).split('\n')[0]).toBe(
+      'Closed through the closing gate: every member is closed, and 1 acceptance criterion passed against integration.',
+    );
+  });
+
   test('a close with no criterion checked says 0 and lists nothing', () => {
     expect(renderCloseComment({ passed: [], unchecked: [] })).toBe(
       'Closed through the closing gate: every member is closed, and 0 acceptance criteria passed against main.',

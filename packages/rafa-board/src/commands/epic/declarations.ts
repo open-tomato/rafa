@@ -317,10 +317,11 @@ export const EPIC_CLOSE_DECLARATION: CommandDeclaration = Object.freeze<CommandD
   name: 'epic close',
   subject: EPIC_SUBJECT.name,
   action: 'close',
-  summary: 'close an epic through the gate: every member closed, then its criteria checked against main',
+  summary: 'close an epic through the gate: every member closed, then its criteria checked against the base branch',
   description: 'Refuses with exit code 2, naming them, while any member of the epic is open. Then one session'
     + ' plans a check for each acceptance criterion, or names it uncheckable with a reason, and each check runs'
-    + ' as its own session in a detached worktree of origin/main. Any uncheckable criterion refuses the close'
+    + ' as its own session in a detached worktree of the project\'s base branch on origin: `pr.base`, or `main`'
+    + ' when none is set. Any uncheckable criterion refuses the close'
     + ` before a check runs, unless --${ACCEPT_UNCHECKED_FLAG} is passed; each failed check is filed as a bug, or`
     + ' added as a line to the release\'s stale-docs issue when its criterion names only documentation, and'
     + ' refuses the close. Otherwise the epic is closed as completed with a comment naming each criterion, and'
@@ -344,7 +345,7 @@ export const EPIC_CLOSE_DECLARATION: CommandDeclaration = Object.freeze<CommandD
   examples: [
     {
       cmd: 'rafa epic close 40',
-      note: 'Checks #40\'s criteria against origin/main and closes it when every check passes.',
+      note: 'Checks #40\'s criteria against the project\'s base branch and closes it when every check passes.',
     },
     {
       cmd: `rafa epic close 40 --${ACCEPT_UNCHECKED_FLAG}`,

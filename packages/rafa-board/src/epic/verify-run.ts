@@ -1,11 +1,11 @@
 /**
  * The verification runner of `rafa epic close`: the planned checks run
- * against the project's main branch, one captured session each, in a
+ * against the project's base branch, one captured session each, in a
  * detached worktree made for the run and removed whatever became of it.
  *
  * The closing gate (`.rafa/specs/rafa-246-epic-lifecycle.md`) plans a
  * verification-only run from the epic's criteria (`./verify-plan.ts`) and
- * runs it against main before the epic closes. This module is the second
+ * runs it against that branch before the epic closes. This module is the second
  * half. It reads no board, plans nothing and decides nothing about the
  * epic: it answers what each check said, and the command reads those
  * answers into a close or a refusal. Git and Claude arrive through seams
@@ -15,11 +15,11 @@
  * ## The steps, in order
  *
  * 1. `git fetch <remote>` in the operator checkout, `origin` unless the
- *    caller names another, so the run sees main as the remote holds it
+ *    caller names another, so the run sees the base as the remote holds it
  *    rather than as this checkout last fetched it.
- * 2. `git rev-parse --verify <remote>/<base>^{commit}`, `main` unless the
- *    caller names another base ({@link DEFAULT_BASE_BRANCH}, the base
- *    `rafa next` reads). The commit it answers is what the run checked
+ * 2. `git rev-parse --verify <remote>/<base>^{commit}`. The close names
+ *    the project's `pr.base`, the base `rafa next` reads; a caller naming
+ *    none gets {@link DEFAULT_BASE_BRANCH}, `main`. The commit it answers is what the run checked
  *    and what {@link VerifyRunRan.commit} reports, so a close comment can
  *    name the exact commit its criteria held at.
  * 3. `git worktree add --detach <path> <commit>` at
@@ -38,7 +38,7 @@
  * {@link VerifyRunNotRun}, naming the step, the command and git's words;
  * no session starts, and nothing is removed, because nothing was made. A
  * run handed no check at all answers {@link VerifyRunNothing} without
- * reaching git: there is nothing to check main for.
+ * reaching git: there is nothing to check the base for.
  *
  * ## Why the removal is forced, unlike the resolve worktree's
  *
