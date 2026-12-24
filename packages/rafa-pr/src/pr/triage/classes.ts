@@ -163,6 +163,24 @@ export const DEPENDENCY_BUMP_SIMPLE_CLASSES: readonly TriageClass[] = Object.fre
 ] as const);
 
 /**
+ * The classes a pinned plan ships for that are NOT simple: no
+ * {@link isSimpleTriageClass} reading answers true for them, on a bump
+ * or off one, and `packages/rafa-pr/src/pr/plans/load.ts` still claims a
+ * plan for each.
+ *
+ * `ci-test` alone. A red test is the author's code being wrong as often
+ * as it is the change reaching a case it did not mean to, so the class
+ * carries no `simple` flag; `--resolve` runs its plan only when every
+ * failing case reads as caused by the change (`reached`), never on a
+ * case that is flaky or red at the base as well. That reading is the
+ * resolve route's, not this vocabulary's, which is why the class is
+ * listed here apart from the simple sets rather than in one of them.
+ */
+export const PINNED_PLAN_ONLY_CLASSES: readonly TriageClass[] = Object.freeze([
+  'ci-test',
+] as const);
+
+/**
  * The logins whose pull requests are dependency bumps by authorship
  * alone. Two, because dependabot answers under two spellings and only
  * one of them is what `gh` writes: `packages/rafa-pr/src/pr/gh-fake-shapes.ts` records,

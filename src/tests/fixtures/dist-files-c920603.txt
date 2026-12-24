@@ -154,6 +154,7 @@ plan-prompt.md
 plan/index.js
 plans/resolve-ci-install.md
 plans/resolve-ci-lint.md
+plans/resolve-ci-test.md
 plans/resolve-conflict-lockfile.md
 plans/resolve-conflict-manifest.md
 ports/index.d.ts

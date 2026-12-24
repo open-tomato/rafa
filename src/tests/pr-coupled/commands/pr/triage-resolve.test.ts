@@ -37,6 +37,10 @@
  *     leave a different simple class stop on the CAP. Both assert exit
  *     3, the updated comment, the removed worktree and the follow-up
  *     prompt.
+ *   - **A dry run runs nothing.** A dry run that opened a loop would
+ *     still print a plan. The case reads the loop calls, the worktree
+ *     argv, the plan directory and the comments off the doubles, beside
+ *     the same seed run without `--dry-run`, which spends each.
  *   - **A resolve run that fixed the pull request exits 0.** Its
  *     control is the stop cases: the same command, the same seams, a
  *     different stand-in loop.
@@ -82,7 +86,7 @@ import type { TriageSeams } from '@open-tomato/rafa-pr/commands/pr/triage';
 import type { FakePrGh, FakePullRequestSeed } from '@open-tomato/rafa-pr/pr/gh-fake';
 import type { GitResult, GitRunner } from '@open-tomato/rafa-pr/pr/index';
 
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -745,6 +749,45 @@ describe('what --resolve does not run', () => {
     expect(outcome.stderr).toContain('rafa pr triage --resolve refuses');
     expect(outcome.stderr).toContain('rafa pr triage 42 --resolve');
     expect(outcome.loops).toEqual([]);
+  });
+});
+
+describe('--resolve --dry-run', () => {
+  it('prints the plan the first attempt would run, capped at pr.resolveBudget, and exits 0', async () => {
+    const outcome = await resolved({ seeds: [CONFLICTED_41], words: ['41', '--resolve', '--dry-run'] });
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toContain('🔍 --dry-run: #41 is `conflict-lockfile`, and resolve attempt 1 of 2 would run');
+    expect(outcome.stdout).toContain('# Plan: Resolve lockfile conflict');
+    expect(outcome.stdout).toContain(BUDGET_ENTRY);
+  });
+
+  it('opens no loop, adds no worktree, writes no plan file and no comment, where --resolve alone does each', async () => {
+    const real = await resolved({ seeds: [CONFLICTED_41], attempt: fixesIt });
+    const dry = await resolved({ seeds: [CONFLICTED_41], words: ['41', '--resolve', '--dry-run'] });
+
+    expect(real.loops).toHaveLength(1);
+    expect(real.fake.pull(41)?.comments).toHaveLength(1);
+    expect(dry.loops).toEqual([]);
+    expect(gitLines(dry.git, 'worktree')).toEqual([]);
+    expect(existsSync(resolveRunDir(dry.project.home, 41, 1))).toBe(false);
+    expect(dry.fake.pull(41)?.comments).toEqual([]);
+  });
+
+  it('lets --no-comment stand beside it, since it raises no count', async () => {
+    const outcome = await resolved({ seeds: [CONFLICTED_41], words: ['41', '--resolve', '--dry-run', '--no-comment'] });
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stdout).toContain('# Plan: Resolve lockfile conflict');
+  });
+
+  it('is refused with exit 1 without --resolve, naming the usage line, and assesses nothing', async () => {
+    const outcome = await resolved({ seeds: [CONFLICTED_41], words: ['41', '--dry-run'] });
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain('--dry-run prints the plan --resolve would run, and the line asks for no --resolve');
+    expect(outcome.stderr).toContain('[--resolve] [--dry-run]');
+    expect(outcome.fake.calls()).toEqual([]);
   });
 });
 

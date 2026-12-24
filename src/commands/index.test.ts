@@ -257,7 +257,7 @@ const OWN_DECLARATIONS: Readonly<Record<string, [string[], string[]]>> = {
   'pr list': [[], []],
   'pr wait': [['n'], ['timeout', 'hint']],
   'pr merge': [['n'], ['yes', 'skip-checks', 'keep-branch', 'method', 'hint']],
-  'pr triage': [['n'], ['comment', 'resolve', 'allow-local-config', 'max-attempts', 'hint']],
+  'pr triage': [['n'], ['comment', 'resolve', 'dry-run', 'allow-local-config', 'max-attempts', 'hint']],
   'pr open': [[], ['head', 'base', 'title', 'body-file']],
   'pr retarget': [['n'], ['base']],
   'pr close': [['n'], ['reason', 'delete-branch', 'yes']],

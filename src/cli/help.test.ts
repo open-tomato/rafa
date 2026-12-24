@@ -445,6 +445,22 @@ describe('the Spends block of an action help', () => {
     ]);
   });
 
+  it('lists pr triage --dry-run in its usage and its flags, under --resolve, as no snapshot does', () => {
+    const text = helpFor(CORE_REGISTRY, 'pr triage');
+
+    expect(blockOf(text, 'Usage')).toContain('  rafa pr triage [n] [--no-comment] [--resolve] [--dry-run]');
+    const flags = blockOf(text, 'Flags');
+    const at = flags.indexOf('  --dry-run              boolean');
+
+    expect(flags[at - 5]).toBe('  --resolve              boolean');
+    expect(flags.slice(at, at + 4)).toEqual([
+      '  --dry-run              boolean',
+      '      Under `--resolve`, print the filled plan the first attempt would run and',
+      '      stop there: no loop is opened, nothing is pushed and no comment is',
+      '      written. Refused with exit 1 without `--resolve`.',
+    ]);
+  });
+
   it('has no Spends block for a command that declares nothing', () => {
     const text = helpFor(CORE_REGISTRY, 'pr show');
 
