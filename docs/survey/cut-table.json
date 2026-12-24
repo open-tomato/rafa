@@ -7003,6 +7003,7 @@
         "src/commands/stretch/end.ts",
         "src/commands/stretch/item-merge.test.ts",
         "src/commands/stretch/item-merge.ts",
+        "src/commands/stretch/item-resume-base.test.ts",
         "src/commands/stretch/item-start-steps.test.ts",
         "src/commands/stretch/item.test.ts",
         "src/commands/stretch/item.ts",
