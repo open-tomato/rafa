@@ -736,7 +736,10 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       + ' or `--checks-wait` over it, while no check has started, then goes on while any runs, up to'
       + ' `stretch.checksCeiling` (90m when no config names it, and never shorter than the first bound);'
       + ' a wait that reaches either bound names what set it.'
-      + ' `--dry-run` prints every step in order and runs none. Exit code 1 for a refusal,'
+      + ' `--dry-run` prints every step in order and runs none.'
+      + ' Every line runs from the main checkout: in a linked worktree, as a loop\'s, `--resume`, `--wait` and'
+      + ' `--dry-run` alike are refused before any config is read, naming the main checkout and the line to run there.'
+      + ' Exit code 1 for a refusal,'
       + ' 2 for a step that failed, and the code of `plan create`, `loop wait` or `pr merge` when it fails.',
     args: [
       { name: 'issue', description: 'The number of the `type:spec` issue to plan and run.', type: 'string', required: true },
