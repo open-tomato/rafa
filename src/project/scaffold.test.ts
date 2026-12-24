@@ -469,22 +469,27 @@ describe('the config files', () => {
     expect([resolved.config.hintsSkills, resolved.sources.hintsSkills]).toEqual([false, 'file']);
   });
 
-  it('carries the stretch section after hints, the checks wait at 20m, which resolves from the file once uncommented', () => {
+  it('carries the stretch section after hints, the checks wait at 20m and its ceiling at 90m, which resolve from the file once uncommented', () => {
     const stretch = CONFIG_SETTINGS_LINES.slice(
       CONFIG_SETTINGS_LINES.indexOf('# stretch:'),
       CONFIG_SETTINGS_LINES.indexOf('# ci:'),
     );
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...stretch].join('\n')), 'c.yaml') });
-    const changed = stretch.map((line) => line.replace(/^(# {3}checksWait:) 20m/, '$1 40m'));
+    const changed = stretch.map((line) => line
+      .replace(/^(# {3}checksWait:) 20m/, '$1 40m')
+      .replace(/^(# {3}checksCeiling:) 90m/, '$1 2h'));
     const flipped = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...changed].join('\n')), 'c.yaml') });
 
     expect(CONFIG_SETTINGS_LINES.indexOf('# stretch:')).toBeGreaterThan(CONFIG_SETTINGS_LINES.indexOf('# hints:'));
     expect(stretch.map((line) => line.replace(/ {2,}#.*$/, ''))).toEqual([
       '# stretch:',
       '#   checksWait: 20m',
+      '#   checksCeiling: 90m',
     ]);
     expect([resolved.config.stretchChecksWait, resolved.sources.stretchChecksWait]).toEqual(['20m', 'file']);
+    expect([resolved.config.stretchChecksCeiling, resolved.sources.stretchChecksCeiling]).toEqual(['90m', 'file']);
     expect([flipped.config.stretchChecksWait, flipped.sources.stretchChecksWait]).toEqual(['40m', 'file']);
+    expect([flipped.config.stretchChecksCeiling, flipped.sources.stretchChecksCeiling]).toEqual(['2h', 'file']);
   });
 
   it('carries the ci section after stretch, the wait timeout at 20m, which resolves from the file once uncommented', () => {

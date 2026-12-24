@@ -21,7 +21,8 @@
  *
  *   - `OPEN`: `mergePull` of `./item-merge.ts`, the base guard, the
  *     mergeability and checks waits, the second bounded by the
- *     `checksBound` `./item.ts` hands in as it does for `--wait`,
+ *     `checksBound` and `checksCeiling` `./item.ts` hands in as it
+ *     does for `--wait`,
  *     `rafa pr merge <pr> --yes` and the read of its merge commit;
  *   - `MERGED` with a merge commit, as after a `pr merge` run by hand:
  *     a base that is no `stretch/*` branch is refused as `mergePull`
@@ -37,7 +38,9 @@
  * (#1734) follow, read from the plan, its tracker and the spec the plan
  * names, as `itemReviewQuery` of `./item-merge.ts` builds them in the
  * main checkout's `plan.dir` (`plansDir`), and from the pull request
- * read, whether it merged here or before.
+ * read, whether it merged here or before. The base reading (#1770) comes
+ * last, over the stretch branch as pushed, since a pull request merged
+ * before leaves the local one behind.
  *
  * ## `--dry-run`
  *
@@ -108,8 +111,10 @@ export interface ResumeInput {
   readonly env: Readonly<Record<string, string>>;
   /** What the recheck reading of the pit-stop readings judges with, handed on to `finishItem`. */
   readonly recheckConfig: ItemRecheckConfig;
-  /** How long the merge waits for the pull request's checks, and what set it. */
+  /** How long the merge waits for the pull request's checks while none has started, and what set it. */
   readonly checksBound: ChecksBound;
+  /** How long the merge waits while any check runs, and what set it. */
+  readonly checksCeiling: ChecksBound;
 }
 
 /** A refusal with exit code 1 naming `why`. */
@@ -145,11 +150,18 @@ export function readLogPullRequest(log: string): LogPullRequest {
 }
 
 /** The lines `--resume --dry-run` prints; see the module note. */
-export function resumeDryRunLines(rafa: readonly string[], root: string, n: number, log: string, checks: ChecksBound): string[] {
+export function resumeDryRunLines(
+  rafa: readonly string[],
+  root: string,
+  n: number,
+  log: string,
+  checks: ChecksBound,
+  ceiling: ChecksBound,
+): string[] {
   const merge = `${lineText([...rafa, 'pr', 'merge'])} <pr> `;
   return [
     `read the pull request from ${log}`,
-    ...mergeDryRunLines(rafa, root, n, checks).map((line) => (line.startsWith(merge)
+    ...mergeDryRunLines(rafa, root, n, checks, ceiling).map((line) => (line.startsWith(merge)
       ? `${line}  (skipped when #<pr> is merged already)`
       : line)),
   ];

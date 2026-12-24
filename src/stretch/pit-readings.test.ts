@@ -31,8 +31,11 @@
  * `runCollect`, `readDashboard` and `now` seams, and the rechecks a
  * planted judge that answers `gone` for every bug and logs what it was
  * handed, so no case runs `rafa`, reads the store or spawns a test. The
- * five readings are rendered whole in their order; a dashboard that
- * throws runs beside the four others read, and a filed-since reading
+ * git seam refuses every command unless a case plants answers: the base
+ * cases (#1770) answer a clean and a conflicted merge, a failed fetch, a
+ * git that throws, and a `stretch.json` not read, which sends no command.
+ * The five readings every query has are rendered whole in their order; a
+ * dashboard that throws runs beside the four others read, and a filed-since reading
  * that is not read beside the judge's call log, which the ordered case
  * shows at one call.
  */
@@ -40,6 +43,7 @@ import type { DashboardReadOptions } from './pit-effort.js';
 import type { PitQuery, PitSeams } from './pit-readings.js';
 import type { PitJudge, PitJudgedBug } from './pit-recheck.js';
 import type { FakeRun } from '../ci/runs-fake.js';
+import type { GitResult, GitRunner } from '@open-tomato/rafa/core/git';
 import type { FiledIssue, OpenIssue, Tracker } from '@open-tomato/rafa/ports';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 import type { Dashboard } from '@open-tomato/rafa-effort';
@@ -107,7 +111,7 @@ interface PlantedLog {
 
 /** The effort and recheck seams: a collect ending 0, the planted dashboard or `read`, and a judge answering `gone`. */
 function plantedSeams(read: () => Promise<Dashboard> = () => Promise.resolve(plantedDashboard())): {
-  seams: Pick<PitSeams, 'runCollect' | 'readDashboard' | 'now' | 'judge'>;
+  seams: Pick<PitSeams, 'git' | 'runCollect' | 'readDashboard' | 'now' | 'judge'>;
   log: PlantedLog;
 } {
   const log: PlantedLog = { judged: [], dashboards: [] };
@@ -119,6 +123,7 @@ function plantedSeams(read: () => Promise<Dashboard> = () => Promise.resolve(pla
   };
   return {
     seams: {
+      git: () => ({ ok: false, stdout: '', stderr: 'fake git: not modelled' }),
       runCollect: () => Promise.resolve(0),
       readDashboard: (options) => {
         log.dashboards.push(options);
@@ -848,5 +853,84 @@ describe('the review notes and the lane (#1734)', () => {
     expect('lane' in reading).toBe(false);
     expect(renderPitReadings(reading).at(-1)).toBe('Recheck: no bug filed since.');
     expect(prViews(read.calls())).toEqual([]);
+  });
+});
+
+/** The commit `origin/integration` names in the base cases. */
+const BASE_SHA = 'a1b2c3d'.padEnd(40, '0');
+/** The fields of a `stretch.json`, read. */
+const BASE_QUERY = { ok: true, value: { branch: BRANCH, defaultBranch: 'integration', startedAt: '2026-10-07T09:00:00.000Z' } } as const;
+
+/** A git whose default branch is two commits past the start, answering `merge` to the merge, and the commands it was sent. */
+function baseGit(merge: GitResult): { git: GitRunner; sent: string[] } {
+  const sent: string[] = [];
+  const git: GitRunner = (args) => {
+    sent.push(args.join(' '));
+    if (args[0] === 'merge-tree') return merge;
+    const stdout = args[1] === '--count'
+      ? '2\n'
+      : `${BASE_SHA}\n`;
+    return { ok: true, stdout, stderr: '' };
+  };
+  return { git, sent };
+}
+
+describe('the base reading (#1770)', () => {
+  const clean: GitResult = { ok: true, stdout: BASE_SHA, stderr: '' };
+  const conflicted: GitResult = { ok: false, stdout: [BASE_SHA, 'src/a.ts', 'src/b.ts', '', ''].join(String.fromCharCode(0)), stderr: '' };
+
+  it.each([
+    ['a clean merge', clean, 'merges clean.', { clean: true, conflicts: [] }],
+    ['a conflicted merge', conflicted, 'conflicts in src/a.ts, src/b.ts.', { clean: false, conflicts: ['src/a.ts', 'src/b.ts'] }],
+  ] as const)('prints %s as the last line, after the lane, and holds it as baseReading', async (_name, merge, ending, held) => {
+    const { git, sent } = baseGit(merge);
+    const read = reviewGh(filesAnswer(['src/stretch/pit-readings.ts']));
+
+    const reading = await readPitReadings({ ...seams(read.gh, [OLD], []), git }, { ...reviewQuery(), base: BASE_QUERY });
+
+    expect(renderPitReadings(reading).slice(-2)).toEqual([
+      'Outside the lane: 0.',
+      `Base: integration at a1b2c3d, 2 commits since the stretch started; ${ending}`,
+    ]);
+    expect(reading.baseReading).toEqual({
+      ok: true,
+      value: { defaultBranch: 'integration', sha: BASE_SHA, startSha: BASE_SHA, commits: 2, ...held },
+    });
+    expect(sent.at(-1)).toEndWith(` origin/${BRANCH}`);
+  });
+
+  it('holds a failed fetch and a git that throws as not read, the other readings still read', async () => {
+    const query: PitQuery = { branch: BRANCH, since: SINCE, ...ITEM, base: BASE_QUERY };
+    const throwing: GitRunner = () => {
+      throw new Error('spawn git ENOENT');
+    };
+
+    const failed = await readPitReadings(seams(caseGh([]).gh, [OLD]), query);
+    const threw = await readPitReadings({ ...seams(caseGh([]).gh, [OLD]), git: throwing }, query);
+
+    expect(renderPitReadings(failed).at(-1)).toBe(`Base: not read, git fetch origin ${BRANCH} failed: fake git: not modelled`);
+    expect(renderPitReadings(threw).at(-1)).toBe('Base: not read, spawn git ENOENT');
+    expect([failed.openBugs, threw.openBugs]).toEqual([{ ok: true, value: 1 }, { ok: true, value: 1 }]);
+  });
+
+  it('holds a stretch.json not read as not read with its reason, sending no git command', async () => {
+    const { git, sent } = baseGit(clean);
+    const base = { ok: false, reason: 'stretch.json is missing' } as const;
+
+    const reading = await readPitReadings({ ...seams(caseGh([]).gh, []), git }, { branch: BRANCH, since: SINCE, ...ITEM, base });
+
+    expect(reading.baseReading).toEqual(base);
+    expect(renderPitReadings(reading).at(-1)).toBe('Base: not read, stretch.json is missing');
+    expect(sent).toEqual([]);
+  });
+
+  it('is neither read nor printed for a query with no base', async () => {
+    const { git, sent } = baseGit(clean);
+
+    const reading = await readPitReadings({ ...seams(caseGh([]).gh, []), git }, { branch: BRANCH, since: SINCE, ...ITEM });
+
+    expect('baseReading' in reading).toBe(false);
+    expect(renderPitReadings(reading).some((line) => line.startsWith('Base:'))).toBe(false);
+    expect(sent).toEqual([]);
   });
 });

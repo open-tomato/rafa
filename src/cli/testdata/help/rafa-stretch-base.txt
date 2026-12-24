@@ -1,0 +1,42 @@
+rafa stretch base — merge the default branch into the stretch branch while it
+  merges clean, run the gates and push
+
+Usage:
+  rafa stretch base --merge [--dry-run]
+
+Description:
+  Merges the default branch `.rafa/stretch/<n>/stretch.json` records into the
+  `stretch/<n>` branch `pr.base` names, in the main checkout. It fetches both
+  branches and prints the `Base:` line of the pit stop first. When the merge is
+  clean it runs `git merge --no-edit origin/<default>`, then the gates `bun test
+  --changed=<sha before the merge>`, `bunx tsc --noEmit` and `bunx eslint` over
+  the TypeScript files the merge changed, then `git push origin stretch/<n>`. It
+  refuses, with nothing merged: a conflict, naming the files to resolve by hand;
+  a run outside the main checkout, naming its path; a dirty checkout, untracked
+  files included; a checked-out branch other than `stretch/<n>`; and a local
+  `stretch/<n>` that lacks commits `origin` holds. A red gate, or a push
+  `origin` refuses, puts `stretch/<n>` back at the commit it was at, with
+  nothing pushed. When `stretch/<n>` holds the default branch already, it says
+  so and runs nothing. `--dry-run` makes the same checks, prints every step in
+  order and runs none. Exit code 1 for a refusal and a red gate, 2 for a step
+  that could not run. Starts no session.
+
+Flags:
+  --merge     boolean, required
+      Merge the default branch into `stretch/<n>`, run the gates and push.
+      Required, also beside `--dry-run`.
+  --dry-run   boolean
+      Make every check, print every step in order, and run none of them.
+
+Examples:
+  rafa stretch base --merge --dry-run
+      Prints the Base: line, the merge, the gates and the push, or the refusal.
+  rafa stretch base --merge
+      Merges the default branch into stretch/<n>, runs the gates and pushes when
+      they are green.
+
+Outputs:
+  text
+
+See also:
+  rafa stretch start, rafa stretch item, rafa stretch end

@@ -42,7 +42,7 @@
  *
  * An action of a subject sits at `src/commands/<subject>/<action>.ts`,
  * and a top-level command at `src/commands/<name>.ts`. The default export
- * of each is its command. Four of the hundred and nine registered so far
+ * of each is its command. Four of the hundred and ten registered so far
  * wrap a phase 0 command (`wrap.ts`), which keeps its own parser and its
  * own writes. `describe` wraps none: it builds its document from the registry
  * its context carries. Nor do `plan list`, `plan show`,
@@ -135,7 +135,9 @@
  * failed ones with `gh run rerun <id> --failed`, nor `stretch start`,
  * which opens a stretch through the readings of `src/stretch/`, nor
  * `stretch item`, which runs `plan create`, `loop start`, `loop wait`
- * and `pr merge` as child processes, nor `stretch end`, which opens its
+ * and `pr merge` as child processes, nor `stretch base`, which merges
+ * the default branch into the stretch branch with git, runs the gates
+ * and pushes it, nor `stretch end`, which opens its
  * pull request through `pr open`'s `openPull` and puts `pr.base` back
  * through `src/config-set.ts`, nor `bug codes`, which lists the cause
  * codes of `src/errors/` beside the project's `errors.codes`, nor
@@ -441,6 +443,14 @@
  *     merge of one merged already (`./stretch/item-resume.ts`). Refused
  *     with exit code 1 when `pr.base` names no `stretch/<n>` branch. It
  *     spends unless `--dry-run`.
+ *   - `stretch base --merge [--dry-run]`: the default branch
+ *     `stretch.json` records merged into the `stretch/<n>` branch
+ *     `pr.base` names, in the main checkout, the gates run over the
+ *     merge and the branch pushed (`./stretch/base.ts`). Refused with
+ *     exit code 1 and nothing merged on a conflict, outside the main
+ *     checkout, on a dirty checkout and on another branch; a red gate
+ *     puts the branch back at its commit from before the merge and
+ *     pushes nothing. It starts no session.
  *   - `stretch end [--dry-run]`: the stretch `pr.base` names opened from
  *     `stretch/<n>` into the default branch through the `pr open` logic,
  *     its body `.rafa/stretch/<n>/report.md` with every ledger item's
@@ -574,6 +584,7 @@ import skillList from './skill/list.js';
 import skillSearch from './skill/search.js';
 import skillShow from './skill/show.js';
 import status from './status.js';
+import stretchBase from './stretch/base.js';
 import stretchEnd from './stretch/end.js';
 import stretchItem from './stretch/item.js';
 import stretchStart from './stretch/start.js';
@@ -699,6 +710,7 @@ export const CORE_COMMANDS: readonly RafaCommand[] = Object.freeze([
   ciRerun,
   stretchStart,
   stretchItem,
+  stretchBase,
   stretchEnd,
   bugCodes,
   bugRecheck,

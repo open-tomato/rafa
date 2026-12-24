@@ -389,8 +389,16 @@ describe('rafa stretch item, the checks wait', () => {
   /** A config pointing `pr.base` at stretch 4 and setting `stretch.checksWait` to `wait`. */
   const waitConfig = (wait: string): string => `${STRETCH_CONFIG}stretch:\n  checksWait: ${wait}\n`;
 
-  /** The dry run's checks line, quoting `bound`. */
-  const checksLine = (bound: string): string => `wait for the checks of <pr> to pass  (again every 20s, up to ${bound})`;
+  /** A config pointing `pr.base` at stretch 4 and setting `stretch.checksCeiling` to `ceiling`. */
+  const ceilingConfig = (ceiling: string): string => `${STRETCH_CONFIG}stretch:\n  checksCeiling: ${ceiling}\n`;
+
+  /** What the dry run's checks line quotes after the first bound when no layer names `stretch.checksCeiling`. */
+  const DEFAULT_CEILING = ', for one to start, then up to 90 minutes, stretch.checksCeiling, while any runs';
+
+  /** The dry run's checks line, quoting `bound` and the default ceiling after it, or `after` in its place. */
+  function checksLine(bound: string, after: string = DEFAULT_CEILING): string {
+    return `wait for the checks of <pr> to pass  (again every 20s, up to ${bound}${after})`;
+  }
 
   it.each([
     ['the 20-minute default with no key', STRETCH_CONFIG, [], '20 minutes, stretch.checksWait'],
@@ -416,6 +424,32 @@ describe('rafa stretch item, the checks wait', () => {
     const outcome = await run(planted, ['812', '--dry-run', '--wait']);
 
     expect(outcome.stdout).not.toContain('up to 20 minutes');
+  });
+
+  it('quotes the 2 hours stretch.checksCeiling: 2h sets in the dry run of --wait and of --resume, and no 90 minutes', async () => {
+    const waited = plant({ config: ceilingConfig('2h') });
+    const resumed = plant({ config: ceilingConfig('2h') });
+
+    const wait = await run(waited, ['812', '--dry-run', '--wait']);
+    const resume = await run(resumed, ['812', '--dry-run', '--resume']);
+
+    const line = checksLine('20 minutes, stretch.checksWait', ', for one to start, then up to 120 minutes, stretch.checksCeiling, while any runs');
+    expect([wait.exitCode, resume.exitCode]).toEqual([0, 0]);
+    expect(wait.stdout).toContain(line);
+    expect(resume.stdout).toContain(line);
+    expect(`${wait.stdout}${resume.stdout}`).not.toContain('90 minutes');
+  });
+
+  it('quotes a --checks-wait=2h the 90-minute ceiling does not shorten, under --wait and --resume', async () => {
+    const waited = plant();
+    const resumed = plant();
+
+    const wait = await run(waited, ['812', '--dry-run', '--wait', '--checks-wait=2h']);
+    const resume = await run(resumed, ['812', '--dry-run', '--resume', '--checks-wait=2h']);
+
+    const line = checksLine('120 minutes, --checks-wait', ', which stretch.checksCeiling\'s 90 minutes does not shorten');
+    expect(wait.stdout).toContain(line);
+    expect(resume.stdout).toContain(line);
   });
 
   it.each([
@@ -444,6 +478,29 @@ describe('rafa stretch item, the checks wait', () => {
     expect(outcome.stderr).toContain('stretch.checksWait is "20 minutes", expected a duration of whole seconds, minutes or hours above zero');
     expect(planted.rafaCalls).toEqual([]);
     expect(planted.launches).toEqual([]);
+  });
+
+  it.each([
+    ['--wait', ['812', '--wait']],
+    ['--resume', ['812', '--resume']],
+  ] as const)('refuses a malformed stretch.checksCeiling in the config under %s with exit 1, naming the key, running nothing', async (_name, argv) => {
+    const planted = plant({ config: ceilingConfig('2 hours') });
+
+    const outcome = await run(planted, [...argv]);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain('stretch.checksCeiling is "2 hours", expected a duration of whole seconds, minutes or hours above zero');
+    expect(planted.rafaCalls).toEqual([]);
+    expect(planted.launches).toEqual([]);
+  });
+
+  it('runs the dry run of a well-formed stretch.checksCeiling: 2h, so the refusal above can fail', async () => {
+    const planted = plant({ config: ceilingConfig('2h') });
+
+    const outcome = await run(planted, ['812', '--wait', '--dry-run']);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.stderr).not.toContain('stretch.checksCeiling');
   });
 });
 

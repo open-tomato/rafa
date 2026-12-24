@@ -256,6 +256,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'collaborateRafa',
   'hintsSkills',
   'stretchChecksWait',
+  'stretchChecksCeiling',
   'ciWaitTimeout',
 ];
 
@@ -389,6 +390,7 @@ const DEFAULTS: RafaConfig = {
   collaborateRafa: null,
   hintsSkills: false,
   stretchChecksWait: '20m',
+  stretchChecksCeiling: '90m',
   ciWaitTimeout: '20m',
 };
 
@@ -586,6 +588,7 @@ const FULL = [
   '  skills: true',
   'stretch:',
   '  checksWait: 40m',
+  '  checksCeiling: 2h',
   'ci:',
   '  waitTimeout: 45m',
   '',
@@ -732,6 +735,7 @@ const FULL_VALUES: RafaConfig = {
   collaborateRafa: 'open-tomato/rafa',
   hintsSkills: true,
   stretchChecksWait: '40m',
+  stretchChecksCeiling: '2h',
   ciWaitTimeout: '45m',
 };
 
@@ -1601,6 +1605,11 @@ describe('parseConfigText', () => {
         'stretch.checksWait', 'stretch:\n  checksWait: 20 minutes',
         'stretch.checksWait is "20 minutes", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
         'stretch:\n  checksWait: 40m', 'stretchChecksWait', '40m',
+      ],
+      [
+        'stretch.checksCeiling', 'stretch:\n  checksCeiling: 90 minutes',
+        'stretch.checksCeiling is "90 minutes", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
+        'stretch:\n  checksCeiling: 2h', 'stretchChecksCeiling', '2h',
       ],
       [
         'ci.waitTimeout', 'ci:\n  waitTimeout: 1h30m',
