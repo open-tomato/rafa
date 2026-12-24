@@ -387,6 +387,10 @@
       "value": "ndjson",
       "source": "user"
     },
+    "stretchChecksCeiling": {
+      "value": "90m",
+      "source": "default"
+    },
     "stretchChecksWait": {
       "value": "20m",
       "source": "default"
