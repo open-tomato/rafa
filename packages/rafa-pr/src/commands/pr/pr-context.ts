@@ -139,7 +139,7 @@ export const PR_USAGE: Readonly<Record<PrAction, string>> = Object.freeze({
   list: 'rafa pr list',
   merge: 'rafa pr merge [<n>] [--yes] [--skip-checks] [--keep-branch] [--method=squash|merge|rebase]',
   triage: 'rafa pr triage [<n>] [--no-comment] [--resolve] [--allow-local-config] [--max-attempts=<count>]',
-  wait: 'rafa pr wait [<n>] [--timeout=<minutes>]',
+  wait: 'rafa pr wait [<n>] [--timeout=<duration>]',
   open: 'rafa pr open --head=<branch> --base=<branch> --title=<text> --body-file=<path>',
   retarget: 'rafa pr retarget <n> --base=<branch>',
   close: 'rafa pr close <n> --reason=<text> [--delete-branch] [--yes]',

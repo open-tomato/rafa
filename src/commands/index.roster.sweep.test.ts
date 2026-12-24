@@ -14,10 +14,14 @@
  * `release workflows` and `release list`, `bug recheck` since after
  * `bug codes`, `instinct groups` since after `instinct promote`,
  * `instinct pairs` since after `instinct groups`, `effort sync` since
- * after `effort move`, and `ci rerun` since after `ci status`.
+ * after `effort move`, and `ci rerun` since after `ci status`. The
+ * describe run is placed outside any project, since this repository's
+ * `rafa.config.ts` mounts the Atlas module (#1765) and its actions are
+ * not the roster's.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
@@ -208,7 +212,9 @@ describe('the commands roster', () => {
 
   it('lists through `rafa describe` the same command names as at origin/stretch/102, docs plan, config show, release list, release publish, release workflows, release fragment, bug recheck, instinct groups, instinct pairs, effort sync and ci rerun added', () => {
     // Arrange
-    const spawned = Bun.spawnSync(['bun', 'src/rafa.ts', 'describe'], { cwd: REPO_ROOT, stderr: 'pipe' });
+    const outside = mkdtempSync(join(tmpdir(), 'rafa-roster-'));
+    const spawned = Bun.spawnSync(['bun', join(REPO_ROOT, 'src', 'rafa.ts'), 'describe'], { cwd: outside, stderr: 'pipe' });
+    rmSync(outside, { recursive: true, force: true });
 
     // Act
     const document = JSON.parse(spawned.stdout.toString()) as DescribeDocument;

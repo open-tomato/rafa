@@ -37,23 +37,26 @@ chart gap lists, the bucket DDL, the contracts, the handler, the PoC cut. The
 3D graph-of-dice proof of concept stays on `spike/atlas-poc`, outside the
 glob, and ships in no package.
 
-**Turning the module on takes two keys in `.rafa/config.yaml`.**
-Phase 1 core has no `module enable`, so a checkout without the keys answers
-the first `rafa module exec @open-tomato/rafa-atlas build` with
-`no module "@open-tomato/rafa-atlas" is mounted; mounted: none`. Add the path
-under `modules:` and the name under `allowList:`:
+**The module is turned on in `rafa.config.ts`, by two keys.** `modules` gives
+the path and `allowList` the name, and a source `allowList` does not name stays
+disabled:
 
-```yaml
-modules:
-  - path: addons/atlas/rafa-atlas
-allowList:
-  - "@open-tomato/rafa-atlas"
+```ts
+modules: [{ path: 'addons/atlas/rafa-atlas' }],
+allowList: ['@open-tomato/rafa-atlas'],
 ```
 
-The file is gitignored, so each checkout sets its own. `rafa module list` is
-the check: it reads `loaded, enabled; types commands; from path
-addons/atlas/rafa-atlas`, with the commands entry `(mounted)`. Run it before
-any build.
+The file is tracked, so every checkout and worktree loads the module on every
+rafa line, for about 37 ms (#1765). While it is loaded, the `atlas` key of the
+same file is unwarned; without it every line that reads the config opens with
+`unknown key "atlas"` (`src/tests/atlas-config-key-spawned.test.ts` holds
+both). A `.rafa/config.yaml` that sets `modules:` or `allowList:` replaces
+that list whole, so one adding another module names Atlas's too. In a checkout
+with no install the module's commands do not import, and each line warns
+`module "@open-tomato/rafa-atlas": skipped ...` until `bun install` has run.
+`rafa module list` is the check: it reads `loaded, enabled; types commands;
+from path addons/atlas/rafa-atlas`, with the commands entry `(mounted)`. Run
+it before any build.
 
 **The live effort store is copied, never opened in place.** The build
 takes a `vacuumInto` snapshot under `<stateRoot>/.rafa/atlas/snapshot/` and

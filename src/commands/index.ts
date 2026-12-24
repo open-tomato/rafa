@@ -188,7 +188,7 @@
  *     with its checks, its last triage and, under `--comments`, its
  *     comments through the comment gate; `pr view [<n>]`, it opened in
  *     the browser; `pr list`, the open pull requests as rows;
- *     `pr wait [<n>] [--timeout=<minutes>]`, its checks polled until
+ *     `pr wait [<n>] [--timeout=<duration>]`, its checks polled until
  *     they settle or the deadline passes with nothing written, exiting 0
  *     green, 1 red and on no checks at all, and 3 at the deadline; and
  *     `pr merge [<n>] [--yes] [--skip-checks] [--keep-branch]
@@ -363,7 +363,7 @@
  *   - `epic close <n> [--accept-unchecked]`: the closing gate, refused
  *     with exit code 2 naming the open members while any is open, then
  *     one planning session turning each acceptance criterion into a
- *     check, each check run as its own session against `origin/main`,
+ *     check, each check run as its own session against `origin/<pr.base>`,
  *     an uncheckable criterion refused unless `--accept-unchecked`, each
  *     failed check filed as a bug and refused, and otherwise the epic
  *     closed as completed with a comment and its cost printed beside its

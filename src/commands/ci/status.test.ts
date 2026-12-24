@@ -8,16 +8,25 @@
  * Every dispatching case runs the real command from a project of its own
  * beside a home of its own under this file's temporary directory
  * (`tests/cli-capture.ts`), so no case reads the real home. No case
- * spawns `gh`: `run list` is answered by the recorded fake
- * (`src/ci/runs-fake.ts`), and `run view --log-failed` by a stand-in in
- * this file handing back the captured log under `src/ci/testdata/`.
+ * spawns `gh` or `git`: `run list` is answered by the recorded fake
+ * (`src/ci/runs-fake.ts`), `git ls-remote origin` by its fake origin,
+ * which holds each branch at its newest planted run's commit unless a
+ * case names the heads, `run view --json event,jobs` by the fake's
+ * planted views, and `run view --log-failed` by a stand-in in this file
+ * handing back the captured log under `src/ci/testdata/`.
  *
  * Controls: the green case reads the call log beside the red case, so
  * the absence of a `run view` call on a green run is read against a run
  * that does send one; the skipped run newer than a failed one is read
  * beside the same runs under `--workflow` of the skipped workflow, which
  * reads green; the refusals read the runner factory's log beside a valid
- * line that does make a runner.
+ * line that does make a runner; a head on origin with no run yet, and one
+ * whose run sits below a newer run of an older commit, are each read
+ * beside the same runs on a branch origin no longer holds, which falls
+ * back to the newest run's commit; the recorded `stretch/120` head, green
+ * with its no-job fragment run not counted, is read beside the same
+ * fragment run with a started job and a broken `verify` file on a push,
+ * both red (#1760).
  */
 import type { CiStatusSeams } from './status.js';
 import type { FakeRun } from '../../ci/runs-fake.js';
@@ -32,7 +41,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
-import { createFakeRunsGh, RECORDED_STRETCH_111 } from '../../ci/runs-fake.js';
+import { createFakeOrigin, createFakeRunsGh, originHeadsOf, RECORDED_STRETCH_111, RECORDED_STRETCH_120 } from '../../ci/runs-fake.js';
 import { dispatchInProject, eventsOf, plantProject } from '../../tests/cli-capture.js';
 
 import { CI_STATUS_EVENT, CI_STATUS_USAGE, createCiStatusCommand } from './status.js';
@@ -76,18 +85,27 @@ function plantedRun(fields: Partial<FakeRun> = {}): FakeRun {
 /** What `run view <id> --log-failed` answers in a case: the log, or a failure. */
 type LogAnswer = GhResult;
 
-/** A runner over the recorded `run list` fake, answering `run view` with `log`, and every call it got. */
-function caseGh(runs: readonly FakeRun[], log: LogAnswer = { ok: true, stdout: THREE_CASES, stderr: '' }): {
+/** The answer of a `run view --log-failed` that holds the captured log. */
+const LOG_HELD: LogAnswer = { ok: true, stdout: THREE_CASES, stderr: '' };
+
+/**
+ * A runner over the recorded `run list` fake, answering `run view
+ * --log-failed` with `log` and `run view --json` from the fake, beside a fake origin holding `heads` (each branch at its newest
+ * run's commit when left out), and every call each got.
+ */
+function caseGh(runs: readonly FakeRun[], log: LogAnswer = LOG_HELD, heads: Readonly<Record<string, string>> = originHeadsOf(runs)): {
   seams: CiStatusSeams;
   calls: () => readonly (readonly string[])[];
+  gitCalls: () => readonly (readonly string[])[];
   made: () => readonly string[];
 } {
   const fake = createFakeRunsGh(runs);
+  const origin = createFakeOrigin(heads);
   const calls: (readonly string[])[] = [];
   const roots: string[] = [];
   const gh: GhRunner = (args) => {
     calls.push([...args]);
-    if (args[0] === 'run' && args[1] === 'view') return Promise.resolve(log);
+    if (args[0] === 'run' && args[1] === 'view' && args[3] === '--log-failed') return Promise.resolve(log);
     return fake.gh(args);
   };
   return {
@@ -96,8 +114,10 @@ function caseGh(runs: readonly FakeRun[], log: LogAnswer = { ok: true, stdout: T
         roots.push(root);
         return gh;
       },
+      git: () => origin.git,
     },
     calls: () => [...calls],
+    gitCalls: origin.calls,
     made: () => [...roots],
   };
 }
@@ -146,14 +166,27 @@ describe('rafa ci status over the recorded gh', () => {
       `✅ ${BRANCH}: green on ${SHORT}, 1 workflow.`,
       `   ✅ ${WORKFLOW} run 37190089292 is success.`,
     ]);
-    expect(gh.calls().map((call) => call.slice(0, 2).join(' '))).toEqual(['run list', 'run list']);
+    expect(gh.calls().map((call) => call.slice(0, 2).join(' '))).toEqual(['run list']);
   });
 
-  it('reads the head commit through its newest run, then every run of that commit', async () => {
+  it('reads the head on origin through one ls-remote, then every run of that commit', async () => {
     const gh = caseGh([plantedRun()]);
 
     await ran(gh.seams, [`--branch=${BRANCH}`]);
 
+    expect(gh.gitCalls()).toEqual([['ls-remote', 'origin', `refs/heads/${BRANCH}`]]);
+    expect(listCalls(gh.calls())).toEqual([
+      ['run', 'list', '--branch', BRANCH, '--commit', SHA, '--limit', '100', '--json', 'databaseId,workflowName,status,conclusion,headSha'],
+    ]);
+  });
+
+  it('reads the head commit through its newest run for a branch origin no longer holds, then every run of that commit', async () => {
+    const gh = caseGh([plantedRun()], LOG_HELD, {});
+
+    const run = await ran(gh.seams, [`--branch=${BRANCH}`]);
+
+    expect([run.exitCode, linesOf(run)[0]]).toEqual([0, `✅ ${BRANCH}: green on ${SHORT}, 1 workflow.`]);
+    expect(gh.gitCalls()).toHaveLength(1);
     const [newest, head] = listCalls(gh.calls());
     expect(newest).toEqual(['run', 'list', '--branch', BRANCH, '--limit', '1', '--json', 'databaseId,workflowName,status,conclusion,headSha']);
     expect(head).toEqual(['run', 'list', '--branch', BRANCH, '--commit', SHA, '--limit', '100', '--json', 'databaseId,workflowName,status,conclusion,headSha']);
@@ -275,7 +308,7 @@ describe('rafa ci status over the recorded gh', () => {
       `   ❌ ${WORKFLOW} run 31 is failure.`,
     ]);
     expect(listCalls(verify.calls())).toEqual([
-      ['run', 'list', '--branch', BRANCH, '--workflow', WORKFLOW, '--limit', '1', '--json', 'databaseId,workflowName,status,conclusion,headSha'],
+      ['run', 'list', '--branch', BRANCH, '--commit', SHA, '--workflow', WORKFLOW, '--limit', '1', '--json', 'databaseId,workflowName,status,conclusion,headSha'],
     ]);
     expect(green.exitCode).toBe(0);
     expect(linesOf(green)).toEqual([
@@ -286,8 +319,9 @@ describe('rafa ci status over the recorded gh', () => {
 
   it('exits 2 under --workflow when the workflow has no run on the branch', async () => {
     const gh = createFakeRunsGh([plantedRun()], [FRAGMENT]);
+    const origin = createFakeOrigin({});
 
-    const run = await ran({ gh: () => gh.gh }, [`--branch=${BRANCH}`, `--workflow=${FRAGMENT}`]);
+    const run = await ran({ gh: () => gh.gh, git: () => origin.git }, [`--branch=${BRANCH}`, `--workflow=${FRAGMENT}`]);
 
     expect(run.exitCode).toBe(2);
     expect(linesOf(run)).toEqual([`⚪ No run on ${BRANCH} (${FRAGMENT}).`]);
@@ -309,6 +343,142 @@ describe('rafa ci status over the recorded gh', () => {
 
     expect(run.exitCode).toBe(1);
     expect(linesOf(run)[2]).toBe('     No bun test case failed: the run went red outside the tests.');
+  });
+});
+
+/**
+ * The two heads of #1759's first reading, made whole: `925b200` held
+ * `stretch/119` and had ended green when `572fb038` was pushed over it.
+ * The rest of each sha is planted.
+ */
+const OLD_HEAD = '925b2004d1c3a8e6f0b7c9d2e4a6b8c0d2e4f6a8';
+const NEW_HEAD = '572fb0381a2b3c4d5e6f708192a3b4c5d6e7f809';
+
+describe('rafa ci status answers only the runs of the branch\'s head on origin (#1759)', () => {
+  it('prints no run of the head yet and exits 3 while the newest run on the branch is the old head\'s, ended green', async () => {
+    const runs = [plantedRun({ headSha: OLD_HEAD })];
+    const gh = caseGh(runs, LOG_HELD, { [BRANCH]: NEW_HEAD });
+    const gone = caseGh(runs, LOG_HELD, {});
+
+    const run = await ran(gh.seams, [`--branch=${BRANCH}`]);
+    const control = await ran(gone.seams, [`--branch=${BRANCH}`]);
+
+    expect([run.exitCode, run.stderr]).toEqual([3, '']);
+    expect(linesOf(run)).toEqual([`⏳ ${BRANCH}: no run of 572fb03 yet.`]);
+    expect(listCalls(gh.calls())).toEqual([
+      ['run', 'list', '--branch', BRANCH, '--commit', NEW_HEAD, '--limit', '100', '--json', 'databaseId,workflowName,status,conclusion,headSha'],
+    ]);
+    expect([control.exitCode, linesOf(control)[0]]).toEqual([0, `✅ ${BRANCH}: green on 925b200, 1 workflow.`]);
+  });
+
+  it('reads the head\'s green run, not a newer red run of an older commit on the branch', async () => {
+    const runs = [
+      plantedRun({ databaseId: 51, headSha: NEW_HEAD, createdAt: '2026-10-07T01:00:00Z' }),
+      plantedRun({ databaseId: 52, headSha: OLD_HEAD, conclusion: 'failure', createdAt: '2026-10-07T02:00:00Z' }),
+    ];
+    const gh = caseGh(runs, LOG_HELD, { [BRANCH]: NEW_HEAD });
+    const gone = caseGh(runs, LOG_HELD, {});
+
+    const run = await ran(gh.seams, [`--branch=${BRANCH}`]);
+    const control = await ran(gone.seams, [`--branch=${BRANCH}`]);
+
+    expect(run.exitCode).toBe(0);
+    expect(linesOf(run)).toEqual([`✅ ${BRANCH}: green on 572fb03, 1 workflow.`, `   ✅ ${WORKFLOW} run 51 is success.`]);
+    expect(gh.calls().filter((call) => call[1] === 'view')).toEqual([]);
+    expect([control.exitCode, linesOf(control).slice(0, 2)]).toEqual([1, [`❌ ${BRANCH}: red on 925b200, 1 workflow.`, `   ❌ ${WORKFLOW} run 52 is failure.`]]);
+  });
+
+  it('reads the named workflow\'s run of the head only, printing no run of it yet when the old head\'s is all there is', async () => {
+    const gh = caseGh([plantedRun({ headSha: OLD_HEAD })], LOG_HELD, { [BRANCH]: NEW_HEAD });
+
+    const run = await ran(gh.seams, [`--branch=${BRANCH}`, `--workflow=${WORKFLOW}`]);
+
+    expect([run.exitCode, linesOf(run)]).toEqual([3, [`⏳ ${BRANCH} (${WORKFLOW}): no run of 572fb03 yet.`]]);
+    expect(listCalls(gh.calls())).toEqual([
+      ['run', 'list', '--branch', BRANCH, '--commit', NEW_HEAD, '--workflow', WORKFLOW, '--limit', '1', '--json', 'databaseId,workflowName,status,conclusion,headSha'],
+    ]);
+  });
+
+  it('writes a head with no run yet as a running reading of that commit with no line', async () => {
+    const gh = caseGh([plantedRun({ headSha: OLD_HEAD })], LOG_HELD, { [BRANCH]: NEW_HEAD });
+
+    const run = await ran(gh.seams, [`--branch=${BRANCH}`, '--output=json']);
+
+    expect(run.exitCode).toBe(3);
+    expect(readingOf(eventsOf(run.stdout))).toMatchObject({ commit: NEW_HEAD, verdict: 'running', workflows: [], exitCode: 3 });
+  });
+
+  it('exits 4 naming git when origin cannot be asked, sending no gh run list, not 2 as a gone branch would', async () => {
+    const gh = caseGh([plantedRun()]);
+    const failing = 'fatal: \'origin\' does not appear to be a git repository\n';
+    const seams: CiStatusSeams = { ...gh.seams, git: () => () => ({ ok: false, stdout: '', stderr: failing }) };
+
+    const run = await ran(seams, [`--branch=${BRANCH}`]);
+
+    expect(run.exitCode).toBe(4);
+    expect(run.stderr).toContain(`git ls-remote origin refs/heads/${BRANCH} failed: fatal: 'origin' does not appear to be a git repository`);
+    expect(listCalls(gh.calls())).toEqual([]);
+  });
+});
+
+/** The recorded fragment run of `stretch/120`'s head, 49777602013, which started no job. */
+const FRAGMENT_120 = RECORDED_STRETCH_120[0] as FakeRun;
+
+/** What `gh run view --json event,jobs` answered of `verify` run 49228546594: four jobs that started. */
+const STARTED_JOBS = (JSON.parse(await Bun.file(new URL('../../ci/testdata/49228546594.run-view.json', import.meta.url)).text()) as { jobs: unknown[] }).jobs;
+
+describe('rafa ci status leaves out a startup_failure that started no job (#1760)', () => {
+  it('reads stretch/120, gone from origin, green on its verify run, naming the fragment run not counted', async () => {
+    const gh = caseGh(RECORDED_STRETCH_120, LOG_HELD, {});
+
+    const run = await ran(gh.seams, ['--branch=stretch/120']);
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(linesOf(run)).toEqual([
+      '✅ stretch/120: green on b1228d7, 2 workflows, 1 not counted.',
+      `   ⚪ ${FRAGMENT}: startup_failure, not counted (run 49777602013).`,
+      '   ✅ verify run 49777601972 is success.',
+    ]);
+    expect(gh.calls().filter((call) => call[1] === 'view')).toEqual([['run', 'view', '49777602013', '--json', 'event,jobs']]);
+  });
+
+  it('exits 1 on the same head when the fragment run\'s job started, reading its failed log', async () => {
+    const started: FakeRun = { ...FRAGMENT_120, view: { event: 'pull_request_target', jobs: STARTED_JOBS } };
+    const gh = caseGh([started, ...RECORDED_STRETCH_120.slice(1)]);
+
+    const run = await ran(gh.seams, ['--branch=stretch/120']);
+
+    expect(run.exitCode).toBe(1);
+    expect(linesOf(run).slice(0, 2)).toEqual([
+      '❌ stretch/120: red on b1228d7, 2 workflows.',
+      `   ❌ ${FRAGMENT} run 49777602013 is startup_failure.`,
+    ]);
+    expect(gh.calls().at(-1)).toEqual(['run', 'view', '49777602013', '--log-failed']);
+  });
+
+  it('exits 1 on a broken verify file on a push, a startup_failure with no job of the commit\'s own file', async () => {
+    const broken: FakeRun = { ...FRAGMENT_120, workflowName: WORKFLOW, view: { event: 'push', jobs: [] } };
+    const gh = caseGh([broken]);
+
+    const run = await ran(gh.seams, ['--branch=stretch/120']);
+
+    expect(run.exitCode).toBe(1);
+    expect(linesOf(run).slice(0, 2)).toEqual([
+      '❌ stretch/120: red on b1228d7, 1 workflow.',
+      `   ❌ ${WORKFLOW} run 49777602013 is startup_failure.`,
+    ]);
+  });
+
+  it('writes the fragment line with counted false in json mode, the verdict read off the counted line', async () => {
+    const run = await ran(caseGh(RECORDED_STRETCH_120).seams, ['--branch=stretch/120', '--output=json']);
+
+    expect(run.exitCode).toBe(0);
+    const reading = readingOf(eventsOf(run.stdout));
+    expect(reading).toMatchObject({ verdict: 'green', exitCode: 0, commit: FRAGMENT_120.headSha });
+    expect(reading.workflows.map((line) => [line.workflow, line.verdict, line.counted, line.failed])).toEqual([
+      [FRAGMENT, 'red', false, null],
+      [WORKFLOW, 'green', true, null],
+    ]);
   });
 });
 

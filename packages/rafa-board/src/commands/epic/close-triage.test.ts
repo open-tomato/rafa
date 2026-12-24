@@ -39,7 +39,7 @@ describe('failedCheckReport', () => {
       evidence: 'it printed nothing',
     };
 
-    const report = failedCheckReport(40, failure, COMMIT);
+    const report = failedCheckReport(40, failure, { base: 'integration', commit: COMMIT });
 
     expect(report.blockers).toEqual([]);
     expect(report.outOfScopeBugs).toHaveLength(1);
@@ -48,7 +48,7 @@ describe('failedCheckReport', () => {
     expect(report.outOfScopeBugs[0]?.action).toBe('close');
     expect(report.outOfScopeBugs[0]?.reproduce).toBe('rafa epic close 40');
     expect(report.outOfScopeBugs[0]?.cause).toBeNull();
-    expect(report.outOfScopeBugs[0]?.what).toBe(`Epic #40 acceptance criterion 2 fails against main: ${CRITERION_2}`);
+    expect(report.outOfScopeBugs[0]?.what).toBe(`Epic #40 acceptance criterion 2 fails against integration: ${CRITERION_2}`);
     expect(report.outOfScopeBugs[0]?.artifact).toBe(failedCheckArtifact(40, criterion));
     expect(report.feedback).toContain(`Evidence, against commit ${COMMIT}:\nit printed nothing`);
     expect(bugKeyOf(closeTriageFile('/r', 40), failedCheckArtifact(40, criterion))).toBe(`epic-40-close: epic # acceptance criterion: ${CRITERION_2}`);

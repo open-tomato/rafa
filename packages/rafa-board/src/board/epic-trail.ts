@@ -67,6 +67,8 @@
  */
 import type { Horizon } from './roadmap-epic-rows.js';
 
+import { DEFAULT_BASE_BRANCH } from '@open-tomato/rafa/core/config/sections';
+
 /** The flag every epic command that changes a horizon or a membership takes its reason from. */
 export const REASON_FLAG = 'reason';
 
@@ -190,10 +192,12 @@ export interface UncheckedCriterion {
 
 /** What the closing gate found, for the comment it closes the epic with. */
 export interface CloseTrail {
-  /** Every criterion whose check passed against main, in the epic's order. */
+  /** Every criterion whose check passed against {@link base}, in the epic's order. */
   readonly passed: readonly string[];
   /** Every criterion closed over with `--accept-unchecked`, in the epic's order. */
   readonly unchecked: readonly UncheckedCriterion[];
+  /** The branch the checks ran against. Defaults to {@link DEFAULT_BASE_BRANCH}. */
+  readonly base?: string;
 }
 
 /** `1 acceptance criterion` or `3 acceptance criteria`. */
@@ -204,14 +208,14 @@ function criteriaCount(count: number): string {
 }
 
 /**
- * The comment `close` posts on the epic it closes as completed: the gate
- * it went through, then every passed criterion ticked and, when
- * `--accept-unchecked` closed over any, every unchecked one unticked with
- * its reason.
+ * The comment `close` posts on the epic it closes as completed: the gate it
+ * went through and the branch it checked, then every passed criterion ticked
+ * and, when `--accept-unchecked` closed over any, every unchecked one
+ * unticked with its reason.
  */
 export function renderCloseComment(trail: CloseTrail): string {
   const head = `Closed through the closing gate: every member is closed, and ${criteriaCount(trail.passed.length)}`
-    + ' passed against main.';
+    + ` passed against ${trail.base ?? DEFAULT_BASE_BRANCH}.`;
   const lines = [head];
   if (trail.passed.length > 0) {
     lines.push('', ...trail.passed.map((criterion) => `- [x] ${normaliseReason(criterion)}`));

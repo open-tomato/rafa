@@ -1011,7 +1011,7 @@ the cost summary at close time reflects where the work was done.
 ### Closing an epic: the verification gate
 
 An epic closes only when every member is closed AND a verification pass
-of its acceptance criteria runs against main:
+of its acceptance criteria runs against the project's base branch:
 
 ```bash
 rafa epic close 254   # 🪙
@@ -1022,7 +1022,7 @@ rafa epic close 254   # 🪙
 1. Refuses if any member is still open
 2. Plans a verification-only run from the epic's acceptance criteria —
    each criterion becomes a check a Claude session reads and verifies
-   against `origin/main`
+   against `origin/<pr.base>` (`origin/main` when `pr.base` is unset)
 3. If a criterion cannot be checked (prose that cannot be turned into a
    runnable check), the close refuses unless you pass `--accept-unchecked`
 4. If a check fails, the failure is filed as a bug (routed by the owning

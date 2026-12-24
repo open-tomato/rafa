@@ -7,7 +7,7 @@
  * The closing gate (`.rafa/specs/rafa-246-epic-lifecycle.md`) plans a
  * verification-only run from the criteria before it closes an epic: one
  * session turns each criterion into a check or names it uncheckable, and
- * each check then runs on its own against main (`./verify-run.ts`). This
+ * each check then runs on its own against the base (`./verify-run.ts`). This
  * module is the first half and nothing else. It starts no session, reads
  * no board and runs no check; the one effect is reading the shipped
  * template, and every function takes what it reads from, so each case in

@@ -80,7 +80,7 @@ import { join } from 'node:path';
 
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 
-import { DEFAULT_CI_TIMEOUT_MIN } from '@open-tomato/rafa/core/command';
+import { CommandExit, DEFAULT_CI_TIMEOUT_MIN } from '@open-tomato/rafa/core/command';
 import { activeServices, registerServices, restoreServices } from '@open-tomato/rafa/core/services';
 import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
 import { createPullRequestsDouble } from '@open-tomato/rafa/pr/pull-requests-double';
@@ -108,6 +108,13 @@ const SUBJECTS = [{ name: 'pr', summary: 'pull requests' }];
 
 /** The usage line every refusal of this action names. */
 const USAGE = PR_USAGE.wait;
+
+/** What a refused `--timeout` says one takes. */
+const EXPECTED = 'a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h,'
+  + ' or a whole number of minutes from 1';
+
+/** The sentence only a `--timeout` with no value is refused with. */
+const FLAG_ORDER = 'type the pull request number before the flags';
 
 /** A config naming the GitHub CLI. */
 const GH_CONFIG = 'pr:\n  provider: gh\n';
@@ -439,31 +446,26 @@ describe('the deadline the line asks for', () => {
     expect(DEFAULT_CI_TIMEOUT_MIN).toBe(20);
   });
 
-  it('reads the minutes a value names', () => {
-    expect(readTimeoutMinutes({ timeout: '5' }, USAGE)).toBe(5);
+  it('reads a duration, and a plain whole number as minutes', () => {
+    const read = ['40m', '40', '1h', '90s', '1s']
+      .map((timeout) => readTimeoutMinutes({ timeout }, USAGE));
+
+    expect(read).toEqual([40, 40, 60, 1.5, 1 / 60]);
   });
 
-  it('refuses a value that is no whole number of minutes from 1, naming the order that works', () => {
-    const refusals = [{ timeout: '0' }, { timeout: 'five' }, { timeout: '1.5' }, { timeout: true }]
-      .map((flags) => {
-        try {
-          readTimeoutMinutes(flags, USAGE);
-          return 'read it';
-        } catch (error) {
-          return (error as Error).message;
-        }
-      });
+  it.each(['soon', '0', '0m', '1.5', '-5', '1e2', '40 m', '', '9'.repeat(16)])(
+    'refuses %p naming it, without the order of the flags',
+    (timeout) => {
+      expect(() => readTimeoutMinutes({ timeout }, USAGE)).toThrow(
+        new CommandExit(1, `❌ "${timeout}" is no timeout, which is ${EXPECTED}\nUsage: ${USAGE}`),
+      );
+    },
+  );
 
-    expect(refusals).toEqual([
-      '❌ "0" is no timeout, which is a whole number of minutes from 1;'
-        + ` type the pull request number before the flags\nUsage: ${USAGE}`,
-      '❌ "five" is no timeout, which is a whole number of minutes from 1;'
-        + ` type the pull request number before the flags\nUsage: ${USAGE}`,
-      '❌ "1.5" is no timeout, which is a whole number of minutes from 1;'
-        + ` type the pull request number before the flags\nUsage: ${USAGE}`,
-      '❌ --timeout with no value is no timeout, which is a whole number of minutes from 1;'
-        + ` type the pull request number before the flags\nUsage: ${USAGE}`,
-    ]);
+  it('refuses a --timeout with no value naming the order that works', () => {
+    expect(() => readTimeoutMinutes({ timeout: true }, USAGE)).toThrow(
+      new CommandExit(1, `❌ --timeout with no value is no timeout, which is ${EXPECTED}; ${FLAG_ORDER}\nUsage: ${USAGE}`),
+    );
   });
 });
 
@@ -629,6 +631,26 @@ describe('the poll, over an injected clock', () => {
     expect(clock.sleeps()).toEqual([CI_POLL_INTERVAL_MS, CI_POLL_INTERVAL_MS]);
   });
 
+  it.each([['40m', '40 min'], ['40', '40 min'], ['90s', '90s']])('waits up to %s as %s', async (timeout, spelled) => {
+    const provider = pollingPulls([checksOf([row()], 'green')]);
+    const { run } = await ran(caseSeams(provider.pulls, fakeClock()).seams, freshProject(), ['41', `--timeout=${timeout}`]);
+
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).toContain(`Waiting for the checks of #41, up to ${spelled}.`);
+  });
+
+  it('exits 3 at a deadline shorter than a minute, naming it in seconds', async () => {
+    const pending = checksOf([row({ name: 'e2e', state: 'IN_PROGRESS', outcome: 'pending', link: '' })], 'pending');
+    const { run } = await ran(
+      caseSeams(pollingPulls([pending]).pulls, fakeClock()).seams,
+      freshProject(),
+      ['41', '--timeout=20s'],
+    );
+
+    expect(run.exitCode).toBe(3);
+    expect(run.stderr).toContain('Waited the 20s this run was given; run rafa pr wait 41 again to keep waiting.');
+  });
+
   it('gives the verdict, the checks, the polls and the text as the json result', async () => {
     const clock = fakeClock();
     const provider = pollingPulls([checksOf([row()], 'green')]);
@@ -671,15 +693,18 @@ describe('the refusals', () => {
     expect(seams.made()).toEqual([]);
   });
 
-  it('refuses a timeout value that is no minute count, before it makes a provider', async () => {
-    const seams = caseSeams(pollingPulls([checksOf([], 'none')]).pulls, fakeClock());
-    const { run } = await ran(seams.seams, freshProject(), ['--timeout', 'forty']);
+  it.each([[['--timeout=soon'], '"soon"', false], [['--timeout', 'forty'], '"forty"', false], [['41', '--timeout'], '--timeout with no value', true]])(
+    'refuses %j before it makes a provider, naming the flag order only with no value',
+    async (line, named, ordered) => {
+      const seams = caseSeams(pollingPulls([checksOf([], 'none')]).pulls, fakeClock());
+      const { run } = await ran(seams.seams, freshProject(), line);
 
-    expect(run.exitCode).toBe(1);
-    expect(run.stderr).toContain('❌ "forty" is no timeout, which is a whole number of minutes from 1');
-    expect(run.stderr).toContain('type the pull request number before the flags');
-    expect(seams.made()).toEqual([]);
-  });
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr).toContain(`❌ ${named} is no timeout, which is ${EXPECTED}`);
+      expect(run.stderr.includes(FLAG_ORDER)).toBe(ordered);
+      expect(seams.made()).toEqual([]);
+    },
+  );
 
   it('reads a bare --timeout as swallowing the number, which nothing can tell from minutes', async () => {
     const clock = fakeClock();
@@ -937,6 +962,6 @@ describe('the command itself', () => {
   });
 
   it('names the usage line pr-context carries for it, flags after the number', () => {
-    expect(USAGE).toBe('rafa pr wait [<n>] [--timeout=<minutes>]');
+    expect(USAGE).toBe('rafa pr wait [<n>] [--timeout=<duration>]');
   });
 });

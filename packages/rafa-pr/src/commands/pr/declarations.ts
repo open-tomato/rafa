@@ -411,7 +411,8 @@ export const PR_WAIT_DECLARATION: CommandDeclaration = Object.freeze<CommandDecl
   flags: [
     {
       name: WAIT_TIMEOUT_FLAG,
-      description: `How many minutes to wait before giving up. ${DEFAULT_CI_TIMEOUT_MIN} when it is left out.`,
+      description: 'How long to wait before giving up: a duration such as 90s, 40m or 1h, or a whole number of'
+        + ` minutes. ${DEFAULT_CI_TIMEOUT_MIN}m when it is left out.`,
       type: 'string',
     },
     HINT_FLAG_SPEC,

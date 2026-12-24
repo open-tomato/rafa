@@ -364,7 +364,8 @@ of the bug report, two things. It stores one `unsettled` row under the check
 session's id with no plan stub, since an epic close runs under no plan. It
 adds one line to the release's stale-docs issue, on the tracker the close
 resolved for its bugs. The entry names no `where`: a criterion is no file and
-line, so its `what` is the epic, the criterion's number and its text. A
+line, so its `what` is the epic, the criterion's number, the branch checked
+(`pr.base`, or `main` when none is set) and the criterion's text. A
 tracker that cannot list and edit answers `kept`, and the line is printed,
 since the close has no "after the last task" to hold it for. The close is
 refused all the same, since the criterion does not hold.
