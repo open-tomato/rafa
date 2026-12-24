@@ -65,7 +65,7 @@
  * class, the files and the attempts only (`packages/rafa-pr/src/pr/plans/load.ts`). The
  * log is in the ASSESSMENT's evidence, which this module has in hand:
  * the run reads it off the reading with `evidenceOf`
- * (`./triage-report.ts`), and {@link planFor} caps it with
+ * (`./triage-report.ts`), and `fillResolvePlan` (`./triage-resolve-dry-run.ts`) caps it with
  * `excerptLines` (`packages/rafa-pr/src/pr/triage/follow-up.ts`) — the reader the
  * FOLLOW-UP PROMPT is capped by, deliberately, so the plan a session
  * runs and the prompt a person pastes quote the same lines of the same
@@ -135,6 +135,14 @@
  * the first attempt, as an assessed-only class does, and as a stop
  * after one. That module's note says how a case is read and where.
  *
+ * ## `--dry-run` stops where the first attempt would start
+ *
+ * With {@link ResolveRun.dryRun} every step ahead of the first attempt
+ * is taken, the `ci-test` gate included, and then the plan that attempt
+ * would run is printed in its place, filled by the one fill an attempt
+ * writes (`./triage-resolve-dry-run.ts`): no worktree, loop, push or
+ * comment. A `conflict-version` pull request is converted by nothing.
+ *
  * ## The comment is written twice per attempt, and once more at the end
  *
  * Before the run, so the raised counter is stored where the next
@@ -198,9 +206,7 @@ import type { GitRunner, PullRequestDetail, PullRequests } from '../../pr/index.
 import type { FailingCase } from '../../pr/plans/load.js';
 import type { AttemptOutcome, AttemptReading } from '../../pr/triage/attempts.js';
 import type { TriageAssessment } from '../../pr/triage/classify.js';
-import type { TriageBlock } from '../../pr/triage/comment.js';
 import type { FailedLogEvidence } from '../../pr/triage/evidence.js';
-import type { ExcerptReading } from '../../pr/triage/follow-up.js';
 import type { Output } from '@open-tomato/rafa/ports';
 import type { SettleSettings } from '@open-tomato/rafa-release';
 
@@ -209,12 +215,11 @@ import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
 
 import { headTimeOf, waitForChecks } from '../../pr/index.js';
-import { withTaskBudget } from '../../pr/plans/budget.js';
-import { hasPinnedPlan, loadPinnedPlan } from '../../pr/plans/load.js';
+import { hasPinnedPlan } from '../../pr/plans/load.js';
 import { readAttemptRepeat, readAttemptStart, spentAttempts } from '../../pr/triage/attempts.js';
 import { CONVERSION_TRIAGE_CLASSES, DEPENDENCY_BUMP_AUTHORS } from '../../pr/triage/classes.js';
 import { triageCommentBody, writeTriageComment } from '../../pr/triage/comment.js';
-import { buildFollowUpPrompt, excerptLines } from '../../pr/triage/follow-up.js';
+import { buildFollowUpPrompt } from '../../pr/triage/follow-up.js';
 import {
   addResolveWorktree,
   crossRepositoryRefusal,
@@ -228,6 +233,7 @@ import { requireTrustedConfig } from './triage-config-trust.js';
 import { runVersionConversion } from './triage-convert.js';
 import { evidenceOf, workflowCountOf } from './triage-report.js';
 import { createCiTestRoute, isCiTestRoute } from './triage-resolve-ci-test.js';
+import { dryRunConversionLine, dryRunPlanLines, dryRunStopLine, fillResolvePlan } from './triage-resolve-dry-run.js';
 import { filterFollowUpPrompt, readTrustedTriageComment, requireTrustedResolveAuthor } from './triage-trust.js';
 
 /** The exit code a `--resolve` run that gave up ends with; the spec's. */
@@ -267,6 +273,8 @@ export interface ResolveRun {
   readonly allowLocalConfig: boolean;
   /** `--max-attempts`. */
   readonly maxAttempts: number;
+  /** `--dry-run`: print the first attempt's plan and run nothing; see the module note. */
+  readonly dryRun?: boolean;
   /** `pr.resolveBudget`, in US dollars, which every session is capped at. */
   readonly budgetUsd: number;
   /** The clock, ISO 8601, which every comment is stamped with. */
@@ -327,18 +335,6 @@ function nothingToDo(run: ResolveRun, line: string): ResolveResult {
     lines: [line],
     headline: line,
     exitCode: 0,
-  };
-}
-
-/** The triage block a pinned plan is filled from, built from the assessment in hand. */
-function blockOf(detail: PullRequestDetail, assessment: TriageAssessment, at: string, attempts: number): TriageBlock {
-  return {
-    head: detail.headRefOid,
-    at,
-    class: assessment.triageClass,
-    simple: assessment.simple,
-    attempts,
-    files: assessment.files,
   };
 }
 
@@ -439,29 +435,24 @@ interface AssessedLog {
   readonly failingCases?: readonly FailingCase[] | undefined;
 }
 
-/**
- * The excerpt a plan is filled with: the same reading, from the same
- * reader, a follow-up prompt is capped by. See the module note.
- */
-function excerptOf(assessed: AssessedLog): ExcerptReading | undefined {
-  return assessed.evidence === undefined
-    ? undefined
-    : excerptLines(assessed.evidence);
+/** The filled plan for one attempt, as {@link planFor} writes it and a dry run prints it. */
+function planTextFor(run: ResolveRun, detail: PullRequestDetail, assessed: AssessedLog, attempt: number): string {
+  return fillResolvePlan({ ...assessed, detail, at: run.now(), attempt, budgetUsd: run.budgetUsd });
 }
 
 /** Fills the pinned plan for one attempt and writes it outside the worktree. */
 function planFor(run: ResolveRun, detail: PullRequestDetail, assessed: AssessedLog, attempt: number): string {
-  const { assessment } = assessed;
-  const block = blockOf(detail, assessment, run.now(), attempt);
-  const fill = { base: detail.baseRefName, block, excerpt: excerptOf(assessed), failingCases: assessed.failingCases };
-  const plan = withTaskBudget(loadPinnedPlan(assessment.triageClass, fill), run.budgetUsd);
-  return writeResolvePlan({
-    home: run.home,
-    number: run.number,
-    attempt,
-    triageClass: assessment.triageClass,
-    plan,
-  });
+  const plan = planTextFor(run, detail, assessed, attempt);
+  return writeResolvePlan({ home: run.home, number: run.number, attempt, triageClass: assessed.assessment.triageClass, plan });
+}
+
+/** What a dry run answers in place of the first attempt; see the module note. */
+function dryRunOf(run: ResolveRun, detail: PullRequestDetail, first: TriageAssessment, cases: readonly FailingCase[] | undefined): ResolveResult {
+  const start = readAttemptStart({ stored: run.reading.attempts, maxAttempts: run.maxAttempts });
+  if (start.stopped) return nothingToDo(run, dryRunStopLine(run.number, start));
+  const plan = planTextFor(run, detail, { assessment: first, evidence: evidenceOf(run.reading), failingCases: cases }, start.attempts);
+  const lines = dryRunPlanLines(run.number, first, start, plan);
+  return { ...nothingToDo(run, lines[0] ?? ''), lines };
 }
 
 /** What the CI wait after one attempt reads off a run: the provider, the clock, the sleep and the output. */
@@ -653,10 +644,15 @@ export async function resolvePullRequest(run: ResolveRun): Promise<ResolveResult
     allowLocalConfig: run.allowLocalConfig,
     output: run.output,
   });
-  if (converts(first)) return runConversion(run, detail);
+  if (converts(first)) {
+    return run.dryRun === true
+      ? nothingToDo(run, dryRunConversionLine(run.number, first))
+      : runConversion(run, detail);
+  }
   const ciTest = createCiTestRoute({ ...run, git: run.git(run.root) });
   const gate = await ciTest.gate(first, reading, !readAttemptStart({ stored: reading.attempts, maxAttempts: run.maxAttempts }).stopped);
   if (gate.headline !== null) return { ...nothingToDo(run, gate.headline), lines: [gate.headline, ...gate.lines] };
+  if (run.dryRun === true) return dryRunOf(run, detail, first, gate.cases);
   return runAttempts(run, detail, first, ciTest, gate.cases);
 }
 

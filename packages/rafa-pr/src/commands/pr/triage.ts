@@ -1,6 +1,6 @@
 /**
- * `rafa pr triage [<n>] [--no-comment] [--resolve] [--allow-local-config]
- * [--max-attempts=<count>]`:
+ * `rafa pr triage [<n>] [--no-comment] [--resolve] [--dry-run]
+ * [--allow-local-config] [--max-attempts=<count>]`:
  * one pull request assessed IN CODE — its class, the evidence the class
  * was read from, and a follow-up prompt a session can be handed as it
  * stands — and, under `--resolve`, handed to the ordinary loop over the
@@ -88,6 +88,13 @@
  * the exit code 3; what comes back REPLACES the reading in the report,
  * so the report shows the pull request as the run left it.
  *
+ * `--dry-run` is read only beside `--resolve` and refused without it.
+ * It assesses as `--no-comment` does, so the assessment writes no
+ * comment, lets `--no-comment` stand beside `--resolve`, since a run
+ * that raises no counter needs nowhere to store one, and is handed to
+ * `resolvePullRequest`, which prints the plan the first attempt would
+ * run and runs nothing.
+ *
  * The re-assessment between attempts is this module's `assessOne`,
  * handed over as a callback. A resolve run therefore reads, classifies
  * and comments through exactly the same path a bare `rafa pr triage`
@@ -159,7 +166,8 @@
  * a second word, a word that is no whole number from 1, a flag that
  * swallowed the number, and a config that cannot be used. Its own, all
  * exit 1: a `--max-attempts` that is no whole number from 1,
- * `--resolve` beside `--no-comment`, a number the repository has no
+ * `--resolve` beside `--no-comment` with no `--dry-run`, `--dry-run`
+ * with no `--resolve`, a number the repository has no
  * pull request for, and a provider call that rejected. Under
  * `--resolve`, three more from elsewhere: exit 2 for more than one red
  * candidate (`select.ts`), for a cross-repository pull request
@@ -539,13 +547,21 @@ function refuseResolveWithoutComment(wantsResolve: boolean, wantsComment: boolea
   );
 }
 
+/** Refuses `--dry-run` without `--resolve`: it prints what a resolve run would run, and the line asks for none. */
+function refuseDryRunWithoutResolve(wantsDryRun: boolean, wantsResolve: boolean): void {
+  if (!wantsDryRun || wantsResolve) return;
+  throw lineRefusal('--dry-run prints the plan --resolve would run, and the line asks for no --resolve', USAGE);
+}
+
 /** Assesses what the line and the selection chose, and answers the whole report. */
 export async function runTriage(context: RafaContext, seams: TriageSeams): Promise<PrTriageResult> {
   const wantsComment = readBooleanFlag(context.flags, 'comment', USAGE, true);
   const wantsResolve = readBooleanFlag(context.flags, 'resolve', USAGE, false);
   const maxAttempts = readMaxAttempts(context.flags, USAGE);
   const allowLocalConfig = readBooleanFlag(context.flags, ALLOW_LOCAL_CONFIG_FLAG, USAGE, false);
-  refuseResolveWithoutComment(wantsResolve, wantsComment);
+  const wantsDryRun = readBooleanFlag(context.flags, 'dry-run', USAGE, false);
+  refuseDryRunWithoutResolve(wantsDryRun, wantsResolve);
+  refuseResolveWithoutComment(wantsResolve && !wantsDryRun, wantsComment);
   const asked = readPullArgument(context.args, USAGE);
   const pr = await openPrContext(context, seams);
   const git = (seams.git ?? createGitRunner)(pr.project.root);
@@ -571,7 +587,7 @@ export async function runTriage(context: RafaContext, seams: TriageSeams): Promi
       pr,
       git,
       number,
-      wantsComment,
+      wantsComment: wantsComment && !wantsDryRun,
       maxAttempts,
       at: now(),
       permissions,
@@ -600,6 +616,7 @@ export async function runTriage(context: RafaContext, seams: TriageSeams): Promi
       reading,
       allowLocalConfig,
       maxAttempts,
+      dryRun: wantsDryRun,
       budgetUsd: pr.resolveBudget,
       now,
       output: context.output,

@@ -30,8 +30,10 @@ Ten actions read and control pull requests:
   [--method=squash|merge|rebase]` — merge the PR; `--skip-checks` is for a
   PR that reports no checks at all; a trunk head branch is kept on both
   sides, and `--keep-branch` keeps any other head branch the same way
-- `pr triage [<n>] [--no-comment] [--resolve] [--allow-local-config]
-  [--max-attempts=2]` — assess it or resolve it when simple
+- `pr triage [<n>] [--no-comment] [--resolve] [--dry-run]
+  [--allow-local-config] [--max-attempts=2]` — assess it or resolve it when
+  simple; `--dry-run`, refused without `--resolve`, prints the plan the
+  first attempt would run and runs nothing
 - `pr wait [<n>] [--timeout=<duration>]` — poll its checks until they settle;
   the timeout is a duration (`90s`, `40m`, `1h`) or a whole number of minutes
 - `pr open --head=<branch> --base=<branch> --title=<text> --body-file=<path>`
@@ -500,6 +502,16 @@ case is run alone at the head and at the base, and the attempt runs with
 `{FAILING_CASES}` filled only when each reads `reached`. Otherwise `--resolve`
 names each case outside the reach with its reading and runs nothing (exit 0),
 or, after an attempt, stops as the guard does (exit 3).
+
+`--dry-run` takes every step ahead of the first attempt — the trust checks,
+the cross-repository refusal, the `ci-test` gate — then prints the plan that
+attempt would run, filled by `fillResolvePlan`
+(`packages/rafa-pr/src/commands/pr/triage-resolve-dry-run.ts`), the one fill an
+attempt writes, and exits 0. It adds no worktree, writes no plan file, opens
+no loop, pushes nothing and writes no comment, the assessment's own included,
+so `--no-comment` may stand beside it; a `conflict-version` pull request is
+converted by nothing, and a spent cap prints the guard's reason instead.
+Without `--resolve` it is refused with exit 1.
 
 `conflict-version` has no pinned plan and is not run through the loop:
 `resolvePullRequest` dispatches it to

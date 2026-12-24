@@ -557,10 +557,14 @@ export const PR_TRIAGE_DECLARATION: CommandDeclaration = Object.freeze<CommandDe
     + ' `--resolve` converts it in code, with no session and no attempt spent, turning the stamped changelog section'
     + ' into a release fragment and setting the version file and the changelog back to the merge base\'s in one'
     + ' commit it pushes to the branch, and exits 3 when the conversion or the push is refused.'
+    + ' With `--resolve --dry-run` every step ahead of the first attempt is taken, the `ci-test` case runs'
+    + ' included, and the plan that attempt would run is printed in its place: no worktree is added, no loop is'
+    + ' opened, nothing is pushed and no comment is written, the assessment\'s own included.'
     + ' It reads the triage comment only from an author holding write'
     + ' access to the repository or listed in `trust.authors`, and ignores and reports one written by'
     + ' anybody else. A cross-repository pull request, more than one candidate, and under `--resolve` a pull'
     + ' request whose author is neither trusted nor a known dependency-bump bot, are refused with exit code 2;'
+    + ' `--dry-run` without `--resolve` is refused with exit code 1;'
     + ' under `--resolve` a head carrying a `rafa.config.ts` or `rafa.config.mjs` that `origin/<base>` does not hold'
     + ' as the same file is refused with exit code 1 unless `--allow-local-config` is passed. With `--output=json` the selection, every'
     + ' reading, what `--resolve` came to and the rendered text are the data of the terminal result event.'
@@ -584,6 +588,12 @@ export const PR_TRIAGE_DECLARATION: CommandDeclaration = Object.freeze<CommandDe
       description: 'Run the pinned plan for a simple class in a worktree of its own, waiting on CI after each'
         + ' attempt, or convert a `conflict-version` stamp into a release fragment with no session. Exits 3 when'
         + ' the attempt guard gives up or the conversion is refused.',
+      type: 'boolean',
+    },
+    {
+      name: 'dry-run',
+      description: 'Under `--resolve`, print the filled plan the first attempt would run and stop there: no loop is'
+        + ' opened, nothing is pushed and no comment is written. Refused with exit 1 without `--resolve`.',
       type: 'boolean',
     },
     {
@@ -616,6 +626,10 @@ export const PR_TRIAGE_DECLARATION: CommandDeclaration = Object.freeze<CommandDe
     {
       cmd: 'rafa pr triage 41 --resolve --max-attempts=3',
       note: 'Runs the pinned plan for a simple class in ~/.rafa/worktrees/pr-41, up to three attempts.',
+    },
+    {
+      cmd: 'rafa pr triage 41 --resolve --dry-run',
+      note: 'Prints the plan the first resolve attempt on pull request 41 would run, and runs nothing.',
     },
   ],
   outputs: ['text', 'json'],

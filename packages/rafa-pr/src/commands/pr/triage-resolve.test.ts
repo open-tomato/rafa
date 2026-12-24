@@ -29,6 +29,15 @@
  * runs nothing is the gate's doing and not a run that could not start.
  * Spending no test run once the cap is spent has its control in the
  * same log read with an attempt left.
+ *
+ * ## `--dry-run`
+ *
+ * The last block drives the same doubles with `dryRun` set. What it
+ * prints is held to what the real run over the same log WROTE: the plan
+ * the stand-in loop read off disk is the plan the dry run prints, byte
+ * for byte, so a dry run printing some other fill is red. Each case
+ * also reads that no worktree command, no loop and no comment was
+ * spent, against the real run over the same doubles, which spends each.
  */
 import type { TriageReading } from './triage-report.js';
 import type { CaseRunner } from './triage-resolve-ci-test.js';
@@ -328,6 +337,8 @@ interface CiCase {
   readonly attempts?: number;
   /** False for a first run whose log the fake holds none of. */
   readonly logHeld?: boolean;
+  /** `--dry-run`. */
+  readonly dryRun?: boolean;
 }
 
 /** What one `ci-test` run left behind. */
@@ -374,6 +385,7 @@ async function resolvedCiTest(options: CiCase): Promise<CiRan> {
     reading: readingAt(detail, 'ci-test', FIRST_RUN, ciLog(options.log), options.attempts),
     allowLocalConfig: false,
     maxAttempts: 2,
+    dryRun: options.dryRun ?? false,
     budgetUsd: 0.5,
     now: () => STAMP,
     output: { info: record, warn: record, error: record, debug: record, emit: () => undefined, result: () => undefined },
@@ -517,5 +529,54 @@ describe('the ci-test route of resolvePullRequest', () => {
     expect(ran.result).toMatchObject({ ran: false, stop: 'cap', exitCode: RESOLVE_STOP_EXIT });
     expect(ran.runs).toEqual([]);
     expect(ran.logsRead).toEqual([]);
+  });
+});
+
+describe('the ci-test route under --dry-run', () => {
+  it('prints the plan the first attempt would run, the very plan the real run writes, and runs nothing', async () => {
+    const real = await resolvedCiTest({ log: 'ci-test-three-cases.log', red: allRedAt });
+    const dry = await resolvedCiTest({ log: 'ci-test-three-cases.log', red: allRedAt, dryRun: true });
+
+    expect(dry.result).toMatchObject({ ran: false, resolved: false, stop: null, exitCode: 0, attempts: 0 });
+    expect(dry.result.headline).toStartWith('🔍 --dry-run: #41 is `ci-test`, and resolve attempt 1 of 2 would run');
+    expect(dry.result.lines).toEqual([dry.result.headline, real.plans[0] ?? '']);
+    expect(dry.result.lines[1]).toContain([BARE_WORD, EMPTY_LINE, NO_ROWS].join('\n'));
+    expect(dry.runs).toEqual(real.runs);
+  });
+
+  it('adds no worktree, opens no loop and writes no comment, where the real run does each', async () => {
+    const real = await resolvedCiTest({ log: 'ci-test-three-cases.log', red: allRedAt });
+    const dry = await resolvedCiTest({ log: 'ci-test-three-cases.log', red: allRedAt, dryRun: true });
+
+    expect(real.plans).toHaveLength(1);
+    expect(real.git.some((line) => line.startsWith('worktree add'))).toBe(true);
+    expect(real.comments).toBeGreaterThan(0);
+    expect(dry.plans).toEqual([]);
+    expect(dry.git.filter((line) => line.startsWith('worktree'))).toEqual([]);
+    expect(dry.comments).toBe(0);
+  });
+
+  it('names a case outside the reach and plans nothing, as the real run does', async () => {
+    const red = (head: string): readonly string[] => [...allRedAt(head), `${MERGE_BASE}:parse > reads a bare word`];
+    const dry = await resolvedCiTest({ log: 'ci-test-three-cases.log', red, dryRun: true });
+
+    expect(dry.result).toMatchObject({ ran: false, exitCode: 0 });
+    expect(dry.result.lines).toEqual([
+      '#41 is `ci-test` and 1 of its 3 failing cases is outside the change\'s reach, so --resolve ran nothing.',
+      '   `src/a/parse.test.ts` > parse > reads a bare word: inherited, red at the base too',
+    ]);
+    expect(dry.result.lines.join('\n')).not.toContain('# Plan:');
+  });
+
+  it('says the cap would stop the run, on exit 0 where the real run exits 3', async () => {
+    const dry = await resolvedCiTest({ log: 'ci-test-three-cases.log', red: allRedAt, attempts: 2, dryRun: true });
+
+    expect(dry.result).toMatchObject({ ran: false, stop: null, exitCode: 0, attempts: 2 });
+    expect(dry.result.lines).toEqual([
+      '🔍 --dry-run: no attempt on #41 would run, 2 of 2 resolve attempts spent;'
+        + ' no loop was opened, nothing was pushed and no comment was written.',
+    ]);
+    expect(dry.runs).toEqual([]);
+    expect(dry.comments).toBe(0);
   });
 });
