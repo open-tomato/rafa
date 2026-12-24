@@ -7033,6 +7033,7 @@
         "src/stretch/launch.ts",
         "src/stretch/operators.test.ts",
         "src/stretch/operators.ts",
+        "src/stretch/pit-base.test.ts",
         "src/stretch/pit-effort.test.ts",
         "src/stretch/pit-effort.ts",
         "src/stretch/pit-readings.test.ts",
