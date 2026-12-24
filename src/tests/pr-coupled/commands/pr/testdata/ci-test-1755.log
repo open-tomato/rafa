@@ -11,12 +11,12 @@ verify	Test	2026-12-14T21:32:18.7702572Z
 verify	Test	2026-12-14T21:32:18.7702751Z Expected: 0
 verify	Test	2026-12-14T21:32:18.7703053Z Received: 1
 verify	Test	2026-12-14T21:32:18.7703260Z 
-verify	Test	2026-12-14T21:32:18.7703663Z       at <anonymous> (/home/runner/work/rafa/rafa/src/tests/project-skills-check.test.ts:96:33)
+verify	Test	2026-12-14T21:32:18.7703663Z       at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:96:33)
 verify	Test	2026-12-14T21:32:18.7704175Z 
 verify	Test	2026-12-14T21:32:18.7745219Z ##[error]Expected: 0
 verify	Test	Received: 1
 verify	Test	
-verify	Test	      at <anonymous> (/home/runner/work/rafa/rafa/src/tests/project-skills-check.test.ts:96:33)
+verify	Test	      at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:96:33)
 verify	Test	2026-12-14T21:32:18.7764768Z (fail) this repository skills tier, checked with the PATH a CI runner provides > exits 0 with no --fix [8.22ms]
 verify	Test	2026-12-14T21:32:18.7765292Z 114 |       projectRoot: REPO_ROOT,
 verify	Test	2026-12-14T21:32:18.7765580Z 115 |       pathDirs: ciPathDirs(seamRoot),
@@ -30,12 +30,12 @@ verify	Test	2026-12-14T21:32:18.7767499Z
 verify	Test	2026-12-14T21:32:18.7767579Z Expected: 1
 verify	Test	2026-12-14T21:32:18.7767896Z Received: 2
 verify	Test	2026-12-14T21:32:18.7768007Z 
-verify	Test	2026-12-14T21:32:18.7768280Z       at <anonymous> (/home/runner/work/rafa/rafa/src/tests/project-skills-check.test.ts:119:33)
+verify	Test	2026-12-14T21:32:18.7768280Z       at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:119:33)
 verify	Test	2026-12-14T21:32:18.7768630Z 
 verify	Test	2026-12-14T21:32:18.7770033Z ##[error]Expected: 1
 verify	Test	Received: 2
 verify	Test	
-verify	Test	      at <anonymous> (/home/runner/work/rafa/rafa/src/tests/project-skills-check.test.ts:119:33)
+verify	Test	      at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:119:33)
 verify	Test	2026-12-14T21:32:18.7783152Z (fail) a planted failing copy of the same tier > reddens once a required field is stripped from one copied file [8.60ms]
 verify	Test	2026-12-14T21:32:18.7783641Z 141 |       projectRoot: REPO_ROOT,
 verify	Test	2026-12-14T21:32:18.7784003Z 142 |       pathDirs: ciPathDirs(seamRoot),
@@ -49,12 +49,12 @@ verify	Test	2026-12-14T21:32:18.7785573Z
 verify	Test	2026-12-14T21:32:18.7785659Z Expected: 1
 verify	Test	2026-12-14T21:32:18.7785819Z Received: 2
 verify	Test	2026-12-14T21:32:18.7785912Z 
-verify	Test	2026-12-14T21:32:18.7786135Z       at <anonymous> (/home/runner/work/rafa/rafa/src/tests/project-skills-check.test.ts:146:33)
+verify	Test	2026-12-14T21:32:18.7786135Z       at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:146:33)
 verify	Test	2026-12-14T21:32:18.7786419Z 
 verify	Test	2026-12-14T21:32:18.7787482Z ##[error]Expected: 1
 verify	Test	Received: 2
 verify	Test	
-verify	Test	      at <anonymous> (/home/runner/work/rafa/rafa/src/tests/project-skills-check.test.ts:146:33)
+verify	Test	      at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:146:33)
 verify	Test	2026-12-14T21:32:18.7788582Z (fail) a planted body naming a tool no PATH directory holds > reddens with a missing-tool failure once one copied file names it [8.25ms]
 verify	Test	2026-12-14T21:32:18.7788962Z 
 verify	Test	2026-12-14T21:32:18.7789188Z ##[endgroup]
