@@ -25,6 +25,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'bun:test';
 
 import { renderEpicBody } from '@open-tomato/rafa-board/board/epic-template';
+import { LABEL_LIST_ARGS } from '@open-tomato/rafa-board/board/setup';
 import { NATIVE_MODE } from '@open-tomato/rafa-board/commands/epic/move-native';
 import {
   createEpicNewCommand,
@@ -77,6 +78,11 @@ const LISTING: readonly object[] = [
   raw(51, 'Alpha one', 'Open.', ['epic:alpha']),
 ];
 
+/** Whether `args` is exactly the label read the board setup sends. */
+function isLabelRead(args: readonly string[]): boolean {
+  return args.length === LABEL_LIST_ARGS.length && LABEL_LIST_ARGS.every((word, at) => args[at] === word);
+}
+
 /** A planted `gh` and what it holds after a run. */
 interface PlantedGh {
   readonly gh: GhRunner;
@@ -97,7 +103,7 @@ function plantedGh(planted: { readonly failIssueCreate?: boolean } = {}): Plante
     const words = args.join(' ');
     if (noun === 'issue' && verb === 'list' && args.includes('--search')) return ok('[]');
     if (noun === 'issue' && verb === 'list' && words.includes('--state all')) return ok(JSON.stringify(LISTING));
-    if (noun === 'label' && verb === 'list') return ok(JSON.stringify([{ name: 'type:epic' }, { name: 'epic:alpha' }]));
+    if (isLabelRead(args)) return ok('type:epic\nepic:alpha\n');
     if (noun === 'label' && verb === 'create') return ok('');
     if (noun === 'issue' && verb === 'create') {
       return planted.failIssueCreate === true
@@ -132,9 +138,9 @@ function writesOf(calls: readonly (readonly string[])[]): readonly (readonly str
   return calls.filter((call) => call[1] === 'create' || call.includes('PATCH'));
 }
 
-/** The calls about repository labels: a list or a create. */
+/** The calls about repository labels: the label read or a create. */
 function labelCallsOf(calls: readonly (readonly string[])[]): readonly (readonly string[])[] {
-  return calls.filter((call) => call[0] === 'label');
+  return calls.filter((call) => call[0] === 'label' || isLabelRead(call));
 }
 
 /** What a refusal thrown by `read` carries: its exit code and message. */
