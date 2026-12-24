@@ -32,9 +32,10 @@ describe('the values declarations.ts declares and copies', () => {
     const timeout = PR_WAIT_DECLARATION.flags.find((flag) => flag.name === WAIT_TIMEOUT_FLAG);
 
     expect(timeout?.description).toBe(
-      `How many minutes to wait before giving up. ${DEFAULT_CI_TIMEOUT_MIN} when it is left out.`,
+      'How long to wait before giving up: a duration such as 90s, 40m or 1h, or a whole number of'
+        + ` minutes. ${DEFAULT_CI_TIMEOUT_MIN}m when it is left out.`,
     );
-    expect(timeout?.description).not.toContain(`${DEFAULT_CI_TIMEOUT_MIN + 1} when`);
+    expect(timeout?.description).not.toContain(`${DEFAULT_CI_TIMEOUT_MIN + 1}m when`);
   });
 });
 
