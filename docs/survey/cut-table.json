@@ -5095,7 +5095,7 @@
       ],
       "fileCounts": {
         "source": 81,
-        "test": 79,
+        "test": 81,
         "testSupport": 2
       },
       "files": [
@@ -5151,6 +5151,8 @@
         "packages/rafa-pr/src/commands/pr/triage-read.ts",
         "packages/rafa-pr/src/commands/pr/triage-report.test.ts",
         "packages/rafa-pr/src/commands/pr/triage-report.ts",
+        "packages/rafa-pr/src/commands/pr/triage-resolve-ci-test.test.ts",
+        "packages/rafa-pr/src/commands/pr/triage-resolve-dry-run.test.ts",
         "packages/rafa-pr/src/commands/pr/triage-resolve.ts",
         "packages/rafa-pr/src/commands/pr/triage-trust.test.ts",
         "packages/rafa-pr/src/commands/pr/triage-trust.ts",
@@ -5263,7 +5265,7 @@
         "src/triage/own-check.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-pr/": 136,
+        "packages/rafa-pr/": 138,
         "src/commands/pr/": 4,
         "src/pr/": 2,
         "src/triage/": 2
