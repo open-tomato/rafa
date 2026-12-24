@@ -972,7 +972,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['../plan/stretch-rules.js', ['STRETCH_RULES_ENV']],
     ['./item-checks.js', ['CHECKS_WAIT_FLAG', 'checksBoundOf', 'checksCeilingOf', 'readChecksWait']],
     ['./item-merge.js', ['afterLoopWait', 'mergeDryRunLines']],
-    ['./item-resume.js', ['resumeDryRunLines', 'resumeItem']],
+    ['./item-resume.js', ['refuseLinkedWorktree', 'resumeDryRunLines', 'resumeItem']],
     ['./item-start-steps.js', ['startSteps']],
     ['./start.js', ['PR_BASE_KEY', 'STRETCH_BRANCH_PREFIX']],
   ]],
