@@ -5,7 +5,10 @@
  * `rafa pr triage --resolve` does not ask a model how to clear a
  * mechanical failure; it runs a plan that already says how
  * (`.rafa/specs/rafa-20-pr-commands.md`). One plan ships per SIMPLE triage
- * class, beside this module in `packages/rafa-pr/src/pr/plans/`, and the
+ * class, and one for each class in `PINNED_PLAN_ONLY_CLASSES` — `ci-test`,
+ * which is not simple and whose plan the resolve route runs only when
+ * every failing case reads as the change's own — beside this module in
+ * `packages/rafa-pr/src/pr/plans/`, and the
  * ORDINARY loop runs it, so its commits, its reports and its effort rows
  * are the usual ones. This module is the seam between the two: it
  * answers the plan's text for a class, with the pull-request-specific
@@ -64,11 +67,11 @@
  * value of `$&` through to hold that.
  *
  * A value handed for a slot the template does not carry is silently
- * unused, which is what lets one value map serve all four plans: only
+ * unused, which is what lets one value map serve all five plans: only
  * the two conflict plans carry `{CONFLICT_SENTENCE}`, `{CONFLICT_FILES}`
- * and `{BASE}`, and only the two CI plans carry `{FAILING_LOG}`.
- * Every fill answers all four, and each plan takes the ones its own
- * text asks for.
+ * and `{BASE}`, only the three CI plans carry `{FAILING_LOG}`, and only
+ * the test plan carries `{FAILING_CASES}`. Every fill answers all five
+ * slots, and each plan takes the ones its own text asks for.
  *
  * ## The base, which is the pull request's and not `main`
  *
@@ -151,17 +154,37 @@
  *     close a fence, cannot match `parsePlan`'s task patterns — they are
  *     anchored at the start of the line — and survives the injection,
  *     where the context body is rendered as prose and not as a fence.
+ *
+ * ## The failing cases, which the caller reads
+ *
+ * `{FAILING_CASES}` is the test plan's list of the cases the resolve
+ * route read as `reached`: red at the head when run alone, green at the
+ * base. The triage block holds no cases either, so
+ * {@link PinnedPlanFill.failingCases} takes them as the caller read them,
+ * each a {@link FailingCase} — the file and name half of what
+ * `testFailureOf` (`@open-tomato/rafa/triage/test-failure`) answers. A
+ * case name is read out of the failing log, so it is untrusted text in
+ * the same `rafa:context` block, and each line is quoted with `>` for
+ * the same reasons the log is; a file is backticked, and a case whose
+ * file was not read says so in words rather than naming none. A fill
+ * with no cases answers {@link NO_FAILING_CASES}, a sentence telling the
+ * agent to read the cases off the log's `(fail)` lines itself.
  */
 import type { TriageClass } from '../triage/classes.js';
 import type { TriageBlock } from '../triage/comment.js';
 import type { ExcerptReading } from '../triage/follow-up.js';
+import type { TestFailure } from '@open-tomato/rafa/triage/test-failure';
 
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { MECHANICAL_CONFLICT_SENTENCE } from '../conflict-sentence.js';
-import { DEPENDENCY_BUMP_SIMPLE_CLASSES, SIMPLE_TRIAGE_CLASSES } from '../triage/classes.js';
+import {
+  DEPENDENCY_BUMP_SIMPLE_CLASSES,
+  PINNED_PLAN_ONLY_CLASSES,
+  SIMPLE_TRIAGE_CLASSES,
+} from '../triage/classes.js';
 import { excerptCaption, FOLLOW_UP_EXCERPT_LINES } from '../triage/follow-up.js';
 
 /** This module's own directory, the default both lookups start from. */
@@ -174,17 +197,20 @@ const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 export const PINNED_PLANS_DIRNAME = 'plans';
 
 /**
- * Every class a pinned plan ships for: exactly the classes
- * `isSimpleTriageClass` can answer true for, in `TRIAGE_CLASSES` order.
+ * Every class a pinned plan ships for: the classes `isSimpleTriageClass`
+ * can answer true for, other than the conversion, then
+ * `PINNED_PLAN_ONLY_CLASSES`, which are not simple; in `TRIAGE_CLASSES`
+ * order.
  *
- * Derived from the two lists in `../triage/classes.ts` rather than
- * written out again, so a fifth simple class added there is a class this
+ * Derived from the three lists in `../triage/classes.ts` rather than
+ * written out again, so a class added to one of them is a class this
  * module claims a plan for — and `load.test.ts` reads the directory, so
  * the claim fails loudly at that point instead of at the first resolve.
  */
 export const PINNED_PLAN_CLASSES: readonly TriageClass[] = Object.freeze([
   ...SIMPLE_TRIAGE_CLASSES,
   ...DEPENDENCY_BUMP_SIMPLE_CLASSES,
+  ...PINNED_PLAN_ONLY_CLASSES,
 ]);
 
 /** The name a class's plan file carries, without its directory. */
@@ -292,6 +318,26 @@ export const NO_FAILING_LOG: string
     + ' `gh run view <run-id> --log-failed` before changing anything, and say that'
     + ' the excerpt was missing rather than guessing what failed.';
 
+/** The slot the test plan carries the failing cases in. */
+export const FAILING_CASES_SLOT = 'FAILING_CASES';
+
+/**
+ * What stands in for the failing cases when the fill carried none; see
+ * the module note on the failing cases.
+ */
+export const NO_FAILING_CASES: string
+  = 'No failing case was carried into this plan. Read the cases yourself off the'
+    + ' `(fail)` lines of the failing job\'s log before changing anything, and say'
+    + ' that the list was missing rather than guessing which cases failed.';
+
+/**
+ * What stands in for a case's test file when the log named none.
+ */
+export const NO_CASE_FILE = 'a test file the log did not name';
+
+/** One failing case as a plan names it: its test file and its case name. */
+export type FailingCase = Pick<TestFailure, 'file' | 'name'>;
+
 /**
  * A template with every `{SLOT}` replaced by its value.
  *
@@ -343,6 +389,12 @@ export interface PinnedPlanFill {
    * note on the failing log.
    */
   readonly excerpt?: ExcerptReading | undefined;
+  /**
+   * The failing cases the resolve route read as the change's own, in
+   * the order the log printed them. Omitted outside the `ci-test`
+   * route; see the module note on the failing cases.
+   */
+  readonly failingCases?: readonly FailingCase[] | undefined;
 }
 
 /** The conflicting paths as a plan spells them: each in backticks, comma-joined. */
@@ -374,6 +426,32 @@ function failingLog(excerpt: ExcerptReading | undefined): string {
 }
 
 /**
+ * A line break of any kind. A case name read by `testFailureOf` holds
+ * none, but a caller's own may, and every line of it is quoted.
+ */
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/;
+
+/**
+ * The failing cases as a plan spells them: one quoted line per case, the
+ * file backticked, then ` > ` and the case name; a name with a line
+ * break in it is quoted on every line. See the module note.
+ */
+function failingCases(cases: readonly FailingCase[] | undefined): string {
+  if (cases === undefined || cases.length === 0) return NO_FAILING_CASES;
+  return cases
+    .map((one) => {
+      const file = one.file === null
+        ? NO_CASE_FILE
+        : `\`${one.file}\``;
+      return `${file} > ${one.name}`
+        .split(LINE_BREAK)
+        .map(quotedLogLine)
+        .join('\n');
+    })
+    .join('\n');
+}
+
+/**
  * The slot values one fill answers, keyed by slot name: every slot any
  * shipped plan carries, whichever plan the fill is for.
  *
@@ -387,6 +465,7 @@ export function pinnedPlanValues(fill: PinnedPlanFill): Record<string, string> {
     [CONFLICT_SENTENCE_SLOT]: fill.conflictSentence ?? MECHANICAL_CONFLICT_SENTENCE,
     [CONFLICT_FILES_SLOT]: conflictFiles(fill.block.files),
     [FAILING_LOG_SLOT]: failingLog(fill.excerpt),
+    [FAILING_CASES_SLOT]: failingCases(fill.failingCases),
   };
 }
 

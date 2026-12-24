@@ -490,7 +490,10 @@ candidate refuses, exit 2, listing the commands.
 A pinned plan per simple class ships in the package
 (`packages/rafa-pr/src/pr/plans/resolve-<class>.md`), filled from the triage
 block and run by the ordinary loop, so commits, reports and effort rows are the
-usual ones.
+usual ones. One more ships for `ci-test`, which is NOT simple:
+`PINNED_PLAN_ONLY_CLASSES` (`packages/rafa-pr/src/pr/triage/classes.ts`) lists
+it, so `hasPinnedPlan` answers true while `isSimpleTriageClass` stays false on
+every pull request, and `resolvable` in `triage-resolve.ts` still refuses it.
 
 `conflict-version` has no pinned plan and is not run through the loop:
 `resolvePullRequest` dispatches it to
@@ -529,7 +532,11 @@ changelog) or the push is rejected.
   reinstall, run the gates, commit, push. `resolve-conflict-manifest`: keep both
   sides' entries, the higher version where both bumped one, then as above.
   `resolve-ci-install` and `resolve-ci-lint`: the `build-error-resolver` agent
-  with the log excerpt in the task. The conflict sentence is the wrap-up
+  with the log excerpt in the task. `resolve-ci-test`: one
+  `build-error-resolver` task that reproduces the cases its `{FAILING_CASES}`
+  slot names, each quoted as `` `<file>` > <case> ``, fixes the change and
+  never a test's expectation unless the change's spec asks for it, and runs
+  the failing files from the root and from each changed package's folder. The conflict sentence is the wrap-up
   prompt's own, from one source
   (`packages/rafa-pr/src/pr/conflict-sentence.ts`), which is why THREE suites
   read `buildWrapUpPrompt` and a bullet moved in it can redden any of them:
