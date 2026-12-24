@@ -497,11 +497,17 @@ usual ones. One more ships for `ci-test`, which is NOT simple:
 `PINNED_PLAN_ONLY_CLASSES` (`packages/rafa-pr/src/pr/triage/classes.ts`) lists
 it, so `hasPinnedPlan` answers true while `isSimpleTriageClass` stays false on
 every pull request. `resolvable` in `triage-resolve.ts` takes it through the
-gate in `triage-resolve-ci-test.ts` alone: before each attempt every failing
-case is run alone at the head and at the base, and the attempt runs with
-`{FAILING_CASES}` filled only when each reads `reached`. Otherwise `--resolve`
-names each case outside the reach with its reading and runs nothing (exit 0),
-or, after an attempt, stops as the guard does (exit 3).
+gate in `triage-resolve-ci-test.ts` alone. Before each attempt every failing
+case is run alone and read three ways, in this order: `flaky` when it passes
+at the pull request's head, so the red is not the change's; `inherited` when
+it is red at the base too (the red-on-both reading `context/triage.md` gives
+the loop's own triage); `reached` when it is red at the head and green at the
+base. A case the gate cannot read, `unrun` (a file the log did not name, a
+path outside the checkout, a case the report does not hold, a missing tool, a
+git or runner failure), is not `reached` either. The attempt runs with
+`{FAILING_CASES}` filled only when every case reads `reached`. Otherwise
+`--resolve` names each case outside the reach with its reading and runs
+nothing (exit 0), or, after an attempt, stops as the guard does (exit 3).
 
 `--dry-run` takes every step ahead of the first attempt — the trust checks,
 the cross-repository refusal, the `ci-test` gate — then prints the plan that
@@ -550,7 +556,8 @@ changelog) or the push is rejected.
   reinstall, run the gates, commit, push. `resolve-conflict-manifest`: keep both
   sides' entries, the higher version where both bumped one, then as above.
   `resolve-ci-install` and `resolve-ci-lint`: the `build-error-resolver` agent
-  with the log excerpt in the task. `resolve-ci-test`: one
+  with the log excerpt in the task. `resolve-ci-test`, run only once the gate
+  reads every case `reached` (the three readings under Triage --resolve): one
   `build-error-resolver` task that reproduces the cases its `{FAILING_CASES}`
   slot names, each quoted as `` `<file>` > <case> ``, fixes the change and
   never a test's expectation unless the change's spec asks for it, and runs

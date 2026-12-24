@@ -542,7 +542,11 @@ never called. Closed as completed, the run still files nothing, since it
 inherited the failure before its own work. Security and machine-scoped bugs are
 never read against the failures. The check's red-on-both answer
 (`packages/rafa-pr/src/triage/own-check.ts`) is unfiled in the same way, with
-its route row `inherited`.
+its route row `inherited`. The PR route reads the same rule: the `ci-test`
+gate of `rafa pr triage --resolve`
+(`packages/rafa-pr/src/commands/pr/triage-resolve-ci-test.ts`) reads a failing
+case red at the base as well as the head `inherited`, and the route repairs
+nothing for it.
 
 ### State read on a repeat
 
