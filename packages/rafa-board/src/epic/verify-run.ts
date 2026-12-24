@@ -17,11 +17,11 @@
  * 1. `git fetch <remote>` in the operator checkout, `origin` unless the
  *    caller names another, so the run sees the base as the remote holds it
  *    rather than as this checkout last fetched it.
- * 2. `git rev-parse --verify <remote>/<base>^{commit}`. The close names
- *    the project's `pr.base`, the base `rafa next` reads; a caller naming
- *    none gets {@link DEFAULT_BASE_BRANCH}, `main`. The commit it answers is what the run checked
- *    and what {@link VerifyRunRan.commit} reports, so a close comment can
- *    name the exact commit its criteria held at.
+ * 2. `git rev-parse --verify <remote>/<base>^{commit}`. The close names the
+ *    project's `pr.base`, the base `rafa next` reads; a caller naming none
+ *    gets {@link DEFAULT_BASE_BRANCH}, `main`. The commit it answers is what
+ *    the run checked and what {@link VerifyRunRan.commit} reports, so a close
+ *    comment can name the exact commit its criteria held at.
  * 3. `git worktree add --detach <path> <commit>` at
  *    {@link verifyWorktreePath}: `<home>/.rafa/worktrees/epic-<n>`, beside
  *    `rafa pr triage --resolve`'s `pr-<n>` (`WORKTREES_SUBDIR`,

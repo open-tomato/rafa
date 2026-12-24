@@ -208,10 +208,10 @@ function criteriaCount(count: number): string {
 }
 
 /**
- * The comment `close` posts on the epic it closes as completed: the gate
- * it went through and the branch it checked, then every passed criterion ticked and, when
- * `--accept-unchecked` closed over any, every unchecked one unticked with
- * its reason.
+ * The comment `close` posts on the epic it closes as completed: the gate it
+ * went through and the branch it checked, then every passed criterion ticked
+ * and, when `--accept-unchecked` closed over any, every unchecked one
+ * unticked with its reason.
  */
 export function renderCloseComment(trail: CloseTrail): string {
   const head = `Closed through the closing gate: every member is closed, and ${criteriaCount(trail.passed.length)}`

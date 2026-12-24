@@ -49,15 +49,14 @@ allowList: ['@open-tomato/rafa-atlas'],
 The file is tracked, so every checkout and worktree loads the module on every
 rafa line, for about 37 ms (#1765). While it is loaded, the `atlas` key of the
 same file is unwarned; without it every line that reads the config opens with
-`unknown key "atlas"`
-(`src/tests/atlas-config-key-spawned.test.ts` holds both). A `.rafa/config.yaml`
-that sets `modules:` or `allowList:` replaces that list whole, so one adding
-another module names Atlas's too. In a checkout with no install the module's
-commands do not import, and each line warns `module
-"@open-tomato/rafa-atlas": skipped ...` until `bun install` has run. `rafa module
-list` is the check: it reads `loaded, enabled; types commands; from path
-addons/atlas/rafa-atlas`, with the commands entry `(mounted)`. Run it before
-any build.
+`unknown key "atlas"` (`src/tests/atlas-config-key-spawned.test.ts` holds
+both). A `.rafa/config.yaml` that sets `modules:` or `allowList:` replaces
+that list whole, so one adding another module names Atlas's too. In a checkout
+with no install the module's commands do not import, and each line warns
+`module "@open-tomato/rafa-atlas": skipped ...` until `bun install` has run.
+`rafa module list` is the check: it reads `loaded, enabled; types commands;
+from path addons/atlas/rafa-atlas`, with the commands entry `(mounted)`. Run
+it before any build.
 
 **The live effort store is copied, never opened in place.** The build
 takes a `vacuumInto` snapshot under `<stateRoot>/.rafa/atlas/snapshot/` and

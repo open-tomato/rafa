@@ -38,12 +38,13 @@
  * 5. The uncheckable criteria are named; any at all refuses the close
  *    BEFORE a check runs, unless `--accept-unchecked` was passed, so a
  *    refused run spends no check session.
- * 6. The run: `runVerification` (`packages/rafa-board/src/epic/verify-run.ts`) fetches
- *    `origin`, adds a detached worktree at `origin/<base>` under
- *    `<home>/.rafa/worktrees`, `<base>` being the project's `pr.base`, or
- *    `main` when it names none ({@link checkedBase}), runs each check as its own session, and
- *    removes the worktree. A git step it refuses is exit 1, naming the
- *    command and what git said; a removal git refuses is a `warn` line.
+ * 6. The run: `runVerification`
+ *    (`packages/rafa-board/src/epic/verify-run.ts`) fetches `origin`, adds a
+ *    detached worktree at `origin/<base>` under `<home>/.rafa/worktrees`,
+ *    `<base>` being the project's `pr.base`, or `main` when it names none
+ *    ({@link checkedBase}), runs each check as its own session, and removes
+ *    the worktree. A git step it refuses is exit 1, naming the command and
+ *    what git said; a removal git refuses is a `warn` line.
  * 7. The verdicts. Every check that answered `fail` is filed
  *    (`./close-triage.ts`) as an out-of-scope bug through `triageReport`
  *    (`packages/rafa-pr/src/triage/triage.ts`), or,
