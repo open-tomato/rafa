@@ -38,19 +38,24 @@
  * and sends no files read. Controls: a text run emits no
  * `stretch-item-closed` event beside the json run that emits one, and a
  * plan with no spec sends no files read beside one with a spec that does.
+ *
+ * The base (#1770): a case may plant the stretch's `stretch.json` and the
+ * answers of git. The default case plants neither, so it reads the base as
+ * not read, and `git` refuses every command.
  */
 import type { StretchItemSeams } from './item.js';
 import type { FakeRun } from '../../ci/runs-fake.js';
 import type { DashboardReadOptions } from '../../stretch/pit-effort.js';
 import type { CapturedRun, PlantedProject } from '../../tests/cli-capture.js';
 import type { RecheckBugOptions } from '../bug/recheck-run.js';
+import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { OpenIssue } from '@open-tomato/rafa/ports';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 import type { Dashboard } from '@open-tomato/rafa-effort';
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
@@ -73,6 +78,7 @@ import {
   noPullRequestLine,
   readLoopEnding,
   STRETCH_ITEM_CLOSED_EVENT,
+  stretchBaseQuery,
 } from './item-merge.js';
 import { prViewArgs } from './item-pull.js';
 import { createStretchItemCommand, itemLogPath } from './item.js';
@@ -204,6 +210,10 @@ interface CaseOptions {
   readonly spec?: string;
   /** What `pr view <pr> --json files` answers: the changed paths, or a failure with this stderr; no file when left out. */
   readonly files?: readonly string[] | { readonly fails: string };
+  /** The text of the stretch's `stretch.json`; none when left out. */
+  readonly record?: string;
+  /** What git answers; it refuses every command when left out. */
+  readonly git?: GitRunner;
 }
 
 interface Case {
@@ -232,6 +242,10 @@ function plant(options: CaseOptions = {}): Case {
   if (options.spec !== undefined) {
     mkdirSync(join(root, '.rafa', 'specs'), { recursive: true });
     writeFileSync(join(root, SPEC), options.spec);
+  }
+  if (options.record !== undefined) {
+    mkdirSync(dirname(stretchRecordPath(root, 4)), { recursive: true });
+    writeFileSync(stretchRecordPath(root, 4), options.record);
   }
   const events = options.events === undefined
     ? [{ name: 'pr', summary: `pr #${String(PR)} opened`, data: { number: PR }, ts: '2026-10-07T09:20:00.000Z' }]
@@ -353,7 +367,7 @@ function plant(options: CaseOptions = {}): Case {
     },
     git: () => (args) => {
       gitCalls.push([...args]);
-      return { ok: false, stdout: '', stderr: 'fake git: not modelled' };
+      return options.git?.(args) ?? { ok: false, stdout: '', stderr: 'fake git: not modelled' };
     },
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -939,6 +953,7 @@ describe('the dry run', () => {
       `print the pit-stop readings of ${BRANCH}`,
       'recheck each bug filed since the last item, as rafa bug recheck judges it, posting no comment',
       'gh pr view <pr> --json files  (the changed files held to the spec\'s Lane, after the plan\'s review notes)',
+      `git fetch origin ${BRANCH}, then the default branch  (the base reading, which merges nothing)`,
     ]);
     expectInOrder(outcome.stdout, ['rafa loop wait --session-id=<session id>', ...lines, 'dry run: would start the loop']);
     expect(existsSync(itemsPath(planted.project.root, 4))).toBe(false);
@@ -1069,13 +1084,99 @@ describe('rafa stretch item --wait, the review notes and the lane (#1734)', () =
     expect(event?.summary).toBe(`#812 closed: #${String(PR)} merged into ${BRANCH} at c4da2c4`);
     const data = event?.data ?? {};
     expect(Object.keys(data).sort()).toEqual([
-      'base', 'ci', 'effort', 'filedSince', 'issue', 'lane', 'mergeCommit', 'openBugs', 'pullRequest', 'rechecks', 'reviewNotes', 'stub',
+      'base', 'baseReading', 'ci', 'effort', 'filedSince', 'issue', 'lane', 'mergeCommit', 'openBugs', 'pullRequest', 'rechecks', 'reviewNotes', 'stub',
     ]);
     expect(data).toMatchObject({ issue: 812, stub: STUB, pullRequest: PR, base: BRANCH, mergeCommit: MERGE_SHA, openBugs: { ok: true, value: 0 } });
     expect(data['reviewNotes']).toMatchObject({ ok: true, value: { path: join(planted.project.root, TRACKER) } });
     const notes = (data['reviewNotes'] as { value: { notes: { label: string; line: number }[] } }).value.notes;
     expect(notes.map((note) => [note.label, note.line])).toEqual([['Design note for review', 8], ['Out of lane', 9]]);
     expect(data['lane']).toMatchObject({ ok: true, value: { specPath: join(planted.project.root, SPEC), changed: CHANGED, outside: ['context/cli.md'] } });
+  });
+});
+
+/** The stretch's record, as `rafa stretch start` writes it. */
+const RECORD = { stretch: 4, branch: BRANCH, defaultBranch: 'integration', prBase: 'integration', startedAt: '2026-10-05T08:00:00.000Z' };
+/** The commit `origin/integration` names, and the one the stretch started at. */
+const BASE_SHA = NEWER_SHA;
+
+/** A git whose `integration` is three commits past the start and conflicts with the stretch on `src/a.ts`. */
+const conflictedGit: GitRunner = (args) => {
+  if (args[0] === 'merge-tree') return { ok: false, stdout: [OLD_SHA, 'src/a.ts', '', ''].join(String.fromCharCode(0)), stderr: '' };
+  if (args[1] === '--count') return { ok: true, stdout: '3\n', stderr: '' };
+  return { ok: true, stdout: `${args[0] === 'rev-parse'
+    ? BASE_SHA
+    : OLD_SHA}\n`, stderr: '' };
+};
+
+describe('rafa stretch item --wait, the base reading (#1770)', () => {
+  it('prints the Base: line last, read from stretch.json, and emits no event in text mode', async () => {
+    const planted = plant({ record: JSON.stringify(RECORD), git: conflictedGit });
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(0);
+    expectInOrder(outcome.stdout, [
+      EFFORT_LINE,
+      'Lane: not read',
+      'Base: integration at fb9abe9, 3 commits since the stretch started; conflicts in src/a.ts.',
+    ]);
+    expect(planted.gitCalls.map((args) => args[0])).toEqual(['fetch', 'fetch', 'rev-parse', 'rev-list', 'rev-list', 'merge-tree']);
+    expect(planted.gitCalls[3]).toContain(`--before=${RECORD.startedAt}`);
+    expect(outcome.stdout).not.toContain(STRETCH_ITEM_CLOSED_EVENT);
+  });
+
+  it('carries the reading as baseReading in the stretch-item-closed event, base staying the branch merged into', async () => {
+    const planted = plant({ record: JSON.stringify(RECORD), git: conflictedGit });
+
+    const outcome = await run(planted, ['812', '--wait', '--output=json']);
+
+    expect(outcome.exitCode).toBe(0);
+    const event = namedEvents(outcome.stdout).find((entry) => entry.name === STRETCH_ITEM_CLOSED_EVENT);
+    expect(event?.data['base']).toBe(BRANCH);
+    expect(event?.data['baseReading']).toEqual({
+      ok: true,
+      value: { defaultBranch: 'integration', sha: BASE_SHA, startSha: OLD_SHA, commits: 3, clean: false, conflicts: ['src/a.ts'] },
+    });
+  });
+
+  it('prints a missing stretch.json and a failed fetch as not read, each with its reason, and exits 0', async () => {
+    const missing = plant();
+    const unfetched = plant({ record: JSON.stringify(RECORD) });
+
+    const withoutRecord = await run(missing);
+    const withoutFetch = await run(unfetched);
+
+    expect([withoutRecord.exitCode, withoutFetch.exitCode]).toEqual([0, 0]);
+    expect(withoutRecord.stdout).toContain(`Base: not read, ${stretchRecordPath(missing.project.root, 4)} is missing`);
+    expect(missing.gitCalls).toEqual([]);
+    expect(withoutFetch.stdout).toContain(`Base: not read, git fetch origin ${BRANCH} failed: fake git: not modelled`);
+  });
+});
+
+describe('stretchBaseQuery', () => {
+  it('answers the three fields of the record', () => {
+    const { root } = plant({ record: JSON.stringify(RECORD) }).project;
+
+    expect(stretchBaseQuery(root, 4)).toEqual({
+      ok: true,
+      value: { branch: BRANCH, defaultBranch: 'integration', startedAt: RECORD.startedAt },
+    });
+  });
+
+  it.each([
+    ['no JSON', '{', 'JSON'],
+    ['no object', '[]', 'expected an object'],
+    ['no defaultBranch', JSON.stringify({ ...RECORD, defaultBranch: undefined }), 'holds defaultBranch'],
+    ['a blank branch', JSON.stringify({ ...RECORD, branch: ' ' }), 'holds branch'],
+    ['a startedAt that is no text', JSON.stringify({ ...RECORD, startedAt: 7 }), 'holds startedAt'],
+  ])('names the file and the fault for a record holding %s', (_name, record, fault) => {
+    const { root } = plant({ record }).project;
+
+    const query = stretchBaseQuery(root, 4);
+
+    if (query.ok) throw new Error('the record was read');
+    expect(query.reason).toStartWith(`${stretchRecordPath(root, 4)} could not be read: `);
+    expect(query.reason).toContain(fault);
   });
 });
 

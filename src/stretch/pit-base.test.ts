@@ -24,7 +24,7 @@ import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { gitIdentityEnv } from '@open-tomato/rafa/tests/git-identity';
 
 import { stretchFolder } from './folder.js';
-import { readBase, renderBase } from './pit-base.js';
+import { readBase, readPushedBase, renderBase } from './pit-base.js';
 
 const SHA = 'a'.repeat(40);
 const START = 'b'.repeat(40);
@@ -189,6 +189,25 @@ describe('renderBase', () => {
 
   it('writes why a base was not read', () => {
     expect(renderBase({ ok: false, reason: 'git fetch origin main failed' })).toBe('Base: not read, git fetch origin main failed');
+  });
+});
+
+describe('readPushedBase over a fake git', () => {
+  it('fetches the stretch branch first, then merges it as origin holds it', () => {
+    const { git, sent } = fakeGit();
+
+    const reading = readPushedBase(git, QUERY);
+
+    expect(reading.ok).toBe(true);
+    expect(sent.slice(0, 2)).toEqual(['fetch origin stretch/7', 'fetch origin integration']);
+    expect(sent.at(-1)).toBe(`merge-tree --write-tree --name-only -z ${SHA} origin/stretch/7`);
+  });
+
+  it('is not read when the stretch branch cannot be fetched, and sends nothing after it', () => {
+    const { git, sent } = fakeGit({ fetch: refused('fatal: no\n') });
+
+    expect(readPushedBase(git, QUERY)).toEqual({ ok: false, reason: 'git fetch origin stretch/7 failed: fatal: no' });
+    expect(sent).toHaveLength(1);
   });
 });
 
@@ -363,5 +382,28 @@ describe('readBase over a planted repository', () => {
     const reading = readBase(createGitRunner(planted.checkout), { ...planted.query, branch: 'stretch/8' });
 
     expect(renderBase(reading)).toMatch(/^Base: not read, git merge-tree .* stretch\/8 failed: .*stretch\/8/);
+  });
+});
+
+describe('readPushedBase over a planted repository', () => {
+  it('names the conflict of an item merged on origin that the local stretch branch does not hold yet', () => {
+    const planted = plant('pushed-ahead');
+    step(planted.checkout, AFTER_START, 'push', '--quiet', 'origin', 'stretch/7');
+    step(planted.teammate, AFTER_START, 'fetch', '--quiet', 'origin');
+    step(planted.teammate, AFTER_START, 'switch', '--quiet', '-c', 'stretch/7', 'origin/stretch/7');
+    commitFile(planted.teammate, AFTER_START, 'item.txt', 'the item\n');
+    step(planted.teammate, AFTER_START, 'push', '--quiet', 'origin', 'stretch/7');
+    step(planted.teammate, AFTER_START, 'switch', '--quiet', 'integration');
+    commitFile(planted.teammate, AFTER_START, 'item.txt', 'the default branch\n');
+    pushMoved(planted);
+    const before = stateOf(planted.checkout);
+    const git = createGitRunner(planted.checkout);
+
+    const local = valueOf(readBase(git, planted.query));
+    const pushed = valueOf(readPushedBase(git, planted.query));
+
+    expect(local.clean).toBe(true);
+    expect(pushed).toMatchObject({ commits: 1, clean: false, conflicts: ['item.txt'] });
+    expect(stateOf(planted.checkout)).toEqual(before);
   });
 });

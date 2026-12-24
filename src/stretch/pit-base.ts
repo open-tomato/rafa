@@ -26,9 +26,16 @@
  * The first command that fails ends the reading, held as not read with
  * what git said.
  *
+ * {@link readPushedBase} is the same reading of the stretch branch as it
+ * was pushed: it runs `git fetch origin stretch/<n>` first and merges
+ * `origin/stretch/<n>`. The pit stop reads that one, since a pull request
+ * merged on GitHub moves the local branch only when something pulls it,
+ * and `rafa stretch item --resume` over a pull request merged already
+ * pulls nothing.
+ *
  * ## What it writes
  *
- * The fetch moves `origin/<default>` and `FETCH_HEAD`, and `merge-tree`
+ * A fetch moves the `origin/` ref it names and `FETCH_HEAD`, and `merge-tree`
  * adds the merged tree to the object database. No branch, no tag, no index
  * and no file of the checkout is touched, so it is safe in a dirty
  * checkout.
@@ -56,8 +63,9 @@ import { gitSaid } from '@open-tomato/rafa/core/git';
 export interface BaseQuery {
   /**
    * The stretch branch, `stretch/<n>`, as git resolves it in the runner's
-   * checkout: the local branch. It is not fetched, so a caller whose local
-   * branch may be behind brings it up to date first.
+   * checkout: the local branch. {@link readBase} does not fetch it, so a
+   * caller whose local branch may be behind reads through
+   * {@link readPushedBase}.
    */
   readonly branch: string;
   /** The branch the stretch was started from, without its remote. */
@@ -175,6 +183,18 @@ export function readBase(git: GitRunner, query: BaseQuery): Reading<BaseReading>
     if (error instanceof BaseReadError) return { ok: false, reason: error.message };
     throw error;
   }
+}
+
+/**
+ * {@link readBase} over the stretch branch as origin holds it, fetched
+ * first; the local branch is neither read nor moved. A failed fetch of it
+ * is not read with its reason.
+ */
+export function readPushedBase(git: GitRunner, query: BaseQuery): Reading<BaseReading> {
+  const args = ['fetch', REMOTE, query.branch];
+  const fetched = git(args);
+  if (!fetched.ok) return { ok: false, reason: failed(args, fetched).message };
+  return readBase(git, { ...query, branch: `${REMOTE}/${query.branch}` });
 }
 
 /** How the merge half of the line reads. */

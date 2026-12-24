@@ -160,14 +160,23 @@ the spec path falls back to it. A plan that names no spec prints
 most `gh` answers, adds a line naming the cap, since any past it were not
 checked.
 
+The last line, `Base:`, says how far the default branch has moved since the
+stretch started and whether `stretch/<n>`, as pushed, still merges with it:
+`Base: <default> at <sha>, <k> commits since the stretch started; merges
+clean.`, or `conflicts in <file>, <file>.` in place of `merges clean.`. A
+fetch that fails, or a `stretch.json` that is not there, prints
+`Base: not read, <reason>`. It merges nothing.
+
 Under `--output=json` the closing output also emits one
 `stretch-item-closed` event once the readings are printed; the text output
 emits none. Its `data` holds `issue`, `stub`, `pullRequest`, `base` and
 `mergeCommit`, then each reading: `ci`, `openBugs`, `filedSince`, `effort`,
-`rechecks`, `reviewNotes` and `lane`. A reading is `{ ok: true, value }` or
+`rechecks`, `reviewNotes`, `lane` and `baseReading` (`base` is the branch
+merged into, and `baseReading` the `Base:` line's reading). A reading is `{ ok: true, value }` or
 `{ ok: false, reason }`, the reason being the one the printed line names.
 The review notes' value holds `path` and `notes`; the lane's holds
-`specPath`, `lane`, `changed` and `outside`.
+`specPath`, `lane`, `changed` and `outside`; the base's holds
+`defaultBranch`, `sha`, `startSha`, `commits`, `clean` and `conflicts`.
 
 `--resume` finishes an item whose loop has ended, as after an item that
 ended on a refused merge: it starts no plan and no loop, reads the pull

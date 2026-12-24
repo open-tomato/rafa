@@ -38,7 +38,9 @@
  * (#1734) follow, read from the plan, its tracker and the spec the plan
  * names, as `itemReviewQuery` of `./item-merge.ts` builds them in the
  * main checkout's `plan.dir` (`plansDir`), and from the pull request
- * read, whether it merged here or before.
+ * read, whether it merged here or before. The base reading (#1770) comes
+ * last, over the stretch branch as pushed, since a pull request merged
+ * before leaves the local one behind.
  *
  * ## `--dry-run`
  *

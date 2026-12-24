@@ -4,9 +4,10 @@
  * that branch did, how many bugs are open, which bugs were filed since
  * the last item, what the item's plan cost against the effort store's
  * baseline, whether each bug filed since still reproduces (#1477), the
- * review bullets of the plan's close-out notes, and which changed files
- * the spec's Lane does not name (#1734). They are read in that order and
- * printed in it. The readings decide nothing; the pit-stop skill
+ * review bullets of the plan's close-out notes, which changed files the
+ * spec's Lane does not name (#1734), and where the default branch stands
+ * against the stretch (#1770). They are read in that order and printed in
+ * it. The readings decide nothing; the pit-stop skill
  * (`src/bundled/operators/skills/rafa-stretch-pit-stop/SKILL.md`) does.
  *
  * ## What each reading reads
@@ -91,9 +92,19 @@
  *   reason, and the spec is then not read; a query with no spec path
  *   (the plan names none) reads {@link noSpecReason} and sends no call.
  *
- *   Both are read only for a query that carries its `review` group, and
- *   are left out of the readings and the lines otherwise, so a caller
+ *   Review notes and lane are read only for a query that carries its
+ *   `review` group, and are left out of the readings and the lines
+ *   otherwise, so a caller
  *   that does not pass the plan's paths prints what it printed before.
+ *
+ * - **Base** (#1770): `readPushedBase` (`./pit-base.ts`) over the `git`
+ *   seam, for the query's `base`: how many commits the default branch
+ *   gained since the stretch started, and the files `stretch/<n>` as
+ *   pushed conflicts with it on. The caller reads the stretch's
+ *   `stretch.json`, whose path the commands own, and hands its fields over
+ *   as a {@link Reading}: a record that could not be read is this reading
+ *   not read with that reason, and no git command is sent. Left out of the
+ *   query, it is left out of the readings and the lines.
  *
  * ## Why filed-since has a listing of its own
  *
@@ -122,11 +133,13 @@
  * none, and a failure is never shown as a green run, a zero count or
  * none filed.
  */
+import type { BaseQuery, BaseReading } from './pit-base.js';
 import type { PitEffort, PitEffortSeams } from './pit-effort.js';
 import type { PitFiledReading, PitJudge, PitRecheckRow } from './pit-recheck.js';
 import type { LaneCheck, ReviewNotes } from './pit-review.js';
 import type { BranchRun } from '../ci/runs.js';
 import type { CiBranchReading } from '../ci/status-reading.js';
+import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { FiledIssue, IssueRef, OpenIssue, Tracker } from '@open-tomato/rafa/ports';
 import type { GhRunner } from '@open-tomato/rafa-board';
 
@@ -137,14 +150,17 @@ import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { readHeadRuns, readNewestRun } from '../ci/runs.js';
 import { branchReading, readWorkflowReadings, renderCiBranch } from '../ci/status-reading.js';
 
+import { readPushedBase, renderBase } from './pit-base.js';
 import { readPitEffort, renderPitEffort } from './pit-effort.js';
 import { readPitRechecks, renderPitRechecks } from './pit-recheck.js';
 import { readLaneCheck, readReviewNotes, renderLaneCheck, renderReviewNotes } from './pit-review.js';
 
-/** Where the readings come from: the effort seams beside `gh`, the tracker and the judge. */
+/** Where the readings come from: the effort seams beside `gh`, git, the tracker and the judge. */
 export interface PitSeams extends PitEffortSeams {
   /** The runner `gh run list` and `gh run view` are sent through. */
   readonly gh: GhRunner;
+  /** The git runner of the project root, which the base reading is sent through. */
+  readonly git: GitRunner;
   /** The tracker port, read for its open bugs and for the bugs filed since the cut-off. */
   readonly tracker: Pick<Tracker, 'openIssues' | 'filedIssues'>;
   /** Judges the bugs filed since: `judgeBugs` bound to the recheck config in production. */
@@ -165,6 +181,8 @@ export interface PitQuery {
   readonly stub: string;
   /** What the review notes and the lane are read from; left out, neither is read nor printed. */
   readonly review?: PitReviewQuery;
+  /** The fields of the stretch's `stretch.json`, or why they were not read; left out, the base is neither read nor printed. */
+  readonly base?: Reading<BaseQuery>;
 }
 
 /** What the review notes and the lane check of a merged item are read from. */
@@ -229,6 +247,12 @@ export interface PitReadings {
   readonly reviewNotes?: Reading<ReviewNotes>;
   /** The merged pull request's changed files held to the spec's Lane; present when the query carried its `review` group. */
   readonly lane?: Reading<LaneCheck>;
+  /**
+   * Where the default branch stands against the stretch; present when the
+   * query carried its `base`. Not named `base`, which is the integration
+   * branch's name in the event these readings are spread into.
+   */
+  readonly baseReading?: Reading<BaseReading>;
 }
 
 /** The most files `gh pr view <n> --json files` answers: a list this long may have been cut. */
@@ -266,11 +290,22 @@ export async function readPitReadings(seams: PitSeams, query: PitQuery): Promise
   const filedSince = await readFiledSince(seams.tracker, query.since, query.stub);
   const effort = await readPitEffort(seams, { root: query.root, stub: query.stub });
   const rechecks = await readPitRechecks(seams.judge, judgedReading(filedSince));
-  const readings: PitReadings = { ci, openBugs, filedSince, effort, rechecks };
-  if (query.review === undefined) return readings;
-  const reviewNotes = await readReviewNotes(query.review.trackerPath);
-  const lane = await readLane(seams.gh, query.review);
-  return { ...readings, reviewNotes, lane };
+  const review = query.review === undefined
+    ? {}
+    : { reviewNotes: await readReviewNotes(query.review.trackerPath), lane: await readLane(seams.gh, query.review) };
+  const base = query.base === undefined
+    ? {}
+    : { baseReading: await readStretchBase(seams.git, query.base) };
+  return { ci, openBugs, filedSince, effort, rechecks, ...review, ...base };
+}
+
+/** The base reading for the fields `query` holds, or the reason they were not read. Never throws. */
+async function readStretchBase(git: GitRunner, query: Reading<BaseQuery>): Promise<Reading<BaseReading>> {
+  if (!query.ok) return query;
+  const read = await attempt(async () => Promise.resolve(readPushedBase(git, query.value)));
+  return read.ok
+    ? read.value
+    : read;
 }
 
 /** One changed file as `gh pr view --json files` answers it. */
@@ -408,8 +443,8 @@ async function attempt<T>(read: () => Promise<T>): Promise<Reading<T>> {
 
 /**
  * The lines `rafa stretch item` prints for `readings`: CI, the bugs, the
- * effort, the rechecks, then the review notes and the lane when they were
- * read.
+ * effort, the rechecks, then the review notes, the lane and the base when
+ * they were read.
  */
 export function renderPitReadings(readings: PitReadings): string[] {
   return [
@@ -424,6 +459,9 @@ export function renderPitReadings(readings: PitReadings): string[] {
     ...(readings.lane === undefined
       ? []
       : laneLines(readings.lane)),
+    ...(readings.baseReading === undefined
+      ? []
+      : [renderBase(readings.baseReading)]),
   ];
 }
 

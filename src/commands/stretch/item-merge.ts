@@ -114,16 +114,26 @@
  *      plan's path named as missing. Neither reading decides anything,
  *      and neither changes the exit code.
  *
+ *      Last comes the base reading (#1770, `src/stretch/pit-base.ts`),
+ *      sent through the `git` seam: where the default branch stands
+ *      against the stretch, from the `branch`, `defaultBranch` and
+ *      `startedAt` of `.rafa/stretch/<n>/stretch.json`
+ *      ({@link stretchBaseQuery}). A record that is missing or lacks one
+ *      of them prints `Base: not read, <reason>` and sends no git command.
+ *      It changes no exit code either.
+ *
  * ## `--output=json`
  *
  * In json mode {@link finishItem} also emits one named event,
  * {@link STRETCH_ITEM_CLOSED_EVENT}, once the readings are printed. Its
  * `data` carries the issue, the plan's stub, the pull request, the base
  * and the merge commit beside every reading: `ci`, `openBugs`,
- * `filedSince`, `effort`, `rechecks`, `reviewNotes` and `lane`, each a
- * `{ ok, value }` or `{ ok, reason }` reading as `pit-readings.ts` holds
- * it; `reviewNotes` and `lane` are left out for an input that carries no
- * `review`. The text output emits no event.
+ * `filedSince`, `effort`, `rechecks`, `reviewNotes`, `lane` and
+ * `baseReading`, each a `{ ok, value }` or `{ ok, reason }` reading as
+ * `pit-readings.ts` holds it; `reviewNotes` and `lane` are left out for an
+ * input that carries no `review`. `base` is the branch the pull request
+ * merged into, and `baseReading` the base reading. The text output emits
+ * no event.
  *
  * ## `--dry-run`
  *
@@ -143,8 +153,9 @@
 import type { ChecksBound, WaitSeams } from './item-checks.js';
 import type { ViewedPull } from './item-pull.js';
 import type { BranchRun } from '../../ci/runs.js';
+import type { BaseQuery } from '../../stretch/pit-base.js';
 import type { PitEffortSeams } from '../../stretch/pit-effort.js';
-import type { PitReadings, PitReviewQuery } from '../../stretch/pit-readings.js';
+import type { PitReadings, PitReviewQuery, Reading } from '../../stretch/pit-readings.js';
 import type { PitJudge } from '../../stretch/pit-recheck.js';
 import type { RecheckBugOptions, RecheckRun } from '../bug/recheck-run.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
@@ -155,7 +166,7 @@ import type { Tracker } from '@open-tomato/rafa/ports';
 import type { NamedSecret } from '@open-tomato/rafa/triage/filed-text';
 import type { BoardTrust, GhRunner } from '@open-tomato/rafa-board';
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { boardRepoLabel, closedIssuesIn, ghBoardTrust } from '@open-tomato/rafa-board';
@@ -248,7 +259,7 @@ export interface ItemMergeSeams extends WaitSeams {
   readonly readDashboard: PitEffortSeams['readDashboard'];
   /** Reruns one runnable bug for the recheck reading: `recheckBug` in production. */
   readonly recheck: (options: RecheckBugOptions) => Promise<RecheckRun>;
-  /** The git runner for the project root, read for the repository label a trust refusal names. */
+  /** The git runner for the project root: the base reading, and the repository label a trust refusal names. */
   readonly git: (root: string) => GitRunner;
   /** The program words that run rafa. */
   readonly rafa: readonly string[];
@@ -410,6 +421,7 @@ export function mergeDryRunLines(rafa: readonly string[], root: string, n: numbe
     `print the pit-stop readings of ${base}`,
     'recheck each bug filed since the last item, as rafa bug recheck judges it, posting no comment',
     `${filesRead}  (the changed files held to the spec's Lane, after the plan's review notes)`,
+    `git fetch origin ${base}, then the default branch  (the base reading, which merges nothing)`,
   ];
 }
 
@@ -441,6 +453,35 @@ export function itemReviewQuery(root: string, plans: PlansDir, stub: string, pul
   const planFile = join(plans.path, planFileName(stub, false));
   const trackerPath = join(plans.path, planFileName(stub, true));
   return { planFile, trackerPath, specPath: specPathOf(root, planFile), pullRequest };
+}
+
+/** The field `name` of `record` when it is text that is not blank, else a throw naming what it holds. */
+function recordText(record: Readonly<Record<string, unknown>>, name: string): string {
+  const value = record[name];
+  if (typeof value === 'string' && value.trim() !== '') return value;
+  throw new Error(`holds ${name} ${describeValue(value)}, expected text`);
+}
+
+/**
+ * What the base is read for, from the stretch's `stretch.json`, or why it
+ * could not be read, the file named: missing, no JSON object, or a field
+ * that is no text. Whether `startedAt` is a time is the reader's check.
+ */
+export function stretchBaseQuery(root: string, n: number): Reading<BaseQuery> {
+  const path = stretchRecordPath(root, n);
+  if (!existsSync(path)) return { ok: false, reason: `${path} is missing` };
+  try {
+    const record = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+    if (!isMapping(record)) throw new Error(`holds ${describeValue(record)}, expected an object`);
+    const value = {
+      branch: recordText(record, 'branch'),
+      defaultBranch: recordText(record, 'defaultBranch'),
+      startedAt: recordText(record, 'startedAt'),
+    };
+    return { ok: true, value };
+  } catch (error) {
+    return { ok: false, reason: `${path} could not be read: ${messageOf(error)}` };
+  }
 }
 
 /** The `startedAt` of the stretch's `stretch.json`, or null when there is none to read. */
@@ -623,10 +664,25 @@ export async function finishItem(context: RafaContext, item: FinishInput, merged
     return seams.runRafa(collect, item.root, item.env);
   };
   const readings = await readPitReadings(
-    { gh, tracker, runCollect, readDashboard: seams.readDashboard, now: seams.now, judge: itemJudge(context, item, gh, tracker, seams) },
-    { branch: merged.base, since: item.since, root: item.root, stub: item.stub, ...(item.review === undefined
-      ? {}
-      : { review: item.review }) },
+    {
+      gh,
+      git: seams.git(item.root),
+      tracker,
+      runCollect,
+      readDashboard: seams.readDashboard,
+      now: seams.now,
+      judge: itemJudge(context, item, gh, tracker, seams),
+    },
+    {
+      branch: merged.base,
+      since: item.since,
+      root: item.root,
+      stub: item.stub,
+      base: stretchBaseQuery(item.root, item.n),
+      ...(item.review === undefined
+        ? {}
+        : { review: item.review }),
+    },
   );
   info(collectLine(readings.effort.collect));
   for (const line of renderPitReadings(readings)) info(line);
