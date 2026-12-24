@@ -34,6 +34,15 @@
  * last header above it, which belongs to some other file. A case read
  * twice in the same file is one case.
  *
+ * One capture holds every failing job of the run, each with its own
+ * recap, so the log is read one test run at a time: a run ends where
+ * the job column changes, and at the first file header below its recap,
+ * which is a second `bun test` in the same job. A line with no job
+ * column belongs to the job above it. Neither a header nor a
+ * recap reaches past its run. So a recap case with no failure above it
+ * in its own run reads with no file even when another job names the
+ * same case: the names alone do not show it is the same file.
+ *
  * ## Three readings, in this order
  *
  * Each case is run alone, through the injected `runCase` — in a run,
@@ -175,11 +184,36 @@ const RECAP_HEAD = /^\s*\d+ tests? failed:\s*$/;
 /** Bun's file header: a test file's path alone on its line, then `:`. */
 const FILE_HEADER = /^\s*\S+\.(?:test|spec)\.[cm]?[jt]sx?:\s*$/;
 
-/** The log's lines, read as the module note says. */
-function logLinesOf(log: string): readonly string[] {
-  return parseFailedLog(log).map(({ text }) => (text.startsWith(GROUP_MARK)
-    ? text.slice(GROUP_MARK.length)
-    : text));
+/** One test run of the log: its lines, and its recap's apart from them. */
+interface LoggedRun {
+  /** The lines above the recap, the whole run when it ends on none. */
+  readonly body: readonly string[];
+  /** The lines below the recap's head. */
+  readonly recap: readonly string[];
+}
+
+/** The log's test runs, one or more per job, split as the module note says. */
+function loggedRunsOf(log: string): readonly LoggedRun[] {
+  const runs: { body: string[]; recap: string[] }[] = [];
+  let job: string | undefined;
+  let inRecap = false;
+  for (const line of parseFailedLog(log)) {
+    const text = line.text.startsWith(GROUP_MARK)
+      ? line.text.slice(GROUP_MARK.length)
+      : line.text;
+    const lineJob = line.job ?? job;
+    let run = runs.at(-1);
+    if (run === undefined || lineJob !== job || (inRecap && FILE_HEADER.test(text))) {
+      run = { body: [], recap: [] };
+      runs.push(run);
+      inRecap = false;
+    }
+    job = lineJob;
+    if (!inRecap && RECAP_HEAD.test(text)) inRecap = true;
+    else if (inRecap) run.recap.push(text);
+    else run.body.push(text);
+  }
+  return runs;
 }
 
 /** Whether `line` is a bun `(fail)` line. */
@@ -203,24 +237,15 @@ function holds(cases: readonly FailingCase[], found: FailingCase): boolean {
   return cases.some((known) => known.file === found.file && known.name === found.name);
 }
 
-/** The recap's cases not read above it, each with no file; see the module note. */
+/** The recap's cases not read above it in its run, each with no file; see the module note. */
 function recapCasesOf(lines: readonly string[], read: readonly FailingCase[]): readonly FailingCase[] {
   return failedCaseNamesIn(lines.join('\n'))
     .filter((name) => !read.some((known) => known.name === name))
     .map((name) => ({ file: null, name }));
 }
 
-/**
- * Every failing case the `--log-failed` capture `log` names, in the
- * log's order, each its test file and case name; see the module note.
- * Empty for a log naming no `(fail)` line.
- */
-export function failingCasesIn(log: string): readonly FailingCase[] {
-  const lines = logLinesOf(log);
-  const recap = lines.findIndex((line) => RECAP_HEAD.test(line));
-  const body = recap === -1
-    ? lines
-    : lines.slice(0, recap);
+/** The failing cases of one test run, in its order; see the module note. */
+function casesOfRun({ body, recap }: LoggedRun): readonly FailingCase[] {
   const cases: FailingCase[] = [];
   let header: string | undefined;
   let from = 0;
@@ -230,12 +255,22 @@ export function failingCasesIn(log: string): readonly FailingCase[] {
     header = body.slice(from, index).filter((above) => FILE_HEADER.test(above))
       .at(-1) ?? header;
     from = index + 1;
-    if (found !== null && !holds(cases, found)) cases.push(found);
+    if (found !== null) cases.push(found);
   });
-  const rest = recap === -1
-    ? []
-    : recapCasesOf(lines.slice(recap + 1), cases);
-  return [...cases, ...rest.filter((found, at) => rest.findIndex((other) => other.name === found.name) === at)];
+  return [...cases, ...recapCasesOf(recap, cases)];
+}
+
+/**
+ * Every failing case the `--log-failed` capture `log` names, over every
+ * job it holds, in the log's order, each its test file and case name;
+ * see the module note. Empty for a log naming no `(fail)` line.
+ */
+export function failingCasesIn(log: string): readonly FailingCase[] {
+  return loggedRunsOf(log)
+    .flatMap(casesOfRun)
+    .reduce<readonly FailingCase[]>((cases, found) => (holds(cases, found)
+      ? cases
+      : [...cases, found]), []);
 }
 
 /** `commit` as a problem sentence names it. */

@@ -11,6 +11,8 @@
  * the reached, inherited, mixed and flaky cases. `ci-test-no-case.log`
  * is a red job that names no case, and `ci-test-cut-recap.log` one
  * whose recap names a case the log above it does not.
+ * `ci-test-two-jobs.log` is the three-case job followed by a second
+ * red job, `atlas`, naming one more case and ending on its own recap.
  */
 import type { CaseRunner, CiTestCaseRun } from './triage-resolve-ci-test.js';
 import type { GitResult, GitRunner } from '../../pr/index.js';
@@ -37,6 +39,9 @@ function fixture(name: string): string {
 const BARE_WORD = { file: 'src/a/parse.test.ts', name: 'parse > reads a bare word' };
 const EMPTY_LINE = { file: 'src/a/parse.test.ts', name: 'parse > reads an empty line as null' };
 const NO_ROWS = { file: 'src/b/render.test.ts', name: 'render > writes nothing for no rows' };
+
+/** The case the second job of `ci-test-two-jobs.log` names. */
+const NO_POINTS = { file: 'src/c/chart.test.ts', name: 'chart > writes nothing for no points' };
 
 /** A successful git result writing `stdout`. */
 function ok(stdout: string): GitResult {
@@ -120,6 +125,49 @@ describe('failingCasesIn', () => {
     expect(failingCasesIn(withoutRecap)).toContainEqual({ file: NO_ROWS.file, name: BARE_WORD.name });
     expect(failingCasesIn(fixture('ci-test-three-cases.log'))).toHaveLength(3);
   });
+
+  it('reads the cases of a second job below the first job\'s recap with their file', () => {
+    expect(failingCasesIn(fixture('ci-test-two-jobs.log'))).toEqual([BARE_WORD, EMPTY_LINE, NO_ROWS, NO_POINTS]);
+  });
+
+  it('reads a second test run of one job below the first run\'s recap with its file', () => {
+    const oneJob = fixture('ci-test-two-jobs.log').replaceAll('atlas\t', 'verify\t');
+
+    expect(failingCasesIn(oneJob)).toEqual([BARE_WORD, EMPTY_LINE, NO_ROWS, NO_POINTS]);
+  });
+
+  it('reads a case two jobs name in the same file once', () => {
+    const log = fixture('ci-test-three-cases.log');
+
+    expect(failingCasesIn(log + log.replaceAll('verify\t', 'verify-macos\t'))).toEqual([BARE_WORD, EMPTY_LINE, NO_ROWS]);
+  });
+
+  it('carries no file header from one job into the next', () => {
+    const log = [
+      'verify\tTest\tsrc/a/parse.test.ts:',
+      'verify\tTest\t(fail) parse > reads a bare word [1.20ms]',
+      'atlas\tTest\t(fail) chart > writes nothing for no points [0.29ms]',
+    ].join('\n');
+
+    expect(failingCasesIn(log)).toEqual([BARE_WORD, { file: null, name: NO_POINTS.name }]);
+  });
+
+  it('reads a line with no job column as the job above it, keeping the file header', () => {
+    const log = [
+      'verify\tTest\tsrc/a/parse.test.ts:',
+      'verify\tTest\t(fail) parse > reads a bare word [1.20ms]',
+      'a continuation line',
+      'verify\tTest\t(fail) parse > reads an empty line as null [0.40ms]',
+    ].join('\n');
+
+    expect(failingCasesIn(log)).toEqual([BARE_WORD, EMPTY_LINE]);
+  });
+
+  it('reads a recap case its own job never named with no file, though another job names it', () => {
+    const log = fixture('ci-test-three-cases.log') + fixture('ci-test-cut-recap.log').replaceAll('verify\t', 'atlas\t');
+
+    expect(failingCasesIn(log)).toEqual([BARE_WORD, EMPTY_LINE, NO_ROWS, { file: null, name: NO_ROWS.name }]);
+  });
 });
 
 describe('readCiTestCases', () => {
@@ -143,6 +191,17 @@ describe('readCiTestCases', () => {
       `base:${NO_ROWS.name}@${NO_ROWS.file}`,
     ]);
     expect(git[0]).toEqual(['merge-base', HEAD, 'refs/remotes/origin/main']);
+  });
+
+  it('reads the cases of two red jobs as reached, so the route may run', async () => {
+    const cases = [BARE_WORD, EMPTY_LINE, NO_ROWS, NO_POINTS];
+    const answers = Object.fromEntries(cases.map((found) => [`head:${found.name}`, RED]));
+    const git = gitDouble({ baseFiles: cases.map((found) => found.file) }, []);
+
+    const read = await readCiTestCases(runOver(fixture('ci-test-two-jobs.log'), runnerDouble(answers, []), git));
+
+    expect(read.map((found) => found.reach)).toEqual(['reached', 'reached', 'reached', 'reached']);
+    expect(everyCaseReached(read)).toBe(true);
   });
 
   it('reads every case red at the head and at the base as inherited', async () => {
