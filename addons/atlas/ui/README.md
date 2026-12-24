@@ -146,7 +146,7 @@ resolve hook.
 
 ## Stories
 
-Storybook 10 on `@storybook/react-vite`; `.storybook/preview.ts` imports
+Storybook 11 on `@storybook/react-vite`; `.storybook/preview.ts` imports
 the demo's `styles.css`, and its `theme` toolbar global sets `data-theme`.
 
 - A story sits beside its component as `{C}.stories.tsx`.
