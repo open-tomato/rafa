@@ -1644,6 +1644,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/atlas-config-key-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/backfill-pipeline.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6108,7 +6113,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 617,
+        "test": 618,
         "testSupport": 22
       },
       "files": [
@@ -6485,6 +6490,7 @@
         "src/tests/agent-gates.test.ts",
         "src/tests/agent-roster-preflight.test.ts",
         "src/tests/agents-split-accounting.test.ts",
+        "src/tests/atlas-config-key-spawned.test.ts",
         "src/tests/backfill-pipeline.test.ts",
         "src/tests/blocked-issues-integration.test.ts",
         "src/tests/board-coupled/adapters/tracker/github.test.ts",

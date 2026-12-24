@@ -51,6 +51,16 @@
  * unknown (measured: TS2353 on `atlas`). The
  * workspace holds no lint or TypeScript config package, so the config
  * layer holds the root's config folders.
+ *
+ * `modules` and `allowList` load that add-on on every rafa line (#1765).
+ * Its manifest provides the config key `atlas`, and with no loaded module
+ * providing it the core loader opened every line that reads the config
+ * with `unknown key "atlas"`. Both are needed: a source `allowList` does not name stays
+ * disabled and the warning stays. Loading it costs about 37 ms a line
+ * (`rafa config show --resolved`, 282 ms without and 319 ms with, medians
+ * of 15 on 2026-12-24) and mounts three actions under `rafa module exec
+ * @open-tomato/rafa-atlas`: `build`, `serve` and `describe`. A checkout's
+ * YAML that sets either list replaces it whole.
  */
 
 import type {} from './addons/atlas/rafa-atlas/src/config-section.js';
@@ -79,6 +89,8 @@ export default [
     board: { project: { number: 7 } },
     roadmap: { issue: 31 },
     hints: { skills: true },
+    modules: [{ path: 'addons/atlas/rafa-atlas' }],
+    allowList: ['@open-tomato/rafa-atlas'],
     atlas: {
       layers: [
         { name: 'config', modules: ['src/config', 'src/schema'] },
