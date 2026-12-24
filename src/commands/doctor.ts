@@ -110,6 +110,16 @@
  * A repository whose release is on then gets the `Release:` row
  * (`./doctor-release.ts`), a warning while fragments wait on the base.
  *
+ * ## The workspace row
+ *
+ * Every repository whose root `package.json` names `workspaces` gets
+ * the workspace row (`./doctor-workspace.ts`, which holds what is read
+ * and where), read with the other rows and written straight after the
+ * config rows: `workspace  <n> members` in text mode, and in either
+ * mode a warning per folder a glob matches that holds no
+ * `package.json`, after the effort line of one holding `.rafa/effort/`.
+ * Json mode carries it as `workspace`. It never changes the exit code.
+ *
  * ## The risk total
  *
  * A plan `--plan` names also gets the one line `loop start` prints before
@@ -223,7 +233,8 @@
  * In text mode, `rafa <version>` (`packages/rafa/src/core/command/version.ts`) first,
  * printed before anything is checked so a person reads which build
  * answered whatever the preflight then does; then the config rows, when
- * the load warned or passed a `dangerous.*` key; then {@link renderDoctor}'s
+ * the load warned or passed a `dangerous.*` key; then the workspace row
+ * (`./doctor-workspace.ts`); then {@link renderDoctor}'s
  * lines (`./doctor-render.ts`): a head naming the plan, or where none was
  * found, and the PREREQUISITES file merged in; one line per check; the
  * line naming the start-only items a resume passed over; the steps that
@@ -284,6 +295,7 @@ import type { BoardReadings, DoctorPreflight, DoctorResult, DoctorStartTier } fr
 import type { DoctorReleaseSeams } from './doctor-release.js';
 import type { DoctorTiersRunSeams } from './doctor-tiers.js';
 import type { DoctorTscSeams } from './doctor-tsc.js';
+import type { DoctorWorkspaceSeams } from './doctor-workspace.js';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { PrerequisiteItem, RafaConfig, ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { PrProvider } from '@open-tomato/rafa/core/config/sections';
@@ -333,6 +345,7 @@ import { renderDoctor } from './doctor-render.js';
 import { writeDoctorStretch } from './doctor-stretch.js';
 import { checkDoctorTiers, renderDoctorTiers } from './doctor-tiers.js';
 import { writeDoctorTsc } from './doctor-tsc.js';
+import { readDoctorWorkspace, writeDoctorWorkspace } from './doctor-workspace.js';
 
 /**
  * How the checks run; see the module note. Each left out is the
@@ -341,7 +354,7 @@ import { writeDoctorTsc } from './doctor-tsc.js';
  * its inventory is built — are {@link DeepDoctorSeams} (`./doctor-deep.ts`).
  */
 export interface DoctorSeams extends DeepDoctorSeams, DoctorBoardSeams, DoctorCleanupSeams, DoctorEffortSyncSeams,
-  DoctorRefsSeams, DoctorReleaseSeams, DoctorTiersRunSeams, DoctorTscSeams {
+  DoctorRefsSeams, DoctorReleaseSeams, DoctorTiersRunSeams, DoctorTscSeams, DoctorWorkspaceSeams {
   readonly checks: Pick<PreflightOptions, 'runProbe' | 'request' | 'timeoutMs' | 'now'>;
   /** The `origin` probe the provider is read through. `gitRemoteUrl` when left out. */
   readonly readRemote?: ResolvePrProviderOptions['readRemote'];
@@ -578,6 +591,7 @@ function resultOf(preflight: DoctorPreflight, install: InstallReadings, readings
     startTier: preflight.startTier,
     knownMissing: preflight.report.knownMissing,
     reminders: preflight.reminders,
+    workspace: readings.workspace,
     binPath: install.binPath,
     legacyStore: install.legacyStore,
     preInitDirs: install.preInitDirs,
@@ -651,7 +665,9 @@ async function runDoctor(context: RafaContext, seams: DoctorSeams): Promise<void
     const board = await readDoctorBoard(gh, stateRoots(project), preflight.config.roadmapIssue, preflight.config.boardRelationships, modeSet);
     const { boardProjectNumber: number, boardProjectTemplate: template } = preflight.config;
     const projectRows = await readDoctorProject({ gh, number, template, config: preflight.config, retry: commandRetrySeams(context.output, context.outputMode) });
-    const readings: BoardReadings = { ...board, project: projectRows, cleanup, refs, release, tiers, effortSchema, effortSync };
+    const workspace = readDoctorWorkspace(project.root, seams);
+    const readings: BoardReadings = { ...board, project: projectRows, cleanup, refs, release, tiers, effortSchema, effortSync, workspace };
+    writeDoctorWorkspace(context, workspace);
     writeText(context, renderDoctor(preflight));
     await announceRisk(context, preflight, seams);
     const repository = [...renderDoctorBoard(readings), ...renderDoctorProject(projectRows), ...renderDoctorCleanup(readings.cleanup)];

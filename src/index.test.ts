@@ -1099,6 +1099,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['./doctor-stretch.js', ['writeDoctorStretch']],
     ['./doctor-tiers.js', ['checkDoctorTiers', 'renderDoctorTiers']],
     ['./doctor-tsc.js', ['writeDoctorTsc']],
+    ['./doctor-workspace.js', ['readDoctorWorkspace', 'writeDoctorWorkspace']],
   ]],
   ['./commands/cleanup.js', [
     ['@open-tomato/rafa-pr', ['ghPullRequestsIn', 'resolvePrProvider']],
