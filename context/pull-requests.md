@@ -32,7 +32,8 @@ Ten actions read and control pull requests:
   sides, and `--keep-branch` keeps any other head branch the same way
 - `pr triage [<n>] [--no-comment] [--resolve] [--allow-local-config]
   [--max-attempts=2]` — assess it or resolve it when simple
-- `pr wait [<n>] [--timeout=<minutes>]` — poll its checks until they settle
+- `pr wait [<n>] [--timeout=<duration>]` — poll its checks until they settle;
+  the timeout is a duration (`90s`, `40m`, `1h`) or a whole number of minutes
 - `pr open --head=<branch> --base=<branch> --title=<text> --body-file=<path>`
   — open one from a pushed head over `PullRequests.create`, or print the one
   already open on the head and open none; a missing or empty body file and

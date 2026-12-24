@@ -188,7 +188,7 @@
  *     with its checks, its last triage and, under `--comments`, its
  *     comments through the comment gate; `pr view [<n>]`, it opened in
  *     the browser; `pr list`, the open pull requests as rows;
- *     `pr wait [<n>] [--timeout=<minutes>]`, its checks polled until
+ *     `pr wait [<n>] [--timeout=<duration>]`, its checks polled until
  *     they settle or the deadline passes with nothing written, exiting 0
  *     green, 1 red and on no checks at all, and 3 at the deadline; and
  *     `pr merge [<n>] [--yes] [--skip-checks] [--keep-branch]

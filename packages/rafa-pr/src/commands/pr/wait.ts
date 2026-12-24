@@ -1,5 +1,5 @@
 /**
- * `rafa pr wait [<n>] [--timeout=<minutes>]`: polls one pull request's
+ * `rafa pr wait [<n>] [--timeout=<duration>]`: polls one pull request's
  * checks until they settle or the deadline passes, and answers what they
  * came to.
  *
@@ -44,7 +44,7 @@
  * ## The reads, in the order `pr-context.ts` sets
  *
  * The line first — `--timeout` ahead of `<n>`, so a `--timeout` whose
- * value is no minute count is refused for the flag rather than for a
+ * value is no duration is refused for the flag rather than for a
  * number that was never read — then the config, then the provider, then
  * the pull request through `pickPullRequest`. So a line with a stray
  * word spawns no `gh`, and a repository whose `pr.provider` is not `gh`
@@ -55,9 +55,16 @@
  * whatever that word is, and `rafa pr wait --timeout 41` is a wait of
  * forty-one minutes on the branch's own pull request rather than a wait
  * on #41. Nothing can tell those two apart, which is why the usage line
- * puts the flag after the number and why the refusal for a value that
- * is no minute count names that order. `--max-attempts` reads the same
- * way.
+ * puts the flag after the number. The refusal names that order only for
+ * a `--timeout` with no value, the one line it repairs: a value that was
+ * typed and spells no duration is refused naming the value and what a
+ * timeout takes.
+ *
+ * The value is a duration first, read through core's `waitDurationMs`
+ * as `ci status --timeout` and `stretch.checksWait` are (`90s`, `40m`,
+ * `1h`), and a plain whole number is minutes after, so `--timeout=40m`
+ * and `--timeout=40` are one wait. A wait of whole minutes is reported
+ * in minutes, any other in seconds.
  *
  * ## What it answers, and the exit code each answer carries
  *
@@ -170,6 +177,7 @@ import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { EndingSeams } from '@open-tomato/rafa/core/services';
 
 import { CommandExit, DEFAULT_CI_TIMEOUT_MIN } from '@open-tomato/rafa/core/command';
+import { WAIT_DURATION_EXPECTED, waitDurationMs } from '@open-tomato/rafa/core/config/sections';
 import { activeServices } from '@open-tomato/rafa/core/services';
 import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
 
@@ -194,6 +202,9 @@ const MS_PER_MIN = 60_000;
 
 /** Milliseconds in a second, as the report names an elapsed time. */
 const MS_PER_SECOND = 1000;
+
+/** What `--timeout` takes, as its refusals name it. */
+const TIMEOUT_EXPECTED = `${WAIT_DURATION_EXPECTED}, or a whole number of minutes from 1`;
 
 /** The exit code each verdict ends with; see the module note. */
 export const WAIT_EXIT_CODES: Readonly<Record<ChecksVerdict | 'timeout', number>> = Object.freeze({
@@ -255,28 +266,23 @@ export interface PrWaitResult extends PrWaitReading {
 }
 
 /**
- * The deadline `--timeout` sets, in minutes. A value that is not a whole
- * number from 1 is refused naming the order that works, as
- * `--max-attempts` is, because `parseArgs` hands a flag the word after
- * it whatever the flag declares.
+ * The deadline `--timeout` sets, in minutes, a fraction where the
+ * duration is no whole count of them (`90s` is 1.5). A duration is read
+ * first and a plain whole number as minutes after. Anything else is
+ * refused naming the value, and the order that works is named for a
+ * `--timeout` with no value alone; see the module note.
  */
 export function readTimeoutMinutes(flags: RafaContext['flags'], usage: string): number {
   const value = flags[WAIT_TIMEOUT_FLAG];
   if (value === undefined) return DEFAULT_CI_TIMEOUT_MIN;
-  const spelled = typeof value === 'boolean'
-    ? `--${WAIT_TIMEOUT_FLAG} with no value`
-    : `"${value}"`;
-  const minutes = typeof value === 'string'
-    ? Number(value)
-    : Number.NaN;
-  if (!Number.isSafeInteger(minutes) || minutes < 1) {
-    throw lineRefusal(
-      `${spelled} is no timeout, which is a whole number of minutes from 1;`
-        + ' type the pull request number before the flags',
-      usage,
-    );
-  }
-  return minutes;
+  // The unit a plain number leaves out is minutes: `40` is read as `40m`.
+  const ms = waitDurationMs(value) ?? waitDurationMs(`${value}m`);
+  if (ms !== null) return ms / MS_PER_MIN;
+  const problem = typeof value === 'string'
+    ? `"${value}" is no timeout, which is ${TIMEOUT_EXPECTED}`
+    : `--${WAIT_TIMEOUT_FLAG} with no value is no timeout, which is ${TIMEOUT_EXPECTED};`
+      + ' type the pull request number before the flags';
+  throw lineRefusal(problem, usage);
 }
 
 /** `1 check` or `<n> checks`, and what a pull request with none reads as. */
@@ -299,6 +305,13 @@ function secondsWord(elapsedMs: number): string {
   return `${Math.round(elapsedMs / MS_PER_SECOND)}s`;
 }
 
+/** The deadline as the report spells it: whole minutes as minutes, anything else as seconds. */
+function deadlineWord(timeoutMs: number): string {
+  return timeoutMs % MS_PER_MIN === 0
+    ? `${timeoutMs / MS_PER_MIN} min`
+    : secondsWord(timeoutMs);
+}
+
 /**
  * What the headline calls the verdict: a timeout is checks that are
  * still running, or that have not started when the deadline passed
@@ -313,7 +326,6 @@ function verdictWord(reading: PrWaitReading): string {
 
 /** The line under the rows, naming what to do next; green needs none. */
 function followUp(reading: PrWaitReading): string | null {
-  const minutes = Math.round(reading.timeoutMs / MS_PER_MIN);
   if (reading.verdict === 'green') return null;
   if (reading.verdict === 'red') {
     const failing = failingRows(reading.rows)
@@ -328,7 +340,7 @@ function followUp(reading: PrWaitReading): string | null {
       : `No check has registered on #${reading.number}; run rafa pr wait ${reading.number} to ask again,`
         + ` or rafa pr show ${reading.number} to see the pull request.`;
   }
-  return `Waited the ${minutes} min this run was given;`
+  return `Waited the ${deadlineWord(reading.timeoutMs)} this run was given;`
     + ` run rafa pr wait ${reading.number} again to keep waiting.`;
 }
 
@@ -363,14 +375,15 @@ export async function runWait(context: RafaContext, seams: PrWaitSeams): Promise
   const asked = readPullArgument(context.args, USAGE);
   const pr = await openPrContext(context, seams);
   const pick = await pickPullRequest(pr, asked, USAGE);
-  const timeoutMs = minutes * MS_PER_MIN;
+  // Rounded: a fraction of a minute need not multiply back to whole milliseconds.
+  const timeoutMs = Math.round(minutes * MS_PER_MIN);
   const readDetail = (): Promise<PullRequestDetail | null> => onProvider(
     `read pull request #${pick.number}`,
     () => pr.pulls.get(pick.number),
   );
   const headCommittedAtMs = headTimeOf(await readDetail());
 
-  context.output.info(`Waiting for the checks of #${pick.number}, up to ${minutes} min.`);
+  context.output.info(`Waiting for the checks of #${pick.number}, up to ${deadlineWord(timeoutMs)}.`);
   const waited = await waitForChecks({
     probe: async () => {
       const read = await onProvider(
