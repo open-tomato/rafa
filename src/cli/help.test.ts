@@ -1,5 +1,5 @@
 /**
- * Tests for the help renderer (`src/cli/help.ts`): the seven frozen
+ * Tests for the help renderer (`src/cli/help.ts`): the ten frozen
  * snapshots over the core registry, and each rule of the module note over
  * a registry built here.
  *
@@ -7,10 +7,12 @@
  *
  * `testdata/help/rafa.txt`, `rafa-loop.txt`, `rafa-loop-start.txt`,
  * `rafa-loop-wait.txt`, `rafa-next.txt`, `rafa-issue-ready.txt`,
- * `rafa-issue-edit.txt` and `rafa-release-tag.txt` hold what `rafa --help`,
+ * `rafa-issue-edit.txt`, `rafa-issue-unblock.txt`, `rafa-release-tag.txt`
+ * and `rafa-stretch-base.txt` hold what `rafa --help`,
  * `rafa loop --help`, `rafa loop start --help`, `rafa loop wait --help`,
- * `rafa next --help`, `rafa issue ready --help`, `rafa issue edit --help`
- * and `rafa release tag --help` print. Each case
+ * `rafa next --help`, `rafa issue ready --help`, `rafa issue edit --help`,
+ * `rafa issue unblock --help`, `rafa release tag --help` and
+ * `rafa stretch base --help` print. Each case
  * dispatches its line through `dispatch` over `CORE_REGISTRY` with the
  * renderer handed in, an empty environment and streams of its own, so
  * what is compared is the dispatcher's stdout. One more case spawns
@@ -20,7 +22,7 @@
  *
  * Regenerating is opt-in, read as `src/tests/report-ask-live.test.ts`
  * reads its recapture flag. With `RAFA_UPDATE_HELP_SNAPSHOTS=1` this file
- * writes all nine before any case reads them, so a run that regenerates
+ * writes all ten before any case reads them, so a run that regenerates
  * compares against what it just wrote and is green by construction: the
  * change is read in the diff. With the variable unset, or set to anything
  * else, nothing is written, and a snapshot that no longer matches is red.
@@ -103,6 +105,7 @@ const SNAPSHOTS: readonly (readonly [line: string, file: string])[] = [
   ['issue edit --help', 'rafa-issue-edit.txt'],
   ['issue unblock --help', 'rafa-issue-unblock.txt'],
   ['release tag --help', 'rafa-release-tag.txt'],
+  ['stretch base --help', 'rafa-stretch-base.txt'],
 ];
 
 /** The CLI entry the spawned case runs. */

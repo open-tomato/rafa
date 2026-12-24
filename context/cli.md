@@ -26,7 +26,7 @@ module's note is the long form.
 | `packages/rafa/src/core/command/version.ts` | `RAFA_VERSION`, the `package.json` version the build inlines, and `versionLine`, the `rafa <version>` line |
 | `packages/rafa/src/cli/describe.ts` | `describeRegistry`, the schema 2 roster built from the registry, module-provided actions included; core's since pass 4c; its test, `describe.test.ts`, stays under the root's `src/cli/` on the moved file's subpath |
 | `src/cli/feature-load-probe.ts` | the probe `src/cli/feature-load-cli.test.ts` spawns fresh: with no argument it registers core's sections, adapters and services, builds `createRosterRegistry()`, renders every help level and `describeRegistry`, and prints the modules `require.cache` holds under the repository root as `{ loaded, featureActions }`; `--run=<subject> <action>` runs that command's `run` over no project and no argument and prints the thrown message beside them as `refusal`; `--project=<dir> --home=<dir>` loads that project's modules and prints the adapter kinds before and after activation, building no roster |
-| `src/cli/testdata/help/` | the frozen text of `rafa --help`, `rafa loop --help`, `rafa loop start --help`, `rafa loop wait --help`, `rafa next --help`, `rafa issue ready --help`, `rafa issue edit --help` and `rafa release tag --help` |
+| `src/cli/testdata/help/` | the frozen text of `rafa --help`, `rafa loop --help`, `rafa loop start --help`, `rafa loop wait --help`, `rafa next --help`, `rafa issue ready --help`, `rafa issue edit --help`, `rafa issue unblock --help`, `rafa release tag --help` and `rafa stretch base --help` |
 | `src/cli/prompt/` | the prompt kit: `terminal.ts` the keys read, raw mode and SIGINT handling, and `text.ts`, `select.ts`, `multi-select.ts` and `page.ts` the four prompts for text input, single selection, multi-selection and paged lists in raw mode on standard error; `confirm.ts`, the confirmation prompt, is `packages/rafa/src/core/command/confirm.ts` |
 | `packages/rafa/src/modules/load.ts` | the modules `allowList:` names, loaded from their `modules:` sources: manifests checked, adapters registered, command entries handed on |
 | `src/commands/module/` | `module list`, what each configured module came to, and `module exec`, the `exec` action mounted modules are reached through |
@@ -568,7 +568,7 @@ New; it replaces no earlier text. What a row or an action added to
   `claim hand`, `claim accept`, `claim take`, `update current` with the
   stubs `update self`, `update project`, `update board`, `update next`,
   `update latest` and the hidden `update rafa` and `update port`,
-  `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `roadmap`, `switch`, `next`, `init`,
+  `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `roadmap`, `switch`, `next`, `init`,
   `doctor`, `status`, `cleanup`, `self-update` and
   `describe`. The subjects are `plan`, `loop`, `issue`, `pr`, `effort`,
   `module`, `agent`, `skill`, `instinct`, `release`, `board`, `epic`,
@@ -932,11 +932,11 @@ New; it replaces no earlier text. What a row or an action added to
   `agent vendor`, `agent list`, `agent show`, `agent search`, `skill check`, `skill list`, `skill show`,
   `skill search`, `skill demote`, `skill backfill`, `instinct check`, `instinct list`, `instinct show`,
   `instinct flag`, `instinct promote`, `instinct groups`, `instinct pairs`, the `release` commands, `board list`, the `epic` commands, the
-  `claim` commands, the `update` commands, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `next`, `roadmap`, `switch` and the `pr` actions wrap none:
+  `claim` commands, the `update` commands, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `next`, `roadmap`, `switch` and the `pr` actions wrap none:
   `describe` reads the registry off its context, and `init`, `doctor`, `status`, `cleanup`,
   `self-update`, each plan reader, each `loop` session action, each `issue` action, each remaining
   `effort` command, `module list`, `module exec`, each `agent`, `skill`, `instinct`, `release`, `epic`,
-  `claim`, `update` and `pr` action, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `board list`, `next`, `roadmap`, `switch` their `args` and `flags`.
+  `claim`, `update` and `pr` action, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `board list`, `next`, `roadmap`, `switch` their `args` and `flags`.
 - **Where a wrapped command writes**: through the active output, in every module
   it prints from. For `loop start` those are `src/start.ts`,
   `packages/rafa-run/src/start/run-config.ts`,
@@ -3456,7 +3456,7 @@ the same process (#863).
   each subject that is left. Its subject's help and its actions' help are
   refused as `unknown_subject`, as in "Routing". The snapshots render
   `CORE_REGISTRY` with every feature on, so no `features.<name>` switch
-  moves one of the nine files.
+  moves one of the ten files.
 - **Prose wraps at 80 columns.** An example's command is never wrapped.
 - **The snapshots** under `src/cli/testdata/help/` are written by
   `src/cli/help.test.ts` only when `RAFA_UPDATE_HELP_SNAPSHOTS=1` is set.
@@ -3465,14 +3465,14 @@ the same process (#863).
   default reads, runs
   `RAFA_UPDATE_HELP_SNAPSHOTS=1 bun test src/cli/help.test.ts`, reads the
   diff, and keeps this page true.
-- **The frozen set is nine files** — `rafa.txt`, `rafa-loop.txt`,
+- **The frozen set is ten files** — `rafa.txt`, `rafa-loop.txt`,
   `rafa-loop-start.txt`, `rafa-loop-wait.txt`, `rafa-next.txt`,
-  `rafa-issue-ready.txt`, `rafa-issue-edit.txt`, `rafa-release-tag.txt`
-  and `rafa-issue-unblock.txt`, the list `SNAPSHOTS` in
+  `rafa-issue-ready.txt`, `rafa-issue-edit.txt`, `rafa-release-tag.txt`,
+  `rafa-issue-unblock.txt` and `rafa-stretch-base.txt`, the list `SNAPSHOTS` in
   `src/cli/help.test.ts` spells — and none of them renders another
   command's flag list. A flag added to `init`, to `plan create` or to a
   `pr` action shows only in that command's own `--help`, which is not
-  snapshotted, so the updater legitimately writes all nine back
+  snapshotted, so the updater legitimately writes all ten back
   BYTE-IDENTICAL. That is the expected reading and not a writer that
   never fired; the control that tells them apart is dirtying one snapshot
   with an extra line and re-running the updater, which returns the file
@@ -3480,7 +3480,7 @@ the same process (#863).
   snapshot byte-identical after the updater, and a dirtied `rafa.txt`
   returned to its sha (measured on 2026-10-13).
 - **A new SUBJECT moves `rafa.txt` alone.** The root roster is the only
-  one of the nine that lists subjects; the other eight render a single
+  one of the ten that lists subjects; the other nine render a single
   command or subtree and are untouched. Read which files actually differ
   off `git status`, never off the assumption that they all move
   together — registering a subject or a top-level command reddens
