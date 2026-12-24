@@ -26,21 +26,21 @@
  *
  * `stretch.checksCeiling` is read with the same `waitDuration`, so it
  * takes the same form and is kept as written. It defaults to
- * {@link DEFAULT_CHECKS_CEILING}, `90m`. It is registered for the wait's
- * second bound: `stretch.checksWait` bounding the wait while no check has
- * started, and once one has, the wait going on while any check is still
- * running, up to the ceiling. No command reads it yet; the item's checks
- * wait still ends at its first bound alone. It is not a
+ * {@link DEFAULT_CHECKS_CEILING}, `90m`. It is the wait's second bound:
+ * `stretch.checksWait` bounds the wait while no check has started, and
+ * once one has, the wait goes on while any check is still running, up to
+ * the ceiling. `rafa stretch item` reads it for `--wait` and `--resume`
+ * alike. It is not a
  * `CommandLineSetting` either, and no flag overrides it. The section carries no check tying the two keys: the
  * first bound a line waits with may come from `--checks-wait`, which the
  * config never sees, so keeping the ceiling no shorter than the first
  * bound is the item's to do with both in hand.
  *
  * The section holds the keys and nothing that reads them: the item reads
- * `stretchChecksWait` off the resolved `RafaConfig`, and names
- * {@link CHECKS_WAIT_KEY} when the wait reaches its bound;
- * {@link CHECKS_CEILING_KEY} is the name a refusal at the ceiling is to
- * give.
+ * `stretchChecksWait` and `stretchChecksCeiling` off the resolved
+ * `RafaConfig`, and names {@link CHECKS_WAIT_KEY} when the wait reaches
+ * its first bound and {@link CHECKS_CEILING_KEY} when it reaches the
+ * ceiling.
  */
 import type { ConfigSection, SettingSpec } from './core/config/index.js';
 import type { WaitDuration } from './core/config/sections.js';

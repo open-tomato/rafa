@@ -110,9 +110,11 @@ since it was taken is rebuilt, and starts the loop detached with
 `RAFA_OUTPUT=events`, logging to `.rafa/stretch/<n>/loop-<issue>.log`.
 With `--wait`, it waits on the loop through `rafa loop wait`. Once the loop
 has a pull request, `item` waits for GitHub to compute its mergeability and
-for its checks to pass, for up to `stretch.checksWait` (`20m` when no config
-names it; `--checks-wait=40m` overrides it for one line, under `--wait` or
-`--resume`), then merges it with `rafa pr merge <pr> --yes` into the
+for its checks to pass, for up to `stretch.checksWait` while no check has
+started (`20m` when no config names it; `--checks-wait=40m` overrides it for
+one line, under `--wait` or `--resume`), and once one has, while any runs, up
+to `stretch.checksCeiling` (`90m`, never shorter than the first bound), then
+merges it with `rafa pr merge <pr> --yes` into the
 integration branch, frees the worktree, and waits for the run on the merge
 commit. It asks for that run by commit (`--commit`), so a newer push to the
 branch that has a run of its own does not make the wait read that run. The

@@ -28,6 +28,10 @@
  * `readChecksWait` and `checksBoundOf` are read on their own: a flag
  * that names a bound wins over the key beside a key alone that sets it,
  * so a reader that ignored either side fails one of the two.
+ * `checksCeilingOf` reads a ceiling of 2 hours beside the 90-minute
+ * default, so a reader that kept the default fails the first, and
+ * `checksBoundsText` a ceiling longer than the first bound beside one
+ * that is not.
  */
 import type { ChecksBound, WaitSeams } from './item-checks.js';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
@@ -46,6 +50,8 @@ import {
   CHECKS_POLL_MS,
   CHECKS_WAIT_FLAG,
   checksBoundOf,
+  checksBoundsText,
+  checksCeilingOf,
   hasStarted,
   MERGEABILITY_POLL_MS,
   MERGEABILITY_WAIT_MS,
@@ -485,5 +491,35 @@ describe('checksBoundOf', () => {
 
     expect(read).toThrow('stretch.checksWait is "0m", which no config accepts. Nothing was run.');
     expect(exitCodeOf(read)).toBe(2);
+  });
+});
+
+describe('checksCeilingOf', () => {
+  it.each([
+    ['90m', 90 * 60_000],
+    ['2h', 120 * 60_000],
+  ] as const)('reads stretch.checksCeiling: %s, naming the key', (value, ms) => {
+    expect(checksCeilingOf({ stretchChecksCeiling: value })).toEqual({ ms, setBy: 'stretch.checksCeiling' });
+  });
+
+  it('fails with exit 2 a key value the type admits and no wait duration spells, naming the key', () => {
+    const read = (): ChecksBound => checksCeilingOf({ stretchChecksCeiling: '0h' });
+
+    expect(read).toThrow('stretch.checksCeiling is "0h", which no config accepts. Nothing was run.');
+    expect(exitCodeOf(read)).toBe(2);
+  });
+});
+
+describe('checksBoundsText', () => {
+  const ceiling = { ms: 90 * 60_000, setBy: 'stretch.checksCeiling' };
+
+  it('names both bounds and what set each when the ceiling is the longer', () => {
+    expect(checksBoundsText(FORTY_MINUTES, ceiling))
+      .toBe('up to 40 minutes, stretch.checksWait, for one to start, then up to 90 minutes, stretch.checksCeiling, while any runs');
+  });
+
+  it('names the ceiling as not shortening a first bound at least as long', () => {
+    expect(checksBoundsText({ ms: 120 * 60_000, setBy: '--checks-wait' }, ceiling))
+      .toBe('up to 120 minutes, --checks-wait, which stretch.checksCeiling\'s 90 minutes does not shorten');
   });
 });

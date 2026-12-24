@@ -33,9 +33,12 @@
  *      then the pull request's checks, since every pull request reports
  *      the `fragment` check and `verify`'s jobs, and `pr merge` refuses
  *      one whose checks have not passed (#1255). The checks wait runs for
- *      up to the item's {@link WaitedItem} `checksBound`: the
- *      `stretch.checksWait` key, or `--checks-wait` over it, and the
- *      dry run's line quotes that bound and what set it.
+ *      up to the item's {@link WaitedItem} `checksBound` while no check
+ *      has started: the `stretch.checksWait` key, or `--checks-wait`
+ *      over it. Once one has, it goes on while any runs, up to the
+ *      item's `checksCeiling`, the `stretch.checksCeiling` key, never
+ *      shorter than the first bound. The dry run's line quotes both
+ *      bounds and what set each.
  *   2. `rafa pr merge <pr> --yes` on this terminal: the `pr merge` logic,
  *      which frees the loop worktree holding the head branch and cleans
  *      up after the merge. No `--skip-checks`: `pr merge` refuses it
@@ -172,8 +175,8 @@ import { judgeBugs, MS_PER_SECOND } from '../bug/recheck-judge.js';
 import {
   awaitChecks,
   awaitMergeability,
-  boundText,
   CHECKS_POLL_MS,
+  checksBoundsText,
   MERGEABILITY_POLL_MS,
   MERGEABILITY_WAIT_MS,
 } from './item-checks.js';
@@ -274,14 +277,16 @@ export interface WaitedItem {
   readonly env: Readonly<Record<string, string>>;
   /** What the recheck reading of step 6 judges with. */
   readonly recheckConfig: ItemRecheckConfig;
-  /** How long step 1 waits for the pull request's checks, and what set it. */
+  /** How long step 1 waits for the pull request's checks while none has started, and what set it. */
   readonly checksBound: ChecksBound;
+  /** How long step 1 waits while any check runs, and what set it: `stretch.checksCeiling`. */
+  readonly checksCeiling: ChecksBound;
   /** The main checkout's `plan.dir`, where the plan and its tracker are read for step 6. */
   readonly plans: PlansDir;
 }
 
-/** What steps 1 to 3 need of the item: where it runs, its issue, the environment a rafa child runs with, and the checks bound. */
-export type MergeInput = Pick<WaitedItem, 'root' | 'issue' | 'env' | 'checksBound'>;
+/** What steps 1 to 3 need of the item: where it runs, its issue, the environment a rafa child runs with, and the checks bounds. */
+export type MergeInput = Pick<WaitedItem, 'root' | 'issue' | 'env' | 'checksBound' | 'checksCeiling'>;
 
 /** What steps 4 to 6 need of the item, the cut-off new bugs are counted from among it. */
 export interface FinishInput {
@@ -388,16 +393,16 @@ function collectArgv(rafa: readonly string[]): string[] {
   return [...rafa, 'effort', 'collect'];
 }
 
-/** The lines a dry run with `--wait` prints for steps 2 to 6, the checks wait quoting `checks`; see the module note. */
-export function mergeDryRunLines(rafa: readonly string[], root: string, n: number, checks: ChecksBound): string[] {
+/** The lines a dry run with `--wait` prints for steps 2 to 6, the checks wait quoting `checks` and `ceiling`; see the module note. */
+export function mergeDryRunLines(rafa: readonly string[], root: string, n: number, checks: ChecksBound, ceiling: ChecksBound): string[] {
   const base = `${STRETCH_BRANCH_PREFIX}${String(n)}`;
   const runList = lineText(['gh', ...runListArgs({ branch: base, commit: STAND_IN_SHA })]).replace(STAND_IN_SHA, MERGE_COMMIT_PLACEHOLDER);
   const filesRead = lineText(['gh', ...prFilesArgs(STAND_IN_PR)]).replace(` ${String(STAND_IN_PR)} `, ' <pr> ');
   return [
     `wait for GitHub to compute the mergeability of <pr>  (again every ${String(MERGEABILITY_POLL_MS / 1_000)}s while it reads`
       + ` UNKNOWN, up to ${String(MERGEABILITY_WAIT_MS / 60_000)} minutes)`,
-    `wait for the checks of <pr> to pass  (again every ${String(CHECKS_POLL_MS / 1_000)}s, up to`
-      + ` ${boundText(checks.ms)}, ${checks.setBy})`,
+    `wait for the checks of <pr> to pass  (again every ${String(CHECKS_POLL_MS / 1_000)}s,`
+      + ` ${checksBoundsText(checks, ceiling)})`,
     `${lineText([...rafa, 'pr', 'merge'])} <pr> ${lineText(MERGE_FLAGS)}`,
     `${runList}  (again every ${String(CI_POLL_MS / 1_000)}s until the run on the merge commit ends)`,
     `append the item to ${itemsPath(root, n)}`,
@@ -545,7 +550,7 @@ export async function mergePull(context: RafaContext, item: MergeInput, number: 
   refuseUnmergeable(await viewPull(gh, number));
   const target = { issue: item.issue, number };
   await awaitMergeability(context, gh, target, seams);
-  await awaitChecks(context, gh, target, seams, item.checksBound);
+  await awaitChecks(context, gh, target, seams, item.checksBound, item.checksCeiling);
 
   const exitCode = await mergeStep(context, item, number, seams);
   const line = lineText(mergeArgv(seams.rafa, number));

@@ -126,6 +126,10 @@ const THREE_CASES = await Bun.file(new URL('../../ci/testdata/three-cases.log-fa
 const GATE_FILE = 'src/tests/task-gate-spawned.test.ts';
 /** How long the fake `rafa effort collect` takes on the planted clock. */
 const COLLECT_MS = 12_000;
+/** The first bound of the checks wait when no layer names `stretch.checksWait`. */
+const TWENTY_MINUTES = { ms: 20 * 60_000, setBy: 'stretch.checksWait' };
+/** The checks wait's ceiling when no layer names `stretch.checksCeiling`. */
+const NINETY_MINUTES = { ms: 90 * 60_000, setBy: 'stretch.checksCeiling' };
 /** The `Effort:` line the planted dashboard renders for {@link STUB}. */
 const EFFORT_LINE = `Effort: ${STUB}: 3 tasks, p50 2.4 min against 5.5 min, max 4.1 min.`;
 
@@ -190,8 +194,8 @@ interface CaseOptions {
   readonly config?: string;
   /** Who opened each bug, by number, as `editable` answers it; `editable` refuses when left out. */
   readonly authors?: Readonly<Record<string, string>>;
-  /** Whether `pr checks` answers a check still in progress on every read; passed when left out. */
-  readonly checksPending?: boolean;
+  /** The state of the one pending check `pr checks` answers on every read, running or not started; passed when left out. */
+  readonly checksPending?: 'IN_PROGRESS' | 'QUEUED';
   /** The plan's text; {@link BARE_PLAN} when left out. */
   readonly plan?: string;
   /** The tracker's text, written to {@link TRACKER}; no tracker when left out. */
@@ -281,8 +285,8 @@ function plant(options: CaseOptions = {}): Case {
       return answer({ ok: true, stdout: `${JSON.stringify(row)}\n`, stderr: '' });
     }
     if (args[0] === 'pr' && args[1] === 'checks') {
-      const rows = options.checksPending === true
-        ? [{ name: 'fragment', state: 'IN_PROGRESS', link: '' }]
+      const rows = options.checksPending !== undefined
+        ? [{ name: 'fragment', state: options.checksPending, link: '' }]
         : [{ name: 'fragment', state: 'SKIPPED', link: '' }];
       return answer({ ok: true, stdout: `${JSON.stringify(rows)}\n`, stderr: '' });
     }
@@ -760,17 +764,37 @@ describe('rafa stretch item --wait, the checks bound', () => {
   /** How many times the case read `pr checks`. */
   const checksReads = (planted: Case): number => planted.ghCalls.filter((args) => args[0] === 'pr' && args[1] === 'checks').length;
 
+  /** A config pointing `pr.base` at stretch 4 and naming `key: value` in its `stretch` section. */
+  const stretchConfig = (key: string, value: string): string => `${STRETCH_CONFIG}stretch:\n  ${key}: ${value}\n`;
+
   it.each([
     ['the 20-minute default', STRETCH_CONFIG, [], '20 minutes, the bound stretch.checksWait sets', 60],
-    ['the 40 minutes stretch.checksWait: 40m sets', `${STRETCH_CONFIG}stretch:\n  checksWait: 40m\n`, [], '40 minutes, the bound stretch.checksWait sets', 120],
-    ['--checks-wait=30m over stretch.checksWait: 40m', `${STRETCH_CONFIG}stretch:\n  checksWait: 40m\n`, ['--checks-wait=30m'], '30 minutes, the bound --checks-wait sets', 90],
-  ] as const)('waits for pending checks for %s, then refuses naming it and merges nothing', async (_name, config, flags, said, reads) => {
-    const planted = plant({ config, checksPending: true });
+    ['the 40 minutes stretch.checksWait: 40m sets', stretchConfig('checksWait', '40m'), [], '40 minutes, the bound stretch.checksWait sets', 120],
+    ['--checks-wait=30m over stretch.checksWait: 40m', stretchConfig('checksWait', '40m'), ['--checks-wait=30m'], '30 minutes, the bound --checks-wait sets', 90],
+  ] as const)('refuses a check not started by %s, naming it, and merges nothing', async (_name, config, flags, said, reads) => {
+    const planted = plant({ config, checksPending: 'QUEUED' });
 
     const outcome = await run(planted, ['812', '--wait', ...flags]);
 
     expect(outcome.exitCode).toBe(1);
-    expect(outcome.stderr).toContain(`the checks of #${String(PR)} had not ended after ${said}.`);
+    expect(outcome.stderr).toContain(`no check of #${String(PR)} had started after ${said}. Not started: fragment (QUEUED).`);
+    expect(outcome.stderr).toContain('rafa stretch item 812 --resume');
+    expect(checksReads(planted)).toBe(reads);
+    expect(planted.rafaCalls).toEqual([WAIT_LINE]);
+    expect(existsSync(itemsPath(planted.project.root, 4))).toBe(false);
+  });
+
+  it.each([
+    ['the 90-minute default ceiling over the 20-minute default', STRETCH_CONFIG, [], '90 minutes, the ceiling stretch.checksCeiling sets', 270],
+    ['the 2 hours stretch.checksCeiling: 2h sets', stretchConfig('checksCeiling', '2h'), [], '120 minutes, the ceiling stretch.checksCeiling sets', 360],
+    ['a --checks-wait=2h the 90-minute ceiling does not shorten', STRETCH_CONFIG, ['--checks-wait=2h'], '120 minutes, the bound --checks-wait sets', 360],
+  ] as const)('waits on a running check past the first bound up to %s, then refuses naming it and merges nothing', async (_name, config, flags, said, reads) => {
+    const planted = plant({ config, checksPending: 'IN_PROGRESS' });
+
+    const outcome = await run(planted, ['812', '--wait', ...flags]);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain(`the checks of #${String(PR)} had not ended after ${said}. Still running: fragment (IN_PROGRESS,`);
     expect(outcome.stderr).toContain('rafa stretch item 812 --resume');
     expect(checksReads(planted)).toBe(reads);
     expect(planted.rafaCalls).toEqual([WAIT_LINE]);
@@ -903,9 +927,10 @@ describe('the dry run', () => {
     expect(outcome.exitCode).toBe(0);
     expect(planted.rafaCalls).toEqual([]);
     expect(planted.ghCalls).toEqual([]);
-    const lines = mergeDryRunLines(['rafa'], planted.project.root, 4, { ms: 20 * 60_000, setBy: 'stretch.checksWait' });
+    const lines = mergeDryRunLines(['rafa'], planted.project.root, 4, TWENTY_MINUTES, NINETY_MINUTES);
     expect(lines[0]).toBe('wait for GitHub to compute the mergeability of <pr>  (again every 5s while it reads UNKNOWN, up to 2 minutes)');
-    expect(lines[1]).toBe('wait for the checks of <pr> to pass  (again every 20s, up to 20 minutes, stretch.checksWait)');
+    expect(lines[1]).toBe('wait for the checks of <pr> to pass  (again every 20s, up to 20 minutes, stretch.checksWait,'
+      + ' for one to start, then up to 90 minutes, stretch.checksCeiling, while any runs)');
     expect(lines[2]).toBe('rafa pr merge <pr> --yes');
     expect(lines[3]).toStartWith(`gh run list --branch ${BRANCH} --commit <merge-commit> --limit 1 --json`);
     expect(lines.slice(4)).toEqual([
@@ -917,6 +942,19 @@ describe('the dry run', () => {
     ]);
     expectInOrder(outcome.stdout, ['rafa loop wait --session-id=<session id>', ...lines, 'dry run: would start the loop']);
     expect(existsSync(itemsPath(planted.project.root, 4))).toBe(false);
+  });
+
+  it.each([
+    ['a 45-minute ceiling over a 30-minute --checks-wait', { ms: 30 * 60_000, setBy: '--checks-wait' }, { ms: 45 * 60_000, setBy: 'stretch.checksCeiling' },
+      'up to 30 minutes, --checks-wait, for one to start, then up to 45 minutes, stretch.checksCeiling, while any runs'],
+    ['a 90-minute ceiling under a 2-hour --checks-wait', { ms: 120 * 60_000, setBy: '--checks-wait' }, NINETY_MINUTES,
+      'up to 120 minutes, --checks-wait, which stretch.checksCeiling\'s 90 minutes does not shorten'],
+    ['a ceiling equal to the first bound', TWENTY_MINUTES, { ms: 20 * 60_000, setBy: 'stretch.checksCeiling' },
+      'up to 20 minutes, stretch.checksWait, which stretch.checksCeiling\'s 20 minutes does not shorten'],
+  ] as const)('quotes %s in the checks line', (_name, first, ceiling, said) => {
+    const lines = mergeDryRunLines(['rafa'], scope, 4, first, ceiling);
+
+    expect(lines[1]).toBe(`wait for the checks of <pr> to pass  (again every 20s, ${said})`);
   });
 
   it('prints none of them without --wait', async () => {

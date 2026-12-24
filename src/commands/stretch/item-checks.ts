@@ -75,14 +75,18 @@
  *
  * ## The bound
  *
- * {@link checksBoundOf} reads the {@link ChecksBound} `./item.ts` hands
- * both waits: `--checks-wait` ({@link CHECKS_WAIT_FLAG}, read by
+ * {@link checksBoundOf} reads the first {@link ChecksBound} `./item.ts`
+ * hands both waits: `--checks-wait` ({@link CHECKS_WAIT_FLAG}, read by
  * {@link readChecksWait}) when the line gives it, else
- * `stretch.checksWait`. Both are wait durations read through core's
- * `waitDurationMs`. A flag with no value or with one that is no wait
- * duration is refused with exit 1, naming the hint it is handed; a key
- * value no wait duration spells, which only a config built by hand can
- * hold, is exit 2.
+ * `stretch.checksWait`. {@link checksCeilingOf} reads the ceiling it
+ * hands beside it, `stretch.checksCeiling`, which no flag overrides. All
+ * three are wait durations read through core's `waitDurationMs`. A flag
+ * with no value or with one that is no wait duration is refused with
+ * exit 1, naming the hint it is handed; a key value no wait duration
+ * spells, which only a config built by hand can hold, is exit 2, since
+ * the config refuses such a value in a file with exit 1 before the item
+ * runs. {@link checksBoundsText} writes both bounds as the dry runs'
+ * checks line quotes them.
  */
 import type { ViewedPull } from './item-pull.js';
 import type { StretchSettings } from '@open-tomato/rafa/config-schema-stretch';
@@ -92,7 +96,7 @@ import type { CheckRow } from '@open-tomato/rafa-pr';
 
 import { createGhPullRequests, formatRows, waitForChecks } from '@open-tomato/rafa-pr';
 
-import { CHECKS_WAIT_KEY } from '@open-tomato/rafa/config-schema-stretch';
+import { CHECKS_CEILING_KEY, CHECKS_WAIT_KEY } from '@open-tomato/rafa/config-schema-stretch';
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf, WAIT_DURATION_EXPECTED, waitDurationMs } from '@open-tomato/rafa/core/config/sections';
 import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
@@ -176,6 +180,32 @@ export function checksBoundOf(line: { readonly checksWaitMs: number | null }, co
       + ' Nothing was run.');
   }
   return { ms, setBy: CHECKS_WAIT_KEY };
+}
+
+/**
+ * The ceiling of the checks wait: `stretch.checksCeiling`, named as what
+ * set it; see "The bound". A key value no wait duration spells, which
+ * only a config built by hand can hold, is exit 2.
+ */
+export function checksCeilingOf(config: Pick<StretchSettings, 'stretchChecksCeiling'>): ChecksBound {
+  const ms = waitDurationMs(config.stretchChecksCeiling);
+  if (ms === null) {
+    throw new CommandExit(FAILED_EXIT, `❌ ${COMMAND_NAME}: ${CHECKS_CEILING_KEY} is "${config.stretchChecksCeiling}", which no config accepts.`
+      + ' Nothing was run.');
+  }
+  return { ms, setBy: CHECKS_CEILING_KEY };
+}
+
+/**
+ * The bounds a dry run's checks line quotes: the first bound and what set
+ * it, then the ceiling and what set it while any check runs, or, for a
+ * ceiling no longer than the first bound, that it does not shorten it.
+ */
+export function checksBoundsText(first: ChecksBound, ceiling: ChecksBound): string {
+  const upTo = `up to ${boundText(first.ms)}, ${first.setBy}`;
+  return ceiling.ms > first.ms
+    ? `${upTo}, for one to start, then up to ${boundText(ceiling.ms)}, ${ceiling.setBy}, while any runs`
+    : `${upTo}, which ${ceiling.setBy}'s ${boundText(ceiling.ms)} does not shorten`;
 }
 
 /** What a wait prints through. */
