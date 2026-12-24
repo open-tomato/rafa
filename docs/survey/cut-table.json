@@ -6999,6 +6999,7 @@
     },
     {
       "files": [
+        "src/commands/stretch/base-planted.test.ts",
         "src/commands/stretch/base.test.ts",
         "src/commands/stretch/end.test.ts",
         "src/commands/stretch/end.ts",
