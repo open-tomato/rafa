@@ -5,7 +5,8 @@
  * as in `./item-merge.test.ts`: `gh pr view` answers the pull request
  * open and `MERGEABLE` until the fake `pr merge` runs, or merged from the
  * first read when the case says so; `gh pr checks` answers one passed
- * `fragment` row; `gh run list` answers one completed run on the merge
+ * `fragment` row, or, when the case says so, a `verify` row whose state
+ * follows the fake clock; `gh run list` answers one completed run on the merge
  * commit; `rafa effort collect` answers 0, the effort dashboard is a
  * planted one holding the item's plan row, and the recheck runner, `git`
  * and the tracker's `get` and `editable` refuse when called, since no
@@ -115,6 +116,8 @@ interface CaseOptions {
   readonly config?: string;
   /** The state of the one pending check `pr checks` answers on every read, running or not started; passed when left out. */
   readonly checksPending?: 'IN_PROGRESS' | 'QUEUED';
+  /** The state of the one `verify` check `pr checks` answers, by how far the fake clock is past {@link START}. */
+  readonly verifyState?: (sinceStartMs: number) => 'QUEUED' | 'IN_PROGRESS' | 'SUCCESS';
   /** The plan's text; {@link BARE_PLAN} when left out. */
   readonly plan?: string;
   /** The tracker's text, written to {@link TRACKER}; no tracker when left out. */
@@ -197,9 +200,10 @@ function plant(options: CaseOptions = {}): Case {
       return answer({ ok: true, stdout: `${JSON.stringify(row)}\n`, stderr: '' });
     }
     if (args[0] === 'pr' && args[1] === 'checks') {
-      const rows = options.checksPending !== undefined
-        ? [{ name: 'fragment', state: options.checksPending, link: '' }]
-        : [{ name: 'fragment', state: 'SKIPPED', link: '' }];
+      const row = options.verifyState === undefined
+        ? { name: 'fragment', state: options.checksPending ?? 'SKIPPED', link: '' }
+        : { name: 'verify', state: options.verifyState(clock - START), link: '' };
+      const rows = [row];
       return answer({ ok: true, stdout: `${JSON.stringify(rows)}\n`, stderr: '' });
     }
     if (args[0] === 'run' && args[1] === 'list') {
@@ -391,6 +395,53 @@ describe('rafa stretch item --resume, the checks bound', () => {
     expect(outcome.stderr).toContain(`the checks of #${String(PR)} had not ended after ${said}. Still running: fragment (IN_PROGRESS,`);
     expect(checksReads(planted)).toBe(reads);
     expect(planted.rafaCalls).toEqual([]);
+  });
+});
+
+describe('rafa stretch item --resume, a verify check timed by the clock under the 20m first bound', () => {
+  const minutes = (count: number): number => count * 60_000;
+
+  it('merges once verify, running past the first bound, passes at minute 35, printing no refusal', async () => {
+    const planted = plant({
+      verifyState: (since) => (since < minutes(35)
+        ? 'IN_PROGRESS'
+        : 'SUCCESS'),
+    });
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(0);
+    expect(planted.rafaCalls).toEqual([MERGE_LINE, COLLECT_LINE]);
+    expectInOrder(outcome.stdout, [
+      `waiting for the checks of #${String(PR)}, up to 20 minutes (stretch.checksWait) for one to start`,
+      `checks of #${String(PR)} after 1200s: pending, running: verify for 20m`,
+      `checks of #${String(PR)} after 2100s: green`,
+      `rafa pr merge ${String(PR)} --yes`,
+    ]);
+    expect(`${outcome.stdout}${outcome.stderr}`).not.toContain('❌');
+    expect(outcome.stdout).not.toContain('Nothing was merged');
+    expect(readItems(planted.project.root, 4).items.map((item) => [item.pullRequest, item.at]))
+      .toEqual([[PR, new Date(START + minutes(35)).toISOString()]]);
+  });
+
+  it('refuses at the first bound a verify that has not started by minute 20, though it would pass later, and merges nothing', async () => {
+    const planted = plant({
+      verifyState: (since) => {
+        if (since <= minutes(20)) return 'QUEUED';
+        return since < minutes(35)
+          ? 'IN_PROGRESS'
+          : 'SUCCESS';
+      },
+    });
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain(`no check of #${String(PR)} had started after 20 minutes, the bound stretch.checksWait sets.`
+      + ' Not started: verify (QUEUED). Nothing was merged; once they pass, finish the item with rafa stretch item 812 --resume.');
+    expect(outcome.stdout).not.toContain('has started');
+    expect(planted.rafaCalls).toEqual([]);
+    expect(existsSync(itemsPath(planted.project.root, 4))).toBe(false);
   });
 });
 
