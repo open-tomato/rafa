@@ -3,9 +3,10 @@
  * of one commit on it, read through `gh run list --branch <b> [--commit
  * <sha>] [--workflow <w>] --limit 1 --json`; every run of the branch's
  * head commit, read by {@link readHeadRuns} through `gh run list
- * --branch <b> --commit <sha> --limit 100 --json`; and that head as
+ * --branch <b> --commit <sha> --limit 100 --json`; that head as
  * `origin` holds it, read by {@link readOriginHead} through `git
- * ls-remote origin refs/heads/<b>`.
+ * ls-remote origin refs/heads/<b>`; and how one run started, read by
+ * {@link readRunStart} through `gh run view <id> --json event,jobs`.
  *
  * Its own seam, apart from the pull-request port in `packages/rafa-pr/src/pr/gh.ts`, so
  * that file (near the 800-line cap) and its fake do not grow. The seam is
@@ -105,6 +106,34 @@
  * refusal: {@link readHeadRuns} answers it with no run, which the
  * caller reads as a run still to come.
  *
+ * ## How a run started
+ *
+ * `gh run list --json` has no field telling a run that started no job,
+ * so {@link readRunStart} reads one run through `gh run view <id> --json
+ * event,jobs`. Read off `gh` 2.103.3 on 2026-12-24 against
+ * `open-tomato/rafa`, read-only, with `--repo` (the answers are under
+ * `./testdata/` as `<id>.run-view.json`):
+ *
+ *   - Every `startup_failure` run the repository lists, 44 of them, is a
+ *     `Release bot fragment` run on `pull_request_target`, attempt 1,
+ *     ended the second it was created, and answered
+ *     `{"event":"pull_request_target","jobs":[]}`: runs 49271285496,
+ *     49316074914, 49397001218, 49400912820 and 49777602013 among them.
+ *     `gh run view` says of each "This run likely failed because of a
+ *     workflow file issue".
+ *   - The control, `verify` run 49777601972 beside 49777602013, answered
+ *     `pull_request` and four jobs; `verify` run 49228546594, a failed
+ *     `push` run, answered `push` and four jobs. Each of the 41 failed
+ *     `push` runs of `verify` the repository lists started one job or
+ *     more.
+ *   - The answer ends with a newline. A field `gh` does not know exits 1
+ *     with `Unknown JSON field: "<name>"` and the list of fields, and a
+ *     run id the repository does not hold exits 1 with `failed to get
+ *     run: HTTP 404: Not Found` and the URL.
+ *
+ * The `attempt` of every one of those runs is 1, so the jobs, not the
+ * attempt, tell a run that started nothing from one that started a job.
+ *
  * ## Strict
  *
  * A row whose fields are missing or of the wrong type, or whose `status`
@@ -169,6 +198,17 @@ export interface BranchRun {
   readonly conclusion: string | null;
   /** The full sha of the commit the run ran on. */
   readonly commit: string;
+}
+
+/** The `--json` fields {@link readRunStart} asks `gh run view` for, in the order it sends them. */
+export const RUN_VIEW_FIELDS = ['event', 'jobs'] as const;
+
+/** How a run started: the event that started it and how many jobs it started. */
+export interface RunStart {
+  /** The event, as `gh` writes it (`push`, `pull_request`, `pull_request_target`, ...). */
+  readonly event: string;
+  /** How many jobs the run started: 0 for a run that ended before its first job. */
+  readonly jobs: number;
 }
 
 /** The remote {@link readOriginHead} reads a branch's head off. */
@@ -263,6 +303,32 @@ async function listHeadRuns(gh: GhRunner, branch: string, commit: string): Promi
   if (stray !== undefined) refuse(command, `run ${stray.id} of commit ${stray.commit}, expected only runs of ${commit}`);
   if (runs.length >= HEAD_RUN_LIMIT) refuse(command, `${runs.length} runs, as many as the limit, so the list may be cut`);
   return runs;
+}
+
+/**
+ * The arguments after `gh` that read how run `id` started. Throws a
+ * `TypeError` on an id that is not a positive integer.
+ */
+export function runStartArgs(id: number): string[] {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new TypeError(`${PREFIX}: refused a run id ${describeValue(id)}, expected a positive integer`);
+  return ['run', 'view', String(id), '--json', RUN_VIEW_FIELDS.join(',')];
+}
+
+/**
+ * How run `id` started; see "How a run started". One `gh run view` call.
+ * Throws when `gh` fails, naming the command and what it wrote, and when
+ * its answer holds no `event` string or no `jobs` list.
+ */
+export async function readRunStart(gh: GhRunner, id: number): Promise<RunStart> {
+  const args = runStartArgs(id);
+  const command = `gh ${args.join(' ')}`;
+  const result = await gh(args);
+  if (!result.ok) throw new Error(`${PREFIX}: ${command} failed: ${detailOf(result)}`);
+  const view = parseJson(result.stdout, command);
+  if (!isMapping(view)) refuse(command, `${describeValue(view)}, expected an object`);
+  const event = readString(view.event, 'event', command);
+  if (!Array.isArray(view.jobs)) refuse(command, `jobs ${describeValue(view.jobs)}, expected a list`);
+  return { event, jobs: view.jobs.length };
 }
 
 /**

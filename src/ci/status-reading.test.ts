@@ -18,6 +18,15 @@
  * reason, a red line's failed log read beside a green line's that is not,
  * and a red reading's case lines beside a reading of another verdict that
  * holds the same cases and prints none.
+ *
+ * The `startup_failure` cases (#1760) read the recorded runs of
+ * `stretch/120`'s head (`RECORDED_STRETCH_120`): the fragment run that
+ * started no job, left out, beside two cases that keep a
+ * `startup_failure` red, each the recorded fragment run with one field
+ * changed, since no such run of either shape is on record: one whose job
+ * started (the jobs of `verify` run 49228546594, under `./testdata/`),
+ * and a broken `verify` file on a `push` (a `verify` run with the
+ * fragment's empty jobs, its event `push`).
  */
 import type { FakeRun } from './runs-fake.js';
 import type { BranchRun } from './runs.js';
@@ -26,16 +35,21 @@ import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracke
 
 import { describe, expect, it } from 'bun:test';
 
-import { RECORDED_STRETCH_111 } from './runs-fake.js';
+import { createFakeRunsGh, RECORDED_NO_JOB_VIEW, RECORDED_STRETCH_111, RECORDED_STRETCH_120 } from './runs-fake.js';
 import {
+  awaitsHeadRun,
+  BASE_FILE_EVENTS,
   branchReading,
   CI_STATUS_EXIT,
   newestPerWorkflow,
   PASSING_CONCLUSIONS,
+  isUncounted,
   readFailedLog,
+  readUncountedRuns,
   readWorkflowReadings,
   renderCiBranch,
   SHORT_COMMIT_LENGTH,
+  STARTUP_FAILURE,
   verdictOf,
   VERDICTS_WORST_FIRST,
   worstVerdict,
@@ -81,7 +95,7 @@ const PLANTED: readonly BranchRun[] = RECORDED_STRETCH_111.filter((row) => row.h
 
 /** A workflow line of `run` with `fields` over what its verdict gives. */
 function lineOf(run: BranchRun, fields: Partial<CiWorkflowReading> = {}): CiWorkflowReading {
-  return { workflow: run.workflow, verdict: verdictOf(run), run, failed: null, ...fields };
+  return { workflow: run.workflow, verdict: verdictOf(run), counted: true, run, failed: null, ...fields };
 }
 
 /** A runner answering every call with `answer`, and the calls it got. */
@@ -324,5 +338,107 @@ describe('renderCiBranch', () => {
       '     No bun test case failed: the run went red outside the tests.',
       '   ✅ docs run 41 is success.',
     ]);
+  });
+});
+
+/** What `gh run view --json event,jobs` answered of the failed `push` run 49228546594 of `verify`: four jobs that started. */
+const STARTED_JOBS = (JSON.parse(await Bun.file(new URL('./testdata/49228546594.run-view.json', import.meta.url)).text()) as { jobs: unknown[] }).jobs;
+
+/** The recorded fragment run of `stretch/120`'s head, 49777602013, and its head commit. */
+const FRAGMENT_120 = RECORDED_STRETCH_120[0] as FakeRun;
+const HEAD_120 = FRAGMENT_120.headSha;
+
+/**
+ * A runner over the recorded fake holding `runs`, answering each
+ * `--log-failed` with the captured log, and every call it got.
+ */
+function viewingGh(runs: readonly FakeRun[]): { gh: GhRunner; calls: (readonly string[])[] } {
+  const fake = createFakeRunsGh(runs);
+  const calls: (readonly string[])[] = [];
+  return {
+    gh: (args) => {
+      calls.push([...args]);
+      return args[3] === '--log-failed'
+        ? Promise.resolve({ ok: true, stdout: THREE_CASES, stderr: '' })
+        : fake.gh(args);
+    },
+    calls,
+  };
+}
+
+/** The reading of `stretch/120`'s head over `runs`, read through {@link viewingGh}, and the calls it sent. */
+async function reading120(runs: readonly FakeRun[]): Promise<{ reading: ReturnType<typeof branchReading>; calls: (readonly string[])[] }> {
+  const stand = viewingGh(runs);
+  const lines = await readWorkflowReadings(stand.gh, runs.map(branchRunOf));
+  return { reading: branchReading('stretch/120', null, lines, HEAD_120), calls: stand.calls };
+}
+
+describe('a startup_failure that started no job is not counted (#1760)', () => {
+  it('reads stretch/120\'s head green, verify counted and the fragment run left out, viewing that run alone', async () => {
+    const { reading, calls } = await reading120(RECORDED_STRETCH_120);
+
+    expect([reading.verdict, reading.exitCode]).toEqual(['green', 0]);
+    expect(reading.workflows.map((line) => [line.workflow, line.run.id, line.verdict, line.counted]))
+      .toEqual([[FRAGMENT, 49777602013, 'red', false], ['verify', 49777601972, 'green', true]]);
+    expect(calls).toEqual([['run', 'view', '49777602013', '--json', 'event,jobs']]);
+  });
+
+  it('prints the fragment on one not-counted line under a green headline', async () => {
+    const { reading } = await reading120(RECORDED_STRETCH_120);
+
+    expect(renderCiBranch(reading)).toEqual([
+      '✅ stretch/120: green on b1228d7, 2 workflows, 1 not counted.',
+      `   ⚪ ${FRAGMENT}: startup_failure, not counted (run 49777602013).`,
+      '   ✅ verify run 49777601972 is success.',
+    ]);
+  });
+
+  it('keeps a startup_failure whose job started red, reading its failed log', async () => {
+    const started = { ...FRAGMENT_120, view: { event: 'pull_request_target', jobs: STARTED_JOBS } };
+    const { reading, calls } = await reading120([started, ...RECORDED_STRETCH_120.slice(1)]);
+
+    expect([reading.verdict, reading.exitCode]).toEqual(['red', 1]);
+    expect(reading.workflows.map((line) => line.counted)).toEqual([true, true]);
+    expect(calls).toEqual([['run', 'view', '49777602013', '--json', 'event,jobs'], ['run', 'view', '49777602013', '--log-failed']]);
+    expect(renderCiBranch(reading)[1]).toBe(`   ❌ ${FRAGMENT} run 49777602013 is startup_failure.`);
+  });
+
+  it('keeps a broken verify file on a push red: a startup_failure with no job on push is counted', async () => {
+    const broken: FakeRun = { ...FRAGMENT_120, workflowName: 'verify', view: { event: 'push', jobs: [] } };
+    const { reading } = await reading120([broken]);
+
+    expect([reading.verdict, reading.exitCode]).toEqual(['red', 1]);
+    expect(renderCiBranch(reading)[0]).toBe('❌ stretch/120: red on b1228d7, 1 workflow.');
+  });
+
+  it('reads a named head whose only run is not counted as running, its counted runs still to come', async () => {
+    const { reading } = await reading120([FRAGMENT_120]);
+
+    expect([reading.verdict, reading.exitCode, awaitsHeadRun(reading)]).toEqual(['running', 3, true]);
+    expect(renderCiBranch(reading)).toEqual([
+      '⏳ stretch/120: no run of b1228d7 yet.',
+      `   ⚪ ${FRAGMENT}: startup_failure, not counted (run 49777602013).`,
+    ]);
+  });
+
+  it('views only the startup_failure lines, and a line already left out is not viewed again', async () => {
+    const stand = viewingGh(RECORDED_STRETCH_111);
+
+    expect(await readUncountedRuns(stand.gh, RECORDED_STRETCH_111.map(branchRunOf))).toEqual([]);
+    expect(stand.calls).toEqual([]);
+    const given = await readWorkflowReadings(stand.gh, RECORDED_STRETCH_120.map(branchRunOf), [49777602013]);
+    expect(given.map((line) => line.counted)).toEqual([false, true]);
+    expect(stand.calls).toEqual([]);
+  });
+
+  it('leaves out only a completed startup_failure with no job on a base-file event', () => {
+    const run = runWith({ conclusion: STARTUP_FAILURE });
+
+    expect(BASE_FILE_EVENTS).toEqual(['pull_request_target']);
+    expect(isUncounted(run, { event: RECORDED_NO_JOB_VIEW.event, jobs: 0 })).toBe(true);
+    expect(isUncounted(run, { event: 'pull_request_target', jobs: 1 })).toBe(false);
+    expect(isUncounted(run, { event: 'push', jobs: 0 })).toBe(false);
+    expect(isUncounted(run, { event: 'pull_request', jobs: 0 })).toBe(false);
+    expect(isUncounted(runWith({ conclusion: 'failure' }), { event: 'pull_request_target', jobs: 0 })).toBe(false);
   });
 });

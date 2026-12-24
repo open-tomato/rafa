@@ -38,8 +38,12 @@
  * branch does, rather than 2, so a caller reads it as a verdict still to
  * come.
  *
- * Then, only for each red line, `gh run view <id> --log-failed`, read by
- * `readFailedCases` (`src/ci/failed-cases.ts`). Every call goes through
+ * Then, for each `startup_failure` among the lines, `gh run view <id>
+ * --json event,jobs` through `readUncountedRuns`
+ * (`src/ci/status-reading.ts`), once per reading and once per poll, so a
+ * run left out of the verdict is known before the wait reads it settled
+ * (#1760). Then, only for each counted red line, `gh run view <id>
+ * --log-failed`, read by `readFailedCases` (`src/ci/failed-cases.ts`). Every call goes through
  * one {@link GhRunner} made for the project root, and the `ls-remote`
  * through one {@link GitRunner} made there; both are seams a case
  * replaces.
@@ -49,9 +53,10 @@
  * With `--wait` the runs are read through `pollCi`
  * (`packages/rafa/src/pr/ci-poll.ts`) every `CI_POLL_INTERVAL_MS`, the
  * head commit read again on each poll, until the newest run of every
- * workflow among them has completed, or for up to the bound: `--timeout`
- * when the line gives it, else the `ci.waitTimeout` config key (`20m`
- * when no layer names it), read only then. Each poll reads the head on
+ * workflow among them has completed and one of them is counted, or for
+ * up to the bound: `--timeout` when the line gives it, else the
+ * `ci.waitTimeout` config key (`20m` when no layer names it), read only
+ * then. Each poll reads the head on
  * `origin` once, so a head with no run yet keeps the wait going, its
  * poll line saying `no run of <sha> yet`, until a run of it is
  * registered. A branch with no head on `origin` and no run has no
@@ -71,10 +76,15 @@
  *
  * On each line, as `verdictOf` reads its run: `running` before it
  * completes, `green` on `success`, `skipped` or `neutral`, `red` on any
- * other conclusion or none. The command's verdict is the worst of its
- * lines, `red` before `running` before `green`; `running` for a head on
- * `origin` with no run yet; and `none` when there is no line and no head
- * on `origin` (no run on the branch, or none of that workflow).
+ * other conclusion or none. A `startup_failure` run that started no job,
+ * of a `pull_request_target` workflow, is left out and named on its own
+ * line, `<workflow>: startup_failure, not counted (run <id>)`; any other
+ * `startup_failure`, a broken `verify` file on a push among them, stays
+ * red (`src/ci/status-reading.ts`, "A run left out of the verdict").
+ * The command's verdict is the worst of its counted lines, `red` before
+ * `running` before `green`; `running` for a head on `origin` with no
+ * counted run yet; and `none` when there is no line and no head on
+ * `origin` (no run on the branch, or none of that workflow).
  *
  * A red run whose log `gh` no longer holds (`log not found` on stderr,
  * the reading `packages/rafa-pr/src/pr/gh.ts` keeps for an old run) is still red; its
@@ -112,7 +122,16 @@ import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { CI_POLL_INTERVAL_MS, pollCi } from '@open-tomato/rafa/pr/ci-poll';
 
 import { readHeadRuns, readNewestRun, readOriginHead } from '../../ci/runs.js';
-import { awaitsHeadRun, branchReading, newestPerWorkflow, noRunYet, readWorkflowReadings, renderCiBranch, SHORT_COMMIT_LENGTH } from '../../ci/status-reading.js';
+import {
+  awaitsHeadRun,
+  branchReading,
+  newestPerWorkflow,
+  noRunYet,
+  readUncountedRuns,
+  readWorkflowReadings,
+  renderCiBranch,
+  SHORT_COMMIT_LENGTH,
+} from '../../ci/status-reading.js';
 
 /** The usage line every refusal names. */
 export const CI_STATUS_USAGE = 'rafa ci status --branch=<branch> [--workflow=<name>] [--wait [--timeout=<duration>]]';
@@ -256,10 +275,22 @@ interface LineRuns {
   readonly commit: string | null;
   /** The runs the lines are read from, newest first; none for a head whose runs are still to come. */
   readonly runs: readonly BranchRun[];
+  /** The ids of the runs among them left out of the verdict, as `readUncountedRuns` answers them. */
+  readonly uncounted: readonly number[];
 }
 
-/** The line's head and its runs: one `ls-remote`, then the head commit's runs or one workflow's newest; see the module note. */
+/**
+ * The line's head, its runs and those of them not counted: one
+ * `ls-remote`, then the head commit's runs or one workflow's newest, then
+ * one `gh run view` per `startup_failure` among them; see the module note.
+ */
 async function readLineRuns(runners: CiRunners, branch: string, workflow: string | undefined): Promise<LineRuns> {
+  const read = await readHeadOrWorkflow(runners, branch, workflow);
+  return { ...read, uncounted: await readUncountedRuns(runners.gh, read.runs) };
+}
+
+/** The line's head and its runs: one `ls-remote`, then the head commit's runs or one workflow's newest. */
+async function readHeadOrWorkflow(runners: CiRunners, branch: string, workflow: string | undefined): Promise<Omit<LineRuns, 'uncounted'>> {
   const head = readOriginHead(runners.git, branch);
   if (workflow === undefined) return await readHeadRuns(runners.gh, branch, head) ?? { commit: null, runs: [] };
   const run = await readNewestRun(runners.gh, head === null
@@ -271,9 +302,9 @@ async function readLineRuns(runners: CiRunners, branch: string, workflow: string
   return { commit: head ?? run?.commit ?? null, runs };
 }
 
-/** Whether `read` is of a head commit whose runs are still to come. */
+/** Whether `read` is of a head commit whose runs are still to come: a commit and no run that is counted. */
 function awaitsRun(read: LineRuns): boolean {
-  return read.commit !== null && read.runs.length === 0;
+  return read.commit !== null && read.runs.every((run) => read.uncounted.includes(run.id));
 }
 
 /** The workflows whose newest run among `runs` has not completed, newest first. */
@@ -336,7 +367,7 @@ export async function readCiStatus(context: RafaContext, seams: CiStatusSeams): 
       ? null
       : await waitForRuns(context, runners, line, bound, seams);
     const read = waited?.read ?? await readLineRuns(runners, line.branch, line.workflow);
-    const lines = await readWorkflowReadings(runners.gh, read.runs);
+    const lines = await readWorkflowReadings(runners.gh, read.runs, read.uncounted);
     const reading = branchReading(line.branch, line.workflow ?? null, lines, read.commit);
     return waited === null
       ? reading
@@ -379,7 +410,9 @@ export function createCiStatusCommand(seams: CiStatusSeams = DEFAULT_CI_STATUS_S
       + ' short commit; with `--workflow` it reads only that workflow\'s newest run on the head commit. A head'
       + ' with no run yet prints `no run of <sha> yet` and exits 3. For each red line it also reads the run\'s failed log and prints the bun cases that failed,'
       + ' by file and case, each once. Success, skipped and neutral are green, and the verdict is the worst of'
-      + ' the lines: one red workflow makes the branch red. Exit code 0 when it is green, 1 when it is red, 2'
+      + ' the lines: one red workflow makes the branch red. A startup_failure run that started no job, of a'
+      + ' pull_request_target workflow, is named `<workflow>: startup_failure, not counted` and left out of the'
+      + ' verdict; any other startup_failure stays red. Exit code 0 when it is green, 1 when it is red, 2'
       + ' when there is no run and 3 while a run is not finished; 4 for a line it refuses and for any `gh`'
       + ' failure, a workflow `gh` does not know included. With `--output=json` the branch, the workflow, the'
       + ' commit, the verdict, the lines with their runs and failed cases, and the exit code are written as a'

@@ -11,8 +11,9 @@
  * spawns `gh` or `git`: `run list` is answered by the recorded fake
  * (`src/ci/runs-fake.ts`), `git ls-remote origin` by its fake origin,
  * which holds each branch at its newest planted run's commit unless a
- * case names the heads, and `run view --log-failed` by a stand-in in
- * this file handing back the captured log under `src/ci/testdata/`.
+ * case names the heads, `run view --json event,jobs` by the fake's
+ * planted views, and `run view --log-failed` by a stand-in in this file
+ * handing back the captured log under `src/ci/testdata/`.
  *
  * Controls: the green case reads the call log beside the red case, so
  * the absence of a `run view` call on a green run is read against a run
@@ -22,7 +23,10 @@
  * line that does make a runner; a head on origin with no run yet, and one
  * whose run sits below a newer run of an older commit, are each read
  * beside the same runs on a branch origin no longer holds, which falls
- * back to the newest run's commit.
+ * back to the newest run's commit; the recorded `stretch/120` head, green
+ * with its no-job fragment run not counted, is read beside the same
+ * fragment run with a started job and a broken `verify` file on a push,
+ * both red (#1760).
  */
 import type { CiStatusSeams } from './status.js';
 import type { FakeRun } from '../../ci/runs-fake.js';
@@ -37,7 +41,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
-import { createFakeOrigin, createFakeRunsGh, originHeadsOf, RECORDED_STRETCH_111 } from '../../ci/runs-fake.js';
+import { createFakeOrigin, createFakeRunsGh, originHeadsOf, RECORDED_STRETCH_111, RECORDED_STRETCH_120 } from '../../ci/runs-fake.js';
 import { dispatchInProject, eventsOf, plantProject } from '../../tests/cli-capture.js';
 
 import { CI_STATUS_EVENT, CI_STATUS_USAGE, createCiStatusCommand } from './status.js';
@@ -85,8 +89,8 @@ type LogAnswer = GhResult;
 const LOG_HELD: LogAnswer = { ok: true, stdout: THREE_CASES, stderr: '' };
 
 /**
- * A runner over the recorded `run list` fake, answering `run view` with
- * `log`, beside a fake origin holding `heads` (each branch at its newest
+ * A runner over the recorded `run list` fake, answering `run view
+ * --log-failed` with `log` and `run view --json` from the fake, beside a fake origin holding `heads` (each branch at its newest
  * run's commit when left out), and every call each got.
  */
 function caseGh(runs: readonly FakeRun[], log: LogAnswer = LOG_HELD, heads: Readonly<Record<string, string>> = originHeadsOf(runs)): {
@@ -101,7 +105,7 @@ function caseGh(runs: readonly FakeRun[], log: LogAnswer = LOG_HELD, heads: Read
   const roots: string[] = [];
   const gh: GhRunner = (args) => {
     calls.push([...args]);
-    if (args[0] === 'run' && args[1] === 'view') return Promise.resolve(log);
+    if (args[0] === 'run' && args[1] === 'view' && args[3] === '--log-failed') return Promise.resolve(log);
     return fake.gh(args);
   };
   return {
@@ -414,6 +418,67 @@ describe('rafa ci status answers only the runs of the branch\'s head on origin (
     expect(run.exitCode).toBe(4);
     expect(run.stderr).toContain(`git ls-remote origin refs/heads/${BRANCH} failed: fatal: 'origin' does not appear to be a git repository`);
     expect(listCalls(gh.calls())).toEqual([]);
+  });
+});
+
+/** The recorded fragment run of `stretch/120`'s head, 49777602013, which started no job. */
+const FRAGMENT_120 = RECORDED_STRETCH_120[0] as FakeRun;
+
+/** What `gh run view --json event,jobs` answered of `verify` run 49228546594: four jobs that started. */
+const STARTED_JOBS = (JSON.parse(await Bun.file(new URL('../../ci/testdata/49228546594.run-view.json', import.meta.url)).text()) as { jobs: unknown[] }).jobs;
+
+describe('rafa ci status leaves out a startup_failure that started no job (#1760)', () => {
+  it('reads stretch/120, gone from origin, green on its verify run, naming the fragment run not counted', async () => {
+    const gh = caseGh(RECORDED_STRETCH_120, LOG_HELD, {});
+
+    const run = await ran(gh.seams, ['--branch=stretch/120']);
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(linesOf(run)).toEqual([
+      '✅ stretch/120: green on b1228d7, 2 workflows, 1 not counted.',
+      `   ⚪ ${FRAGMENT}: startup_failure, not counted (run 49777602013).`,
+      '   ✅ verify run 49777601972 is success.',
+    ]);
+    expect(gh.calls().filter((call) => call[1] === 'view')).toEqual([['run', 'view', '49777602013', '--json', 'event,jobs']]);
+  });
+
+  it('exits 1 on the same head when the fragment run\'s job started, reading its failed log', async () => {
+    const started: FakeRun = { ...FRAGMENT_120, view: { event: 'pull_request_target', jobs: STARTED_JOBS } };
+    const gh = caseGh([started, ...RECORDED_STRETCH_120.slice(1)]);
+
+    const run = await ran(gh.seams, ['--branch=stretch/120']);
+
+    expect(run.exitCode).toBe(1);
+    expect(linesOf(run).slice(0, 2)).toEqual([
+      '❌ stretch/120: red on b1228d7, 2 workflows.',
+      `   ❌ ${FRAGMENT} run 49777602013 is startup_failure.`,
+    ]);
+    expect(gh.calls().at(-1)).toEqual(['run', 'view', '49777602013', '--log-failed']);
+  });
+
+  it('exits 1 on a broken verify file on a push, a startup_failure with no job of the commit\'s own file', async () => {
+    const broken: FakeRun = { ...FRAGMENT_120, workflowName: WORKFLOW, view: { event: 'push', jobs: [] } };
+    const gh = caseGh([broken]);
+
+    const run = await ran(gh.seams, ['--branch=stretch/120']);
+
+    expect(run.exitCode).toBe(1);
+    expect(linesOf(run).slice(0, 2)).toEqual([
+      '❌ stretch/120: red on b1228d7, 1 workflow.',
+      `   ❌ ${WORKFLOW} run 49777602013 is startup_failure.`,
+    ]);
+  });
+
+  it('writes the fragment line with counted false in json mode, the verdict read off the counted line', async () => {
+    const run = await ran(caseGh(RECORDED_STRETCH_120).seams, ['--branch=stretch/120', '--output=json']);
+
+    expect(run.exitCode).toBe(0);
+    const reading = readingOf(eventsOf(run.stdout));
+    expect(reading).toMatchObject({ verdict: 'green', exitCode: 0, commit: FRAGMENT_120.headSha });
+    expect(reading.workflows.map((line) => [line.workflow, line.verdict, line.counted, line.failed])).toEqual([
+      [FRAGMENT, 'red', false, null],
+      [WORKFLOW, 'green', true, null],
+    ]);
   });
 });
 

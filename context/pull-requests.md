@@ -213,6 +213,16 @@ which beats `none`. A `skipped` or `neutral` run reads green, so a workflow
 that ran nothing holds nothing red. A red run's failed cases come from its
 `gh run view --log-failed` text.
 
+A `startup_failure` run that started no job, of a `pull_request_target`
+workflow, is left out of the headline and named on its own line,
+`<workflow>: startup_failure, not counted (run <id>)` (#1760). Such a run
+reads its workflow file off the base branch, so its failure says nothing of
+the head commit; every `Release bot fragment` run of stretches 119 and 120
+ended so. Its jobs come from `gh run view <id> --json event,jobs`, read only
+for a `startup_failure` line. One whose job started stays red, and so does
+one on any other event, a broken `verify` file on a push among them.
+`rafa ci rerun` follows the same rule and leaves such a run alone.
+
 The planted case is the runs of `90471b00` on `stretch/111`: the fragment
 workflow's run 41456634201 `skipped` is the newest run of the commit, above two
 `verify` runs, 41456633215 and 41456159309, both `failure`. The reading holds

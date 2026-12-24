@@ -1,7 +1,8 @@
 /**
- * A strict recorded fake of `gh run list`, the one command `./runs.ts`
- * sends: an in-memory list of workflow runs behind a {@link GhRunner},
- * recording every command it is handed.
+ * A strict recorded fake of `gh run list` and `gh run view <id> --json
+ * event,jobs`, the two commands `./runs.ts` sends: an in-memory list of
+ * workflow runs behind a {@link GhRunner}, recording every command it is
+ * handed.
  *
  * The discipline `packages/rafa-pr/src/pr/gh-fake.ts` holds for pull requests, kept apart
  * from it so that file does not grow. This module is a test helper that
@@ -58,6 +59,16 @@
  *   - `--limit 2` beside `--commit` answered the first two of the three,
  *     as the fake's cut does.
  *
+ * `run view <id> --json event,jobs` was read off `gh` 2.103.3 on
+ * 2026-12-24 against `open-tomato/rafa`, read-only, with `--repo`; the
+ * answers are under `./testdata/` as `<id>.run-view.json`, and
+ * `./runs.ts` ("How a run started") lists the readings. The fake answers
+ * a run's planted {@link FakeRun.view} in the same bytes: keys sorted by
+ * code unit, a trailing newline. A run id it does not hold exits 1 with
+ * `failed to get run: HTTP 404: Not Found` and the run's URL on stderr,
+ * as `gh` did for run 1. {@link RECORDED_STRETCH_120} holds the three
+ * runs of `stretch/120`'s head `b1228d71`, listed the same day.
+ *
  * ## Strict
  *
  * Only `run list` with `--branch`, `--commit`, `--workflow`, `--limit`
@@ -66,7 +77,10 @@
  * rather than ignored, so a reader sending a flag nobody checked fails
  * its case. An empty `--commit` is refused the same way, although `gh`
  * takes it: there it silently reads the branch's newest run, which is
- * the answer a reader asking by commit must never get.
+ * the answer a reader asking by commit must never get. Only `run view
+ * <id> --json` with `event`, `jobs` or both is modelled, and a run held
+ * with no planted view is refused too, so a reader viewing a run nobody
+ * meant it to fails its case.
  *
  * ## The origin
  *
@@ -113,6 +127,47 @@ export interface FakeRun {
   readonly conclusion: string;
   /** An ISO time; the fake answers runs newest first by it. */
   readonly createdAt: string;
+  /** What `gh run view <id> --json event,jobs` answers of the run; left out, the fake refuses that read. */
+  readonly view?: FakeRunView;
+}
+
+/** A run's start as `gh run view --json event,jobs` answers it. */
+export interface FakeRunView {
+  readonly event: string;
+  readonly jobs: readonly unknown[];
+}
+
+/** The fields `run view --json` is modelled with. */
+const RUN_VIEW_JSON_FIELDS: readonly string[] = ['event', 'jobs'];
+
+/**
+ * What `gh run view --json event,jobs` answered on 2026-12-24 for each
+ * `Release bot fragment` run of stretches 119 and 120 that ended
+ * `startup_failure`: runs 49271285496, 49316074914, 49397001218,
+ * 49400912820 and 49777602013, under `./testdata/` as
+ * `<id>.run-view.json`.
+ */
+export const RECORDED_NO_JOB_VIEW: FakeRunView = Object.freeze({ event: 'pull_request_target', jobs: Object.freeze([]) });
+
+/**
+ * The runs of `stretch/120`'s head `b1228d718f02...` on
+ * `open-tomato/rafa` as `gh` 2.103.3 listed them on 2026-12-24, newest
+ * first: the `Release bot fragment` run 49777602013 ended
+ * `startup_failure` with no job, beside the `pull_request` run
+ * 49777601972 of `verify`, and the `push` run 49777335204 of `verify`
+ * before them, both `success`. The fragment and the newer `verify` run
+ * share their `createdAt`, and `gh` listed the fragment first.
+ */
+export const RECORDED_STRETCH_120: readonly FakeRun[] = Object.freeze([
+  Object.freeze({ ...recorded120(49777602013, 'Release bot fragment', 'startup_failure', '2026-12-16T10:41:33Z'), view: RECORDED_NO_JOB_VIEW }),
+  recorded120(49777601972, 'verify', 'success', '2026-12-16T10:41:33Z'),
+  recorded120(49777335204, 'verify', 'success', '2026-12-16T10:40:06Z'),
+]);
+
+/** A completed run of `stretch/120`'s head, as the recording listed it. */
+function recorded120(databaseId: number, workflowName: string, conclusion: string, createdAt: string): FakeRun {
+  const headSha = 'b1228d718f02a92065e838a73973cdec4529ee14';
+  return Object.freeze({ databaseId, workflowName, headBranch: 'stretch/120', headSha, status: 'completed', conclusion, createdAt });
 }
 
 /**
@@ -164,6 +219,7 @@ export function createFakeRunsGh(runs: readonly FakeRun[], workflows: readonly s
 
 /** What `gh` answers to `args`. */
 function answer(args: readonly string[], runs: readonly FakeRun[], workflows: ReadonlySet<string>): GhResult {
+  if (args[0] === 'run' && args[1] === 'view' && args[3] === '--json') return answerView(args, runs);
   if (args[0] !== 'run' || args[1] !== 'list') return refused(`command not modelled: ${args.join(' ')}`);
   const flags = readFlags(args.slice(2));
   if (typeof flags === 'string') return refused(flags);
@@ -192,6 +248,23 @@ function answer(args: readonly string[], runs: readonly FakeRun[], workflows: Re
     .slice(0, limit)
     .map((run) => pick(run, fields));
   return { ok: true, stdout: `${JSON.stringify(rows)}\n`, stderr: '' };
+}
+
+/** What `gh run view <id> --json <fields>` answers of `runs`; see "Recorded" and "Strict". */
+function answerView(args: readonly string[], runs: readonly FakeRun[]): GhResult {
+  const [, , id = '', , list, ...rest] = args;
+  if (list === undefined || rest.length > 0) return refused(`command not modelled: ${args.join(' ')}`);
+  const fields = list.split(',');
+  const unmodelled = fields.find((field) => !RUN_VIEW_JSON_FIELDS.includes(field));
+  if (unmodelled !== undefined) return refused(`run view is modelled with --json event,jobs only, not ${unmodelled}`);
+  const run = runs.find((held) => String(held.databaseId) === id);
+  if (run === undefined) {
+    return failed(`failed to get run: HTTP 404: Not Found (https://api.github.com/repos/open-tomato/rafa/actions/runs/${id}?exclude_pull_requests=true)\n`);
+  }
+  if (run.view === undefined) return refused(`run ${id} has no planted view`);
+  const view = run.view as unknown as Readonly<Record<string, unknown>>;
+  const picked = Object.fromEntries([...fields].sort().map((field) => [field, view[field]]));
+  return { ok: true, stdout: `${JSON.stringify(picked)}\n`, stderr: '' };
 }
 
 /** The flags in `rest`, each with its value, or what refuses them. */

@@ -40,7 +40,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
 
-import { createFakeOrigin, createFakeRunsGh, originHeadsOf } from '../../ci/runs-fake.js';
+import { createFakeOrigin, createFakeRunsGh, originHeadsOf, RECORDED_NO_JOB_VIEW } from '../../ci/runs-fake.js';
 import { projectConfigText } from '../../project/scaffold.js';
 import { dispatchInProject, eventsOf, plantProject } from '../../tests/cli-capture.js';
 
@@ -139,7 +139,7 @@ function caseRun(polls: readonly (readonly FakeRun[])[], heads?: readonly (strin
   const runsNow = (): readonly FakeRun[] => atPoll(polls, poll) ?? [];
   const gh: GhRunner = (args) => {
     calls.push([...args]);
-    if (args[0] === 'run' && args[1] === 'view') return Promise.resolve({ ok: true, stdout: THREE_CASES, stderr: '' });
+    if (args[0] === 'run' && args[1] === 'view' && args[3] === '--log-failed') return Promise.resolve({ ok: true, stdout: THREE_CASES, stderr: '' });
     return createFakeRunsGh(runsNow()).gh(args);
   };
   const git: GitRunner = (args) => {
@@ -416,6 +416,47 @@ describe('rafa ci status --wait right after a push, on the head origin holds (#1
       `✅ ${BRANCH}: green on ${SHORT}, 2 workflows.`,
     ]);
     expect(run.calls().filter((call) => call[1] === 'list' && !call.includes('--commit'))).toHaveLength(2);
+  });
+});
+
+/** The no-job `startup_failure` of a fragment run, its view as `gh` answered run 49777602013's. */
+const NO_JOB_FRAGMENT = plantedRun('Release bot fragment', {
+  databaseId: 49777602013,
+  conclusion: 'startup_failure',
+  createdAt: '2026-10-07T03:01:00Z',
+  view: RECORDED_NO_JOB_VIEW,
+});
+
+describe('rafa ci status --wait over a run that is not counted (#1760)', () => {
+  it('keeps waiting while the head holds only the no-job fragment run, then exits 0 once verify is green', async () => {
+    const run = caseRun([[NO_JOB_FRAGMENT], [NO_JOB_FRAGMENT, plantedRun(VERIFY)]]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`, '--wait']);
+
+    expect([captured.exitCode, captured.stderr]).toEqual([0, '']);
+    expect(run.sleeps()).toEqual([CI_POLL_INTERVAL_MS]);
+    expect(linesOf(captured)).toEqual([
+      `⏳ waiting for the workflows on ${BRANCH}, up to 20m (ci.waitTimeout)`,
+      `   [0s] no run of ${SHORT} yet`,
+      '   [20s] 2 of 2 workflows ended',
+      `✅ ${BRANCH}: green on ${SHORT}, 2 workflows, 1 not counted.`,
+      '   ⚪ Release bot fragment: startup_failure, not counted (run 49777602013).',
+      `   ✅ ${VERIFY} run ${String(VERIFY_ID)} is success.`,
+    ]);
+    expect(viewCalls(run.calls())).toEqual([
+      ['run', 'view', '49777602013', '--json', 'event,jobs'],
+      ['run', 'view', '49777602013', '--json', 'event,jobs'],
+    ]);
+  });
+
+  it('exits 3 at once without --wait over the same first poll (the control: the wait is what kept going)', async () => {
+    const run = caseRun([[NO_JOB_FRAGMENT], [NO_JOB_FRAGMENT, plantedRun(VERIFY)]]);
+
+    const captured = await ran(run, [`--branch=${BRANCH}`]);
+
+    expect(captured.exitCode).toBe(3);
+    expect(run.sleeps()).toEqual([]);
+    expect(linesOf(captured)[0]).toBe(`⏳ ${BRANCH}: no run of ${SHORT} yet.`);
   });
 });
 

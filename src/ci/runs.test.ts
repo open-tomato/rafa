@@ -4,7 +4,7 @@ import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracke
 
 import { describe, expect, it } from 'bun:test';
 
-import { createFakeOrigin, createFakeRunsGh, originHeadsOf, RECORDED_STRETCH_111 } from './runs-fake.js';
+import { createFakeOrigin, createFakeRunsGh, originHeadsOf, RECORDED_NO_JOB_VIEW, RECORDED_STRETCH_111, RECORDED_STRETCH_120 } from './runs-fake.js';
 import {
   HEAD_RUN_LIMIT,
   headRunsArgs,
@@ -12,8 +12,11 @@ import {
   readHeadRuns,
   readNewestRun,
   readOriginHead,
+  readRunStart,
   RUN_LIST_FIELDS,
+  RUN_VIEW_FIELDS,
   runListArgs,
+  runStartArgs,
 } from './runs.js';
 
 const SHA_RED = 'b1748d99413b773649728a00fab7dcdbee52c0b5';
@@ -643,5 +646,81 @@ describe('readHeadRuns on the head origin holds (#1759)', () => {
     const unsent = answeringInTurn(ok('[]\n'));
     await expect(readHeadRuns(unsent.gh, 'stretch/111', 'af33ef1')).rejects.toThrow('ci runs: refused a commit "af33ef1"');
     expect(unsent.calls).toEqual([]);
+  });
+});
+
+/** The `startup_failure` runs of stretches 119 and 120 whose `gh run view --json event,jobs` is under `./testdata/`. */
+const NO_JOB_RUNS = [49271285496, 49316074914, 49397001218, 49400912820, 49777602013] as const;
+
+/** What `gh run view <id> --repo open-tomato/rafa --json event,jobs` wrote for run `id` on 2026-12-24. */
+async function recordedView(id: number): Promise<string> {
+  return Bun.file(new URL(`./testdata/${String(id)}.run-view.json`, import.meta.url)).text();
+}
+
+describe('runStartArgs', () => {
+  it('views one run with the two fields the reader takes, and refuses an id that is not a positive integer', () => {
+    expect(RUN_VIEW_FIELDS).toEqual(['event', 'jobs']);
+    expect(runStartArgs(49777602013)).toEqual(['run', 'view', '49777602013', '--json', 'event,jobs']);
+    for (const id of [0, -1, 1.5, Number.NaN]) expect(() => runStartArgs(id)).toThrow(TypeError);
+  });
+});
+
+describe('readRunStart over recorded output (#1760)', () => {
+  it('reads each recorded startup_failure run as a pull_request_target run that started no job', async () => {
+    for (const id of NO_JOB_RUNS) {
+      const stand = answering(ok(await recordedView(id)));
+
+      expect(await readRunStart(stand.gh, id)).toEqual({ event: 'pull_request_target', jobs: 0 });
+      expect(stand.calls).toEqual([runStartArgs(id)]);
+    }
+  });
+
+  it('reads the controls\' jobs: verify 49777601972 on pull_request and the failed push run 49228546594, four each', async () => {
+    expect(await readRunStart(answering(ok(await recordedView(49777601972))).gh, 49777601972)).toEqual({ event: 'pull_request', jobs: 4 });
+    expect(await readRunStart(answering(ok(await recordedView(49228546594))).gh, 49228546594)).toEqual({ event: 'push', jobs: 4 });
+  });
+
+  it.each([
+    ['not JSON', 'nope', 'wrote output that is not JSON'],
+    ['a list', '[]\n', 'answered a list, expected an object'],
+    ['no event', '{"jobs":[]}\n', 'answered event undefined, expected a string'],
+    ['jobs that are no list', '{"event":"push","jobs":0}\n', 'answered jobs 0, expected a list'],
+  ])('refuses an answer that is %s', async (_name, stdout, message) => {
+    await expect(readRunStart(answering(ok(stdout)).gh, 1)).rejects.toThrow(message);
+  });
+
+  it('throws on a failed view, naming the command and quoting what gh wrote', async () => {
+    const refused = answering({ ok: false, stdout: '', stderr: 'failed to get run: HTTP 404: Not Found\n' });
+
+    await expect(readRunStart(refused.gh, 1)).rejects.toThrow('ci runs: gh run view 1 --json event,jobs failed: failed to get run: HTTP 404: Not Found');
+  });
+});
+
+describe('the fake answers run view as gh was recorded (#1760)', () => {
+  it('answers the planted no-job view in the bytes gh wrote for each recorded run', async () => {
+    for (const id of NO_JOB_RUNS) {
+      const fake = createFakeRunsGh([run({ databaseId: id, conclusion: 'startup_failure', view: RECORDED_NO_JOB_VIEW })]);
+
+      expect((await fake.gh(runStartArgs(id))).stdout).toBe(await recordedView(id));
+    }
+  });
+
+  it('answers the fields asked, sorted, and the planted view of stretch/120\'s fragment run', async () => {
+    const fake = createFakeRunsGh(RECORDED_STRETCH_120);
+
+    expect((await fake.gh(['run', 'view', '49777602013', '--json', 'jobs,event'])).stdout).toBe(await recordedView(49777602013));
+    expect((await fake.gh(['run', 'view', '49777602013', '--json', 'event'])).stdout).toBe('{"event":"pull_request_target"}\n');
+  });
+
+  it.each([
+    [['run', 'view', '49777602013', '--json', 'attempt'], 'fake gh: run view is modelled with --json event,jobs only, not attempt'],
+    [['run', 'view', '49777601972', '--json', 'event,jobs'], 'fake gh: run 49777601972 has no planted view'],
+    [['run', 'view', '1', '--json', 'event,jobs'], 'failed to get run: HTTP 404: Not Found'],
+    [['run', 'view', '49777602013', '--json', 'event,jobs', '--log'], 'fake gh: command not modelled'],
+  ])('refuses %p', async (args, message) => {
+    const result = await createFakeRunsGh(RECORDED_STRETCH_120).gh(args);
+
+    expect(result.ok).toBe(false);
+    expect(result.stderr).toStartWith(message);
   });
 });
