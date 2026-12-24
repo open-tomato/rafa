@@ -21,7 +21,7 @@
  *   - `--refresh` beside `--resume`: a resume runs no plan create, so
  *     there is no line to pass it to;
  *   - `--checks-wait` with no value, or with one that is no wait
- *     duration ({@link readChecksWait});
+ *     duration ({@link readChecksWait}, `./item-checks.ts`);
  *   - a config `loadConfig` refuses, a `stretch.checksWait` that is no
  *     wait duration among it;
  *   - a `pr.base` that names no `stretch/<n>` branch, the default branch
@@ -87,7 +87,8 @@
  * ## The checks wait
  *
  * The merge half waits for the pull request's checks, under `--wait`
- * and `--resume` alike, for up to the bound {@link checksBoundOf} reads:
+ * and `--resume` alike, for up to the bound {@link checksBoundOf} of
+ * `./item-checks.ts` reads:
  * `--checks-wait=<duration>` when the line gives it, else the
  * `stretch.checksWait` config key (`20m` when no layer names it,
  * `packages/rafa/src/config-schema-stretch.ts`). Both take a wait
@@ -125,7 +126,6 @@
 import type { ChecksBound } from './item-checks.js';
 import type { ItemMergeSeams, ItemRecheckConfig } from './item-merge.js';
 import type { StartStepSeams } from './item-start-steps.js';
-import type { StretchSettings } from '@open-tomato/rafa/config-schema-stretch';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { PidProbe, SessionRecord } from '@open-tomato/rafa/core/loop';
 import type { PlansDir } from '@open-tomato/rafa/core/plan';
@@ -143,9 +143,8 @@ import {
   requireProject,
   resolveProjectConfig,
 } from '@open-tomato/rafa/commands/plan/plan-files';
-import { CHECKS_WAIT_KEY } from '@open-tomato/rafa/config-schema-stretch';
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { messageOf, WAIT_DURATION_EXPECTED, waitDurationMs } from '@open-tomato/rafa/core/config/sections';
+import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { isPidAlive, readSessions } from '@open-tomato/rafa/core/loop';
 import { plansDirAt, stubOfPlanFile } from '@open-tomato/rafa/core/plan';
@@ -157,6 +156,7 @@ import { DEFAULT_RAFA_COMMAND, lineText } from '../../stretch/launch.js';
 import { recheckBug } from '../bug/recheck-run.js';
 import { STRETCH_RULES_ENV } from '../plan/stretch-rules.js';
 
+import { CHECKS_WAIT_FLAG, checksBoundOf, readChecksWait } from './item-checks.js';
 import { afterLoopWait, mergeDryRunLines } from './item-merge.js';
 import { resumeDryRunLines, resumeItem } from './item-resume.js';
 import { startSteps } from './item-start-steps.js';
@@ -170,9 +170,6 @@ export const STRETCH_ITEM_USAGE = 'rafa stretch item <issue> [--wait | --resume]
 
 /** The flag passed on to `rafa plan create --issue`, so a stale saved copy of the issue is rebuilt. */
 export const REFRESH_FLAG = 'refresh';
-
-/** The flag that overrides `stretch.checksWait` for one line. */
-export const CHECKS_WAIT_FLAG = 'checks-wait';
 
 /** The flags the loop is started with: its own worktree, and no wait on CI, which the stretch reads itself. */
 export const LOOP_FLAGS: readonly string[] = Object.freeze(['--as-worktree', '--no-ci-wait']);
@@ -268,33 +265,6 @@ function refusal(why: string): CommandExit {
 /** A failure with exit code 2 naming `why`. */
 function failure(why: string): CommandExit {
   return new CommandExit(FAILED_EXIT, `❌ ${COMMAND_NAME}: ${why}`);
-}
-
-/**
- * The milliseconds `--checks-wait` names, or null when the line gives no
- * such flag; a refusal with exit code 1 for the flag with no value or
- * with one that is no wait duration, naming `hint`.
- */
-export function readChecksWait(value: string | boolean | undefined, hint: string): number | null {
-  if (value === undefined) return null;
-  const ms = waitDurationMs(value);
-  if (ms !== null) return ms;
-  const read = typeof value === 'string'
-    ? `"${value}"`
-    : 'no value';
-  throw new CommandExit(REFUSED_EXIT, `❌ --${CHECKS_WAIT_FLAG} is ${read}, expected ${WAIT_DURATION_EXPECTED}. Nothing was run.\n${hint}`);
-}
-
-/**
- * The bound of the checks wait: `--checks-wait` when the line gives it,
- * else `stretch.checksWait`; see "The checks wait". A key value no wait
- * duration spells, which only a config built by hand can hold, is exit 2.
- */
-export function checksBoundOf(line: Pick<ItemLine, 'checksWaitMs'>, config: Pick<StretchSettings, 'stretchChecksWait'>): ChecksBound {
-  if (line.checksWaitMs !== null) return { ms: line.checksWaitMs, setBy: `--${CHECKS_WAIT_FLAG}` };
-  const ms = waitDurationMs(config.stretchChecksWait);
-  if (ms === null) throw failure(`${CHECKS_WAIT_KEY} is "${config.stretchChecksWait}", which no config accepts. Nothing was run.`);
-  return { ms, setBy: CHECKS_WAIT_KEY };
 }
 
 /** Reads the line; see the module note. */

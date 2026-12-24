@@ -45,22 +45,38 @@
  * `none`, zero rows past the grace, naming `rafa pr merge <pr>
  * --skip-checks --yes` as the merge to run by hand. A read of the checks
  * that fails is exit 2.
+ *
+ * ## The bound
+ *
+ * {@link checksBoundOf} reads the {@link ChecksBound} `./item.ts` hands
+ * both waits: `--checks-wait` ({@link CHECKS_WAIT_FLAG}, read by
+ * {@link readChecksWait}) when the line gives it, else
+ * `stretch.checksWait`. Both are wait durations read through core's
+ * `waitDurationMs`. A flag with no value or with one that is no wait
+ * duration is refused with exit 1, naming the hint it is handed; a key
+ * value no wait duration spells, which only a config built by hand can
+ * hold, is exit 2.
  */
 import type { ViewedPull } from './item-pull.js';
+import type { StretchSettings } from '@open-tomato/rafa/config-schema-stretch';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
 import type { GhRunner } from '@open-tomato/rafa-board';
 import type { CheckRow } from '@open-tomato/rafa-pr';
 
 import { createGhPullRequests, formatRows, waitForChecks } from '@open-tomato/rafa-pr';
 
+import { CHECKS_WAIT_KEY } from '@open-tomato/rafa/config-schema-stretch';
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { messageOf } from '@open-tomato/rafa/core/config/sections';
+import { messageOf, WAIT_DURATION_EXPECTED, waitDurationMs } from '@open-tomato/rafa/core/config/sections';
 import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
 
 import { viewPull } from './item-pull.js';
 
 /** The command's spelling, as its refusals name it. */
 const COMMAND_NAME = 'rafa stretch item';
+
+/** The flag that overrides `stretch.checksWait` for one line. */
+export const CHECKS_WAIT_FLAG = 'checks-wait';
 
 /** How long apart two reads of a mergeability GitHub has not computed are. */
 export const MERGEABILITY_POLL_MS = 5_000;
@@ -103,6 +119,36 @@ export interface ChecksBound {
   readonly ms: number;
   /** What set it: `stretch.checksWait`, or `--checks-wait` when the line's flag overrode the key. */
   readonly setBy: string;
+}
+
+/**
+ * The milliseconds `--checks-wait` names, or null when the line gives no
+ * such flag; a refusal with exit code 1 for the flag with no value or
+ * with one that is no wait duration, naming `hint`.
+ */
+export function readChecksWait(value: string | boolean | undefined, hint: string): number | null {
+  if (value === undefined) return null;
+  const ms = waitDurationMs(value);
+  if (ms !== null) return ms;
+  const read = typeof value === 'string'
+    ? `"${value}"`
+    : 'no value';
+  throw new CommandExit(REFUSED_EXIT, `❌ --${CHECKS_WAIT_FLAG} is ${read}, expected ${WAIT_DURATION_EXPECTED}. Nothing was run.\n${hint}`);
+}
+
+/**
+ * The bound of the checks wait: `--checks-wait` when the line gives it,
+ * else `stretch.checksWait`; see "The bound". A key value no wait
+ * duration spells, which only a config built by hand can hold, is exit 2.
+ */
+export function checksBoundOf(line: { readonly checksWaitMs: number | null }, config: Pick<StretchSettings, 'stretchChecksWait'>): ChecksBound {
+  if (line.checksWaitMs !== null) return { ms: line.checksWaitMs, setBy: `--${CHECKS_WAIT_FLAG}` };
+  const ms = waitDurationMs(config.stretchChecksWait);
+  if (ms === null) {
+    throw new CommandExit(FAILED_EXIT, `❌ ${COMMAND_NAME}: ${CHECKS_WAIT_KEY} is "${config.stretchChecksWait}", which no config accepts.`
+      + ' Nothing was run.');
+  }
+  return { ms, setBy: CHECKS_WAIT_KEY };
 }
 
 /** What a wait prints through. */

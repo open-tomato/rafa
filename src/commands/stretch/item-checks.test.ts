@@ -16,12 +16,17 @@
  * rows read again and then green inside the grace beside zero rows that
  * outlast it, so the grace is seen to hold the wait open as well as end
  * it.
+ *
+ * `readChecksWait` and `checksBoundOf` are read on their own: a flag
+ * that names a bound wins over the key beside a key alone that sets it,
+ * so a reader that ignored either side fails one of the two.
  */
 import type { ChecksBound, WaitSeams } from './item-checks.js';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 
 import { describe, expect, it } from 'bun:test';
 
+import { CommandExit } from '@open-tomato/rafa/core/command';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { FIRST_CHECK_GRACE_MS } from '@open-tomato/rafa-pr/pr/checks';
 
@@ -30,8 +35,11 @@ import {
   awaitMergeability,
   boundText,
   CHECKS_POLL_MS,
+  CHECKS_WAIT_FLAG,
+  checksBoundOf,
   MERGEABILITY_POLL_MS,
   MERGEABILITY_WAIT_MS,
+  readChecksWait,
 } from './item-checks.js';
 
 const PR = 901;
@@ -278,5 +286,56 @@ describe('awaitChecks', () => {
     await expect(waited).rejects.toMatchObject({ exitCode: 2 });
     await expect(waited).rejects.toThrow('the checks of #901 could not be read');
     await expect(waited).rejects.toThrow('HTTP 502: Bad Gateway');
+  });
+});
+
+/** The exit code `read` throws with, or null when it throws none. */
+function exitCodeOf(read: () => unknown): number | null {
+  try {
+    read();
+  } catch (error) {
+    return error instanceof CommandExit
+      ? error.exitCode
+      : null;
+  }
+  return null;
+}
+
+describe('readChecksWait', () => {
+  const HINT = 'Usage: rafa stretch item <issue>';
+
+  it('reads no flag as null, and a wait duration as its milliseconds', () => {
+    expect(CHECKS_WAIT_FLAG).toBe('checks-wait');
+    expect([readChecksWait(undefined, HINT), readChecksWait('90s', HINT), readChecksWait('40m', HINT), readChecksWait('1h', HINT)])
+      .toEqual([null, 90_000, 40 * 60_000, 60 * 60_000]);
+  });
+
+  it.each([
+    ['20', '--checks-wait is "20", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h. Nothing was run.'],
+    ['0m', '--checks-wait is "0m"'],
+    [true, '--checks-wait is no value'],
+  ] as const)('refuses %p with exit 1, naming the hint', (value, said) => {
+    const read = (): number | null => readChecksWait(value, HINT);
+
+    expect(read).toThrow(said);
+    expect(read).toThrow(HINT);
+    expect(exitCodeOf(read)).toBe(1);
+  });
+});
+
+describe('checksBoundOf', () => {
+  it('takes the flag over the key, naming the flag', () => {
+    expect(checksBoundOf({ checksWaitMs: 30 * 60_000 }, { stretchChecksWait: '40m' })).toEqual({ ms: 30 * 60_000, setBy: '--checks-wait' });
+  });
+
+  it('takes the key with no flag, naming the key', () => {
+    expect(checksBoundOf({ checksWaitMs: null }, { stretchChecksWait: '40m' })).toEqual(FORTY_MINUTES);
+  });
+
+  it('fails with exit 2 a key value the type admits and no wait duration spells, naming the key', () => {
+    const read = (): ChecksBound => checksBoundOf({ checksWaitMs: null }, { stretchChecksWait: '0m' });
+
+    expect(read).toThrow('stretch.checksWait is "0m", which no config accepts. Nothing was run.');
+    expect(exitCodeOf(read)).toBe(2);
   });
 });
