@@ -174,8 +174,10 @@ export {
   replaceManifestVersion,
 } from './src/release/version.js';
 
-export type { WorkspacePackage } from './src/release/workspace-packages.js';
+export type { WorkspacePackage, WorkspaceStray } from './src/release/workspace-packages.js';
 export {
   publishableOf,
   readWorkspacePackages,
+  workspaceManifestPaths,
+  workspaceStrayFolders,
 } from './src/release/workspace-packages.js';

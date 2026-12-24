@@ -9,6 +9,10 @@
  * `package.json` nested below a member, and one outside every glob. The
  * comparison is paired with a control that changes the disk after the
  * commit, so an equality that could not fail would show there.
+ *
+ * The stray-folder match is held over planted path sets, each case
+ * paired with the same set holding the member manifest, so a stray
+ * that could not be found would show as an empty answer in both.
  */
 import type { WorkspacePackage } from './workspace-packages.js';
 
@@ -28,6 +32,7 @@ import {
   readWorkspacePackages,
   readWorkspacePackagesAt,
   workspaceManifestPaths,
+  workspaceStrayFolders,
 } from './workspace-packages.js';
 
 /** A temporary directory of this file's own. */
@@ -158,6 +163,74 @@ describe('workspaceManifestPaths', () => {
     const given = [...candidates];
     workspaceManifestPaths(['packages/*'], given);
     expect(given).toEqual(candidates);
+  });
+});
+
+describe('workspaceStrayFolders', () => {
+  const folders = ['packages/a', 'packages/b', 'packages/leftover', 'tools/x', 'addons/d2c', 'docs'];
+  const manifests = ['packages/a/package.json', 'packages/b/package.json', 'tools/x/package.json'];
+
+  it('names a matched folder with no manifest, with the glob that matched it', () => {
+    expect(workspaceStrayFolders(['packages/*', 'tools/*'], folders, manifests)).toEqual([
+      { dir: 'packages/leftover', glob: 'packages/*' },
+    ]);
+  });
+
+  it('names no folder once its manifest is among the members', () => {
+    const withLeftover = [...manifests, 'packages/leftover/package.json'];
+    expect(workspaceStrayFolders(['packages/*', 'tools/*'], folders, withLeftover)).toEqual([]);
+  });
+
+  it('drops a folder a ! glob excludes, which the same globs without it name', () => {
+    expect(workspaceStrayFolders(['packages/*'], folders, manifests)).toHaveLength(1);
+    expect(workspaceStrayFolders(['packages/*', '!packages/leftover'], folders, manifests)).toEqual([]);
+    expect(workspaceStrayFolders({ packages: ['packages/*', '!./packages/leftover/'] }, folders, manifests))
+      .toEqual([]);
+  });
+
+  it('reads the { packages } form the same way as the array form', () => {
+    expect(workspaceStrayFolders({ packages: ['packages/*', 'tools/*'] }, folders, manifests)).toEqual(
+      workspaceStrayFolders(['packages/*', 'tools/*'], folders, manifests),
+    );
+    expect(workspaceStrayFolders({ packages: ['tools/*', 'addons/*'] }, folders, [])).toEqual([
+      { dir: 'addons/d2c', glob: 'addons/*' },
+      { dir: 'tools/x', glob: 'tools/*' },
+    ]);
+  });
+
+  it('matches a literal glob only when its folder was found', () => {
+    expect(workspaceStrayFolders(['addons/d2c'], folders, [])).toEqual([{ dir: 'addons/d2c', glob: 'addons/d2c' }]);
+    expect(workspaceStrayFolders(['addons/d2c'], folders, ['addons/d2c/package.json'])).toEqual([]);
+    expect(workspaceStrayFolders(['addons/gone'], folders, [])).toEqual([]);
+  });
+
+  it('never counts a folder with a node_modules segment, even under a glob that reaches it', () => {
+    const nested = [
+      'packages/leftover/node_modules',
+      'packages/leftover/node_modules/dep',
+      'packages/a/node_modules/dep/lib',
+      'node_modules/x',
+    ];
+    const all = [...folders, ...nested];
+    expect(workspaceStrayFolders(['packages/*'], all, manifests)).toEqual([
+      { dir: 'packages/leftover', glob: 'packages/*' },
+    ]);
+    expect(workspaceStrayFolders(['packages/**', 'node_modules/*'], nested, [])).toEqual([]);
+    expect(workspaceStrayFolders(['packages/**'], ['packages/a/lib'], [])).toEqual([
+      { dir: 'packages/a/lib', glob: 'packages/**' },
+    ]);
+  });
+
+  it('answers nothing for a tree with no stray', () => {
+    expect(workspaceStrayFolders(['packages/a', 'packages/b', 'tools/*'], folders, manifests)).toEqual([]);
+    expect(workspaceStrayFolders(undefined, folders, [])).toEqual([]);
+  });
+
+  it('names a folder two globs match once, with the first glob, sorted by folder', () => {
+    expect(workspaceStrayFolders(['./tools/*/', 'tools/x', 'docs'], ['tools/x', 'docs', 'tools/x'], [])).toEqual([
+      { dir: 'docs', glob: 'docs' },
+      { dir: 'tools/x', glob: './tools/*/' },
+    ]);
   });
 });
 
