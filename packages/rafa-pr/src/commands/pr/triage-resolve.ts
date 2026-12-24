@@ -125,6 +125,16 @@
  * attempt ends as the conflict class it still is, and the two guards
  * read it like any other attempt that fixed nothing.
  *
+ * ## `ci-test` runs only when every failing case is the change's own
+ *
+ * `ci-test` is not simple, yet its plan runs: before each attempt the
+ * gate of `./triage-resolve-ci-test.ts` reads every failing case, and
+ * the attempt runs with `{FAILING_CASES}` filled only when each reads
+ * `reached`. Otherwise the gate's lines name each case outside the
+ * reach, and the run ends there: on exit 0 having run nothing before
+ * the first attempt, as an assessed-only class does, and as a stop
+ * after one. That module's note says how a case is read and where.
+ *
  * ## The comment is written twice per attempt, and once more at the end
  *
  * Before the run, so the raised counter is stored where the next
@@ -182,8 +192,10 @@
  */
 import type { ResolveLoopOutcome, ResolveLoopRunner } from './resolve-loop.js';
 import type { TriageReading } from './triage-report.js';
+import type { CaseRunner, CiTestRoute } from './triage-resolve-ci-test.js';
 import type { TriageTrust } from './triage-trust.js';
 import type { GitRunner, PullRequestDetail, PullRequests } from '../../pr/index.js';
+import type { FailingCase } from '../../pr/plans/load.js';
 import type { AttemptOutcome, AttemptReading } from '../../pr/triage/attempts.js';
 import type { TriageAssessment } from '../../pr/triage/classify.js';
 import type { TriageBlock } from '../../pr/triage/comment.js';
@@ -215,6 +227,7 @@ import { runResolveLoop, writeResolvePlan } from './resolve-loop.js';
 import { requireTrustedConfig } from './triage-config-trust.js';
 import { runVersionConversion } from './triage-convert.js';
 import { evidenceOf, workflowCountOf } from './triage-report.js';
+import { createCiTestRoute, isCiTestRoute } from './triage-resolve-ci-test.js';
 import { filterFollowUpPrompt, readTrustedTriageComment, requireTrustedResolveAuthor } from './triage-trust.js';
 
 /** The exit code a `--resolve` run that gave up ends with; the spec's. */
@@ -264,6 +277,8 @@ export interface ResolveRun {
   readonly git: (root: string) => GitRunner;
   /** How one attempt's loop is run. */
   readonly runLoop?: ResolveLoopRunner;
+  /** How a `ci-test` case is run alone at a commit; `runNamedTestAt` from `root` when left out. */
+  readonly runCase?: CaseRunner;
   /** A fresh assessment of the same pull request, which edits the same comment. */
   readonly reassess: () => Promise<TriageReading>;
   /** The CI wait's clock, in milliseconds. The system's when left out. */
@@ -420,6 +435,8 @@ interface AssessedLog {
   readonly assessment: TriageAssessment;
   /** The log that assessment was read from, or undefined when none was read. */
   readonly evidence: FailedLogEvidence | undefined;
+  /** The cases a `ci-test` gate read as reached, or undefined outside that route. */
+  readonly failingCases?: readonly FailingCase[] | undefined;
 }
 
 /**
@@ -436,7 +453,7 @@ function excerptOf(assessed: AssessedLog): ExcerptReading | undefined {
 function planFor(run: ResolveRun, detail: PullRequestDetail, assessed: AssessedLog, attempt: number): string {
   const { assessment } = assessed;
   const block = blockOf(detail, assessment, run.now(), attempt);
-  const fill = { base: detail.baseRefName, block, excerpt: excerptOf(assessed) };
+  const fill = { base: detail.baseRefName, block, excerpt: excerptOf(assessed), failingCases: assessed.failingCases };
   const plan = withTaskBudget(loadPinnedPlan(assessment.triageClass, fill), run.budgetUsd);
   return writeResolvePlan({
     home: run.home,
@@ -556,7 +573,7 @@ function stopLines(
 
 /** Whether a pinned plan can be run over an assessment at all. */
 function resolvable(assessment: TriageAssessment): boolean {
-  return assessment.simple && hasPinnedPlan(assessment.triageClass);
+  return (assessment.simple || isCiTestRoute(assessment)) && hasPinnedPlan(assessment.triageClass);
 }
 
 /** Whether an assessment is converted in code rather than run through a plan; see the module note. */
@@ -637,8 +654,10 @@ export async function resolvePullRequest(run: ResolveRun): Promise<ResolveResult
     output: run.output,
   });
   if (converts(first)) return runConversion(run, detail);
-
-  return runAttempts(run, detail, first);
+  const ciTest = createCiTestRoute({ ...run, git: run.git(run.root) });
+  const gate = await ciTest.gate(first, reading, !readAttemptStart({ stored: reading.attempts, maxAttempts: run.maxAttempts }).stopped);
+  if (gate.headline !== null) return { ...nothingToDo(run, gate.headline), lines: [gate.headline, ...gate.lines] };
+  return runAttempts(run, detail, first, ciTest, gate.cases);
 }
 
 /** What the attempt loop carries from one attempt to the next. */
@@ -647,6 +666,8 @@ interface AttemptState {
   assessment: TriageAssessment;
   /** The log that assessment was read from; see the module note. */
   evidence: FailedLogEvidence | undefined;
+  /** The cases the next attempt's `{FAILING_CASES}` names; see the module note. */
+  failingCases: readonly FailingCase[] | undefined;
   /** The latest reading of the pull request, which the report renders. */
   reading: TriageReading;
   /** What the attempt before this one ended as, or null before the first. */
@@ -681,11 +702,14 @@ async function runAttempts(
   run: ResolveRun,
   detail: PullRequestDetail,
   first: TriageAssessment,
+  ciTest: CiTestRoute,
+  failingCases: readonly FailingCase[] | undefined,
 ): Promise<ResolveResult> {
   const runLoop = run.runLoop ?? runResolveLoop;
   const state: AttemptState = {
     assessment: first,
     evidence: evidenceOf(run.reading),
+    failingCases,
     reading: run.reading,
     previous: null,
     spent: spentAttempts(run.reading.attempts),
@@ -752,8 +776,12 @@ async function runAttempts(
     state.previous = end.outcome;
     state.lines.push(`Attempt ${String(state.spent)} of ${String(run.maxAttempts)}: ${repeat.reason}.`);
 
+    const more = !repeat.stopped && !readAttemptStart({ stored: state.spent, maxAttempts: run.maxAttempts }).stopped;
+    const gate = await ciTest.gate(end.assessment, end.reading, more);
+    state.failingCases = gate.cases;
+    state.lines.push(...gate.lines);
     const reason = resolvable(end.assessment)
-      ? null
+      ? gate.reason
       : noPlanReason(end.assessment.triageClass);
     if (!repeat.stopped && reason === null) continue;
 

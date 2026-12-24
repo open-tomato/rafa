@@ -75,6 +75,38 @@
  * both over fixture logs and runs neither bun nor git. Nothing here
  * throws: a git or runner failure is an `unrun` reading.
  *
+ * ## The route, one gate per attempt
+ *
+ * {@link createCiTestRoute} is what `./triage-resolve.ts` calls before
+ * each attempt. A class outside the route, and a gate no attempt is
+ * due after (the cap reached, or a repeat that stopped the run),
+ * answers {@link OUTSIDE_ROUTE}, reading nothing, stopping nothing and
+ * filling no case. The gate reads the failing job's WHOLE capture again through
+ * `PullRequests.failedLog`, by the run id the reading's chosen log
+ * names, because the evidence the assessment carries is its 40-line
+ * tail (`FAILED_LOG_TAIL_LINES`, `../../pr/triage/evidence.ts`) with
+ * the columns already stripped: on a long run that tail holds bun's
+ * recap alone, whose cases name no file. A reading that read no log —
+ * the re-assessment of a head that did not move — keeps the run id the
+ * reading before it named, as the assessment itself is kept.
+ *
+ * The gate runs the attempt only when {@link everyCaseReached}; its
+ * cases are then what `{FAILING_CASES}` is filled with, read afresh for
+ * each attempt, since an attempt that pushed moves the head the cases
+ * are run at. Otherwise it answers a {@link CiTestGate.reason}, and one
+ * line per case outside the reach naming the case and its reading,
+ * which `./triage-resolve.ts` prints in place of running anything. A
+ * log that could not be fetched, and one naming no case, stop it the
+ * same way, with no case line.
+ *
+ * The runs are made from the project root, `runNamedTestAt`'s checkout:
+ * each in a detached temporary worktree of its own, with the root's
+ * `node_modules` linked in, so neither the main checkout nor the
+ * resolve worktree is touched. One cache serves the route's whole run,
+ * so a base run is made once however many attempts read the same file.
+ * Like the plan, the gate is reached only after the trust checks and
+ * the cross-repository refusal, since it runs the head's code.
+ *
  * ## What git said, as measured
  *
  * On git 2.53.0 under Linux (2026-12-24): `git ls-tree --name-only
@@ -85,15 +117,20 @@
  * tell them apart. `merge-base` of an unknown commit exited 128 with
  * `fatal: Not a valid object name deadbeef`.
  */
-import type { GitRunner } from '../../pr/index.js';
+import type { TriageReading } from './triage-report.js';
+import type { GitRunner, PullRequests } from '../../pr/index.js';
 import type { FailingCase } from '../../pr/plans/load.js';
+import type { TriageClass } from '../../pr/triage/classes.js';
+import type { TriageAssessment } from '../../pr/triage/classify.js';
 import type { BaseRunAnswer, NamedTest } from '../../triage/base-run.js';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { gitSaid } from '@open-tomato/rafa/core/git';
 import { failedCaseNamesIn, testFailureOf } from '@open-tomato/rafa/triage/test-failure';
 
+import { NO_CASE_FILE } from '../../pr/plans/load.js';
 import { parseFailedLog } from '../../pr/triage/evidence.js';
+import { createBaseRunCache, runNamedTestAt } from '../../triage/base-run.js';
 
 /** How one failing case reads; see the module note. */
 export type CaseReach = 'reached' | 'inherited' | 'flaky' | 'unrun';
@@ -295,4 +332,120 @@ export function everyCaseReached(cases: readonly ReadCase[]): boolean {
 /** The cases outside the reach, which `--resolve` names instead of running. */
 export function casesOutsideReach(cases: readonly ReadCase[]): readonly ReadCase[] {
   return cases.filter((found) => found.reach !== 'reached');
+}
+
+/** The class the route reads cases for. */
+export const CI_TEST_CLASS: TriageClass = 'ci-test';
+
+/** Whether an assessment takes the `ci-test` route; see the module note. */
+export function isCiTestRoute(assessment: Pick<TriageAssessment, 'triageClass'>): boolean {
+  return assessment.triageClass === CI_TEST_CLASS;
+}
+
+/** What one attempt's gate answers; see the module note. */
+export interface CiTestGate {
+  /** The cases `{FAILING_CASES}` is filled with; undefined outside the route and when it stops. */
+  readonly cases: readonly FailingCase[] | undefined;
+  /** Why the attempt is not run, a clause after `--resolve gave up on #n:`; null when it runs. */
+  readonly reason: string | null;
+  /** The one line a run that ran nothing ends on, or null when the attempt runs. */
+  readonly headline: string | null;
+  /** One line per case outside the reach, with its reading; empty when the attempt runs. */
+  readonly lines: readonly string[];
+}
+
+/** The gate of a class outside the route: it runs, and fills no case. */
+export const OUTSIDE_ROUTE: CiTestGate = Object.freeze({ cases: undefined, reason: null, headline: null, lines: [] });
+
+/** What the route is made with. */
+export interface CiTestRouteSeams {
+  /** The pull request number the lines name. */
+  readonly number: number;
+  /** The project root, the checkout every case is run from; see the module note. */
+  readonly root: string;
+  /** Git, run in `root`. */
+  readonly git: GitRunner;
+  /** The provider, for the whole failing log. */
+  readonly pulls: Pick<PullRequests, 'failedLog'>;
+  /** The test runner; `runNamedTestAt` from `root`, one cache for the run, when left out. */
+  readonly runCase?: CaseRunner | undefined;
+}
+
+/** The `ci-test` route of one resolve run; see the module note. */
+export interface CiTestRoute {
+  /**
+   * The gate of the attempt over `assessment`, read from `reading`;
+   * {@link OUTSIDE_ROUTE}, reading nothing, when `due` is false because
+   * no attempt follows. Never throws.
+   */
+  readonly gate: (assessment: TriageAssessment, reading: Pick<TriageReading, 'detail' | 'logs'>, due: boolean) => Promise<CiTestGate>;
+}
+
+/** How a case outside the reach reads, as its line names it. */
+function readingOf(found: ReadCase): string {
+  if (found.reach === 'inherited') return 'inherited, red at the base too';
+  if (found.reach === 'flaky') return 'flaky, green when run alone at the head';
+  return `unrun, ${found.problem ?? 'no reading was had'}`;
+}
+
+/** One line naming a case outside the reach and its reading. */
+function caseLine(found: ReadCase): string {
+  const file = found.file === null
+    ? NO_CASE_FILE
+    : `\`${found.file}\``;
+  return `   ${file} > ${found.name}: ${readingOf(found)}`;
+}
+
+/** A gate that stops the attempt for `reason`, naming `cases`. */
+function stopGate(number: number, reason: string, cases: readonly ReadCase[]): CiTestGate {
+  return {
+    cases: undefined,
+    reason,
+    headline: `#${String(number)} is \`${CI_TEST_CLASS}\` and ${reason}, so --resolve ran nothing.`,
+    lines: cases.map(caseLine),
+  };
+}
+
+/** The gate over the cases `read`; see the module note. */
+function gateOf(number: number, read: readonly ReadCase[]): CiTestGate {
+  if (everyCaseReached(read)) return { cases: read.map(({ file, name }) => ({ file, name })), reason: null, headline: null, lines: [] };
+  if (read.length === 0) return stopGate(number, 'its failing log names no case, so nothing shows the change caused the red', []);
+  const outside = casesOutsideReach(read);
+  return stopGate(number, `${countOutside(outside.length, read.length)} outside the change's reach`, outside);
+}
+
+/** How many of `total` failing cases read outside the reach, as the reason counts them. */
+function countOutside(outside: number, total: number): string {
+  if (total === 1) return 'its one failing case is';
+  if (outside === total) return `all ${String(total)} of its failing cases are`;
+  return `${String(outside)} of its ${String(total)} failing cases ${outside === 1
+    ? 'is'
+    : 'are'}`;
+}
+
+/** The whole failing log of run `runId`, or a problem clause. */
+async function readWholeLog(pulls: CiTestRouteSeams['pulls'], runId: string | null): Promise<{ readonly text: string } | { readonly problem: string }> {
+  if (runId === null) return { problem: 'no failing job\'s log was read to name its cases' };
+  try {
+    return { text: await pulls.failedLog(runId) };
+  } catch (error) {
+    return { problem: `the failing log of run ${runId} could not be read: ${messageOf(error)}` };
+  }
+}
+
+/** The `ci-test` route of one resolve run, its runner and log memory its own; see the module note. */
+export function createCiTestRoute(seams: CiTestRouteSeams): CiTestRoute {
+  const cache = createBaseRunCache();
+  const runCase: CaseRunner = seams.runCase ?? ((commit, test) => runNamedTestAt(commit, test, { checkout: seams.root, cache, git: seams.git }));
+  let runId: string | null = null;
+  return {
+    gate: async (assessment, reading, due) => {
+      if (!due || !isCiTestRoute(assessment)) return OUTSIDE_ROUTE;
+      runId = reading.logs?.chosen?.runId ?? runId;
+      const log = await readWholeLog(seams.pulls, runId);
+      if ('problem' in log) return stopGate(seams.number, log.problem, []);
+      const { headRefOid: head, baseRefName: base } = reading.detail;
+      return gateOf(seams.number, await readCiTestCases({ log: log.text, head, base, git: seams.git, runCase }));
+    },
+  };
 }

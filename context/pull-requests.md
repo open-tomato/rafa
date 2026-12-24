@@ -430,7 +430,8 @@ Assessment is CODE, not a session:
   `conflict-manifest`, `conflict-version` (`CONVERSION_TRIAGE_CLASSES`: a
   conversion in code with no pinned plan and no session), and `ci-install`
   or `ci-lint` on a dependency bump PR (author `dependabot[bot]` or title
-  `chore(deps`). Everything else is assessed only.
+  `chore(deps`). Everything else is assessed only, but for `ci-test`, which
+  is not simple and runs only through the case gate under Triage --resolve.
 - Output: the class, the evidence (files, step, log excerpt capped at 40
   lines), and a ready FOLLOW-UP PROMPT for another session that carries all
   of it, so that session does not assess again.
@@ -493,7 +494,12 @@ block and run by the ordinary loop, so commits, reports and effort rows are the
 usual ones. One more ships for `ci-test`, which is NOT simple:
 `PINNED_PLAN_ONLY_CLASSES` (`packages/rafa-pr/src/pr/triage/classes.ts`) lists
 it, so `hasPinnedPlan` answers true while `isSimpleTriageClass` stays false on
-every pull request, and `resolvable` in `triage-resolve.ts` still refuses it.
+every pull request. `resolvable` in `triage-resolve.ts` takes it through the
+gate in `triage-resolve-ci-test.ts` alone: before each attempt every failing
+case is run alone at the head and at the base, and the attempt runs with
+`{FAILING_CASES}` filled only when each reads `reached`. Otherwise `--resolve`
+names each case outside the reach with its reading and runs nothing (exit 0),
+or, after an attempt, stops as the guard does (exit 3).
 
 `conflict-version` has no pinned plan and is not run through the loop:
 `resolvePullRequest` dispatches it to
