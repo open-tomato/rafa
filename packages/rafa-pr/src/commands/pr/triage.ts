@@ -181,6 +181,7 @@ import type { PrSeams } from './pr-context.js';
 import type { ResolveLoopRunner } from './resolve-loop.js';
 import type { TriageGuardReader } from './triage-guard.js';
 import type { TriageReading } from './triage-report.js';
+import type { CaseRunner } from './triage-resolve-ci-test.js';
 import type { ResolveResult } from './triage-resolve.js';
 import type { IgnoredTriageComment, TriageTrust, TrustedTriageComment } from './triage-trust.js';
 import type { GitRunner, PullRequestComment, PullRequestDetail, PullRequestSummary } from '../../pr/index.js';
@@ -245,6 +246,8 @@ export interface TriageSeams extends PrSeams {
   readonly home?: string;
   /** How one `--resolve` attempt runs the loop. `runResolveLoop` when left out. */
   readonly runLoop?: ResolveLoopRunner;
+  /** How a `ci-test` case is run alone at a commit. `runNamedTestAt` over the project root when left out. */
+  readonly runCase?: CaseRunner;
   /** The clock the `--resolve` CI wait measures with, in milliseconds. The system's when left out. */
   readonly clock?: () => number;
   /** The sleep between the `--resolve` CI wait's polls. A real timer when left out. */
@@ -625,6 +628,9 @@ export async function runTriage(context: RafaContext, seams: TriageSeams): Promi
       ...seams.runLoop === undefined
         ? {}
         : { runLoop: seams.runLoop },
+      ...seams.runCase === undefined
+        ? {}
+        : { runCase: seams.runCase },
       ...seams.clock === undefined
         ? {}
         : { clock: seams.clock },

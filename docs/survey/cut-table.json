@@ -3124,6 +3124,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/triage-resolve-ci-test.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/triage-resolve-driven.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6786,6 +6791,7 @@
         "src/tests/pr-coupled/commands/pr/triage-config-trust.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-fixtures.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-plan-ci.test.ts",
+        "src/tests/pr-coupled/commands/pr/triage-resolve-ci-test.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-resolve-driven.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-resolve.test.ts",
         "src/tests/pr-coupled/commands/pr/triage.test.ts",
