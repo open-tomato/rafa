@@ -504,11 +504,13 @@ it is red at the base too (the red-on-both reading `context/triage.md` gives
 the loop's own triage); `reached` when it is red at the head and green at the
 base. A case the gate cannot read, `unrun` (a file the log did not name, a
 path outside the checkout, a case the report does not hold, a missing tool, a
-git or runner failure), is not `reached` either. A case from a second red job,
-or from a job run in a package folder, always reads `unrun` today. The attempt
-runs with `{FAILING_CASES}` filled only when every case reads `reached`.
-Otherwise `--resolve` names each case outside the reach with its reading and
-runs nothing (exit 0), or, after an attempt, stops as the guard does (exit 3).
+git or runner failure), is not `reached` either. Every red job in the capture
+is read, each case with its own job's file header; a case from a job run in a
+package folder reads `unrun` today, since bun prints its path relative to that
+folder. The attempt runs with `{FAILING_CASES}` filled only when every case
+reads `reached`. Otherwise `--resolve` names each case outside the reach with
+its reading and runs nothing (exit 0), or, after an attempt, stops as the
+guard does (exit 3).
 
 `--dry-run` takes every step ahead of the first attempt — the trust checks,
 the cross-repository refusal, the `ci-test` gate — then prints the plan that
