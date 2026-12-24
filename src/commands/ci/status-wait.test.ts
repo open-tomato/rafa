@@ -44,6 +44,7 @@ import { createFakeOrigin, createFakeRunsGh, originHeadsOf, RECORDED_NO_JOB_VIEW
 import { projectConfigText } from '../../project/scaffold.js';
 import { dispatchInProject, eventsOf, plantProject } from '../../tests/cli-capture.js';
 
+import { createCiRerunCommand } from './rerun.js';
 import { CI_STATUS_EVENT, CI_STATUS_USAGE, createCiStatusCommand } from './status.js';
 
 /** A temporary directory of this file's own. */
@@ -490,5 +491,37 @@ describe('the wait\'s refusals, exit code 4 and no runner', () => {
     expect(captured.exitCode).toBe(4);
     expect(captured.stderr).toContain('ci.waitTimeout is 20, expected a duration');
     expect(run.made()).toEqual([]);
+  });
+});
+
+describe('rafa ci status --wait then rafa ci rerun over one branch, right after a push (#1759, #1760)', () => {
+  it('waits past the previous head\'s red run to a green verify beside a no-job fragment run, and rerun then starts nothing', async () => {
+    const fragment = plantedRun('Release bot fragment', {
+      databaseId: 49777602013,
+      headSha: PUSHED,
+      conclusion: 'startup_failure',
+      createdAt: '2026-10-07T03:59:30Z',
+      view: RECORDED_NO_JOB_VIEW,
+    });
+    const previousRed = plantedRun(VERIFY, { conclusion: 'failure' });
+    const run = caseRun([[previousRed], [previousRed, pushedRun(VERIFY), fragment]], [PUSHED]);
+    const project = freshProject();
+
+    const waited = await ran(run, [`--branch=${BRANCH}`, '--wait'], project);
+    const rerun = await dispatchInProject(['ci', 'rerun', `--branch=${BRANCH}`], SUBJECTS, [createCiRerunCommand({ gh: run.seams.gh })], project);
+
+    expect([waited.exitCode, waited.stderr]).toEqual([0, '']);
+    expect(run.sleeps()).toEqual([CI_POLL_INTERVAL_MS]);
+    expect(linesOf(waited)).toEqual([
+      `⏳ waiting for the workflows on ${BRANCH}, up to 20m (ci.waitTimeout)`,
+      `   [0s] no run of ${PUSHED_SHORT} yet`,
+      '   [20s] 2 of 2 workflows ended',
+      `✅ ${BRANCH}: green on ${PUSHED_SHORT}, 2 workflows, 1 not counted.`,
+      `   ✅ ${VERIFY} run ${String(VERIFY_ID + 1_000)} is success.`,
+      '   ⚪ Release bot fragment: startup_failure, not counted (run 49777602013).',
+    ]);
+    expect([rerun.exitCode, rerun.stderr]).toEqual([0, '']);
+    expect(linesOf(rerun)[0]).toBe(`✅ ${BRANCH}: nothing to rerun on ${PUSHED_SHORT}, no newest attempt of 2 workflows failed, 1 not counted.`);
+    expect(run.calls().filter((call) => call[1] === 'rerun')).toEqual([]);
   });
 });
