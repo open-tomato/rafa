@@ -2,7 +2,7 @@ rafa stretch base — merge the default branch into the stretch branch while it
   merges clean, run the gates and push
 
 Usage:
-  rafa stretch base [--merge] [--dry-run]
+  rafa stretch base --merge [--dry-run]
 
 Description:
   Merges the default branch `.rafa/stretch/<n>/stretch.json` records into the
@@ -22,7 +22,7 @@ Description:
   that could not run. Starts no session.
 
 Flags:
-  --merge     boolean
+  --merge     boolean, required
       Merge the default branch into `stretch/<n>`, run the gates and push.
       Required, also beside `--dry-run`.
   --dry-run   boolean

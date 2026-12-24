@@ -483,6 +483,7 @@ export function createStretchBaseCommand(seams?: StretchBaseSeams): RafaCommand 
         name: MERGE_FLAG,
         description: 'Merge the default branch into `stretch/<n>`, run the gates and push. Required, also beside `--dry-run`.',
         type: 'boolean',
+        required: true,
       },
       { name: 'dry-run', description: 'Make every check, print every step in order, and run none of them.', type: 'boolean' },
     ],

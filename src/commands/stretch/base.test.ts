@@ -21,6 +21,9 @@ import { dirname, join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
+import { createCommandRegistry } from '@open-tomato/rafa/cli/registry';
+
+import { renderHelp } from '../../cli/help.js';
 import { dispatchInProject, plantProject } from '../../tests/cli-capture.js';
 
 import { createStretchBaseCommand, STRETCH_BASE_USAGE } from './base.js';
@@ -601,5 +604,13 @@ describe('the command', () => {
     expect(command.outputs).toEqual(['text']);
     expect(command.spends).toBeUndefined();
     expect(command.flags.map((flag) => flag.name)).toEqual(['merge', 'dry-run']);
+  });
+
+  it('prints in its help the usage line its refusals end with, --merge required', () => {
+    const command = createStretchBaseCommand();
+    const registry = createCommandRegistry({ subjects: [STRETCH_SUBJECT], commands: [command] });
+    const help = renderHelp({ level: 'action', command, spelling: 'stretch base', module: null }, registry);
+
+    expect(help).toContain(`Usage:\n  ${STRETCH_BASE_USAGE}\n`);
   });
 });
