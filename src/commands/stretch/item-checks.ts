@@ -30,21 +30,48 @@
  *
  * {@link awaitChecks} is `waitForChecks` of `@open-tomato/rafa-pr`
  * polling `checks` of the `gh` pull request provider every
- * {@link CHECKS_POLL_MS}, `rafa pr wait`'s interval, for up to the
- * {@link ChecksBound} it is handed: the `stretch.checksWait` config key
- * (`20m`, `rafa pr wait`'s default bound, when no layer names it) or the
- * item's `--checks-wait` flag over it, which `./item.ts` reads for
- * `--wait` and `--resume` alike. The wait's own start
- * is handed over as the head's commit time, so zero rows is polled again
- * through `FIRST_CHECK_GRACE_MS` while the pull request's first check may
- * not have registered yet. Each poll prints one line, its verdict and
- * the rows as `formatRows` writes them. `green` answers. `timeout` is
- * refused naming the bound and what set it, `stretch.checksWait` or
- * `--checks-wait`, so a wait cut short reads where to lengthen it, `red` naming
- * `rafa pr triage <pr>`, and
- * `none`, zero rows past the grace, naming `rafa pr merge <pr>
- * --skip-checks --yes` as the merge to run by hand. A read of the checks
- * that fails is exit 2.
+ * {@link CHECKS_POLL_MS}, `rafa pr wait`'s interval, under two bounds,
+ * both measured from the wait's own start:
+ *
+ *  - The first bound, the {@link ChecksBound} it is handed: the
+ *    `stretch.checksWait` config key (`20m`, `rafa pr wait`'s default
+ *    bound, when no layer names it) or the item's `--checks-wait` flag
+ *    over it, which `./item.ts` reads for `--wait` and `--resume` alike.
+ *    It holds while no check has started.
+ *  - The ceiling, `stretch.checksCeiling` (`90m`), handed in as a second
+ *    `ChecksBound`. Once a check has started, the wait goes on while any
+ *    row is pending, up to it. {@link ceilingOf} keeps it no shorter than
+ *    the first bound, so a `--checks-wait=2h` is never cut short, and a
+ *    wait handed no ceiling has the first bound for one, the one-bound
+ *    wait the item ran before the ceiling existed.
+ *
+ * A check has started once a row reads `IN_PROGRESS` or has ended,
+ * passed or failed ({@link hasStarted}); rows that all read `QUEUED` or
+ * `PENDING`, and zero rows, are a wait in which none has. Every row
+ * counts, since a `CheckRow` carries no required flag. A row once read
+ * started keeps the wait under the ceiling for the rest of it.
+ *
+ * The wait's own start is handed over as the head's commit time, so zero
+ * rows is polled again through `FIRST_CHECK_GRACE_MS` while the pull
+ * request's first check may not have registered yet. Each poll prints
+ * one line, its verdict, the running checks with how long each has run,
+ * and the rows as `formatRows` writes them. A running check is a row
+ * whose outcome is `pending`; how long it has run is measured from the
+ * first poll that read it pending, since a `CheckRow` carries no start
+ * time. The poll on which the first check is read started says the wait
+ * now runs to the ceiling, when the ceiling is the longer bound.
+ *
+ * `green` answers. A wait in which no check has started by the first
+ * bound is refused naming that bound and what set it, `stretch.checksWait`
+ * or `--checks-wait`, with the rows not started, so a wait cut short
+ * reads where to lengthen it; the refusal is thrown from the poll that
+ * reaches it, which `waitForChecks` hands on as its own rejection. A
+ * wait that reaches the ceiling with a check still running is refused
+ * naming the checks still running, each with its state and how long it
+ * ran, the ceiling and what set it. `red` is refused naming
+ * `rafa pr triage <pr>`, and `none`, zero rows past the grace, naming
+ * `rafa pr merge <pr> --skip-checks --yes` as the merge to run by hand.
+ * A read of the checks that fails is exit 2.
  *
  * ## The bound
  *
@@ -198,9 +225,90 @@ export async function awaitMergeability(context: WaitContext, gh: GhRunner, targ
   }
 }
 
-/** Waits for the pull request's checks to pass, for up to `bound`; see the module note. */
-export async function awaitChecks(context: WaitContext, gh: GhRunner, target: WaitTarget, seams: WaitSeams, bound: ChecksBound): Promise<void> {
+/** The state `gh` writes for a check that is running. */
+const IN_PROGRESS = 'IN_PROGRESS';
+
+/** Whether `row` has started: it reads `IN_PROGRESS`, or it has ended; see "The checks". */
+export function hasStarted(row: CheckRow): boolean {
+  return row.outcome !== 'pending' || row.state.trim().toUpperCase() === IN_PROGRESS;
+}
+
+/** The wait's bound once a check has started: `ceiling`, never shorter than `first`; see "The checks". */
+export function ceilingOf(first: ChecksBound, ceiling: ChecksBound | undefined): ChecksBound {
+  return ceiling === undefined || ceiling.ms < first.ms
+    ? first
+    : ceiling;
+}
+
+/** `ms` as whole minutes and seconds, such as `0s`, `40s`, `20m` or `20m 40s`. */
+export function spanText(ms: number): string {
+  const seconds = Math.round(ms / 1_000);
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return `${String(rest)}s`;
+  return rest === 0
+    ? `${String(minutes)}m`
+    : `${String(minutes)}m ${String(rest)}s`;
+}
+
+/** What the wait has read so far: whether a check has started, and since when each running check has been read running. */
+interface ChecksWatch {
+  readonly started: boolean;
+  /** The clock's milliseconds of the first poll that read each running check, by name. */
+  readonly runningSince: ReadonlyMap<string, number>;
+}
+
+/** The watch after a poll at `at` read `rows`. */
+function watchAfter(previous: ChecksWatch, rows: readonly CheckRow[], at: number): ChecksWatch {
+  const running = rows.filter((row) => row.outcome === 'pending');
+  return {
+    started: previous.started || rows.some(hasStarted),
+    runningSince: new Map(running.map((row) => [row.name, previous.runningSince.get(row.name) ?? at])),
+  };
+}
+
+/** The running checks of `watch` at `at`, each with how long it has run, as a poll line names them. */
+function runningText(watch: ChecksWatch, at: number): string {
+  return [...watch.runningSince].map(([name, since]) => `${name} for ${spanText(at - since)}`).join(', ');
+}
+
+/** The pending rows of `rows`, each with its state and, when `watch` holds it, how long it has run. */
+function stillRunning(rows: readonly CheckRow[], watch: ChecksWatch, at: number): string {
+  return rows
+    .filter((row) => row.outcome === 'pending')
+    .map((row) => {
+      const since = watch.runningSince.get(row.name);
+      const ran = since === undefined
+        ? ''
+        : `, for ${spanText(at - since)}`;
+      return `${row.name} (${row.state}${ran})`;
+    })
+    .join(', ');
+}
+
+/** The line that opens the checks wait, naming both bounds when the ceiling is the longer. */
+function openingLine(pr: string, first: ChecksBound, ceiling: ChecksBound): string {
+  const upTo = `waiting for the checks of ${pr}, up to ${boundText(first.ms)} (${first.setBy})`;
+  return ceiling.ms > first.ms
+    ? `${upTo} for one to start, then up to ${boundText(ceiling.ms)} (${ceiling.setBy}) while any runs`
+    : upTo;
+}
+
+/**
+ * Waits for the pull request's checks to pass: up to `bound` while no
+ * check has started, then up to `ceiling` while any runs; see "The
+ * checks". A wait handed no ceiling has `bound` for one.
+ */
+export async function awaitChecks(
+  context: WaitContext,
+  gh: GhRunner,
+  target: WaitTarget,
+  seams: WaitSeams,
+  bound: ChecksBound,
+  ceiling?: ChecksBound,
+): Promise<void> {
   const pr = `#${String(target.number)}`;
+  const last = ceilingOf(bound, ceiling);
   const pulls = createGhPullRequests({ gh });
   const probe = async (): Promise<readonly CheckRow[]> => {
     try {
@@ -210,16 +318,29 @@ export async function awaitChecks(context: WaitContext, gh: GhRunner, target: Wa
     }
   };
   const now = (): number => seams.now().getTime();
-  context.output.info(`waiting for the checks of ${pr}, up to ${boundText(bound.ms)} (${bound.setBy})`);
+  let watch: ChecksWatch = { started: false, runningSince: new Map() };
+  context.output.info(openingLine(pr, bound, last));
   const waited = await waitForChecks({
     probe,
-    timeoutMs: bound.ms,
+    timeoutMs: last.ms,
     intervalMs: CHECKS_POLL_MS,
     now,
     sleep: seams.sleep,
     headCommittedAtMs: now(),
     onPoll: (rows, verdict, elapsedMs) => {
-      context.output.info(`checks of ${pr} after ${String(Math.round(elapsedMs / 1_000))}s: ${verdict}\n${formatRows(rows)}`);
+      const at = now();
+      const startedBefore = watch.started;
+      watch = watchAfter(watch, rows, at);
+      const running = runningText(watch, at);
+      const said = running === ''
+        ? verdict
+        : `${verdict}, running: ${running}`;
+      context.output.info(`checks of ${pr} after ${String(Math.round(elapsedMs / 1_000))}s: ${said}\n${formatRows(rows)}`);
+      if (verdict !== 'pending') return;
+      if (!startedBefore && watch.started && last.ms > bound.ms) {
+        context.output.info(`a check of ${pr} has started; waiting while any runs, up to ${boundText(last.ms)} (${last.setBy})`);
+      }
+      if (!watch.started && elapsedMs + CHECKS_POLL_MS >= bound.ms) throw notStarted(target, rows, bound);
     },
   });
   const number = String(target.number);
@@ -234,6 +355,26 @@ export async function awaitChecks(context: WaitContext, gh: GhRunner, target: Wa
       `merge it by hand with rafa pr merge ${number} --skip-checks --yes, then`,
     );
   }
-  // `timeout`; `waitForChecks` never answers `pending`, which polls on.
-  throw refusal(target, `the checks of ${pr} had not ended after ${boundText(bound.ms)}, the bound ${bound.setBy} sets.`, 'once they pass,');
+  // `timeout`, a check started and still running at the ceiling; `waitForChecks` never answers `pending`, which polls on.
+  const word = last.ms > bound.ms
+    ? 'ceiling'
+    : 'bound';
+  const running = stillRunning(waited.rows, watch, now());
+  const named = running === ''
+    ? ''
+    : ` Still running: ${running}.`;
+  throw refusal(target, `the checks of ${pr} had not ended after ${boundText(last.ms)}, the ${word} ${last.setBy} sets.${named}`, 'once they pass,');
+}
+
+/** The refusal of a wait in which no check started by the first bound, naming the rows not started. */
+function notStarted(target: WaitTarget, rows: readonly CheckRow[], bound: ChecksBound): CommandExit {
+  const queued = rows.map((row) => `${row.name} (${row.state})`).join(', ');
+  const named = queued === ''
+    ? ''
+    : ` Not started: ${queued}.`;
+  return refusal(
+    target,
+    `no check of #${String(target.number)} had started after ${boundText(bound.ms)}, the bound ${bound.setBy} sets.${named}`,
+    'once they pass,',
+  );
 }
