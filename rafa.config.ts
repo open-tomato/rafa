@@ -103,6 +103,8 @@ export default [
           modules: [
             '@open-tomato/rafa-inventory',
             '@open-tomato/rafa-index',
+            '@open-tomato/rafa-hub-port',
+            '@open-tomato/rafa-hub-postgres',
             '@open-tomato/rafa-sync-service',
             '@open-tomato/rafa-effort',
             'src/modules',

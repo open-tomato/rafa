@@ -4,12 +4,17 @@
  * manifest provides the config key `atlas`, so no rafa line warns
  * `unknown key "atlas"` and `readAtlasLayers`, which Atlas's build stamps
  * the import flow card's columns from, still reads the file's layers.
+ * Those layers hold every module the build's scan finds in this checkout
+ * with a tracked file in it, so the card draws none of them `unassigned`;
+ * a folder a checkout holds only untracked files in is not read.
  *
  * The scratch project holds a copy of the file and a link to `addons/`,
  * so no `.rafa/config.yaml` of a checkout changes the answer. The control
  * is a local layer that empties `modules` and `allowList`: the same line
  * then warns, so the reading without a warning could have failed.
  */
+import type { AtlasLayer } from '../../addons/atlas/rafa-atlas/src/layers.js';
+
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -21,7 +26,10 @@ import { loadConfig, setModuleConfigKeys } from '@open-tomato/rafa/core/config/l
 import { loadInvocationModules } from '@open-tomato/rafa/modules/load';
 import { scratchHomeEnv } from '@open-tomato/rafa/tests/scratch-home-env';
 
-import { readAtlasLayers } from '../../addons/atlas/rafa-atlas/src/layers.js';
+import { discoverModules } from '../../addons/atlas/rafa-atlas/src/ingest/attribute.js';
+import { readModuleTree } from '../../addons/atlas/rafa-atlas/src/ingest/modules.js';
+import { layerOf, readAtlasLayers } from '../../addons/atlas/rafa-atlas/src/layers.js';
+import rafaConfig from '../../rafa.config.js';
 
 import { expectExit } from './cli-capture.js';
 
@@ -79,6 +87,21 @@ function saidIn(place: Place, words: readonly string[]): string {
   return `${captured.stdout}\n${captured.stderr}`;
 }
 
+/** The checkout's modules, as the build's scan finds them, that hold a file git tracks. */
+function trackedModules(): readonly string[] {
+  const run = Bun.spawnSync(['git', 'ls-files', '-z'], { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' });
+  expectExit({ exitCode: run.exitCode, stdout: '', stderr: run.stderr.toString() }, 0);
+  const folders = new Set(run.stdout.toString().split('\0')
+    .map((file) => file.split('/').slice(0, 2)
+      .join('/')));
+  return discoverModules(ROOT).filter((path) => folders.has(path));
+}
+
+/** The modules of `paths` that no layer of `layers` lists, by package or by folder. */
+function unassigned(layers: readonly AtlasLayer[], paths: readonly string[]): readonly string[] {
+  return paths.filter((path) => layerOf(layers, path, readModuleTree(ROOT, path, paths).package) === null);
+}
+
 describe('the atlas key of this repository\'s rafa.config.ts', () => {
   it('is unwarned on a rafa line, with the Atlas module mounted', () => {
     const said = saidIn(plantProject(), ['module', 'list']);
@@ -111,5 +134,17 @@ describe('the atlas key of this repository\'s rafa.config.ts', () => {
     } finally {
       setModuleConfigKeys(held);
     }
+  }, CASE_TIMEOUT_MS);
+
+  it('places every tracked module of this checkout in a layer, and names the two of a dropped layer', () => {
+    const atlas = rafaConfig.flatMap((block) => block.atlas ?? []);
+    const layers = readAtlasLayers(atlas[0]);
+    const modules = trackedModules();
+
+    expect(atlas).toHaveLength(1);
+    expect(modules).toContain('packages/rafa-hub-port');
+    expect(modules).toContain('packages/rafa-hub-postgres');
+    expect(unassigned(layers, modules)).toEqual([]);
+    expect(unassigned(layers.filter(({ name }) => name !== 'config'), modules)).toEqual(['src/config', 'src/schema']);
   }, CASE_TIMEOUT_MS);
 });
