@@ -38,6 +38,7 @@ step left for you. Read them there; do not run the checks again.
 | CI | the `CI:` line of the item's closing output (`rafa ci status --branch=stretch/<n>` gives the same verdict) | the run failed (use `gh run view <id> --log-failed` to see why), or is still running |
 | Review notes | the `Review notes:` line of the item's closing output | a `Design note for review` or `Out of lane` bullet in the plan's close-out notes that the merge did not settle |
 | Lane | the `Outside the lane:` line of the item's closing output (`Lane: not read` when the spec cannot be read) | a changed file of the merged pull request that the spec's `## Lane` does not name |
+| Base | the `Base:` line of the item's closing output | the default branch has moved past the stretch's start and `stretch/<n>` is behind it: a clean merge to bring in, or a conflict to resolve by hand (see the base line below) |
 
 A CI failure already red in the local runs is inherited and noted in the pit-stop entry.
 A new failure is filed as one bug after a search for an existing one. A run still in progress
@@ -67,6 +68,10 @@ The readings in the closing output decide nothing; you do. The shapes:
   bug's reproduce text, indented four spaces: copy it as written, do not look
   the issue up. `Recheck: no bug filed since.` is a reading too.
   `Recheck: not read (<reason>).` is the reading that failed.
+- `Base: <default> at <sha>, <k> commits since the stretch started; merges clean.`,
+  the same line ending `conflicts in <file>, <file>.` (or
+  `conflicts, in no file git names.`), or `Base: not read, <reason>`. The
+  section below the table says what each ending asks of you.
 
 A line that says `not read` is the only time you type a command by hand:
 `rafa effort dashboard` for an `Effort: not read` line, and
@@ -84,6 +89,30 @@ rafa pr triage <pr> --resolve
 A run that ended with no pull request is a known defect of the loop: say
 so in the pit-stop entry, and open the pull request from the run's branch
 only after reading the run's last `rafa·` lines.
+
+## The base line
+
+The `Base:` line says whether the default branch has moved past the stretch's
+start and whether `stretch/<n>` still merges with it. Each of its three
+endings asks something different of you:
+
+- **`merges clean.`** Bring the default branch in now, before the next item
+  starts, while the merge is still clean. Run `rafa stretch base --merge
+  --dry-run` first, then `rafa stretch base --merge`, as two commands. Exit 0
+  is a pushed merge, or nothing to merge; write it in the entry. Exit 1 is a
+  refusal or a red gate, and `stretch/<n>` stays where it was: read what the
+  line printed and decide under Deciding.
+- **`conflicts in <file>, <file>.`**, or `conflicts, in no file git names.`
+  The line refuses the merge and names the files, and no rafa line resolves
+  it. Resolve it by hand on `stretch/<n>`: `git merge origin/<default>` there,
+  the files resolved, the gates run, then `git push origin stretch/<n>`.
+  Stretch 119's conflict in `packages/rafa/src/core/config/config-load.ts`
+  (#1761) is the case to read. Log the raw git with
+  `rafa-operators:rafa-stretch-gap-log`. A fix that would touch anything
+  outside `stretch/<n>` is a halt.
+- **`Base: not read, <reason>`.** Nothing is known about the merge, so none is
+  assumed. Read the reason. `rafa stretch base --merge --dry-run` reads the
+  default branch again, fetches included, and merges nothing.
 
 ## Deciding
 

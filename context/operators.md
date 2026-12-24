@@ -130,6 +130,21 @@ judged as `rafa bug recheck` judges it, with no comment posted. A collect
 that does not end 0 prints the `Effort:` line as not read. It decides
 nothing; the pit stop does.
 
+The two bounds of the checks wait are both measured from the wait's own
+start. The first, `stretch.checksWait` or `--checks-wait`, holds while no
+check has started: a check has started once one reads `IN_PROGRESS` or has
+ended. From then the wait runs on to `stretch.checksCeiling` while any check
+is still running. No flag overrides the ceiling, and it is never shorter than
+the first bound, so `--checks-wait=2h` is not cut short. A wait that reaches a
+bound is refused with exit code 1 and nothing merged, naming the bound and the
+key that set it: `no check of #<n> had started after 20 minutes, the bound
+stretch.checksWait sets.`, with the checks not started listed, or `the checks
+of <pr> had not ended after 90 minutes, the ceiling stretch.checksCeiling
+sets.`, with those still running listed, each with its state and how long it
+ran. Both end `Nothing was merged; once they pass, finish the item with rafa
+stretch item <issue> --resume.` A red check's refusal names `rafa pr triage
+<pr>`, and a pull request that reports no check names the merge to run by hand.
+
 After the `Recheck` lines the closing output prints two review readings.
 They decide nothing either, and no exit code changes because of them. Both
 are read from the main checkout's `plan.dir`, never from a loop worktree,
@@ -166,6 +181,30 @@ stretch started and whether `stretch/<n>`, as pushed, still merges with it:
 clean.`, or `conflicts in <file>, <file>.` in place of `merges clean.`. A
 fetch that fails, or a `stretch.json` that is not there, prints
 `Base: not read, <reason>`. It merges nothing.
+
+`rafa stretch base --merge [--dry-run]` (#1770, `src/commands/stretch/base.ts`)
+is the step for a `merges clean` ending. It runs in the main checkout, on the
+`stretch/<n>` branch `pr.base` names, and prints the `Base:` reading first.
+Then it runs `git merge --no-edit origin/<default>`, the gates (`bun test
+--changed=<sha before the merge>`, `bunx tsc --noEmit`, and `bunx eslint` over
+the TypeScript files the merge changed), and `git push origin stretch/<n>`. A
+red gate, or a push origin refuses, puts `stretch/<n>` back at the commit it was
+at, with nothing pushed. It refuses with exit code 1 and nothing merged: a run
+outside the main checkout, a dirty checkout (untracked files included), a
+checked-out branch other than `stretch/<n>`, a local branch that lacks commits
+`origin` holds (as after a pull request merged on GitHub), and a conflict,
+naming the files. `--dry-run` makes every check and prints the steps without
+running them. A `stretch/<n>` that already holds the default branch ends there
+with exit code 0. Exit code 2 is a step that could not run, a refused push
+included.
+
+The line never merges a conflict. The stretch resolves it by hand on
+`stretch/<n>`: `git merge origin/<default>` there, the files resolved, the
+gates run, then `git push origin stretch/<n>`. Stretch 119's conflict in
+`packages/rafa/src/core/config/config-load.ts` (#1761) is the case to cite: the
+merge that repaired it was raw git. No rafa line runs that merge, so the
+operator logs it as a gap with `rafa-operators:rafa-stretch-gap-log`. What each
+ending asks of the engineer is in the pit-stop skill.
 
 Under `--output=json` the closing output also emits one
 `stretch-item-closed` event once the readings are printed; the text output
