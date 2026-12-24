@@ -1,6 +1,6 @@
 # Cut table
 
-Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 35, since the survey JSON lists 9 files in `src/commands/stretch/` and 19 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2272 files, 102 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2276, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
+Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 35, since the survey JSON lists 9 files in `src/commands/stretch/` and 19 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2275 files, 105 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2279, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
 
 The counts rank options. They do not certify a cut: `tsc --build` with project references is that gate (#807).
 
@@ -21,7 +21,7 @@ An upward edge leaves a package for one further down this table. A file left to 
 | 9 | `rafa-effort` | 58 | 36 | 22 | 0 | 0 | 0 | 0 |
 | 10 | `rafa-hub` | 70 | 11 | 50 | 9 | 0 | 0 | 0 |
 | 11 | `rafa-sync-service` | 13 | 4 | 7 | 2 | 0 | 0 | 0 |
-| 12 | `@open-tomato/rafa` | 815 | 178 | 615 | 22 | 0 | 0 | 0 |
+| 12 | `@open-tomato/rafa` | 817 | 179 | 616 | 22 | 0 | 0 | 0 |
 
 ## What each package holds by rule
 
@@ -94,7 +94,7 @@ No rule holds these 764 files. By folder, with the upward edges that end on its 
 | `src/adapters/planner/` | 2 | 1 | 0 |
 | `src/bugs/` | 4 | 2 | 0 |
 | `src/cleanup/` | 6 | 2 | 0 |
-| `src/commands/` | 90 | 39 | 0 |
+| `src/commands/` | 92 | 40 | 0 |
 | `src/commands/agent/` | 7 | 4 | 0 |
 | `src/commands/bug/` | 9 | 4 | 0 |
 | `src/commands/ci/` | 2 | 1 | 0 |

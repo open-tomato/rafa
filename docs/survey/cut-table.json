@@ -514,6 +514,16 @@
     },
     {
       "kind": "test",
+      "path": "src/commands/doctor-workspace.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/commands/doctor-workspace.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/commands/doctor.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6092,8 +6102,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 178,
-        "test": 615,
+        "source": 179,
+        "test": 616,
         "testSupport": 22
       },
       "files": [
@@ -6229,6 +6239,8 @@
         "src/commands/doctor-tab-config.test.ts",
         "src/commands/doctor-tiers.test.ts",
         "src/commands/doctor-tiers.ts",
+        "src/commands/doctor-workspace.test.ts",
+        "src/commands/doctor-workspace.ts",
         "src/commands/doctor.test.ts",
         "src/commands/doctor.ts",
         "src/commands/effort/collect.ts",
