@@ -240,10 +240,16 @@ function manifestGlob(glob: string): Bun.Glob {
   return new Bun.Glob(`${workspaceDir(glob)}${MANIFEST_SUFFIX}`);
 }
 
-/** A workspace glob with its leading `./` and trailing `/` dropped: the folder glob both matchers build on. */
+/**
+ * A workspace glob with its leading `./` and trailing `/` dropped: the folder glob both matchers build on.
+ * The trailing slashes are trimmed by one walk back from the string's end, so the cost stays linear in
+ * the glob's length; a glob of only slashes reads as empty.
+ */
 function workspaceDir(glob: string): string {
-  return glob.trim().replace(/^(?:\.\/)+/, '')
-    .replace(/\/+$/, '');
+  const dir = glob.trim().replace(/^(?:\.\/)+/, '');
+  let end = dir.length;
+  while (end > 0 && dir[end - 1] === '/') end -= 1;
+  return dir.slice(0, end);
 }
 
 /** True for a `package.json` path below the root; the root's own manifest is never a member. */
