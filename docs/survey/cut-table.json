@@ -5498,8 +5498,8 @@
         }
       ],
       "fileCounts": {
-        "source": 108,
-        "test": 126,
+        "source": 110,
+        "test": 127,
         "testSupport": 0
       },
       "files": [
@@ -5557,6 +5557,9 @@
         "packages/rafa-run/src/next/state-no-checks.test.ts",
         "packages/rafa-run/src/next/state.test.ts",
         "packages/rafa-run/src/next/state.ts",
+        "packages/rafa-run/src/output/messages.en.ts",
+        "packages/rafa-run/src/output/messages.test.ts",
+        "packages/rafa-run/src/output/messages.ts",
         "packages/rafa-run/src/plan/list.ts",
         "packages/rafa-run/src/plan/store-rules.test.ts",
         "packages/rafa-run/src/plan/store-rules.ts",
@@ -5739,7 +5742,7 @@
         "src/suite/run-recheck-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-run/": 165,
+        "packages/rafa-run/": 168,
         "src/commands/claim/": 2,
         "src/start/": 29,
         "src/suite/": 2
@@ -6167,7 +6170,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 627,
+        "test": 628,
         "testSupport": 22
       },
       "files": [
@@ -6940,6 +6943,7 @@
         "src/tests/run-coupled/start/continue-exits.test.ts",
         "src/tests/run-coupled/start/convention-body.test.ts",
         "src/tests/run-coupled/start/loop-events.test.ts",
+        "src/tests/run-coupled/start/pause-output.test.ts",
         "src/tests/run-coupled/start/preflight-sync.test.ts",
         "src/tests/run-coupled/start/preflight.test.ts",
         "src/tests/run-coupled/start/release-body.test.ts",

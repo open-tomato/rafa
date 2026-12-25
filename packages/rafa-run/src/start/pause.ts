@@ -13,11 +13,12 @@
  * ## While it holds
  *
  * On reading `paused` it writes `task: null` to the record, since no task
- * runs while it holds, and says so in one `info` line. It then reads the
- * record again every {@link PAUSE_POLL_MS} milliseconds, and ends:
+ * runs while it holds, and says it is paused (`loop.paused`). It then
+ * reads the record again every {@link PAUSE_POLL_MS} milliseconds, and
+ * ends:
  *
  *   - **`resumed`** once the record stores any state but `paused`, as
- *     `rafa loop resume` writes `running`, saying so in one `info` line;
+ *     `rafa loop resume` writes `running`, saying so (`loop.resumed`);
  *   - **`interrupted`** once `isInterrupted` answers true, before or after
  *     a wait. The loop's SIGINT handler makes it answer true, so
  *     `rafa loop stop` ends a held run within one wait, and the run's end
@@ -37,13 +38,21 @@
  * `task: null` that cannot be written is warned about the same way, and
  * the hold goes on.
  *
- * Every line goes through the active output (`core/output/active.ts`).
+ * ## What it prints
+ *
+ * Everything goes through the active output (`core/output/active.ts`).
+ * The hold and its end are typed messages, whose words are in
+ * `output/messages.en.ts`: text draws them, json writes each as a `log`
+ * record at `info`, and the events output leaves them out. The two
+ * problems with the record are `warn` lines.
  */
 import type { SessionState } from '@open-tomato/rafa/core/loop';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { readSession, updateSession } from '@open-tomato/rafa/core/loop';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
+
+import { loopPaused, loopResumed } from '../output/messages.js';
 
 /** How long a held loop waits between two reads of its record. */
 export const PAUSE_POLL_MS = 1_000;
@@ -106,7 +115,7 @@ export async function holdWhilePaused(options: PauseHoldOptions): Promise<PauseH
   if (first !== 'paused') return 'not-paused';
 
   clearTask(repoRoot, sessionId);
-  activeOutput().info(`\n⏸️  Session ${sessionId} is paused before its next task: \`rafa loop resume\` goes on, and \`rafa loop stop\` ends the run.`);
+  sayTo(activeOutput(), loopPaused({ session: sessionId }));
   while (true) {
     if (isInterrupted()) return 'interrupted';
     await sleep(pollMs);
@@ -114,7 +123,7 @@ export async function holdWhilePaused(options: PauseHoldOptions): Promise<PauseH
     const state = storedState(repoRoot, sessionId);
     if (state === null) return 'unreadable';
     if (state !== 'paused') {
-      activeOutput().info(`▶️  Session ${sessionId} resumed.`);
+      sayTo(activeOutput(), loopResumed({ session: sessionId }));
       return 'resumed';
     }
   }
