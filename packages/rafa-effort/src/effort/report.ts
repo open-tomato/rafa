@@ -12,9 +12,9 @@
  * ## Which store it reads
  *
  * The one `rafa effort collect` writes. Both resolve it the same way,
- * `loadConfig` over the repo root and the home, then `selectEffortStore`
- * over the resolved config, so under the `sqlite` default a report reads
- * `effort.sqlite` and under `store: ndjson` the sessions file. A report
+ * `loadConfig` over the checkout, the repo root (the project's state root)
+ * and the home, then `selectEffortStore` under the repo root, so under
+ * the `sqlite` default a report reads `effort.sqlite` and under `store: ndjson` the sessions file. A report
  * reading one backend's file directly reads nothing right after a
  * successful collect into the other, and says nothing was collected.
  * {@link ReportOptions.store} is the seam for a caller that already
@@ -321,8 +321,10 @@ export interface EffortReport {
 
 /** Where a report reads from and what it narrows to. */
 export interface ReportOptions {
-  /** The project root, with no default. Governs the config and the store. */
+  /** The project's state root, with no default. Governs the store and the YAML config layer. */
   repoRoot: string;
+  /** The checkout, whose module config file (`rafa.config.ts`) is read. `repoRoot` when left out. */
+  checkout?: string;
   /**
    * The home the user scope's config is read under. No default: the
    * command passes `homedir()`, so a caller cannot reach the real home by
@@ -331,8 +333,8 @@ export interface ReportOptions {
   home: string;
   /**
    * The store the session rows are read from. Defaults to the backend
-   * the config under the repo root and the home selects; a store passed
-   * here means neither file is read. See the module note.
+   * the config under the two roots and the home selects; a store passed
+   * here means no config file is read. See the module note.
    */
   store?: EffortStore;
   kinds?: readonly SessionKind[] | null;
@@ -627,7 +629,7 @@ async function resolveStore(
   if (store !== undefined) return store;
 
   const resolved = await loadConfig(roots);
-  return selectEffortStore(roots.root, resolved.config);
+  return selectEffortStore(roots.stateRoot ?? roots.root, resolved.config);
 }
 
 /**
@@ -641,12 +643,12 @@ async function resolveStore(
  * for each of those tables, and a count of zero, the same way.
  *
  * Throws a `ConfigError`, having read no row, when no store is passed
- * and a config file under the repo root or the home is one the loop
- * cannot run on.
+ * and a config file under the checkout, the repo root or the home is one
+ * the loop cannot run on.
  */
 export async function buildReport(options: ReportOptions): Promise<EffortReport> {
-  const { repoRoot } = options;
-  const store = await resolveStore(options.store, { root: repoRoot, home: options.home });
+  const { repoRoot, checkout = repoRoot, home } = options;
+  const store = await resolveStore(options.store, { root: checkout, stateRoot: repoRoot, home });
 
   return summariseSessions(
     asReportRows(store.read('sessions')),
@@ -673,10 +675,10 @@ function refuse(problems: readonly string[]): never {
  * `report-skills-format.ts`'s lines otherwise. A config the loop cannot
  * run on is refused as {@link report} refuses it.
  */
-async function writeSkillsReport(plans: readonly string[] | null, json: boolean, repoRoot: string): Promise<void> {
+async function writeSkillsReport(plans: readonly string[] | null, json: boolean, roots: Required<ConfigRoots>): Promise<void> {
   let built: SkillsReport;
   try {
-    built = await readSkillsReport({ repoRoot, home: homedir(), plans });
+    built = await readSkillsReport({ repoRoot: roots.root, stateRoot: roots.stateRoot, home: roots.home, plans });
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     refuse(error.problems);
@@ -694,8 +696,10 @@ async function writeSkillsReport(plans: readonly string[] | null, json: boolean,
 }
 
 /**
- * `rafa effort report` — the command entry, over `repoRoot`, the project
- * root the dispatcher resolved (`src/commands/wrap.ts`).
+ * `rafa effort report` — the command entry, over the two roots the
+ * dispatcher resolved (`src/commands/wrap.ts`): `repoRoot`, the project's
+ * state root, holds the store, and `checkout`, `repoRoot` when left out,
+ * holds the module config, the pull's modules and the project's skills.
  *
  * Writes through the active output (`core/output/active.ts`), in the
  * mode the dispatcher set beside it. In json mode the report is the
@@ -724,16 +728,17 @@ async function writeSkillsReport(plans: readonly string[] | null, json: boolean,
  * way a bad argument is and the way `rafa effort collect` refuses it.
  * Anything else thrown is a fault rather than a refusal, and is rethrown.
  */
-export default async function report(args: string[], repoRoot: string): Promise<void> {
+export default async function report(args: string[], repoRoot: string, checkout: string = repoRoot): Promise<void> {
   const parsed = parseReportArgs(args);
   if (parsed.errors.length > 0) refuse(parsed.errors);
-  await pullBeforeRead({ roots: { root: repoRoot, home: homedir() }, warn: (line) => activeOutput().warn(line) });
+  const roots = { root: checkout, stateRoot: repoRoot, home: homedir() };
+  await pullBeforeRead({ roots, warn: (line) => activeOutput().warn(line) });
   if (parsed.skills) {
-    await writeSkillsReport(parsed.plans, parsed.json, repoRoot);
+    await writeSkillsReport(parsed.plans, parsed.json, roots);
     return;
   }
   if (parsed.trend !== null) {
-    await writeTrendReport(parsed.trend, parsed.json, repoRoot);
+    await writeTrendReport(parsed.trend, parsed.json, repoRoot, checkout);
     return;
   }
 
@@ -741,7 +746,8 @@ export default async function report(args: string[], repoRoot: string): Promise<
   try {
     built = await buildReport({
       repoRoot,
-      home: homedir(),
+      checkout,
+      home: roots.home,
       kinds: parsed.kinds,
       entrypoints: parsed.entrypoints,
     });

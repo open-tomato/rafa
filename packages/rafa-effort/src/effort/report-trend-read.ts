@@ -32,8 +32,10 @@ import { summariseTrend } from './report-trend.js';
 
 /** Where the trend report reads from. */
 export interface TrendReadOptions {
-  /** The project root, with no default. Governs the config and the store. */
+  /** The project's state root, with no default. Governs the store and the YAML config layer. */
   repoRoot: string;
+  /** The checkout, whose module config file (`rafa.config.ts`) is read. `repoRoot` when left out. */
+  checkout?: string;
   /** The home the user scope's config is read under. No default. */
   home: string;
   options: TrendOptions;
@@ -47,13 +49,15 @@ export interface TrendInputs {
 }
 
 /**
- * The inputs of the trend report, read from the store under the repo root.
+ * The inputs of the trend report, read from the store under the repo root,
+ * the config that selects it read from `checkout`, `repoRoot` when left out,
+ * with the repo root named as the state root.
  *
  * Throws a `ConfigError`, having read no row, when a config file under
- * the repo root or the home is one the loop cannot run on.
+ * the checkout, the repo root or the home is one the loop cannot run on.
  */
-export async function readTrendInputs(repoRoot: string, home: string): Promise<TrendInputs> {
-  const { config } = await loadConfig({ root: repoRoot, home });
+export async function readTrendInputs(repoRoot: string, home: string, checkout: string = repoRoot): Promise<TrendInputs> {
+  const { config } = await loadConfig({ root: checkout, stateRoot: repoRoot, home });
   return {
     rows: selectEffortStore(repoRoot, config).read('sessions'),
     outcomes: new Map(readReportedSkills(repoRoot).map((report) => [report.sessionId, report.outcome])),
@@ -70,8 +74,8 @@ export function trendReportOf(inputs: TrendInputs, options: TrendOptions): Trend
  * The trend report over the store under the repo root. Throws as
  * {@link readTrendInputs} throws.
  */
-export async function readTrendReport({ repoRoot, home, options }: TrendReadOptions): Promise<TrendReport> {
-  return trendReportOf(await readTrendInputs(repoRoot, home), options);
+export async function readTrendReport({ repoRoot, checkout, home, options }: TrendReadOptions): Promise<TrendReport> {
+  return trendReportOf(await readTrendInputs(repoRoot, home, checkout), options);
 }
 
 /**
@@ -79,12 +83,17 @@ export async function readTrendReport({ repoRoot, home, options }: TrendReadOpti
  * mode, the JSON on one `info` line under `--json` in text mode, and
  * `report-trend-format.ts`'s lines otherwise. A config the loop cannot
  * run on is refused with exit code 1, one line per problem, as the
- * session report refuses it.
+ * session report refuses it. `checkout` is `repoRoot` when left out.
  */
-export async function writeTrendReport(options: TrendOptions, json: boolean, repoRoot: string): Promise<void> {
+export async function writeTrendReport(
+  options: TrendOptions,
+  json: boolean,
+  repoRoot: string,
+  checkout: string = repoRoot,
+): Promise<void> {
   let built: TrendReport;
   try {
-    built = await readTrendReport({ repoRoot, home: homedir(), options });
+    built = await readTrendReport({ repoRoot, checkout, home: homedir(), options });
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     throw new CommandExit(1, error.problems.map((problem) => `rafa effort report: ${problem}`).join('\n'));

@@ -325,7 +325,10 @@ of its own takes its state root from the main checkout (`<main>/.rafa`, the
 same relative folder there when it holds one of the config names), so `rafa
 effort` run in the worktree opens
 `<main>/.rafa/effort/effort.sqlite` and no `.rafa/effort/` appears in the
-worktree. A worktree with its own `.rafa/config.yaml` (an island, as `rafa
+worktree. `effort collect` and `effort report` read the worktree's own
+`rafa.config.ts` over that store, so a key the branch sets there counts,
+while `effort collect` still walks the main checkout's HEAD for commits. A
+worktree with its own `.rafa/config.yaml` (an island, as `rafa
 init` writes in it) keeps a store of its own under its `.rafa/effort/`. Island
 data merges back into the main store with `rafa effort import <file>`, taking
 that island's `effort.sqlite` as the exchange file above.
@@ -1672,14 +1675,17 @@ matches no plan called `rafa-21-changelog-and-release`. Write queue-id cases
 with `q`-prefixed stubs, and expect a `rafa-<n>` branch stub to fall through to
 `match: none`.
 
-**`effort collect` attributes by the plan stubs in `plan.dir`**, under
-the repo root and `.rafa/plans` unless a config names another, when its
-caller passes no `plansDir`.
+**`effort collect` attributes by the plan stubs in `plan.dir`**,
+`.rafa/plans` unless a config names another, when its caller passes no
+`plansDir`. A value under `.rafa/` is placed under the state root and any
+other relative one under the checkout (`projectPath`).
 
 ### Tests over the store
 
 **`collectEffort` writes the store under its `repoRoot`, and reads the
-config there unless it is handed both `store` and `plansDir`.** A case
+config there unless it is handed both `store` and `plansDir`.** Its
+optional `checkout`, `repoRoot` when left out, moves the module config and a
+`plan.dir` outside `.rafa/`, never the store. A case
 pointing `repoRoot` at the live sibling appends to the sibling's own
 `.rafa/effort/` unless it also passes a `store` opened under a temp root
 and `skills: null`, or uses a temp `repoRoot` with `plansDir` and

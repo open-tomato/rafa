@@ -17,7 +17,10 @@
  *
  * Both act on the project's state root (`ProjectFound.stateRoot`,
  * through `onStateRoot` in `../wrap.ts`), the main checkout's folder in a
- * linked worktree deferring its state, so the rows land in that store.
+ * linked worktree deferring its state, so the rows land in that store and
+ * the pairs in that library. Both are handed the checkout beside it and
+ * read the config from there, so a key the branch's `rafa.config.ts` sets
+ * counts for the two alike.
  */
 import type { RafaCommand } from '@open-tomato/rafa/core/command';
 
@@ -37,10 +40,14 @@ export function bugFixPassLine(pushed: number): string {
     : 'pairs'} pushed`;
 }
 
-/** `collect`, then the bug-fix pass over `root`, then the line naming what it pushed; see the module note. */
-export async function collectThenPass(args: string[], root: string): Promise<void> {
-  await collect(args, root);
-  const { pushed } = await runBugFixPass({ root, home: homedir() });
+/**
+ * `collect`, then the bug-fix pass, then the line naming what it pushed;
+ * see the module note. The store and the library are `stateRoot`'s, and
+ * the config is read from `checkout`, `stateRoot` when left out.
+ */
+export async function collectThenPass(args: string[], stateRoot: string, checkout: string = stateRoot): Promise<void> {
+  await collect(args, stateRoot, checkout);
+  const { pushed } = await runBugFixPass({ root: checkout, stateRoot, home: homedir() });
   activeOutput().info(bugFixPassLine(pushed));
 }
 

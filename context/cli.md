@@ -922,9 +922,10 @@ New; it replaces no earlier text. What a row or an action added to
   without the global `--output` flag, then the two roots of the project
   the dispatcher resolved, `root` and `stateRoot` (`ProjectFound`), and
   nothing else, so it keeps its own parser and acts on them where it took
-  the git root before: `loop start` reads both, `plan create` reads
-  `root`, and `effort collect` and `effort report` act on `stateRoot`
-  alone (`onStateRoot`). Each word `parseArgs` reads as `--output` ahead of a `--`
+  the git root before: `loop start` and `plan create` read both, and
+  `effort collect` and `effort report` act on `stateRoot`, handed first
+  (`onStateRoot`), and read the module config and its modules from `root`,
+  handed after it. Each word `parseArgs` reads as `--output` ahead of a `--`
   is dropped, a value typed as the next word included, so
   `rafa effort report --output=json` never reaches a parser refusing the
   words it does not read. A declared `default` or flag alias fills the
