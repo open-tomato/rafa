@@ -27,6 +27,17 @@
  * named `event` as nothing, and each other kind on a line of its own. The stream's `write` is a
  * property, as `stream.ts` says, and the output answered is frozen.
  *
+ * ## A typed message
+ *
+ * `say`, which the source has no equal of, writes the lines `messageLines`
+ * of `say.ts` answers: the ones the message's `text` draws, or its summary
+ * as one line. Each is written as `plainLine` reads it, with no prefix, so
+ * a mark, a tone and a link print as their words alone. A message marked
+ * `event` is written as any other is, although the same facts handed to
+ * `emit` as a named event are not. A message marked `detail` is written at
+ * verbosity 1 and above. `live` and `settled` change nothing here: every
+ * message is written, one after the other.
+ *
  * ## One stream
  *
  * Every line goes to the one stream the adapter is made with, `warn` and
@@ -38,13 +49,20 @@
  */
 import type { OutputStream } from './stream.js';
 import type { CliEvent, CliEventLog, CliEventResult, Output } from '../../ports/index.js';
+import type { Message } from '../../ports/message.js';
+
+import { plainLine } from './line.js';
+import { messageLines } from './say.js';
 
 /** The verbosity at and above which `debug` lines are written. */
 const DEBUG_VERBOSITY = 2;
 
+/** The verbosity at and above which a message marked `detail` is written. */
+const DETAIL_VERBOSITY = 1;
+
 /** What {@link createTextOutput} makes an adapter with. */
 export interface CreateTextOutputOptions {
-  /** How much is written: `debug` lines from 2, every other line at any verbosity. */
+  /** How much is written: a `detail` message from 1, `debug` lines from 2, every other line at any verbosity. */
   verbosity: number;
   /** Where every line is written. */
   stream: OutputStream;
@@ -150,5 +168,10 @@ export function createTextOutput({ verbosity, stream }: CreateTextOutputOptions)
     }
   };
 
-  return Object.freeze({ info, warn, error, debug, emit, result });
+  const say = (message: Message): void => {
+    if (message.detail === true && verbosity < DETAIL_VERBOSITY) return;
+    for (const drawn of messageLines(message)) writeLine(plainLine(drawn));
+  };
+
+  return Object.freeze({ info, warn, error, debug, emit, result, say });
 }

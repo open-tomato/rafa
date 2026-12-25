@@ -75,7 +75,10 @@
  * ending it with an exit code over a line it was going to print would
  * report a failure that did not happen. The same reasoning silences
  * the composition's config warnings — the command that is ending read
- * the same config and has warned already.
+ * the same config and has warned already. {@link silenced} is the output
+ * the composition is handed for that, and it drops a typed message as it
+ * drops a line, one marked `event` included. No seam hands that output
+ * back, so it is exported for its test alone.
  *
  * It is swallowed in two places, and both are needed:
  * {@link readWithin} answers null for a reading that rejected, since
@@ -188,7 +191,7 @@ function afterDelay(ms: number): Promise<void> {
 }
 
 /** An output writing nothing, which the composition is handed; see the module note. */
-function silenced(): Output {
+export function silenced(): Output {
   return Object.freeze({
     info: () => undefined,
     warn: () => undefined,
@@ -196,6 +199,7 @@ function silenced(): Output {
     debug: () => undefined,
     emit: () => undefined,
     result: () => undefined,
+    say: () => undefined,
   });
 }
 

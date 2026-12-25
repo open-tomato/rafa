@@ -63,7 +63,7 @@
 import type { CapturedRun, PlantedProject } from '../../../cli-capture.js';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { EndingSeams, RafaServices } from '@open-tomato/rafa/core/services';
-import type { CliEvent } from '@open-tomato/rafa/ports';
+import type { CliEvent, Message } from '@open-tomato/rafa/ports';
 import type { PrWaitReading, PrWaitSeams } from '@open-tomato/rafa-pr/commands/pr/wait';
 import type {
   CheckRow,
@@ -918,6 +918,35 @@ describe('the ending service', () => {
     expect([loop.run.exitCode, merge.run.exitCode]).toEqual([0, 0]);
     expect([loopCalls.length, mergeCalls.length]).toEqual([1, 2]);
     expect([loop.run.stdout.includes(STUB_LINE), merge.run.stdout.includes(STUB_LINE)]).toEqual([false, true]);
+  });
+
+  /** A typed message, as an ending could say one while it reads the step. */
+  const SAID: Message = { name: 'ending.read', data: { number: 41 }, summary: 'a typed message' };
+
+  /** {@link SAID} as a milestone. */
+  const SAID_EVENT: Message = { ...SAID, event: true };
+
+  it.each([
+    ['a plain message', SAID],
+    ['a message marked event', SAID_EVENT],
+  ])('hands the reading an output with a say of its own, which writes nothing for %s', async (_name, message) => {
+    const says: boolean[] = [];
+    const stub: RafaServices['endWithNextStep'] = (context) => {
+      says.push(context.output.say !== undefined);
+      context.output.say?.(message);
+      return Promise.resolve({ hint: { kind: 'command', state: LOOP_START }, asked: false, ran: false });
+    };
+    replaced = registerServices({ ...activeServices(), endWithNextStep: stub });
+
+    const { run } = await waited('green', {});
+
+    expect(says).toEqual([true]);
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(run.stdout).toBe([
+      'Waiting for the checks of #41, up to 20 min.',
+      '   [0s] green — 1 check(s)',
+      `${renderWait(reading({ rows: [row()], elapsedMs: 0, polls: 1 }))}\n`,
+    ].join('\n'));
   });
 
   it('never calls the registered ending on a red wait, which a green one calls', async () => {

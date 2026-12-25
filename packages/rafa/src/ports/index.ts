@@ -573,7 +573,10 @@ export interface CliEventLog {
   type: 'log';
   level: 'debug' | 'info' | 'warn' | 'error';
   message: string;
-  /** What a logger knew beyond the message: module, action, code, hint and the like. */
+  /**
+   * What the writer knew beyond the message: a logger's module, action, code, hint and the like,
+   * or the `name` and `data` of a typed message.
+   */
   fields?: Readonly<Record<string, unknown>>;
   ts: string;
 }

@@ -3256,8 +3256,9 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
   `--output=events` or `RAFA_OUTPUT=events` as text
   (`assembleContext`'s `eventsAllowed`). Its adapter
   (`packages/rafa/src/adapters/output/events.ts`) prints one `rafa· ` line per
-  named `event` and one per error, and nothing else; a session's stdout goes
-  to `info` there, so it never reaches the screen. The loop's events are
+  named `event`, one per typed message marked `event` and one per error, and
+  nothing else; a session's stdout goes to `info` there, so it never reaches
+  the screen. The loop's events are
   `packages/rafa-run/src/start/loop-events.ts`'s, and `context/operators.md`
   lists their line shapes.
 - **The context's output** passes lines and `step`, `log` and named

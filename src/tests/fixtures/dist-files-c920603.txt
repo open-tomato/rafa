@@ -94,6 +94,8 @@ core/loop/session-record-parse.d.ts
 core/loop/sessions.d.ts
 core/loop/suite-failure.d.ts
 core/output/active.d.ts
+core/output/line.d.ts
+core/output/say.d.ts
 core/output/stream.d.ts
 core/output/text.d.ts
 core/plan/block-reader.d.ts

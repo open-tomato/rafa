@@ -35,10 +35,10 @@
  * this barrel imports a file outside `packages/rafa/src/core/` by value: `active.ts`
  * imports `text.ts` beside it, for the default output it makes at load,
  * `say.ts` imports `line.ts` beside it, for the line a summary is drawn
- * as, and `line.ts`, `text.ts`, `stream.ts` and `translate.ts` import no
- * file of rafa by value, only port types and `OutputStream` with
- * `import type`, which is erased before anything loads. So nothing behind
- * it reaches this barrel back.
+ * as, `text.ts` imports both, for the lines of a message, and `line.ts`,
+ * `stream.ts` and `translate.ts` import no file of rafa by value, only
+ * port types and `OutputStream` with `import type`, which is erased before
+ * anything loads. So nothing behind it reaches this barrel back.
  *
  * ## What it exports
  *

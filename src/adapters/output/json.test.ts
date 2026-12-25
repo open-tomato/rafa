@@ -26,7 +26,7 @@
  * left unfrozen the frozen case alone.
  */
 import type { OutputStream } from '@open-tomato/rafa/core/output';
-import type { CliEvent, Output } from '@open-tomato/rafa/ports';
+import type { CliEvent, Message, Output } from '@open-tomato/rafa/ports';
 
 import { describe, expect, it } from 'bun:test';
 
@@ -172,6 +172,51 @@ describe('createJsonOutput', () => {
     expect(() => {
       loose.result = () => {};
     }).toThrow(TypeError);
+  });
+});
+
+describe('say', () => {
+  /** A message as a module says one, with no template. */
+  const PAUSED: Message = {
+    name: 'loop.paused',
+    data: { session: 's1', tasks: [1, 2] },
+    summary: '\nSession s1 is paused.',
+  };
+
+  /** The line {@link PAUSED} is written as. */
+  const PAUSED_LINE = '{"type":"log","level":"info","message":"\\nSession s1 is paused.",'
+    + `"fields":{"name":"loop.paused","data":{"session":"s1","tasks":[1,2]}},"ts":"${TS}"}\n`;
+
+  /** The line {@link PAUSED} marked `event` is written as. */
+  const PAUSED_EVENT_LINE = '{"type":"event","name":"loop.paused","summary":"\\nSession s1 is paused.",'
+    + `"data":{"session":"s1","tasks":[1,2]},"ts":"${TS}"}\n`;
+
+  it('writes a plain message as an info log event, its name and data under fields', () => {
+    const { output, chunks } = jsonOutput();
+
+    output.say?.(PAUSED);
+
+    expect(chunks.join('')).toBe(PAUSED_LINE);
+  });
+
+  it('writes a message marked event as a named event', () => {
+    const { output, chunks } = jsonOutput();
+
+    output.say?.({ ...PAUSED, event: true });
+
+    expect(chunks.join('')).toBe(PAUSED_EVENT_LINE);
+  });
+
+  it('never calls the text of a message, marked event or not', () => {
+    const { output, chunks } = jsonOutput();
+    const text = (): never => {
+      throw new Error('the json output called text');
+    };
+
+    output.say?.({ ...PAUSED, text });
+    output.say?.({ ...PAUSED, text, event: true });
+
+    expect(chunks.join('')).toBe(`${PAUSED_LINE}${PAUSED_EVENT_LINE}`);
   });
 });
 
