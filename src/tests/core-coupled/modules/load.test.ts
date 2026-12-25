@@ -11,12 +11,16 @@
  *
  * Each refusal sits beside its control: the module it breaks, loaded
  * with that one thing put back.
+ *
+ * The linked worktree cases run the real git over a scratch repository
+ * under the same directory, its global and system config switched off.
  */
 import type { ModuleSource } from '@open-tomato/rafa/core/config';
 import type { ModuleSettings } from '@open-tomato/rafa/modules/load';
 
 import '../../../config-registry.js';
 
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -26,6 +30,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { CORE_ADAPTER_REGISTRY, PORT_VERSIONS } from '@open-tomato/rafa/core/adapters';
 import { parseConfigText, resolveConfig } from '@open-tomato/rafa/core/config';
 import { disabledFeatures, importModuleEntry, loadInvocationModules, loadModules, moduleSettings } from '@open-tomato/rafa/modules/load';
+import { gitIdentityEnv } from '@open-tomato/rafa/tests/git-identity';
 
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-module-load-')));
 
@@ -537,5 +542,104 @@ describe('loadInvocationModules', () => {
     expect(refused).toEqual(none);
     expect(relativeCwd).toEqual(none);
     expect(loaded.commands).toEqual([{ name: 'demo', entry: join(dir, 'commands.ts') }]);
+  });
+});
+
+describe('loadInvocationModules in a linked worktree', () => {
+  /** Runs git in `cwd` under no config but its own, throwing with what it said when it fails. */
+  function git(cwd: string, ...args: readonly string[]): void {
+    const inherited = Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'));
+    const env = {
+      ...Object.fromEntries(inherited),
+      HOME: tempBase,
+      XDG_CONFIG_HOME: tempBase,
+      GIT_CONFIG_NOSYSTEM: '1',
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      ...gitIdentityEnv(),
+    };
+    const run = spawnSync('git', [...args], { cwd, encoding: 'utf8', env });
+    if (run.error !== undefined) throw run.error;
+    if (run.status !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr}`);
+  }
+
+  /** Writes `text` at `name` under `dir`, creating its folder. */
+  function plantFile(dir: string, name: string, text: string): void {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  }
+
+  /** The keys naming the module at `./tools/<name>`, a relative path, so the root it resolves against picks the copy. */
+  function namingModule(name: string): Record<string, unknown> {
+    return { modules: [{ path: `./tools/${name}` }], allowList: [name] };
+  }
+
+  /** The command entry of the module `name` as the checkout `dir` holds it. */
+  function entryIn(dir: string, name: string): { name: string; entry: string } {
+    return { name, entry: join(dir, 'tools', name, 'commands.ts') };
+  }
+
+  /**
+   * A main checkout committing the modules `one` and `two` under `tools/`
+   * and an empty `rafa.config.ts`, its untracked `.rafa/config.yaml`
+   * holding `mainKeys`, and a linked worktree beside it with no `.rafa/`,
+   * its `rafa.config.ts` holding `branchKeys`.
+   */
+  function plantRepository(mainKeys: object, branchKeys: object = {}): { main: string; beside: string; home: string } {
+    const base = mkdtempSync(join(tempBase, 'repository-'));
+    const [main, beside, home] = [join(base, 'main'), join(base, 'beside'), join(base, 'home')];
+    mkdirSync(main);
+    mkdirSync(home);
+    for (const name of ['one', 'two']) {
+      plantFile(main, `tools/${name}/package.json`, JSON.stringify({ name, rafa: manifest() }));
+      plantFile(main, `tools/${name}/tracker.ts`, ADAPTER_SOURCE);
+      plantFile(main, `tools/${name}/commands.ts`, 'export default [];\n');
+    }
+    plantFile(main, 'rafa.config.ts', 'export default {};\n');
+    git(main, 'init', '-q');
+    git(main, 'add', '.');
+    git(main, 'commit', '-q', '-m', 'init');
+    git(main, 'worktree', 'add', '-q', '-b', 'beside', beside);
+    plantFile(main, '.rafa/config.yaml', JSON.stringify(mainKeys));
+    plantFile(beside, 'rafa.config.ts', `export default ${JSON.stringify(branchKeys)};\n`);
+    return { main, beside, home };
+  }
+
+  /** What an invocation run in `cwd` loads. */
+  function loadFrom(cwd: string, home: string) {
+    return loadInvocationModules({ cwd, home }, { manifest: MANIFEST_SEAMS });
+  }
+
+  it('loads the worktree\'s copy of a module only the main checkout\'s .rafa/config.yaml names, with the features that file turns off', async () => {
+    const { main, beside, home } = plantRepository({ ...namingModule('one'), features: { pr: false } });
+
+    const fromWorktree = await loadFrom(beside, home);
+    const fromMain = await loadFrom(main, home);
+
+    expect(fromWorktree.warnings).toEqual([]);
+    expect(fromWorktree.commands).toEqual([entryIn(beside, 'one')]);
+    expect(fromWorktree.disabledFeatures).toEqual(['pr']);
+    expect(fromMain.commands).toEqual([entryIn(main, 'one')]);
+  });
+
+  it('loads a module only the branch\'s rafa.config.ts names, which the main checkout does not', async () => {
+    const { main, beside, home } = plantRepository({ version: 1 }, namingModule('two'));
+
+    const fromWorktree = await loadFrom(beside, home);
+    const fromMain = await loadFrom(main, home);
+
+    expect(fromWorktree.warnings).toEqual([]);
+    expect(fromWorktree.commands).toEqual([entryIn(beside, 'two')]);
+    expect(fromMain.commands).toEqual([]);
+  });
+
+  it('loads in an island what its own .rafa/config.yaml names, and nothing the main checkout\'s does', async () => {
+    const { beside, home } = plantRepository({ ...namingModule('one'), features: { pr: false } });
+    plantFile(beside, '.rafa/config.yaml', JSON.stringify(namingModule('two')));
+
+    const fromIsland = await loadFrom(beside, home);
+
+    expect(fromIsland.warnings).toEqual([]);
+    expect(fromIsland.commands).toEqual([entryIn(beside, 'two')]);
+    expect(fromIsland.disabledFeatures).toEqual([]);
   });
 });

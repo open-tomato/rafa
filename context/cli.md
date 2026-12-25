@@ -3071,7 +3071,8 @@ answers, described under "Loading modules".
 
 `src/rafa.ts` calls `loadInvocationModules` before it dispatches, with
 `process.cwd()` and the home. It resolves the project as the dispatcher
-does, reads its config with the unknown-key warnings dropped, since a
+does, reads its config, `rafa.config.ts` from the checkout and
+`.rafa/config.yaml` from the state root, with the unknown-key warnings dropped, since a
 command reading the config warns once, and hands `loadModules` the
 config's `modules:` and `allowList:`, with the bundled features whose
 `features.<name>` resolved `false`, which it answers back as
@@ -3087,7 +3088,8 @@ refused config list no module action and say nothing of why.
 - **A source's name** is its `package.json` `name` for `path`, the package
   for `npm`, and `owner/repo` for `github`; `allowList:` matches it. A
   relative `path` resolves against the project root, or the home when the
-  user scope's config gave `modules:`.
+  user scope's config gave `modules:`. In a linked worktree that is the
+  worktree, even for a source the main checkout's `.rafa/config.yaml` names.
 - **`npm` and `github` are refused** by name,
   `npm source "<name>" is refused: phase 1 loads path sources alone, ...`.
 - **Every `path` source is validated**, enabled or not, with
