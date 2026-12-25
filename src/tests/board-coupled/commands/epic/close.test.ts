@@ -165,7 +165,7 @@ const LISTING: readonly object[] = [
 /** The board, parsed as the command reads it. */
 const ISSUES = parseBoardListing(JSON.stringify(LISTING), 'gh issue list');
 
-/** The commit `origin/main` resolves to. */
+/** The commit the base branch resolves to. */
 const COMMIT = 'abc1234def';
 
 /** A planned answer: `check` or `uncheckable` per criterion number. */
@@ -502,6 +502,17 @@ describe('rafa epic close, dispatched', () => {
     expect(outcome.trackerCalls).toEqual([]);
   });
 
+  it('checks against the project\'s pr.base and names that branch in the close comment', async () => {
+    const outcome = await run(['40'], { project: plantCase(`${LOCAL_CONFIG}pr:\n  base: integration\n`) });
+
+    expect(outcome.exitCode).toBe(0);
+    expect(outcome.gitCalls.filter((call) => call[0] === 'rev-parse')).toEqual([
+      ['rev-parse', '--verify', 'origin/integration^{commit}'],
+    ]);
+    const [close] = closesOf(outcome.ghCalls);
+    expect(close?.at(-1)).toContain('2 acceptance criteria passed against integration.');
+  });
+
   it('files a failed check as one bug and refuses; a second run comments on that issue', async () => {
     const script: Script = {
       checks: { 'Run rafa epics': { exitCode: 0, stdout: verdictOutput('fail', 'it printed no issues') } },
@@ -578,6 +589,26 @@ describe('rafa epic close, dispatched', () => {
       ['unsettled', null, `Epic #46 acceptance criterion 1 fails against main: ${PAGE_CRITERION}`],
     ]);
     expect(closesOf(outcome.ghCalls)).toEqual([]);
+  });
+
+  it('names the project\'s pr.base in the bug and the stale-docs line of a failed check', async () => {
+    const script: Script = {
+      plan: planOutput({ 1: { check: 'Read the triage page' }, 2: { check: 'Compare the module with the page' } }),
+      checks: {
+        'Read the triage page': { exitCode: 0, stdout: verdictOutput('fail', 'it names three channels') },
+        'Compare the module with the page': { exitCode: 0, stdout: verdictOutput('fail', 'they disagree') },
+      },
+    };
+
+    const outcome = await run(['46'], { script, project: plantCase(`${LOCAL_CONFIG}pr:\n  base: integration\n`) });
+
+    expect(outcome.exitCode).toBe(EPIC_CLOSE_REFUSAL_EXIT);
+    expect(outcome.trackerBodies).toHaveLength(2);
+    expect(outcome.trackerBodies[0]).toContain('Epic #46 acceptance criterion 1 fails against integration: ');
+    expect(outcome.trackerBodies[1]).toContain('Epic #46 acceptance criterion 2 fails against integration: ');
+    expect(readStaleDocsForPlan(outcome.project.root, null).map((row) => row.what)).toEqual([
+      `Epic #46 acceptance criterion 1 fails against integration: ${PAGE_CRITERION}`,
+    ]);
   });
 
   it('adds a repeated page-only failure to the same issue once, filing no bug', async () => {

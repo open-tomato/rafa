@@ -2,7 +2,7 @@
  * `rafa epic close <n> [--accept-unchecked]`: the closing gate
  * (`.rafa/specs/rafa-246-epic-lifecycle.md`). An epic closes as
  * completed only once every member is closed AND its acceptance criteria
- * hold against main, because "every issue closed" is not the same as "the
+ * hold against the project's base branch, because "every issue closed" is not the same as "the
  * feature works". It is the one epic command that starts Claude sessions,
  * so it declares `spends: { when: 'always', ... }`.
  *
@@ -38,11 +38,13 @@
  * 5. The uncheckable criteria are named; any at all refuses the close
  *    BEFORE a check runs, unless `--accept-unchecked` was passed, so a
  *    refused run spends no check session.
- * 6. The run: `runVerification` (`packages/rafa-board/src/epic/verify-run.ts`) fetches
- *    `origin`, adds a detached worktree at `origin/main` under
- *    `<home>/.rafa/worktrees`, runs each check as its own session, and
- *    removes the worktree. A git step it refuses is exit 1, naming the
- *    command and what git said; a removal git refuses is a `warn` line.
+ * 6. The run: `runVerification`
+ *    (`packages/rafa-board/src/epic/verify-run.ts`) fetches `origin`, adds a
+ *    detached worktree at `origin/<base>` under `<home>/.rafa/worktrees`,
+ *    `<base>` being the project's `pr.base`, or `main` when it names none
+ *    ({@link checkedBase}), runs each check as its own session, and removes
+ *    the worktree. A git step it refuses is exit 1, naming the command and
+ *    what git said; a removal git refuses is a `warn` line.
  * 7. The verdicts. Every check that answered `fail` is filed
  *    (`./close-triage.ts`) as an out-of-scope bug through `triageReport`
  *    (`packages/rafa-pr/src/triage/triage.ts`), or,
@@ -52,7 +54,7 @@
  *    nothing: running the close again asks it again.
  * 8. The close: one `IssueBoard.closeIssue` with reason `completed` and
  *    the trail's `renderCloseComment` (`packages/rafa-board/src/board/epic-trail.ts`), naming
- *    each passed criterion and each one closed over with the flag, with
+ *    the branch checked, each passed criterion and each one closed over with the flag, with
  *    its reason. A close `gh` refuses is exit 1.
  * 9. The cost: `readEpicCost` over the members at close time
  *    (`packages/rafa-effort/src/effort/epic-cost.ts`), printed by `renderEpicCost` beside the
@@ -143,7 +145,7 @@ import { randomUUID } from 'node:crypto';
 
 import { readSwitch } from '@open-tomato/rafa/commands/plan/plan-files';
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { messageOf } from '@open-tomato/rafa/core/config/sections';
+import { DEFAULT_BASE_BRANCH, messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { claudeArgs, SESSION_ID_FLAG, spawnClaudeCaptured } from '@open-tomato/rafa/core/loop';
 import { selectEffortStore } from '@open-tomato/rafa/store';
@@ -413,6 +415,11 @@ interface CloseRun {
   readonly sessionId: () => string;
 }
 
+/** The branch the criteria are checked against: `pr.base`, or `main` when the project names none. */
+function checkedBase(config: Pick<RafaConfig, 'prBase'>): string {
+  return config.prBase ?? DEFAULT_BASE_BRANCH;
+}
+
 /** Writes `text` at `info`. */
 function say(run: CloseRun, text: string): void {
   run.context.output.info(text);
@@ -452,7 +459,7 @@ async function weighResults(run: CloseRun, epic: number, ran: VerifyRunRan): Pro
       : ran.removal.said;
     warn(run, `The verification worktree was not removed: ${said}; remove it with ${ran.removal.command}`);
   }
-  if (failed.length > 0) await fileFailures(run, epic, failed, ran.commit);
+  if (failed.length > 0) await fileFailures(run, epic, failed, { base: checkedBase(run.config), commit: ran.commit });
   if (failed.length === 0 && unanswered.length === 0) return answered;
 
   const parts = [
@@ -474,7 +481,7 @@ async function weighResults(run: CloseRun, epic: number, ran: VerifyRunRan): Pro
 /** Closes the epic with the trail's comment; exit code 1 when `gh` refuses. */
 async function closeWithComment(run: CloseRun, epic: number, passed: readonly CheckAnswered[], unchecked: readonly CriterionUncheckable[]): Promise<readonly UncheckedCriterion[]> {
   const accepted = unchecked.map((verdict) => Object.freeze({ criterion: verdict.criterion.text, reason: verdict.reason }));
-  const comment = renderCloseComment({ passed: passed.map((result) => result.check.criterion.text), unchecked: accepted });
+  const comment = renderCloseComment({ passed: passed.map((result) => result.check.criterion.text), unchecked: accepted, base: checkedBase(run.config) });
   const gh = run.seams.gh ?? createGhRunner({ cwd: run.root });
   try {
     await createGhIssueBoard({ gh }).closeIssue(epic, 'completed', comment);
@@ -541,7 +548,7 @@ export async function closeEpic(context: RafaContext, seams: EpicCloseSeams): Pr
   weighUnchecked(run, epic, unchecked, line.acceptUnchecked);
 
   const checks = planning.verdicts.filter((verdict) => verdict.kind === 'check');
-  const outcome = await runVerification({ epic, checks, settingSources: config.settingSources, home: run.home, git: seams.git ?? createGitRunner(run.root), spawn: run.spawn, sessionId: run.sessionId });
+  const outcome = await runVerification({ epic, checks, base: checkedBase(config), settingSources: config.settingSources, home: run.home, git: seams.git ?? createGitRunner(run.root), spawn: run.spawn, sessionId: run.sessionId });
   if (outcome.status === 'not-run') {
     throw new CommandExit(1, `❌ The checks for epic ${ref(epic)} could not run: ${outcome.step.command} failed: ${outcome.step.said}; the epic stays open`);
   }

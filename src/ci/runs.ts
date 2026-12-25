@@ -1,15 +1,22 @@
 /**
  * The branch run reader: the newest GitHub Actions run on a branch, or
  * of one commit on it, read through `gh run list --branch <b> [--commit
- * <sha>] [--workflow <w>] --limit 1 --json`; and every run of the
- * branch's head commit, read by {@link readHeadRuns} through `gh run list
- * --branch <b> --commit <sha> --limit 100 --json`.
+ * <sha>] [--workflow <w>] --limit 1 --json`; every run of the branch's
+ * head commit, read by {@link readHeadRuns} through `gh run list
+ * --branch <b> --commit <sha> --limit 100 --json`; that head as
+ * `origin` holds it, read by {@link readOriginHead} through `git
+ * ls-remote origin refs/heads/<b>`; and how one run started, read by
+ * {@link readRunStart} through `gh run view <id> --json event,jobs`.
  *
  * Its own seam, apart from the pull-request port in `packages/rafa-pr/src/pr/gh.ts`, so
  * that file (near the 800-line cap) and its fake do not grow. The seam is
  * the {@link GhRunner} declared once in `packages/rafa-board/src/adapters/tracker/github.ts`:
  * the command spawns `gh` through `createGhRunner`, and the tests hand
  * over the recorded fake in `./runs-fake.ts`, so no case reaches GitHub.
+ * The `git ls-remote` read goes through core's {@link GitRunner}
+ * (`@open-tomato/rafa/core/git`) the same way: the command makes it with
+ * `createGitRunner`, and the tests hand over the fake origin in
+ * `./runs-fake.ts`, so no case reaches the network.
  *
  * ## Recorded
  *
@@ -67,22 +74,79 @@
  *     three: `--limit` cuts the list, so a list as long as the limit may
  *     be missing runs. `--limit 150` without `--branch` answered 150
  *     rows, so `gh` pages past 100 and the limit is the reader's choice.
- *   - The head commit is the `headSha` of the branch's newest run:
+ *   - The branch's newest run is the head commit's only until a push:
  *     `--branch stretch/111 --limit 1` answered `verify` 41462572168 on
  *     `af33ef17`, and `--commit af33ef17...` its three runs, that one
- *     first.
+ *     first. Right after a push GitHub has registered no run of the new
+ *     head yet, so the newest run is the old head's, already ended: in
+ *     stretch 119 a wait read `green on 925b200` after `572fb038` was
+ *     pushed to `stretch/119` (#1759).
+ *
+ * ## The head on origin
+ *
+ * So the head commit is read off `origin`, through
+ * {@link originHeadArgs}, once per reading. Read off git 2.53.0 on
+ * 2026-12-24 against `open-tomato/rafa`:
+ *
+ *   - `git ls-remote origin refs/heads/stretch/121` wrote one line,
+ *     `ceb40fc6...<TAB>refs/heads/stretch/121`, and exit 0.
+ *   - `refs/heads/stretch/120`, a branch merged and deleted from
+ *     origin, wrote nothing and exit 0. That is the reader's `null`:
+ *     {@link readHeadRuns} then falls back to the `headSha` of the
+ *     branch's newest run, so a gone branch still reads by name.
+ *   - A remote that cannot be read (`nosuchremote`) exits 128 with
+ *     `fatal: 'nosuchremote' does not appear to be a git repository` on
+ *     stderr. The reader throws on it: a remote it could not ask is not
+ *     a gone branch.
+ *
+ * `git` matches the pattern against a ref's tail, so the reader keeps
+ * only the line naming `refs/heads/<b>` whole.
+ *
+ * With the head off origin, a head commit with no run yet is no
+ * refusal: {@link readHeadRuns} answers it with no run, which the
+ * caller reads as a run still to come.
+ *
+ * ## How a run started
+ *
+ * `gh run list --json` has no field telling a run that started no job,
+ * so {@link readRunStart} reads one run through `gh run view <id> --json
+ * event,jobs`. Read off `gh` 2.103.3 on 2026-12-24 against
+ * `open-tomato/rafa`, read-only, with `--repo` (the answers are under
+ * `./testdata/` as `<id>.run-view.json`):
+ *
+ *   - Every `startup_failure` run the repository lists, 44 of them, is a
+ *     `Release bot fragment` run on `pull_request_target`, attempt 1,
+ *     ended the second it was created, and answered
+ *     `{"event":"pull_request_target","jobs":[]}`: runs 49271285496,
+ *     49316074914, 49397001218, 49400912820 and 49777602013 among them.
+ *     `gh run view` says of each "This run likely failed because of a
+ *     workflow file issue".
+ *   - The control, `verify` run 49777601972 beside 49777602013, answered
+ *     `pull_request` and four jobs; `verify` run 49228546594, a failed
+ *     `push` run, answered `push` and four jobs. Each of the 41 failed
+ *     `push` runs of `verify` the repository lists started one job or
+ *     more.
+ *   - The answer ends with a newline. A field `gh` does not know exits 1
+ *     with `Unknown JSON field: "<name>"` and the list of fields, and a
+ *     run id the repository does not hold exits 1 with `failed to get
+ *     run: HTTP 404: Not Found` and the URL.
+ *
+ * The `attempt` of every one of those runs is 1, so the jobs, not the
+ * attempt, tell a run that started nothing from one that started a job.
  *
  * ## Strict
  *
  * A row whose fields are missing or of the wrong type, or whose `status`
  * is not one of the six run statuses GitHub documents, throws rather than
- * reading as a run. A head-commit list that is empty, that holds a run
- * of another commit, or that fills {@link HEAD_RUN_LIMIT} throws too:
- * each is a list that cannot be every run of the head commit. The
+ * reading as a run. A head-commit list that holds a run of another
+ * commit, or that fills {@link HEAD_RUN_LIMIT}, throws too, as does an
+ * empty one for a head read off the newest run: each is a list that
+ * cannot be every run of the head commit. The
  * conclusion is kept as `gh` wrote it, since the
  * set of conclusions is wider and what each one means is the caller's
  * decision.
  */
+import type { GitResult, GitRunner } from '@open-tomato/rafa/core/git';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board';
 
 import { describeValue, isMapping, messageOf } from '@open-tomato/rafa/core/config/sections';
@@ -136,11 +200,31 @@ export interface BranchRun {
   readonly commit: string;
 }
 
-/** Every run of a branch's head commit, the `headSha` of its newest run. */
+/** The `--json` fields {@link readRunStart} asks `gh run view` for, in the order it sends them. */
+export const RUN_VIEW_FIELDS = ['event', 'jobs'] as const;
+
+/** How a run started: the event that started it and how many jobs it started. */
+export interface RunStart {
+  /** The event, as `gh` writes it (`push`, `pull_request`, `pull_request_target`, ...). */
+  readonly event: string;
+  /** How many jobs the run started: 0 for a run that ended before its first job. */
+  readonly jobs: number;
+}
+
+/** The remote {@link readOriginHead} reads a branch's head off. */
+export const ORIGIN_REMOTE = 'origin';
+
+/**
+ * Every run of a branch's head commit: its head on `origin`, or the
+ * `headSha` of its newest run for a branch `origin` does not hold.
+ */
 export interface HeadRuns {
   /** The full sha of the head commit. */
   readonly commit: string;
-  /** Every run of the head commit on the branch, newest first, of any workflow. Never empty. */
+  /**
+   * Every run of the head commit on the branch, newest first, of any
+   * workflow. Empty only for a head read off `origin` that has no run yet.
+   */
   readonly runs: readonly BranchRun[];
 }
 
@@ -185,23 +269,93 @@ export function headRunsArgs(branch: string, commit: string): string[] {
 
 /**
  * Every run of the head commit on `branch`, newest first, or null when
- * the branch has no run. The head commit is the `headSha` of the
- * branch's newest run, read by {@link readNewestRun}; its runs are then
- * read through {@link headRunsArgs}. Throws as {@link readNewestRun}
- * does, and when the second list is empty, holds a run of another
- * commit, or fills {@link HEAD_RUN_LIMIT}.
+ * `origin` holds no head of it and the branch has no run.
+ *
+ * `originHead` is the branch's head on `origin`, as
+ * {@link readOriginHead} answers it. A sha is the head commit, whose
+ * runs are read through {@link headRunsArgs} and may be none yet. Null,
+ * for a branch `origin` does not hold, or left out, for a caller that
+ * reads no remote, falls back to the `headSha` of the branch's newest
+ * run, read by {@link readNewestRun}, whose runs are never none.
+ *
+ * Throws as {@link readNewestRun} does, before sending anything for an
+ * `originHead` {@link headRunsArgs} refuses, and when the head's list
+ * holds a run of another commit or fills {@link HEAD_RUN_LIMIT}, or is
+ * empty for a head read off the newest run.
  */
-export async function readHeadRuns(gh: GhRunner, branch: string): Promise<HeadRuns | null> {
+export async function readHeadRuns(gh: GhRunner, branch: string, originHead?: string | null): Promise<HeadRuns | null> {
+  if (typeof originHead === 'string') return { commit: originHead, runs: await listHeadRuns(gh, branch, originHead) };
   const newest = await readNewestRun(gh, { branch });
   if (newest === null) return null;
-  const args = headRunsArgs(branch, newest.commit);
+  const runs = await listHeadRuns(gh, branch, newest.commit);
+  if (runs.length === 0) {
+    refuse(`gh ${headRunsArgs(branch, newest.commit).join(' ')}`, `no run, although the newest run on the branch, ${newest.id}, is of that commit`);
+  }
+  return { commit: newest.commit, runs };
+}
+
+/** Every run of `commit` on `branch`, newest first; throws on a run of another commit and on a list the limit may have cut. */
+async function listHeadRuns(gh: GhRunner, branch: string, commit: string): Promise<BranchRun[]> {
+  const args = headRunsArgs(branch, commit);
   const command = `gh ${args.join(' ')}`;
   const runs = await listRuns(gh, args);
-  if (runs.length === 0) refuse(command, `no run, although the newest run on the branch, ${newest.id}, is of that commit`);
-  const stray = runs.find((run) => run.commit !== newest.commit);
-  if (stray !== undefined) refuse(command, `run ${stray.id} of commit ${stray.commit}, expected only runs of ${newest.commit}`);
+  const stray = runs.find((run) => run.commit !== commit);
+  if (stray !== undefined) refuse(command, `run ${stray.id} of commit ${stray.commit}, expected only runs of ${commit}`);
   if (runs.length >= HEAD_RUN_LIMIT) refuse(command, `${runs.length} runs, as many as the limit, so the list may be cut`);
-  return { commit: newest.commit, runs };
+  return runs;
+}
+
+/**
+ * The arguments after `gh` that read how run `id` started. Throws a
+ * `TypeError` on an id that is not a positive integer.
+ */
+export function runStartArgs(id: number): string[] {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new TypeError(`${PREFIX}: refused a run id ${describeValue(id)}, expected a positive integer`);
+  return ['run', 'view', String(id), '--json', RUN_VIEW_FIELDS.join(',')];
+}
+
+/**
+ * How run `id` started; see "How a run started". One `gh run view` call.
+ * Throws when `gh` fails, naming the command and what it wrote, and when
+ * its answer holds no `event` string or no `jobs` list.
+ */
+export async function readRunStart(gh: GhRunner, id: number): Promise<RunStart> {
+  const args = runStartArgs(id);
+  const command = `gh ${args.join(' ')}`;
+  const result = await gh(args);
+  if (!result.ok) throw new Error(`${PREFIX}: ${command} failed: ${detailOf(result)}`);
+  const view = parseJson(result.stdout, command);
+  if (!isMapping(view)) refuse(command, `${describeValue(view)}, expected an object`);
+  const event = readString(view.event, 'event', command);
+  if (!Array.isArray(view.jobs)) refuse(command, `jobs ${describeValue(view.jobs)}, expected a list`);
+  return { event, jobs: view.jobs.length };
+}
+
+/**
+ * The arguments after `git` that read `branch`'s head on `origin`.
+ * Throws a `TypeError` on an empty branch.
+ */
+export function originHeadArgs(branch: string): string[] {
+  return ['ls-remote', ORIGIN_REMOTE, `refs/heads/${textArgument(branch, 'branch')}`];
+}
+
+/**
+ * The full sha of `branch`'s head on `origin`, or null when `origin`
+ * holds no such branch; see "The head on origin". One `git ls-remote`
+ * call. Throws when git fails, naming the command and what it wrote,
+ * and when the line naming the branch holds no 40-character sha.
+ */
+export function readOriginHead(git: GitRunner, branch: string): string | null {
+  const args = originHeadArgs(branch);
+  const command = `git ${args.join(' ')}`;
+  const result = git(args);
+  if (!result.ok) throw new Error(`${PREFIX}: ${command} failed: ${detailOf(result)}`);
+  const ref = args[2];
+  const line = result.stdout.split('\n').find((entry) => entry.split('\t')[1] === ref);
+  if (line === undefined) return null;
+  const sha = line.split('\t')[0] ?? '';
+  if (!FULL_SHA.test(sha)) refuse(command, `${describeValue(sha)} for ${ref}, expected a 40-character sha`);
+  return sha;
 }
 
 /** The runs `gh` answers to `args`, in its order. Throws as {@link readNewestRun} does. */
@@ -279,6 +433,6 @@ function refuse(command: string, problem: string): never {
 }
 
 /** What a failed command wrote. Never empty. */
-function detailOf(result: GhResult): string {
+function detailOf(result: GhResult | GitResult): string {
   return result.stderr.trim() || result.stdout.trim() || 'it exited non-zero and wrote nothing';
 }

@@ -514,6 +514,21 @@
     },
     {
       "kind": "test",
+      "path": "src/commands/doctor-workspace-row.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/doctor-workspace.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/commands/doctor-workspace.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/commands/doctor.test.ts",
       "upwardEdgesIn": 0
     },
@@ -1625,6 +1640,11 @@
     {
       "kind": "test",
       "path": "src/tests/agents-split-accounting.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/atlas-config-key-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3100,6 +3120,11 @@
     {
       "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/triage-plan-ci.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/triage-resolve-ci-test.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -5070,7 +5095,7 @@
       ],
       "fileCounts": {
         "source": 81,
-        "test": 79,
+        "test": 81,
         "testSupport": 2
       },
       "files": [
@@ -5126,6 +5151,8 @@
         "packages/rafa-pr/src/commands/pr/triage-read.ts",
         "packages/rafa-pr/src/commands/pr/triage-report.test.ts",
         "packages/rafa-pr/src/commands/pr/triage-report.ts",
+        "packages/rafa-pr/src/commands/pr/triage-resolve-ci-test.test.ts",
+        "packages/rafa-pr/src/commands/pr/triage-resolve-dry-run.test.ts",
         "packages/rafa-pr/src/commands/pr/triage-resolve.ts",
         "packages/rafa-pr/src/commands/pr/triage-trust.test.ts",
         "packages/rafa-pr/src/commands/pr/triage-trust.ts",
@@ -5238,7 +5265,7 @@
         "src/triage/own-check.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-pr/": 136,
+        "packages/rafa-pr/": 138,
         "src/commands/pr/": 4,
         "src/pr/": 2,
         "src/triage/": 2
@@ -6092,8 +6119,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 178,
-        "test": 615,
+        "source": 179,
+        "test": 618,
         "testSupport": 22
       },
       "files": [
@@ -6229,6 +6256,9 @@
         "src/commands/doctor-tab-config.test.ts",
         "src/commands/doctor-tiers.test.ts",
         "src/commands/doctor-tiers.ts",
+        "src/commands/doctor-workspace-row.test.ts",
+        "src/commands/doctor-workspace.test.ts",
+        "src/commands/doctor-workspace.ts",
         "src/commands/doctor.test.ts",
         "src/commands/doctor.ts",
         "src/commands/effort/collect.ts",
@@ -6467,6 +6497,7 @@
         "src/tests/agent-gates.test.ts",
         "src/tests/agent-roster-preflight.test.ts",
         "src/tests/agents-split-accounting.test.ts",
+        "src/tests/atlas-config-key-spawned.test.ts",
         "src/tests/backfill-pipeline.test.ts",
         "src/tests/blocked-issues-integration.test.ts",
         "src/tests/board-coupled/adapters/tracker/github.test.ts",
@@ -6762,6 +6793,7 @@
         "src/tests/pr-coupled/commands/pr/triage-config-trust.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-fixtures.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-plan-ci.test.ts",
+        "src/tests/pr-coupled/commands/pr/triage-resolve-ci-test.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-resolve-driven.test.ts",
         "src/tests/pr-coupled/commands/pr/triage-resolve.test.ts",
         "src/tests/pr-coupled/commands/pr/triage.test.ts",
@@ -6975,11 +7007,15 @@
     },
     {
       "files": [
+        "src/commands/stretch/base-planted.test.ts",
+        "src/commands/stretch/base.test.ts",
         "src/commands/stretch/end.test.ts",
         "src/commands/stretch/end.ts",
         "src/commands/stretch/item-merge.test.ts",
         "src/commands/stretch/item-merge.ts",
+        "src/commands/stretch/item-resume-base.test.ts",
         "src/commands/stretch/item-start-steps.test.ts",
+        "src/commands/stretch/item-worktree.test.ts",
         "src/commands/stretch/item.test.ts",
         "src/commands/stretch/item.ts",
         "src/commands/stretch/start.test.ts",
@@ -7009,6 +7045,7 @@
         "src/stretch/launch.ts",
         "src/stretch/operators.test.ts",
         "src/stretch/operators.ts",
+        "src/stretch/pit-base.test.ts",
         "src/stretch/pit-effort.test.ts",
         "src/stretch/pit-effort.ts",
         "src/stretch/pit-readings.test.ts",

@@ -1,10 +1,23 @@
 import type { FakeRun } from './runs-fake.js';
+import type { GitResult, GitRunner } from '@open-tomato/rafa/core/git';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 
 import { describe, expect, it } from 'bun:test';
 
-import { createFakeRunsGh, RECORDED_STRETCH_111 } from './runs-fake.js';
-import { HEAD_RUN_LIMIT, headRunsArgs, readHeadRuns, readNewestRun, RUN_LIST_FIELDS, runListArgs } from './runs.js';
+import { createFakeOrigin, createFakeRunsGh, originHeadsOf, RECORDED_NO_JOB_VIEW, RECORDED_STRETCH_111, RECORDED_STRETCH_120 } from './runs-fake.js';
+import {
+  HEAD_RUN_LIMIT,
+  headRunsArgs,
+  originHeadArgs,
+  readHeadRuns,
+  readNewestRun,
+  readOriginHead,
+  readRunStart,
+  RUN_LIST_FIELDS,
+  RUN_VIEW_FIELDS,
+  runListArgs,
+  runStartArgs,
+} from './runs.js';
 
 const SHA_RED = 'b1748d99413b773649728a00fab7dcdbee52c0b5';
 const SHA_GREEN = '18b373104cf0c4c430c1b8c6d5fa1aec4676318a';
@@ -524,5 +537,190 @@ describe('readHeadRuns through the recorded fake', () => {
       'answered 100 runs, as many as the limit, so the list may be cut',
     );
     expect((await readHeadRuns(createFakeRunsGh(many(HEAD_RUN_LIMIT - 1)).gh, 'stretch/7'))?.runs).toHaveLength(99);
+  });
+});
+
+/** `git ls-remote origin refs/heads/stretch/121` as git 2.53.0 wrote it on 2026-12-24. */
+const SHA_STRETCH_121 = 'ceb40fc6819018cbec9fa76f3850bad53882671c';
+const RECORDED_LS_REMOTE_121 = `${SHA_STRETCH_121}\trefs/heads/stretch/121\n`;
+
+/** A git runner answering `result` to anything, recording what it was handed. */
+function gitAnswering(result: GitResult): { git: GitRunner; calls: (readonly string[])[] } {
+  const calls: (readonly string[])[] = [];
+  return {
+    calls,
+    git: (args) => {
+      calls.push([...args]);
+      return result;
+    },
+  };
+}
+
+describe('originHeadArgs', () => {
+  it('asks origin for the one branch ref, and refuses an empty branch', () => {
+    expect(originHeadArgs('stretch/121')).toEqual(['ls-remote', 'origin', 'refs/heads/stretch/121']);
+    expect(() => originHeadArgs(' ')).toThrow('ci runs: refused a branch " "');
+  });
+});
+
+describe('readOriginHead', () => {
+  it('reads the sha of the recorded line, in one git call', () => {
+    const { git, calls } = gitAnswering({ ok: true, stdout: RECORDED_LS_REMOTE_121, stderr: '' });
+    expect(readOriginHead(git, 'stretch/121')).toBe(SHA_STRETCH_121);
+    expect(calls).toEqual([originHeadArgs('stretch/121')]);
+  });
+
+  it('answers null for a branch origin does not hold, which git answers with nothing and exit 0', () => {
+    expect(readOriginHead(gitAnswering({ ok: true, stdout: '', stderr: '' }).git, 'stretch/120')).toBeNull();
+  });
+
+  it('keeps only the line naming the ref whole, not one whose tail matches it', () => {
+    const tail = `${SHA_GREEN}\trefs/remotes/fork/refs/heads/stretch/121\n`;
+    expect(readOriginHead(gitAnswering({ ok: true, stdout: tail, stderr: '' }).git, 'stretch/121')).toBeNull();
+    expect(readOriginHead(gitAnswering({ ok: true, stdout: `${tail}${RECORDED_LS_REMOTE_121}`, stderr: '' }).git, 'stretch/121'))
+      .toBe(SHA_STRETCH_121);
+  });
+
+  it('throws on a failed git, naming the command and quoting what it wrote, rather than reading a gone branch', () => {
+    const failed = gitAnswering({ ok: false, stdout: '', stderr: 'fatal: \'origin\' does not appear to be a git repository\n' });
+    expect(() => readOriginHead(failed.git, 'stretch/121')).toThrow(
+      'ci runs: git ls-remote origin refs/heads/stretch/121 failed: fatal: \'origin\' does not appear to be a git repository',
+    );
+  });
+
+  it('throws on the branch\'s line holding no 40-character sha', () => {
+    const short = gitAnswering({ ok: true, stdout: 'ceb40fc\trefs/heads/stretch/121\n', stderr: '' });
+    expect(() => readOriginHead(short.git, 'stretch/121')).toThrow(
+      'ci runs: git ls-remote origin refs/heads/stretch/121 answered "ceb40fc" for refs/heads/stretch/121, expected a 40-character sha',
+    );
+  });
+});
+
+describe('the fake origin', () => {
+  it('answers the bytes git wrote for a branch it holds, and nothing for one it does not', () => {
+    const origin = createFakeOrigin({ 'stretch/121': SHA_STRETCH_121 });
+    expect(origin.git(originHeadArgs('stretch/121'))).toEqual({ ok: true, stdout: RECORDED_LS_REMOTE_121, stderr: '' });
+    expect(origin.git(originHeadArgs('stretch/120'))).toEqual({ ok: true, stdout: '', stderr: '' });
+    expect(origin.calls()).toEqual([originHeadArgs('stretch/121'), originHeadArgs('stretch/120')]);
+  });
+
+  it('refuses any other git command', () => {
+    const origin = createFakeOrigin({});
+    expect(origin.git(['ls-remote', '--heads', 'origin', 'stretch/121']).stderr).toContain('fake git: command not modelled');
+    expect(origin.git(['fetch', 'origin']).ok).toBe(false);
+  });
+
+  it('holds each branch at its newest planted run\'s commit', () => {
+    expect(originHeadsOf(RECORDED_STRETCH_111)).toEqual({ 'stretch/111': SHA_HEAD_111 });
+  });
+});
+
+describe('readHeadRuns on the head origin holds (#1759)', () => {
+  it('reads the runs of origin\'s head, not the newest run\'s commit, sending no --limit 1 read', async () => {
+    const fake = createFakeRunsGh(RECORDED_STRETCH_111);
+    const head = await readHeadRuns(fake.gh, 'stretch/111', SHA_PLANTED);
+    expect(head?.commit).toBe(SHA_PLANTED);
+    expect(head?.runs.map((r) => r.id)).toEqual([41456634201, 41456633215, 41456159309]);
+    expect(fake.calls()).toEqual([headRunsArgs('stretch/111', SHA_PLANTED)]);
+  });
+
+  it('answers the head with no run while only an older commit has runs, where the newest run would read that commit', async () => {
+    const fake = createFakeRunsGh(RECORDED_STRETCH_111);
+    expect(await readHeadRuns(fake.gh, 'stretch/111', SHA_NO_RUN)).toEqual({ commit: SHA_NO_RUN, runs: [] });
+    expect((await readHeadRuns(fake.gh, 'stretch/111'))?.commit).toBe(SHA_HEAD_111);
+  });
+
+  it('falls back to the newest run\'s commit for a branch gone from origin, as with no head given', async () => {
+    const gone = createFakeRunsGh(RECORDED_STRETCH_111);
+    const unread = createFakeRunsGh(RECORDED_STRETCH_111);
+    expect(await readHeadRuns(gone.gh, 'stretch/111', null)).toEqual(await readHeadRuns(unread.gh, 'stretch/111'));
+    expect(gone.calls()).toEqual([runListArgs({ branch: 'stretch/111' }), headRunsArgs('stretch/111', SHA_HEAD_111)]);
+    expect(await readHeadRuns(createFakeRunsGh(RECORDED_STRETCH_111).gh, 'stretch/4', null)).toBeNull();
+  });
+
+  it('throws on a run of another commit in the head\'s list, and sends nothing for a head that is not a whole sha', async () => {
+    const { gh } = answeringInTurn(ok(RECORDED_PLANTED_PAIR));
+    await expect(readHeadRuns(gh, 'stretch/111', SHA_HEAD_111)).rejects.toThrow(
+      `answered run 41456634201 of commit ${SHA_PLANTED}, expected only runs of ${SHA_HEAD_111}`,
+    );
+    const unsent = answeringInTurn(ok('[]\n'));
+    await expect(readHeadRuns(unsent.gh, 'stretch/111', 'af33ef1')).rejects.toThrow('ci runs: refused a commit "af33ef1"');
+    expect(unsent.calls).toEqual([]);
+  });
+});
+
+/** The `startup_failure` runs of stretches 119 and 120 whose `gh run view --json event,jobs` is under `./testdata/`. */
+const NO_JOB_RUNS = [49271285496, 49316074914, 49397001218, 49400912820, 49777602013] as const;
+
+/** What `gh run view <id> --repo open-tomato/rafa --json event,jobs` wrote for run `id` on 2026-12-24. */
+async function recordedView(id: number): Promise<string> {
+  return Bun.file(new URL(`./testdata/${String(id)}.run-view.json`, import.meta.url)).text();
+}
+
+describe('runStartArgs', () => {
+  it('views one run with the two fields the reader takes, and refuses an id that is not a positive integer', () => {
+    expect(RUN_VIEW_FIELDS).toEqual(['event', 'jobs']);
+    expect(runStartArgs(49777602013)).toEqual(['run', 'view', '49777602013', '--json', 'event,jobs']);
+    for (const id of [0, -1, 1.5, Number.NaN]) expect(() => runStartArgs(id)).toThrow(TypeError);
+  });
+});
+
+describe('readRunStart over recorded output (#1760)', () => {
+  it('reads each recorded startup_failure run as a pull_request_target run that started no job', async () => {
+    for (const id of NO_JOB_RUNS) {
+      const stand = answering(ok(await recordedView(id)));
+
+      expect(await readRunStart(stand.gh, id)).toEqual({ event: 'pull_request_target', jobs: 0 });
+      expect(stand.calls).toEqual([runStartArgs(id)]);
+    }
+  });
+
+  it('reads the controls\' jobs: verify 49777601972 on pull_request and the failed push run 49228546594, four each', async () => {
+    expect(await readRunStart(answering(ok(await recordedView(49777601972))).gh, 49777601972)).toEqual({ event: 'pull_request', jobs: 4 });
+    expect(await readRunStart(answering(ok(await recordedView(49228546594))).gh, 49228546594)).toEqual({ event: 'push', jobs: 4 });
+  });
+
+  it.each([
+    ['not JSON', 'nope', 'wrote output that is not JSON'],
+    ['a list', '[]\n', 'answered a list, expected an object'],
+    ['no event', '{"jobs":[]}\n', 'answered event undefined, expected a string'],
+    ['jobs that are no list', '{"event":"push","jobs":0}\n', 'answered jobs 0, expected a list'],
+  ])('refuses an answer that is %s', async (_name, stdout, message) => {
+    await expect(readRunStart(answering(ok(stdout)).gh, 1)).rejects.toThrow(message);
+  });
+
+  it('throws on a failed view, naming the command and quoting what gh wrote', async () => {
+    const refused = answering({ ok: false, stdout: '', stderr: 'failed to get run: HTTP 404: Not Found\n' });
+
+    await expect(readRunStart(refused.gh, 1)).rejects.toThrow('ci runs: gh run view 1 --json event,jobs failed: failed to get run: HTTP 404: Not Found');
+  });
+});
+
+describe('the fake answers run view as gh was recorded (#1760)', () => {
+  it('answers the planted no-job view in the bytes gh wrote for each recorded run', async () => {
+    for (const id of NO_JOB_RUNS) {
+      const fake = createFakeRunsGh([run({ databaseId: id, conclusion: 'startup_failure', view: RECORDED_NO_JOB_VIEW })]);
+
+      expect((await fake.gh(runStartArgs(id))).stdout).toBe(await recordedView(id));
+    }
+  });
+
+  it('answers the fields asked, sorted, and the planted view of stretch/120\'s fragment run', async () => {
+    const fake = createFakeRunsGh(RECORDED_STRETCH_120);
+
+    expect((await fake.gh(['run', 'view', '49777602013', '--json', 'jobs,event'])).stdout).toBe(await recordedView(49777602013));
+    expect((await fake.gh(['run', 'view', '49777602013', '--json', 'event'])).stdout).toBe('{"event":"pull_request_target"}\n');
+  });
+
+  it.each([
+    [['run', 'view', '49777602013', '--json', 'attempt'], 'fake gh: run view is modelled with --json event,jobs only, not attempt'],
+    [['run', 'view', '49777601972', '--json', 'event,jobs'], 'fake gh: run 49777601972 has no planted view'],
+    [['run', 'view', '1', '--json', 'event,jobs'], 'failed to get run: HTTP 404: Not Found'],
+    [['run', 'view', '49777602013', '--json', 'event,jobs', '--log'], 'fake gh: command not modelled'],
+  ])('refuses %p', async (args, message) => {
+    const result = await createFakeRunsGh(RECORDED_STRETCH_120).gh(args);
+
+    expect(result.ok).toBe(false);
+    expect(result.stderr).toStartWith(message);
   });
 });

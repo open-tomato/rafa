@@ -1,0 +1,9 @@
+verify	Test	2026-12-20T10:00:00.1000000Z ##[group]Run bun test
+verify	Test	2026-12-20T10:00:01.1000001Z bun test v1.4.2 (5a2a5b1c)
+verify	Test	2026-12-20T10:00:02.1000002Z ##[endgroup]
+verify	Test	2026-12-20T10:00:03.1000003Z error: Cannot find module '@open-tomato/rafa/ports' from '/work/rafa/src/a/parse.test.ts'
+verify	Test	2026-12-20T10:00:04.1000004Z 
+verify	Test	2026-12-20T10:00:05.1000005Z  0 pass
+verify	Test	2026-12-20T10:00:06.1000006Z  1 error
+verify	Test	2026-12-20T10:00:07.1000007Z Ran 0 tests across 1 file. [0.05s]
+verify	Test	2026-12-20T10:00:08.1000008Z ##[error]Process completed with exit code 1.

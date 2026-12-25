@@ -33,9 +33,12 @@
  *      then the pull request's checks, since every pull request reports
  *      the `fragment` check and `verify`'s jobs, and `pr merge` refuses
  *      one whose checks have not passed (#1255). The checks wait runs for
- *      up to the item's {@link WaitedItem} `checksBound`: the
- *      `stretch.checksWait` key, or `--checks-wait` over it, and the
- *      dry run's line quotes that bound and what set it.
+ *      up to the item's {@link WaitedItem} `checksBound` while no check
+ *      has started: the `stretch.checksWait` key, or `--checks-wait`
+ *      over it. Once one has, it goes on while any runs, up to the
+ *      item's `checksCeiling`, the `stretch.checksCeiling` key, never
+ *      shorter than the first bound. The dry run's line quotes both
+ *      bounds and what set each.
  *   2. `rafa pr merge <pr> --yes` on this terminal: the `pr merge` logic,
  *      which frees the loop worktree holding the head branch and cleans
  *      up after the merge. No `--skip-checks`: `pr merge` refuses it
@@ -111,16 +114,26 @@
  *      plan's path named as missing. Neither reading decides anything,
  *      and neither changes the exit code.
  *
+ *      Last comes the base reading (#1770, `src/stretch/pit-base.ts`),
+ *      sent through the `git` seam: where the default branch stands
+ *      against the stretch, from the `branch`, `defaultBranch` and
+ *      `startedAt` of `.rafa/stretch/<n>/stretch.json`
+ *      ({@link stretchBaseQuery}). A record that is missing or lacks one
+ *      of them prints `Base: not read, <reason>` and sends no git command.
+ *      It changes no exit code either.
+ *
  * ## `--output=json`
  *
  * In json mode {@link finishItem} also emits one named event,
  * {@link STRETCH_ITEM_CLOSED_EVENT}, once the readings are printed. Its
  * `data` carries the issue, the plan's stub, the pull request, the base
  * and the merge commit beside every reading: `ci`, `openBugs`,
- * `filedSince`, `effort`, `rechecks`, `reviewNotes` and `lane`, each a
- * `{ ok, value }` or `{ ok, reason }` reading as `pit-readings.ts` holds
- * it; `reviewNotes` and `lane` are left out for an input that carries no
- * `review`. The text output emits no event.
+ * `filedSince`, `effort`, `rechecks`, `reviewNotes`, `lane` and
+ * `baseReading`, each a `{ ok, value }` or `{ ok, reason }` reading as
+ * `pit-readings.ts` holds it; `reviewNotes` and `lane` are left out for an
+ * input that carries no `review`. `base` is the branch the pull request
+ * merged into, and `baseReading` the base reading. The text output emits
+ * no event.
  *
  * ## `--dry-run`
  *
@@ -140,8 +153,9 @@
 import type { ChecksBound, WaitSeams } from './item-checks.js';
 import type { ViewedPull } from './item-pull.js';
 import type { BranchRun } from '../../ci/runs.js';
+import type { BaseQuery } from '../../stretch/pit-base.js';
 import type { PitEffortSeams } from '../../stretch/pit-effort.js';
-import type { PitReadings, PitReviewQuery } from '../../stretch/pit-readings.js';
+import type { PitReadings, PitReviewQuery, Reading } from '../../stretch/pit-readings.js';
 import type { PitJudge } from '../../stretch/pit-recheck.js';
 import type { RecheckBugOptions, RecheckRun } from '../bug/recheck-run.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
@@ -152,7 +166,7 @@ import type { Tracker } from '@open-tomato/rafa/ports';
 import type { NamedSecret } from '@open-tomato/rafa/triage/filed-text';
 import type { BoardTrust, GhRunner } from '@open-tomato/rafa-board';
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { boardRepoLabel, closedIssuesIn, ghBoardTrust } from '@open-tomato/rafa-board';
@@ -172,8 +186,8 @@ import { judgeBugs, MS_PER_SECOND } from '../bug/recheck-judge.js';
 import {
   awaitChecks,
   awaitMergeability,
-  boundText,
   CHECKS_POLL_MS,
+  checksBoundsText,
   MERGEABILITY_POLL_MS,
   MERGEABILITY_WAIT_MS,
 } from './item-checks.js';
@@ -245,7 +259,7 @@ export interface ItemMergeSeams extends WaitSeams {
   readonly readDashboard: PitEffortSeams['readDashboard'];
   /** Reruns one runnable bug for the recheck reading: `recheckBug` in production. */
   readonly recheck: (options: RecheckBugOptions) => Promise<RecheckRun>;
-  /** The git runner for the project root, read for the repository label a trust refusal names. */
+  /** The git runner for the project root: the base reading, and the repository label a trust refusal names. */
   readonly git: (root: string) => GitRunner;
   /** The program words that run rafa. */
   readonly rafa: readonly string[];
@@ -274,14 +288,16 @@ export interface WaitedItem {
   readonly env: Readonly<Record<string, string>>;
   /** What the recheck reading of step 6 judges with. */
   readonly recheckConfig: ItemRecheckConfig;
-  /** How long step 1 waits for the pull request's checks, and what set it. */
+  /** How long step 1 waits for the pull request's checks while none has started, and what set it. */
   readonly checksBound: ChecksBound;
+  /** How long step 1 waits while any check runs, and what set it: `stretch.checksCeiling`. */
+  readonly checksCeiling: ChecksBound;
   /** The main checkout's `plan.dir`, where the plan and its tracker are read for step 6. */
   readonly plans: PlansDir;
 }
 
-/** What steps 1 to 3 need of the item: where it runs, its issue, the environment a rafa child runs with, and the checks bound. */
-export type MergeInput = Pick<WaitedItem, 'root' | 'issue' | 'env' | 'checksBound'>;
+/** What steps 1 to 3 need of the item: where it runs, its issue, the environment a rafa child runs with, and the checks bounds. */
+export type MergeInput = Pick<WaitedItem, 'root' | 'issue' | 'env' | 'checksBound' | 'checksCeiling'>;
 
 /** What steps 4 to 6 need of the item, the cut-off new bugs are counted from among it. */
 export interface FinishInput {
@@ -388,16 +404,16 @@ function collectArgv(rafa: readonly string[]): string[] {
   return [...rafa, 'effort', 'collect'];
 }
 
-/** The lines a dry run with `--wait` prints for steps 2 to 6, the checks wait quoting `checks`; see the module note. */
-export function mergeDryRunLines(rafa: readonly string[], root: string, n: number, checks: ChecksBound): string[] {
+/** The lines a dry run with `--wait` prints for steps 2 to 6, the checks wait quoting `checks` and `ceiling`; see the module note. */
+export function mergeDryRunLines(rafa: readonly string[], root: string, n: number, checks: ChecksBound, ceiling: ChecksBound): string[] {
   const base = `${STRETCH_BRANCH_PREFIX}${String(n)}`;
   const runList = lineText(['gh', ...runListArgs({ branch: base, commit: STAND_IN_SHA })]).replace(STAND_IN_SHA, MERGE_COMMIT_PLACEHOLDER);
   const filesRead = lineText(['gh', ...prFilesArgs(STAND_IN_PR)]).replace(` ${String(STAND_IN_PR)} `, ' <pr> ');
   return [
     `wait for GitHub to compute the mergeability of <pr>  (again every ${String(MERGEABILITY_POLL_MS / 1_000)}s while it reads`
       + ` UNKNOWN, up to ${String(MERGEABILITY_WAIT_MS / 60_000)} minutes)`,
-    `wait for the checks of <pr> to pass  (again every ${String(CHECKS_POLL_MS / 1_000)}s, up to`
-      + ` ${boundText(checks.ms)}, ${checks.setBy})`,
+    `wait for the checks of <pr> to pass  (again every ${String(CHECKS_POLL_MS / 1_000)}s,`
+      + ` ${checksBoundsText(checks, ceiling)})`,
     `${lineText([...rafa, 'pr', 'merge'])} <pr> ${lineText(MERGE_FLAGS)}`,
     `${runList}  (again every ${String(CI_POLL_MS / 1_000)}s until the run on the merge commit ends)`,
     `append the item to ${itemsPath(root, n)}`,
@@ -405,6 +421,7 @@ export function mergeDryRunLines(rafa: readonly string[], root: string, n: numbe
     `print the pit-stop readings of ${base}`,
     'recheck each bug filed since the last item, as rafa bug recheck judges it, posting no comment',
     `${filesRead}  (the changed files held to the spec's Lane, after the plan's review notes)`,
+    `git fetch origin ${base}, then the default branch  (the base reading, which merges nothing)`,
   ];
 }
 
@@ -436,6 +453,35 @@ export function itemReviewQuery(root: string, plans: PlansDir, stub: string, pul
   const planFile = join(plans.path, planFileName(stub, false));
   const trackerPath = join(plans.path, planFileName(stub, true));
   return { planFile, trackerPath, specPath: specPathOf(root, planFile), pullRequest };
+}
+
+/** The field `name` of `record` when it is text that is not blank, else a throw naming what it holds. */
+function recordText(record: Readonly<Record<string, unknown>>, name: string): string {
+  const value = record[name];
+  if (typeof value === 'string' && value.trim() !== '') return value;
+  throw new Error(`holds ${name} ${describeValue(value)}, expected text`);
+}
+
+/**
+ * What the base is read for, from the stretch's `stretch.json`, or why it
+ * could not be read, the file named: missing, no JSON object, or a field
+ * that is no text. Whether `startedAt` is a time is the reader's check.
+ */
+export function stretchBaseQuery(root: string, n: number): Reading<BaseQuery> {
+  const path = stretchRecordPath(root, n);
+  if (!existsSync(path)) return { ok: false, reason: `${path} is missing` };
+  try {
+    const record = JSON.parse(readFileSync(path, 'utf8')) as unknown;
+    if (!isMapping(record)) throw new Error(`holds ${describeValue(record)}, expected an object`);
+    const value = {
+      branch: recordText(record, 'branch'),
+      defaultBranch: recordText(record, 'defaultBranch'),
+      startedAt: recordText(record, 'startedAt'),
+    };
+    return { ok: true, value };
+  } catch (error) {
+    return { ok: false, reason: `${path} could not be read: ${messageOf(error)}` };
+  }
 }
 
 /** The `startedAt` of the stretch's `stretch.json`, or null when there is none to read. */
@@ -545,7 +591,7 @@ export async function mergePull(context: RafaContext, item: MergeInput, number: 
   refuseUnmergeable(await viewPull(gh, number));
   const target = { issue: item.issue, number };
   await awaitMergeability(context, gh, target, seams);
-  await awaitChecks(context, gh, target, seams, item.checksBound);
+  await awaitChecks(context, gh, target, seams, item.checksBound, item.checksCeiling);
 
   const exitCode = await mergeStep(context, item, number, seams);
   const line = lineText(mergeArgv(seams.rafa, number));
@@ -618,10 +664,25 @@ export async function finishItem(context: RafaContext, item: FinishInput, merged
     return seams.runRafa(collect, item.root, item.env);
   };
   const readings = await readPitReadings(
-    { gh, tracker, runCollect, readDashboard: seams.readDashboard, now: seams.now, judge: itemJudge(context, item, gh, tracker, seams) },
-    { branch: merged.base, since: item.since, root: item.root, stub: item.stub, ...(item.review === undefined
-      ? {}
-      : { review: item.review }) },
+    {
+      gh,
+      git: seams.git(item.root),
+      tracker,
+      runCollect,
+      readDashboard: seams.readDashboard,
+      now: seams.now,
+      judge: itemJudge(context, item, gh, tracker, seams),
+    },
+    {
+      branch: merged.base,
+      since: item.since,
+      root: item.root,
+      stub: item.stub,
+      base: stretchBaseQuery(item.root, item.n),
+      ...(item.review === undefined
+        ? {}
+        : { review: item.review }),
+    },
   );
   info(collectLine(readings.effort.collect));
   for (const line of renderPitReadings(readings)) info(line);

@@ -1,0 +1,101 @@
+verify	Test	2026-12-14T21:32:18.7115162Z ##[group]src/tests/project-skills-check.test.ts:
+verify	Test	2026-12-14T21:32:18.7362011Z 91 |       projectRoot: REPO_ROOT,
+verify	Test	2026-12-14T21:32:18.7451823Z 92 |       pathDirs: ciPathDirs(seamRoot),
+verify	Test	2026-12-14T21:32:18.7541486Z 93 |       fix: false,
+verify	Test	2026-12-14T21:32:18.7601634Z 94 |     });
+verify	Test	2026-12-14T21:32:18.7641526Z 95 | 
+verify	Test	2026-12-14T21:32:18.7691496Z 96 |     expect(report.failingFiles).toBe(0);
+verify	Test	2026-12-14T21:32:18.7701601Z                                      ^
+verify	Test	2026-12-14T21:32:18.7702256Z error: expect(received).toBe(expected)
+verify	Test	2026-12-14T21:32:18.7702572Z 
+verify	Test	2026-12-14T21:32:18.7702751Z Expected: 0
+verify	Test	2026-12-14T21:32:18.7703053Z Received: 1
+verify	Test	2026-12-14T21:32:18.7703260Z 
+verify	Test	2026-12-14T21:32:18.7703663Z       at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:96:33)
+verify	Test	2026-12-14T21:32:18.7704175Z 
+verify	Test	2026-12-14T21:32:18.7745219Z ##[error]Expected: 0
+verify	Test	Received: 1
+verify	Test	
+verify	Test	      at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:96:33)
+verify	Test	2026-12-14T21:32:18.7764768Z (fail) this repository skills tier, checked with the PATH a CI runner provides > exits 0 with no --fix [8.22ms]
+verify	Test	2026-12-14T21:32:18.7765292Z 114 |       projectRoot: REPO_ROOT,
+verify	Test	2026-12-14T21:32:18.7765580Z 115 |       pathDirs: ciPathDirs(seamRoot),
+verify	Test	2026-12-14T21:32:18.7765861Z 116 |       fix: false,
+verify	Test	2026-12-14T21:32:18.7766083Z 117 |     });
+verify	Test	2026-12-14T21:32:18.7766256Z 118 | 
+verify	Test	2026-12-14T21:32:18.7766470Z 119 |     expect(report.failingFiles).toBe(1);
+verify	Test	2026-12-14T21:32:18.7767046Z                                       ^
+verify	Test	2026-12-14T21:32:18.7767315Z error: expect(received).toBe(expected)
+verify	Test	2026-12-14T21:32:18.7767499Z 
+verify	Test	2026-12-14T21:32:18.7767579Z Expected: 1
+verify	Test	2026-12-14T21:32:18.7767896Z Received: 2
+verify	Test	2026-12-14T21:32:18.7768007Z 
+verify	Test	2026-12-14T21:32:18.7768280Z       at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:119:33)
+verify	Test	2026-12-14T21:32:18.7768630Z 
+verify	Test	2026-12-14T21:32:18.7770033Z ##[error]Expected: 1
+verify	Test	Received: 2
+verify	Test	
+verify	Test	      at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:119:33)
+verify	Test	2026-12-14T21:32:18.7783152Z (fail) a planted failing copy of the same tier > reddens once a required field is stripped from one copied file [8.60ms]
+verify	Test	2026-12-14T21:32:18.7783641Z 141 |       projectRoot: REPO_ROOT,
+verify	Test	2026-12-14T21:32:18.7784003Z 142 |       pathDirs: ciPathDirs(seamRoot),
+verify	Test	2026-12-14T21:32:18.7784320Z 143 |       fix: false,
+verify	Test	2026-12-14T21:32:18.7784513Z 144 |     });
+verify	Test	2026-12-14T21:32:18.7784679Z 145 | 
+verify	Test	2026-12-14T21:32:18.7784870Z 146 |     expect(report.failingFiles).toBe(1);
+verify	Test	2026-12-14T21:32:18.7785144Z                                       ^
+verify	Test	2026-12-14T21:32:18.7785401Z error: expect(received).toBe(expected)
+verify	Test	2026-12-14T21:32:18.7785573Z 
+verify	Test	2026-12-14T21:32:18.7785659Z Expected: 1
+verify	Test	2026-12-14T21:32:18.7785819Z Received: 2
+verify	Test	2026-12-14T21:32:18.7785912Z 
+verify	Test	2026-12-14T21:32:18.7786135Z       at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:146:33)
+verify	Test	2026-12-14T21:32:18.7786419Z 
+verify	Test	2026-12-14T21:32:18.7787482Z ##[error]Expected: 1
+verify	Test	Received: 2
+verify	Test	
+verify	Test	      at <anonymous> (/work/rafa/src/tests/project-skills-check.test.ts:146:33)
+verify	Test	2026-12-14T21:32:18.7788582Z (fail) a planted body naming a tool no PATH directory holds > reddens with a missing-tool failure once one copied file names it [8.25ms]
+verify	Test	2026-12-14T21:32:18.7788962Z 
+verify	Test	2026-12-14T21:32:18.7789188Z ##[endgroup]
+verify	Test	2026-12-14T21:32:18.7789303Z 
+verify	Test	2026-12-14T21:40:55.2114148Z (skip) the tomato header > reads the task in progress while tasks are open
+verify	Test	2026-12-14T21:40:55.2114651Z (skip) the differential parity test (live parity off: set RAFA_LIVE_PARITY=1 to run against the sibling's live session logs and stored rows) > (unnamed)
+verify	Test	2026-12-14T21:40:55.2115485Z (skip) the differential parity test (live parity off: set RAFA_LIVE_PARITY=1 to run against the sibling's live session logs and stored rows) > collects at least one session and one commit on both backends
+verify	Test	2026-12-14T21:40:55.2116384Z (skip) the differential parity test (live parity off: set RAFA_LIVE_PARITY=1 to run against the sibling's live session logs and stored rows) > holds the frozen copy still carrying the fields the race moved
+verify	Test	2026-12-14T21:40:55.2117363Z (skip) the differential parity test (live parity off: set RAFA_LIVE_PARITY=1 to run against the sibling's live session logs and stored rows) > holds every session row byte-identical between backends, keyed by session id
+verify	Test	2026-12-14T21:40:55.2118327Z (skip) the differential parity test (live parity off: set RAFA_LIVE_PARITY=1 to run against the sibling's live session logs and stored rows) > holds every commit row byte-identical between backends, keyed by sha
+verify	Test	2026-12-14T21:40:55.2119193Z (skip) the differential parity test (live parity off: set RAFA_LIVE_PARITY=1 to run against the sibling's live session logs and stored rows) > agrees on the count of sessions per plan stub
+verify	Test	2026-12-14T21:40:55.2119927Z (skip) the differential parity test (live parity off: set RAFA_LIVE_PARITY=1 to run against the sibling's live session logs and stored rows) > (unnamed)
+verify	Test	2026-12-14T21:40:55.2120539Z (skip) a run record in phase wrap-up with every task ticked > reads 🍅 #579 wrap-up in the zsh header
+verify	Test	2026-12-14T21:40:55.2121206Z (skip) the pass-moves codemod under --dry-run over the live tree > prints 36 moves, the parked list and the importer count, and writes nothing
+verify	Test	2026-12-14T21:40:55.2121873Z (skip) the core-package codemod under --dry-run over the live tree > reads the lists of the Description within their tolerance, and writes nothing
+verify	Test	2026-12-14T21:40:55.2122407Z (skip) PASS_4C_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2122775Z (skip) PASS_1_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2123162Z (skip) DECOUPLE_6_CORE_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2123564Z (skip) DECOUPLE_3_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2123959Z (skip) DECOUPLE_1_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2124338Z (skip) PASS_4E_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2124702Z (skip) PASS_4F_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2125050Z (skip) PASS_4B_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2125434Z (skip) DECOUPLE_7_CORE_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2125865Z (skip) PASS_4D_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2126230Z (skip) DECOUPLE_4_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2126605Z (skip) PASS_4A_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2126971Z (skip) PASS_4C_CORE_MOVES > lists only tracked sources and no destination that exists
+verify	Test	2026-12-14T21:40:55.2127284Z (skip) runClaude > defaults to the real spawner
+verify	Test	2026-12-14T21:40:55.2127576Z (skip) the lock at the last release pinned here > is skipped: no tag v0.33.0
+verify	Test	2026-12-14T21:40:55.2127968Z (skip) readHostId > reads the macOS platform UUID in a child whose PATH holds no /usr/sbin
+verify	Test	2026-12-14T21:40:55.2128209Z 
+verify	Test	2026-12-14T21:40:55.2128213Z 
+verify	Test	2026-12-14T21:40:55.2128286Z 3 tests failed:
+verify	Test	2026-12-14T21:40:55.2128601Z (fail) this repository skills tier, checked with the PATH a CI runner provides > exits 0 with no --fix [8.22ms]
+verify	Test	2026-12-14T21:40:55.2129125Z (fail) a planted failing copy of the same tier > reddens once a required field is stripped from one copied file [8.60ms]
+verify	Test	2026-12-14T21:40:55.2129713Z (fail) a planted body naming a tool no PATH directory holds > reddens with a missing-tool failure once one copied file names it [8.25ms]
+verify	Test	2026-12-14T21:40:55.2130101Z 
+verify	Test	2026-12-14T21:40:55.2130170Z  30550 pass
+verify	Test	2026-12-14T21:40:55.2130319Z  60 skip
+verify	Test	2026-12-14T21:40:55.2130469Z  3 fail
+verify	Test	2026-12-14T21:40:55.2130656Z  1 snapshots, 251528 expect() calls
+verify	Test	2026-12-14T21:40:55.2131026Z Ran 30613 tests across 1557 files. [792.09s]
+verify	Test	2026-12-14T21:40:55.3207729Z ##[error]Process completed with exit code 1.

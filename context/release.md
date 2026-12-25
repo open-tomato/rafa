@@ -672,6 +672,24 @@ ends on the reminder that publishing waits for the repository variable
 `RAFA_RELEASE_PUBLISH` set to `ci`, which doctor cannot read. It never changes
 the exit code.
 
+**The workspace row** (`src/commands/doctor-workspace.ts`) names the stray
+folders `workspaceStrayFolders` finds, beside `workspaceManifestPaths`, in
+`packages/rafa-release/src/release/workspace-packages.ts`: each folder a root
+`workspaces` glob matches that holds no `package.json`. The case that motivated
+it is `addons/atlas/charts/`, which #1535 left holding only `node_modules`:
+`public-entries.sweep.test.ts` failed on it locally for two stretches before
+anything named it, since bun installs past such a folder while the always-run
+sweeps read every folder a glob names. The row warns with a line naming the
+folder and its glob, in text and json mode alike, and prints
+`workspace  <n> members` at `info` in text mode alone. A folder matched on
+purpose is silenced with a `!` glob in `workspaces`, such as
+`"!addons/atlas/charts"`, which removes it from the strays as it removes a
+manifest from the members. A folder holding `.rafa/effort/` gets its effort
+line first: import the store before removing the folder, as the "File exchange"
+paragraph of `context/effort-store.md` describes. The json result carries the
+reading as `workspace`, with its `strays` list. The row never changes the exit
+code, because bun installs past such a folder.
+
 ### Config keys
 
 Ten keys control the release flow, all under the `release` section except two:

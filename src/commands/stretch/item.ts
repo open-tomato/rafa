@@ -21,7 +21,9 @@
  *   - `--refresh` beside `--resume`: a resume runs no plan create, so
  *     there is no line to pass it to;
  *   - `--checks-wait` with no value, or with one that is no wait
- *     duration ({@link readChecksWait});
+ *     duration ({@link readChecksWait}, `./item-checks.ts`);
+ *   - a linked worktree, before any config is read (`refuseLinkedWorktree`,
+ *     `./item-resume.ts`), naming the main checkout and the line to run there;
  *   - a config `loadConfig` refuses, a `stretch.checksWait` that is no
  *     wait duration among it;
  *   - a `pr.base` that names no `stretch/<n>` branch, the default branch
@@ -87,15 +89,19 @@
  * ## The checks wait
  *
  * The merge half waits for the pull request's checks, under `--wait`
- * and `--resume` alike, for up to the bound {@link checksBoundOf} reads:
- * `--checks-wait=<duration>` when the line gives it, else the
- * `stretch.checksWait` config key (`20m` when no layer names it,
- * `packages/rafa/src/config-schema-stretch.ts`). Both take a wait
- * duration, whole digits then `s`, `m` or `h` (`90s`, `40m`, `1h`),
- * read through core's `waitDurationMs`, so the line and the file accept
- * the same values. The bound travels as a `ChecksBound` naming what set
- * it, which the dry run's checks line quotes and a wait that reaches it
- * names in its refusal.
+ * and `--resume` alike, under two bounds. While no check has started it
+ * waits for up to the first, which {@link checksBoundOf} of
+ * `./item-checks.ts` reads: `--checks-wait=<duration>` when the line
+ * gives it, else the `stretch.checksWait` config key (`20m` when no
+ * layer names it, `packages/rafa/src/config-schema-stretch.ts`). Once
+ * one has, it goes on while any runs, up to the ceiling `checksCeilingOf`
+ * reads, the `stretch.checksCeiling` key (`90m` when no layer names it),
+ * which no flag overrides and which is never shorter than the first
+ * bound. All three take a wait duration, whole digits then `s`, `m` or
+ * `h` (`90s`, `40m`, `1h`), read through core's `waitDurationMs`, so the
+ * line and the file accept the same values. Each bound travels as a
+ * `ChecksBound` naming what set it, which the dry run's checks line
+ * quotes and a wait that reaches it names in its refusal.
  *
  * ## `--dry-run`
  *
@@ -119,13 +125,12 @@
  * own code when it ends non-zero, and under `--wait` the codes
  * `./item-merge.ts` names.
  *
- * Every process goes through {@link StretchItemSeams}, so no test runs
- * `rafa`, a planning session or a loop.
+ * Every process but the worktree read's git goes through
+ * {@link StretchItemSeams}, so no test runs `rafa`, a planning session or a loop.
  */
 import type { ChecksBound } from './item-checks.js';
 import type { ItemMergeSeams, ItemRecheckConfig } from './item-merge.js';
 import type { StartStepSeams } from './item-start-steps.js';
-import type { StretchSettings } from '@open-tomato/rafa/config-schema-stretch';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { PidProbe, SessionRecord } from '@open-tomato/rafa/core/loop';
 import type { PlansDir } from '@open-tomato/rafa/core/plan';
@@ -143,9 +148,8 @@ import {
   requireProject,
   resolveProjectConfig,
 } from '@open-tomato/rafa/commands/plan/plan-files';
-import { CHECKS_WAIT_KEY } from '@open-tomato/rafa/config-schema-stretch';
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { messageOf, WAIT_DURATION_EXPECTED, waitDurationMs } from '@open-tomato/rafa/core/config/sections';
+import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { isPidAlive, readSessions } from '@open-tomato/rafa/core/loop';
 import { plansDirAt, stubOfPlanFile } from '@open-tomato/rafa/core/plan';
@@ -157,8 +161,9 @@ import { DEFAULT_RAFA_COMMAND, lineText } from '../../stretch/launch.js';
 import { recheckBug } from '../bug/recheck-run.js';
 import { STRETCH_RULES_ENV } from '../plan/stretch-rules.js';
 
+import { CHECKS_WAIT_FLAG, checksBoundOf, checksCeilingOf, readChecksWait } from './item-checks.js';
 import { afterLoopWait, mergeDryRunLines } from './item-merge.js';
-import { resumeDryRunLines, resumeItem } from './item-resume.js';
+import { refuseLinkedWorktree, resumeDryRunLines, resumeItem } from './item-resume.js';
 import { startSteps } from './item-start-steps.js';
 import { PR_BASE_KEY, STRETCH_BRANCH_PREFIX } from './start.js';
 
@@ -170,9 +175,6 @@ export const STRETCH_ITEM_USAGE = 'rafa stretch item <issue> [--wait | --resume]
 
 /** The flag passed on to `rafa plan create --issue`, so a stale saved copy of the issue is rebuilt. */
 export const REFRESH_FLAG = 'refresh';
-
-/** The flag that overrides `stretch.checksWait` for one line. */
-export const CHECKS_WAIT_FLAG = 'checks-wait';
 
 /** The flags the loop is started with: its own worktree, and no wait on CI, which the stretch reads itself. */
 export const LOOP_FLAGS: readonly string[] = Object.freeze(['--as-worktree', '--no-ci-wait']);
@@ -268,33 +270,6 @@ function refusal(why: string): CommandExit {
 /** A failure with exit code 2 naming `why`. */
 function failure(why: string): CommandExit {
   return new CommandExit(FAILED_EXIT, `❌ ${COMMAND_NAME}: ${why}`);
-}
-
-/**
- * The milliseconds `--checks-wait` names, or null when the line gives no
- * such flag; a refusal with exit code 1 for the flag with no value or
- * with one that is no wait duration, naming `hint`.
- */
-export function readChecksWait(value: string | boolean | undefined, hint: string): number | null {
-  if (value === undefined) return null;
-  const ms = waitDurationMs(value);
-  if (ms !== null) return ms;
-  const read = typeof value === 'string'
-    ? `"${value}"`
-    : 'no value';
-  throw new CommandExit(REFUSED_EXIT, `❌ --${CHECKS_WAIT_FLAG} is ${read}, expected ${WAIT_DURATION_EXPECTED}. Nothing was run.\n${hint}`);
-}
-
-/**
- * The bound of the checks wait: `--checks-wait` when the line gives it,
- * else `stretch.checksWait`; see "The checks wait". A key value no wait
- * duration spells, which only a config built by hand can hold, is exit 2.
- */
-export function checksBoundOf(line: Pick<ItemLine, 'checksWaitMs'>, config: Pick<StretchSettings, 'stretchChecksWait'>): ChecksBound {
-  if (line.checksWaitMs !== null) return { ms: line.checksWaitMs, setBy: `--${CHECKS_WAIT_FLAG}` };
-  const ms = waitDurationMs(config.stretchChecksWait);
-  if (ms === null) throw failure(`${CHECKS_WAIT_KEY} is "${config.stretchChecksWait}", which no config accepts. Nothing was run.`);
-  return { ms, setBy: CHECKS_WAIT_KEY };
 }
 
 /** Reads the line; see the module note. */
@@ -394,7 +369,7 @@ function loopLineText(rafa: readonly string[], plan: string | null, placeholder:
 }
 
 /** The environment a child runs with: the line's own, every unset name left out, and `extra` over it. */
-function childEnv(context: RafaContext, extra: Readonly<Record<string, string>> = {}): Record<string, string> {
+export function childEnv(context: RafaContext, extra: Readonly<Record<string, string>> = {}): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [name, value] of Object.entries(context.env)) {
     if (value !== undefined) env[name] = value;
@@ -534,8 +509,10 @@ interface WaitInput {
   readonly log: string;
   /** What the recheck reading judges with. */
   readonly recheckConfig: ItemRecheckConfig;
-  /** How long the merge half waits for the pull request's checks. */
+  /** How long the merge half waits for the pull request's checks while none has started. */
   readonly checksBound: ChecksBound;
+  /** How long the merge half waits while any check runs. */
+  readonly checksCeiling: ChecksBound;
   /** The main checkout's `plan.dir`, where the merge half reads the plan and its tracker. */
   readonly plans: PlansDir;
 }
@@ -559,6 +536,7 @@ async function waitStep(context: RafaContext, wait: WaitInput, seams: StretchIte
     env,
     recheckConfig: wait.recheckConfig,
     checksBound: wait.checksBound,
+    checksCeiling: wait.checksCeiling,
     plans: wait.plans,
   }, exitCode, seams);
 }
@@ -572,8 +550,10 @@ interface ResumeStepInput {
   readonly dryRun: boolean;
   /** What the recheck reading judges with. */
   readonly recheckConfig: ItemRecheckConfig;
-  /** How long the merge waits for the pull request's checks. */
+  /** How long the merge waits for the pull request's checks while none has started. */
   readonly checksBound: ChecksBound;
+  /** How long the merge waits while any check runs. */
+  readonly checksCeiling: ChecksBound;
 }
 
 /** `--resume`: the merge half on the pull request the item's log names, or its lines under `--dry-run`; see the module note. */
@@ -585,7 +565,7 @@ async function resumeStep(context: RafaContext, step: ResumeStepInput, seams: St
     ? ', dry run: each step is printed and none is run'
     : ''}`);
   if (step.dryRun) {
-    for (const text of resumeDryRunLines(seams.rafa, root, n, log, step.checksBound)) info(text);
+    for (const text of resumeDryRunLines(seams.rafa, root, n, log, step.checksBound, step.checksCeiling)) info(text);
     info(`dry run: would resume #${String(issue)} for ${STRETCH_BRANCH_PREFIX}${String(n)}; nothing was run`);
     return;
   }
@@ -599,6 +579,7 @@ async function resumeStep(context: RafaContext, step: ResumeStepInput, seams: St
     env: childEnv(context),
     recheckConfig: step.recheckConfig,
     checksBound: step.checksBound,
+    checksCeiling: step.checksCeiling,
   }, seams);
 }
 
@@ -607,6 +588,8 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
   const line = readItemLine(context);
   const project = requireProject(context, COMMAND_NAME);
   const { root } = project;
+  const names = ['wait', 'resume', REFRESH_FLAG, CHECKS_WAIT_FLAG, 'dry-run'];
+  refuseLinkedWorktree(createGitRunner(root), { root, issue: line.issue, flags: context.flags, names });
   const warn = (text: string): void => context.output.warn(text);
   const config = await resolveProjectConfig(project, COMMAND_NAME, warn);
   const n = requireStretchBase(config.prBase);
@@ -618,8 +601,10 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
     secrets: namedSecrets(config, context.env),
   };
   const checksBound = checksBoundOf(line, config);
+  const checksCeiling = checksCeilingOf(config);
   if (line.resume) {
-    await resumeStep(context, { root, n, plans, dryRun: line.dryRun, issue: line.issue, recheckConfig, checksBound }, seams);
+    const step = { root, n, plans, dryRun: line.dryRun, issue: line.issue, recheckConfig, checksBound, checksCeiling };
+    await resumeStep(context, step, seams);
     return;
   }
   const kept = existingPlan(plans, line.issue);
@@ -641,7 +626,7 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
   if (plan === null || line.dryRun) {
     if (line.wait) {
       info(`${lineText([...seams.rafa, 'loop', 'wait'])} --session-id=<session id>`);
-      for (const step of mergeDryRunLines(seams.rafa, root, n, checksBound)) info(step);
+      for (const step of mergeDryRunLines(seams.rafa, root, n, checksBound, checksCeiling)) info(step);
     }
     info(`dry run: would start the loop of #${issue} for ${STRETCH_BRANCH_PREFIX}${String(n)}; nothing was run`);
     return;
@@ -662,11 +647,11 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
     info(`wait on it with: rafa loop wait --session-id=${record.sessionId}`);
     return;
   }
-  await waitStep(context, { root, n, issue: line.issue, stub, record, log, recheckConfig, checksBound, plans }, seams);
+  await waitStep(context, { root, n, issue: line.issue, stub, record, log, recheckConfig, checksBound, checksCeiling, plans }, seams);
 }
 
 /** Runs `argv` on this terminal; null when it could not start. */
-async function spawnOnTerminal(argv: readonly string[], cwd: string, env: Readonly<Record<string, string>>): Promise<number | null> {
+export async function spawnOnTerminal(argv: readonly string[], cwd: string, env: Readonly<Record<string, string>>): Promise<number | null> {
   try {
     const child = Bun.spawn([...argv], { cwd, env: { ...env }, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
     return await child.exited;
@@ -748,8 +733,13 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       + ' the merge of a pull request merged already, and refuses an issue the ledger holds; `--refresh` is refused'
       + ' beside it.'
       + ' The wait for the checks runs for up to `stretch.checksWait` (20m when no config names it),'
-      + ' or `--checks-wait` over it, and a wait that reaches the bound names what set it.'
-      + ' `--dry-run` prints every step in order and runs none. Exit code 1 for a refusal,'
+      + ' or `--checks-wait` over it, while no check has started, then goes on while any runs, up to'
+      + ' `stretch.checksCeiling` (90m when no config names it, and never shorter than the first bound);'
+      + ' a wait that reaches either bound names what set it.'
+      + ' `--dry-run` prints every step in order and runs none.'
+      + ' Every line runs from the main checkout: in a linked worktree, as a loop\'s, `--resume`, `--wait` and'
+      + ' `--dry-run` alike are refused before any config is read, naming the main checkout and the line to run there.'
+      + ' Exit code 1 for a refusal,'
       + ' 2 for a step that failed, and the code of `plan create`, `loop wait` or `pr merge` when it fails.',
     args: [
       { name: 'issue', description: 'The number of the `type:spec` issue to plan and run.', type: 'string', required: true },
@@ -775,8 +765,9 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       },
       {
         name: CHECKS_WAIT_FLAG,
-        description: 'How long the merge waits for the pull request\'s checks, such as 90s, 40m or 1h, under `--wait` or'
-          + ' `--resume`. Overrides `stretch.checksWait`, which is 20m when no config names it.',
+        description: 'How long the merge waits for the pull request\'s first check to start, such as 90s, 40m or 1h, under'
+          + ' `--wait` or `--resume`. Overrides `stretch.checksWait`, which is 20m when no config names it. A started check'
+          + ' is waited on up to `stretch.checksCeiling` (90m), or this bound when it is longer.',
         type: 'string',
       },
       { name: 'dry-run', description: 'Print every step in order, and run none of them.', type: 'boolean' },
@@ -786,7 +777,7 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       { cmd: 'rafa stretch item 812 --wait', note: 'Plans #812, starts its loop, waits on it and on its pull request\'s checks, and merges it.' },
       { cmd: 'rafa stretch item 812 --wait --refresh', note: 'Plans #812 with `plan create --refresh`, rebuilding a copy of an amended issue.' },
       { cmd: 'rafa stretch item 812 --resume', note: 'Finishes #812 once its loop has ended, from the pull request its log names.' },
-      { cmd: 'rafa stretch item 812 --resume --checks-wait=40m', note: 'Finishes #812, waiting up to 40 minutes for its checks.' },
+      { cmd: 'rafa stretch item 812 --resume --checks-wait=40m', note: 'Finishes #812, waiting up to 40 minutes for its first check to start.' },
     ],
     outputs: ['text', 'json'],
     spends: { when: 'unless', flag: '--dry-run', what: 'one planning session and the loop it starts' },

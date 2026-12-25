@@ -30,9 +30,12 @@ Ten actions read and control pull requests:
   [--method=squash|merge|rebase]` — merge the PR; `--skip-checks` is for a
   PR that reports no checks at all; a trunk head branch is kept on both
   sides, and `--keep-branch` keeps any other head branch the same way
-- `pr triage [<n>] [--no-comment] [--resolve] [--allow-local-config]
-  [--max-attempts=2]` — assess it or resolve it when simple
-- `pr wait [<n>] [--timeout=<minutes>]` — poll its checks until they settle
+- `pr triage [<n>] [--no-comment] [--resolve] [--dry-run]
+  [--allow-local-config] [--max-attempts=2]` — assess it or resolve it when
+  simple; `--dry-run`, refused without `--resolve`, prints the plan the
+  first attempt would run and runs nothing
+- `pr wait [<n>] [--timeout=<duration>]` — poll its checks until they settle;
+  the timeout is a duration (`90s`, `40m`, `1h`) or a whole number of minutes
 - `pr open --head=<branch> --base=<branch> --title=<text> --body-file=<path>`
   — open one from a pushed head over `PullRequests.create`, or print the one
   already open on the head and open none; a missing or empty body file and
@@ -212,6 +215,16 @@ headline with the worst of them: `red` beats `running`, which beats `green`,
 which beats `none`. A `skipped` or `neutral` run reads green, so a workflow
 that ran nothing holds nothing red. A red run's failed cases come from its
 `gh run view --log-failed` text.
+
+A `startup_failure` run that started no job, of a `pull_request_target`
+workflow, is left out of the headline and named on its own line,
+`<workflow>: startup_failure, not counted (run <id>)` (#1760). Such a run
+reads its workflow file off the base branch, so its failure says nothing of
+the head commit; every `Release bot fragment` run of stretches 119 and 120
+ended so. Its jobs come from `gh run view <id> --json event,jobs`, read only
+for a `startup_failure` line. One whose job started stays red, and so does
+one on any other event, a broken `verify` file on a push among them.
+`rafa ci rerun` follows the same rule and leaves such a run alone.
 
 The planted case is the runs of `90471b00` on `stretch/111`: the fragment
 workflow's run 41456634201 `skipped` is the newest run of the commit, above two
@@ -419,7 +432,8 @@ Assessment is CODE, not a session:
   `conflict-manifest`, `conflict-version` (`CONVERSION_TRIAGE_CLASSES`: a
   conversion in code with no pinned plan and no session), and `ci-install`
   or `ci-lint` on a dependency bump PR (author `dependabot[bot]` or title
-  `chore(deps`). Everything else is assessed only.
+  `chore(deps`). Everything else is assessed only, but for `ci-test`, which
+  is not simple and runs only through the case gate under Triage --resolve.
 - Output: the class, the evidence (files, step, log excerpt capped at 40
   lines), and a ready FOLLOW-UP PROMPT for another session that carries all
   of it, so that session does not assess again.
@@ -479,7 +493,34 @@ candidate refuses, exit 2, listing the commands.
 A pinned plan per simple class ships in the package
 (`packages/rafa-pr/src/pr/plans/resolve-<class>.md`), filled from the triage
 block and run by the ordinary loop, so commits, reports and effort rows are the
-usual ones.
+usual ones. One more ships for `ci-test`, which is NOT simple:
+`PINNED_PLAN_ONLY_CLASSES` (`packages/rafa-pr/src/pr/triage/classes.ts`) lists
+it, so `hasPinnedPlan` answers true while `isSimpleTriageClass` stays false on
+every pull request. `resolvable` in `triage-resolve.ts` takes it through the
+gate in `triage-resolve-ci-test.ts` alone. Before each attempt every failing
+case is run alone and read three ways, in this order: `flaky` when it passes
+at the pull request's head, so the red is not the change's; `inherited` when
+it is red at the base too (the red-on-both reading `context/triage.md` gives
+the loop's own triage); `reached` when it is red at the head and green at the
+base. A case the gate cannot read, `unrun` (a file the log did not name, a
+path outside the checkout, a case the report does not hold, a missing tool, a
+git or runner failure), is not `reached` either. Every red job in the capture
+is read, each case with its own job's file header; a case from a job run in a
+package folder reads `unrun` today, since bun prints its path relative to that
+folder. The attempt runs with `{FAILING_CASES}` filled only when every case
+reads `reached`. Otherwise `--resolve` names each case outside the reach with
+its reading and runs nothing (exit 0), or, after an attempt, stops as the
+guard does (exit 3).
+
+`--dry-run` takes every step ahead of the first attempt — the trust checks,
+the cross-repository refusal, the `ci-test` gate — then prints the plan that
+attempt would run, filled by `fillResolvePlan`
+(`packages/rafa-pr/src/commands/pr/triage-resolve-dry-run.ts`), the one fill an
+attempt writes, and exits 0. It adds no worktree, writes no plan file, opens
+no loop, pushes nothing and writes no comment, the assessment's own included,
+so `--no-comment` may stand beside it; a `conflict-version` pull request is
+converted by nothing, and a spent cap prints the guard's reason instead.
+Without `--resolve` it is refused with exit 1.
 
 `conflict-version` has no pinned plan and is not run through the loop:
 `resolvePullRequest` dispatches it to
@@ -518,7 +559,12 @@ changelog) or the push is rejected.
   reinstall, run the gates, commit, push. `resolve-conflict-manifest`: keep both
   sides' entries, the higher version where both bumped one, then as above.
   `resolve-ci-install` and `resolve-ci-lint`: the `build-error-resolver` agent
-  with the log excerpt in the task. The conflict sentence is the wrap-up
+  with the log excerpt in the task. `resolve-ci-test`, run only once the gate
+  reads every case `reached` (the three readings under Triage --resolve): one
+  `build-error-resolver` task that reproduces the cases its `{FAILING_CASES}`
+  slot names, each quoted as `` `<file>` > <case> ``, fixes the change and
+  never a test's expectation unless the change's spec asks for it, and runs
+  the failing files from the root and from each changed package's folder. The conflict sentence is the wrap-up
   prompt's own, from one source
   (`packages/rafa-pr/src/pr/conflict-sentence.ts`), which is why THREE suites
   read `buildWrapUpPrompt` and a bullet moved in it can redden any of them:

@@ -15,6 +15,7 @@ import type { PreviousCopiesReading } from './doctor-previous.js';
 import type { DoctorProjectReading } from './doctor-project.js';
 import type { DoctorReleaseReading } from './doctor-release.js';
 import type { DoctorTiersReading } from './doctor-tiers.js';
+import type { DoctorWorkspaceReading } from './doctor-workspace.js';
 import type { PreInitDirsReading } from '../project/pre-init-dirs.js';
 import type { RafaConfig, ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { PrProvider } from '@open-tomato/rafa/core/config/sections';
@@ -84,6 +85,8 @@ export interface DoctorResult {
   readonly knownMissing: readonly string[];
   /** The steps the PREREQUISITES file names and nothing checks. */
   readonly reminders: readonly PrerequisiteReminder[];
+  /** The workspace row (`./doctor-workspace.ts`): the member count, and each matched folder with no `package.json` as `strays`. */
+  readonly workspace: DoctorWorkspaceReading;
   /** Where `~/.rafa/bin` sits on the `PATH` handed in. */
   readonly binPath: BinPathReading;
   /** Which store files each effort directory holds; null when they could not be checked. */
@@ -131,4 +134,5 @@ export interface BoardReadings extends DoctorBoardReadings {
   readonly tiers: DoctorTiersReading;
   readonly effortSchema: DoctorEffortSchemaReading;
   readonly effortSync: DoctorEffortSyncReading;
+  readonly workspace: DoctorWorkspaceReading;
 }

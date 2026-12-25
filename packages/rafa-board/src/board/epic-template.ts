@@ -41,8 +41,8 @@
  * {@link CRITERIA_PLACEHOLDERS} holds each placeholder line exactly as the
  * template writes it, and {@link placeholderCriteria} answers the ones a
  * criteria section still holds, each with the reason it reads as
- * UNCHECKED: a placeholder states nothing a check against main could
- * hold, so the closing gate treats it as a criterion it could not check
+ * UNCHECKED: a placeholder states nothing a check against the base branch
+ * could hold, so the closing gate treats it as a criterion it could not check
  * rather than one that passed. A line is a placeholder when, trimmed, it
  * equals one of them; a line an author edited, however little, is the
  * author's own criterion and is read as written.

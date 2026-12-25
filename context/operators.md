@@ -110,9 +110,11 @@ since it was taken is rebuilt, and starts the loop detached with
 `RAFA_OUTPUT=events`, logging to `.rafa/stretch/<n>/loop-<issue>.log`.
 With `--wait`, it waits on the loop through `rafa loop wait`. Once the loop
 has a pull request, `item` waits for GitHub to compute its mergeability and
-for its checks to pass, for up to `stretch.checksWait` (`20m` when no config
-names it; `--checks-wait=40m` overrides it for one line, under `--wait` or
-`--resume`), then merges it with `rafa pr merge <pr> --yes` into the
+for its checks to pass, for up to `stretch.checksWait` while no check has
+started (`20m` when no config names it; `--checks-wait=40m` overrides it for
+one line, under `--wait` or `--resume`), and once one has, while any runs, up
+to `stretch.checksCeiling` (`90m`, never shorter than the first bound), then
+merges it with `rafa pr merge <pr> --yes` into the
 integration branch, frees the worktree, and waits for the run on the merge
 commit. It asks for that run by commit (`--commit`), so a newer push to the
 branch that has a run of its own does not make the wait read that run. The
@@ -127,6 +129,34 @@ last item, the `Effort:` line, and one `Recheck` line per bug filed since,
 judged as `rafa bug recheck` judges it, with no comment posted. A collect
 that does not end 0 prints the `Effort:` line as not read. It decides
 nothing; the pit stop does.
+
+Every line of `stretch item` runs from the main checkout: `pr.base` as
+`stretch start` set it, the stretch folder, its item logs and
+`items.ndjson` live there alone, and a loop's linked worktree tracks its own
+config. In a linked worktree, as a loop's, `--resume`, `--wait` and
+`--dry-run` alike are refused with exit code 1 before any config is read,
+nothing run. The refusal names the main checkout and the line to run there,
+`cd <main checkout> && rafa stretch item <issue>` with the line's own flags
+after it (`refuseLinkedWorktree`, `src/commands/stretch/item-resume.ts`). A
+checkout is a linked worktree when git's `--git-dir` and `--git-common-dir`
+differ, and its main checkout is the common dir's parent; when that parent
+holds no `.rafa/stretch/` folder, the refusal says the main checkout could
+not be found.
+
+The two bounds of the checks wait are both measured from the wait's own
+start. The first, `stretch.checksWait` or `--checks-wait`, holds while no
+check has started: a check has started once one reads `IN_PROGRESS` or has
+ended. From then the wait runs on to `stretch.checksCeiling` while any check
+is still running. No flag overrides the ceiling, and it is never shorter than
+the first bound, so `--checks-wait=2h` is not cut short. A wait that reaches a
+bound is refused with exit code 1 and nothing merged, naming the bound and the
+key that set it: `no check of #<n> had started after 20 minutes, the bound
+stretch.checksWait sets.`, with the checks not started listed, or `the checks
+of <pr> had not ended after 90 minutes, the ceiling stretch.checksCeiling
+sets.`, with those still running listed, each with its state and how long it
+ran. Both end `Nothing was merged; once they pass, finish the item with rafa
+stretch item <issue> --resume.` A red check's refusal names `rafa pr triage
+<pr>`, and a pull request that reports no check names the merge to run by hand.
 
 After the `Recheck` lines the closing output prints two review readings.
 They decide nothing either, and no exit code changes because of them. Both
@@ -158,14 +188,47 @@ the spec path falls back to it. A plan that names no spec prints
 most `gh` answers, adds a line naming the cap, since any past it were not
 checked.
 
+The last line, `Base:`, says how far the default branch has moved since the
+stretch started and whether `stretch/<n>`, as pushed, still merges with it:
+`Base: <default> at <sha>, <k> commits since the stretch started; merges
+clean.`, or `conflicts in <file>, <file>.` in place of `merges clean.`. A
+fetch that fails, or a `stretch.json` that is not there, prints
+`Base: not read, <reason>`. It merges nothing.
+
+`rafa stretch base --merge [--dry-run]` (#1770, `src/commands/stretch/base.ts`)
+is the step for a `merges clean` ending. It runs in the main checkout, on the
+`stretch/<n>` branch `pr.base` names, and prints the `Base:` reading first.
+Then it runs `git merge --no-edit origin/<default>`, the gates (`bun test
+--changed=<sha before the merge>`, `bunx tsc --noEmit`, and `bunx eslint` over
+the TypeScript files the merge changed), and `git push origin stretch/<n>`. A
+red gate, or a push origin refuses, puts `stretch/<n>` back at the commit it was
+at, with nothing pushed. It refuses with exit code 1 and nothing merged: a run
+outside the main checkout, a dirty checkout (untracked files included), a
+checked-out branch other than `stretch/<n>`, a local branch that lacks commits
+`origin` holds (as after a pull request merged on GitHub), and a conflict,
+naming the files. `--dry-run` makes every check and prints the steps without
+running them. A `stretch/<n>` that already holds the default branch ends there
+with exit code 0. Exit code 2 is a step that could not run, a refused push
+included.
+
+The line never merges a conflict. The stretch resolves it by hand on
+`stretch/<n>`: `git merge origin/<default>` there, the files resolved, the
+gates run, then `git push origin stretch/<n>`. Stretch 119's conflict in
+`packages/rafa/src/core/config/config-load.ts` (#1761) is the case to cite: the
+merge that repaired it was raw git. No rafa line runs that merge, so the
+operator logs it as a gap with `rafa-operators:rafa-stretch-gap-log`. What each
+ending asks of the engineer is in the pit-stop skill.
+
 Under `--output=json` the closing output also emits one
 `stretch-item-closed` event once the readings are printed; the text output
 emits none. Its `data` holds `issue`, `stub`, `pullRequest`, `base` and
 `mergeCommit`, then each reading: `ci`, `openBugs`, `filedSince`, `effort`,
-`rechecks`, `reviewNotes` and `lane`. A reading is `{ ok: true, value }` or
+`rechecks`, `reviewNotes`, `lane` and `baseReading` (`base` is the branch
+merged into, and `baseReading` the `Base:` line's reading). A reading is `{ ok: true, value }` or
 `{ ok: false, reason }`, the reason being the one the printed line names.
 The review notes' value holds `path` and `notes`; the lane's holds
-`specPath`, `lane`, `changed` and `outside`.
+`specPath`, `lane`, `changed` and `outside`; the base's holds
+`defaultBranch`, `sha`, `startSha`, `commits`, `clean` and `conflicts`.
 
 `--resume` finishes an item whose loop has ended, as after an item that
 ended on a refused merge: it starts no plan and no loop, reads the pull

@@ -15,7 +15,7 @@
  *
  * The project each case dispatches in carries its own `.claude/agents`
  * definitions for `loop-implementer` and `build-error-resolver`, the two
- * names the four pinned plans route to, planted the same way
+ * names the five pinned plans route to, planted the same way
  * `validate.test.ts` plants them; nothing here reads this machine's
  * `~/.claude/agents` or `.claude/agents/build-error-resolver.md` in the
  * checkout.
@@ -44,7 +44,7 @@ afterAll(() => {
   rmSync(tempBase, { recursive: true, force: true });
 });
 
-/** The two agent names the four pinned plans route their tasks to. */
+/** The two agent names the five pinned plans route their tasks to. */
 const ROUTED_AGENTS = ['loop-implementer', 'build-error-resolver'];
 
 /** Writes `<root>/.claude/agents/<name>.md` carrying that name as its frontmatter. */

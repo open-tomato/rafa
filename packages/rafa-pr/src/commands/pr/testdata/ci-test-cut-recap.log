@@ -1,0 +1,9 @@
+verify	Test	2026-12-20T10:00:00.1000000Z ##[group]src/a/parse.test.ts:
+verify	Test	2026-12-20T10:00:01.1000001Z error: expect(received).toEqual(expected)
+verify	Test	2026-12-20T10:00:02.1000002Z (fail) parse > reads a bare word [1.20ms]
+verify	Test	2026-12-20T10:00:03.1000003Z ##[endgroup]
+verify	Test	2026-12-20T10:00:04.1000004Z 
+verify	Test	2026-12-20T10:00:05.1000005Z 2 tests failed:
+verify	Test	2026-12-20T10:00:06.1000006Z (fail) parse > reads a bare word [1.20ms]
+verify	Test	2026-12-20T10:00:07.1000007Z (fail) render > writes nothing for no rows [0.31ms]
+verify	Test	2026-12-20T10:00:08.1000008Z ##[error]Process completed with exit code 1.

@@ -364,7 +364,8 @@ of the bug report, two things. It stores one `unsettled` row under the check
 session's id with no plan stub, since an epic close runs under no plan. It
 adds one line to the release's stale-docs issue, on the tracker the close
 resolved for its bugs. The entry names no `where`: a criterion is no file and
-line, so its `what` is the epic, the criterion's number and its text. A
+line, so its `what` is the epic, the criterion's number, the branch checked
+(`pr.base`, or `main` when none is set) and the criterion's text. A
 tracker that cannot list and edit answers `kept`, and the line is printed,
 since the close has no "after the last task" to hold it for. The close is
 refused all the same, since the criterion does not hold.
@@ -541,7 +542,11 @@ never called. Closed as completed, the run still files nothing, since it
 inherited the failure before its own work. Security and machine-scoped bugs are
 never read against the failures. The check's red-on-both answer
 (`packages/rafa-pr/src/triage/own-check.ts`) is unfiled in the same way, with
-its route row `inherited`.
+its route row `inherited`. The PR route reads the same rule: the `ci-test`
+gate of `rafa pr triage --resolve`
+(`packages/rafa-pr/src/commands/pr/triage-resolve-ci-test.ts`) reads a failing
+case red at the base as well as the head `inherited`, and the route repairs
+nothing for it.
 
 ### State read on a repeat
 

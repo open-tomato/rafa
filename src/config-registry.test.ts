@@ -241,6 +241,7 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['collaborateRafa', 'collaborate.rafa'],
   ['hintsSkills', 'hints.skills'],
   ['stretchChecksWait', 'stretch.checksWait'],
+  ['stretchChecksCeiling', 'stretch.checksCeiling'],
   ['ciWaitTimeout', 'ci.waitTimeout'],
 ];
 

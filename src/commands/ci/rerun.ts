@@ -25,10 +25,22 @@
  *
  * ## Which runs it reruns
  *
- * Each line whose run `verdictOf` reads `red`: a finished run whose
- * conclusion is not `success`, `skipped` or `neutral`, so the runs `ci
- * status` reads as red are the ones this reruns. A run still going, the
- * rerun of an earlier call included, and a green one are left alone.
+ * Each counted line whose run `verdictOf` reads `red`: a finished run
+ * whose conclusion is not `success`, `skipped` or `neutral`, so the runs
+ * `ci status` reads as red are the ones this reruns. A run still going,
+ * the rerun of an earlier call included, and a green one are left alone.
+ *
+ * A run `ci status` leaves out of the verdict is left alone too, by the
+ * same rule (`readUncountedRuns`, `src/ci/status-reading.ts`, one `gh run
+ * view <id> --json event,jobs` per `startup_failure` line): a
+ * `startup_failure` that started no job, of a `pull_request_target`
+ * workflow, such as every `Release bot fragment` run of stretch 119 and
+ * 120. Its line says `<workflow>: startup_failure, not counted (run
+ * <id>)`. Before #1760 such a run was rerun with the rest, and a run
+ * that started no job has no failed job to rerun. So a head whose only
+ * failed runs are `verify` and that fragment reruns `verify` alone, and
+ * one whose `verify` is green says nothing is left to rerun. Any other
+ * `startup_failure`, one whose job started or one on a `push`, is rerun.
  *
  * A rerun keeps its run's id and adds an attempt, and `gh run list`
  * answers the newest attempt's status and conclusion. Read off `gh`
@@ -64,7 +76,7 @@ import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 
 import { readHeadRuns, readNewestRun } from '../../ci/runs.js';
-import { newestPerWorkflow, SHORT_COMMIT_LENGTH, verdictOf } from '../../ci/status-reading.js';
+import { newestPerWorkflow, notCountedLine, readUncountedRuns, SHORT_COMMIT_LENGTH, verdictOf } from '../../ci/status-reading.js';
 
 /** The usage line every refusal names. */
 export const CI_RERUN_USAGE = 'rafa ci rerun --branch=<branch> [--workflow=<name>] [--dry-run]';
@@ -87,7 +99,9 @@ export const DEFAULT_CI_RERUN_SEAMS: CiRerunSeams = Object.freeze({
 export interface CiRerunLine {
   readonly workflow: string;
   readonly run: BranchRun;
-  /** True when the run's newest attempt failed, so its failed jobs are rerun. */
+  /** False for a run `ci status` leaves out of the verdict, which is never rerun; see the module note. */
+  readonly counted: boolean;
+  /** True when the run is counted and its newest attempt failed, so its failed jobs are rerun. */
   readonly rerun: boolean;
 }
 
@@ -172,7 +186,12 @@ export async function rerunCi(context: RafaContext, seams: CiRerunSeams): Promis
   const gh = seams.gh(project.root);
   try {
     const head = await readHeadLines(gh, branch, workflow);
-    const workflows = (head?.runs ?? []).map((run) => ({ workflow: run.workflow, run, rerun: verdictOf(run) === 'red' }));
+    const runs = head?.runs ?? [];
+    const uncounted = await readUncountedRuns(gh, runs);
+    const workflows = runs.map((run) => {
+      const counted = !uncounted.includes(run.id);
+      return { workflow: run.workflow, run, counted, rerun: counted && verdictOf(run) === 'red' };
+    });
     const rerun = workflows.filter((line) => line.rerun).map((line) => line.run.id);
     const toStart = dryRun
       ? []
@@ -202,20 +221,25 @@ function headlineOf(reading: CiRerunReading, commit: string): string {
   const noun = count === 1
     ? 'workflow'
     : 'workflows';
-  if (reading.rerun.length === 0) return `✅ ${where}: nothing to rerun on ${commit}, no newest attempt of ${String(count)} ${noun} failed.`;
+  const left = count - reading.workflows.filter((line) => line.counted).length;
+  const tail = left === 0
+    ? ''
+    : `, ${String(left)} not counted`;
+  if (reading.rerun.length === 0) return `✅ ${where}: nothing to rerun on ${commit}, no newest attempt of ${String(count)} ${noun} failed${tail}.`;
   const verb = reading.dryRun
     ? 'would rerun'
     : 'reran';
-  const tail = reading.dryRun
+  const dry = reading.dryRun
     ? ' (dry run: nothing started)'
     : '';
-  return `🔁 ${where}: ${verb} the failed jobs of ${String(reading.rerun.length)} of ${String(count)} ${noun} on ${commit}${tail}.`;
+  return `🔁 ${where}: ${verb} the failed jobs of ${String(reading.rerun.length)} of ${String(count)} ${noun} on ${commit}${tail}${dry}.`;
 }
 
 /** One workflow's line: its run, its state, and what was done with it. */
 function workflowLine(line: CiRerunLine, dryRun: boolean): string {
   const { run } = line;
   const head = `${line.workflow} run ${String(run.id)}`;
+  if (!line.counted) return `   ⚪ ${notCountedLine(line.workflow, run.id)}: left alone.`;
   if (line.rerun) {
     const done = dryRun
       ? 'would be rerun'
@@ -243,7 +267,9 @@ export function createCiRerunCommand(seams: CiRerunSeams = DEFAULT_CI_RERUN_SEAM
     description: 'Reads every GitHub Actions run of the head commit of `--branch` (the commit of its newest'
       + ' run), takes each workflow\'s newest run on that commit, and for each one whose newest attempt failed'
       + ' (finished with a conclusion other than success, skipped or neutral) runs `gh run rerun <id> --failed`,'
-      + ' one after another. A run still going, an earlier rerun included, and a green run are left alone. With'
+      + ' one after another. A run still going, an earlier rerun included, and a green run are left alone, as is'
+      + ' a startup_failure run that started no job, of a pull_request_target workflow, which `ci status` names'
+      + ' `<workflow>: startup_failure, not counted` and leaves out of its verdict. With'
       + ' `--workflow` it reads only that workflow\'s newest run on the head commit, and never a run of an older'
       + ' commit. With `--dry-run` it prints the runs it would rerun and starts none. Exit code 0 once every'
       + ' rerun it needed is started, none needed included; 4 for a line it refuses and for any `gh` failure,'

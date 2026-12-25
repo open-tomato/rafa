@@ -174,6 +174,7 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `#   skills: ${String(CONFIG_DEFAULTS.hintsSkills)}               # true follows a release step with the rafa-release skill case that explains it`,
   '# stretch:',
   `#   checksWait: ${CONFIG_DEFAULTS.stretchChecksWait}             # how long rafa stretch item waits for a pull request's checks, such as 90s, 20m or 1h`,
+  `#   checksCeiling: ${CONFIG_DEFAULTS.stretchChecksCeiling}          # how long that wait goes on while any check is still running, such as 45m or 2h`,
   '# ci:',
   `#   waitTimeout: ${CONFIG_DEFAULTS.ciWaitTimeout}            # how long rafa ci status --wait waits for a branch's head commit's workflows, such as 90s, 20m or 1h`,
   '# allowList: []',

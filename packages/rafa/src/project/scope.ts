@@ -141,8 +141,10 @@
  *   repository git answers no main checkout for, and a folder that is
  *   the home, passed over as the walk passes it, leave it the root.
  * - A worktree whose own `.rafa/config.yaml` exists is an explicit
- *   island: that file is untracked and written on purpose, by
- *   `rafa init` say, so its state root is itself and no git runs.
+ *   island: that file is written on purpose, by `rafa init` say, and
+ *   the walk does not ask git whether it is tracked, so a repository
+ *   that tracks it gets the same island, its state root is itself, and
+ *   no git runs.
  * - A root the fallback answered is the main checkout already, whose
  *   marker is a git directory, so its state root is itself.
  *

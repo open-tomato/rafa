@@ -132,6 +132,12 @@ its output to `.rafa/stretch/<n>/loop-<issue>.log`, waits on it, waits for its p
 request's checks and merges it into `stretch/<n>`, and polls the run until it ends.
 If the item's loop ended on a refused merge, run `rafa stretch item <issue> --resume`
 instead: it starts no plan and no loop, and reads the pull request from the item's log.
+The checks wait has two bounds: `stretch.checksWait` (20m when no config names it)
+while no check has started, then `stretch.checksCeiling` (90m) while any runs. A wait
+that reaches one merges nothing and exits 1 with a refusal naming the bound and the
+key that set it. Read the checks it names, and once they pass, finish the item with
+`--resume` as the refusal says. Do not poll the checks by hand with
+`rafa ci status --wait`: the wait is that poll.
 Then move to the pit stop.
 
 ### 3. Pit stop

@@ -1,0 +1,51 @@
+verify	Test	2026-12-20T10:00:00.1000000Z ##[group]Run bun test
+verify	Test	2026-12-20T10:00:01.1000001Z bun test v1.4.2 (5a2a5b1c)
+verify	Test	2026-12-20T10:00:02.1000002Z ##[endgroup]
+verify	Test	2026-12-20T10:00:03.1000003Z ##[group]src/a/parse.test.ts:
+verify	Test	2026-12-20T10:00:04.1000004Z 12 |     expect(parse('x')).toEqual({ ok: true });
+verify	Test	2026-12-20T10:00:05.1000005Z                           ^
+verify	Test	2026-12-20T10:00:06.1000006Z error: expect(received).toEqual(expected)
+verify	Test	2026-12-20T10:00:07.1000007Z       at <anonymous> (/work/rafa/src/a/parse.test.ts:12:24)
+verify	Test	2026-12-20T10:00:08.1000008Z ##[error]expect(received).toEqual(expected)
+verify	Test	2026-12-20T10:00:09.1000009Z (fail) parse > reads a bare word [1.20ms]
+verify	Test	2026-12-20T10:00:10.1000010Z 20 |     expect(parse('')).toBeNull();
+verify	Test	2026-12-20T10:00:11.1000011Z                          ^
+verify	Test	2026-12-20T10:00:12.1000012Z error: expect(received).toBeNull()
+verify	Test	2026-12-20T10:00:13.1000013Z       at <anonymous> (/work/rafa/src/a/parse.test.ts:20:23)
+verify	Test	2026-12-20T10:00:14.1000014Z (fail) parse > reads an empty line as null [0.40ms]
+verify	Test	2026-12-20T10:00:15.1000015Z ##[endgroup]
+verify	Test	2026-12-20T10:00:16.1000016Z ##[group]src/b/render.test.ts:
+verify	Test	2026-12-20T10:00:17.1000017Z 7 |     expect(render([])).toBe('');
+verify	Test	2026-12-20T10:00:18.1000018Z                          ^
+verify	Test	2026-12-20T10:00:19.1000019Z error: expect(received).toBe(expected)
+verify	Test	2026-12-20T10:00:20.1000020Z       at <anonymous> (/work/rafa/src/b/render.test.ts:7:23)
+verify	Test	2026-12-20T10:00:21.1000021Z (fail) render > writes nothing for no rows [0.31ms]
+verify	Test	2026-12-20T10:00:22.1000022Z ##[endgroup]
+verify	Test	2026-12-20T10:00:23.1000023Z 
+verify	Test	2026-12-20T10:00:24.1000024Z 3 tests failed:
+verify	Test	2026-12-20T10:00:25.1000025Z (fail) parse > reads a bare word [1.20ms]
+verify	Test	2026-12-20T10:00:26.1000026Z (fail) parse > reads an empty line as null [0.40ms]
+verify	Test	2026-12-20T10:00:27.1000027Z (fail) render > writes nothing for no rows [0.31ms]
+verify	Test	2026-12-20T10:00:28.1000028Z 
+verify	Test	2026-12-20T10:00:29.1000029Z  41 pass
+verify	Test	2026-12-20T10:00:30.1000030Z  3 fail
+verify	Test	2026-12-20T10:00:31.1000031Z Ran 44 tests across 9 files. [2.10s]
+verify	Test	2026-12-20T10:00:32.1000032Z ##[error]Process completed with exit code 1.
+atlas	Test	﻿2026-12-20T11:00:00.1000000Z ##[group]Run bun test
+atlas	Test	2026-12-20T11:00:01.1000001Z bun test v1.4.2 (5a2a5b1c)
+atlas	Test	2026-12-20T11:00:02.1000002Z ##[endgroup]
+atlas	Test	2026-12-20T11:00:03.1000003Z ##[group]src/c/chart.test.ts:
+atlas	Test	2026-12-20T11:00:04.1000004Z 7 |     expect(draw([])).toBe('');
+atlas	Test	2026-12-20T11:00:05.1000005Z                          ^
+atlas	Test	2026-12-20T11:00:06.1000006Z error: expect(received).toBe(expected)
+atlas	Test	2026-12-20T11:00:07.1000007Z       at <anonymous> (/work/rafa/src/c/chart.test.ts:7:23)
+atlas	Test	2026-12-20T11:00:08.1000008Z (fail) chart > writes nothing for no points [0.29ms]
+atlas	Test	2026-12-20T11:00:09.1000009Z ##[endgroup]
+atlas	Test	2026-12-20T11:00:10.1000010Z 
+atlas	Test	2026-12-20T11:00:11.1000011Z 1 test failed:
+atlas	Test	2026-12-20T11:00:12.1000012Z (fail) chart > writes nothing for no points [0.29ms]
+atlas	Test	2026-12-20T11:00:13.1000013Z 
+atlas	Test	2026-12-20T11:00:14.1000014Z  43 pass
+atlas	Test	2026-12-20T11:00:15.1000015Z  1 fail
+atlas	Test	2026-12-20T11:00:16.1000016Z Ran 44 tests across 9 files. [2.04s]
+atlas	Test	2026-12-20T11:00:17.1000017Z ##[error]Process completed with exit code 1.

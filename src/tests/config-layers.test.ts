@@ -343,6 +343,7 @@ const PROJECT_TEXT = [
   '  skills: true',
   'stretch:',
   '  checksWait: 40m',
+  '  checksCeiling: 2h',
   'ci:',
   '  waitTimeout: 45m',
   '',
@@ -490,6 +491,7 @@ const PROJECT_VALUES: RafaConfig = {
   collaborateRafa: 'open-tomato/rafa',
   hintsSkills: true,
   stretchChecksWait: '40m',
+  stretchChecksCeiling: '2h',
   ciWaitTimeout: '45m',
 };
 
@@ -672,6 +674,7 @@ const USER_TEXT = [
   '  skills: false',
   'stretch:',
   '  checksWait: 90s',
+  '  checksCeiling: 45m',
   'ci:',
   '  waitTimeout: 2h',
   '',
@@ -805,6 +808,7 @@ const USER_VALUES: RafaConfig = {
   collaborateRafa: 'open-tomato/rafa-user',
   hintsSkills: false,
   stretchChecksWait: '90s',
+  stretchChecksCeiling: '45m',
   ciWaitTimeout: '2h',
 };
 
@@ -1505,6 +1509,11 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'stretch.checksWait', 'stretch:\n  checksWait: 40',
     'stretch.checksWait is 40, expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
     'stretch:\n  checksWait: 40m', 'stretchChecksWait', '40m',
+  ],
+  [
+    'stretch.checksCeiling', 'stretch:\n  checksCeiling: 0h',
+    'stretch.checksCeiling is "0h", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
+    'stretch:\n  checksCeiling: 2h', 'stretchChecksCeiling', '2h',
   ],
   [
     'ci.waitTimeout', 'ci:\n  waitTimeout: 0m',

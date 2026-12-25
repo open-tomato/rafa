@@ -16,7 +16,9 @@
  *
  * Controls: each case that reads no `run rerun` call is read against a
  * case over the same runs, or the same call without the flag, that does
- * send one, so an absent call is not a runner that never reruns.
+ * send one, so an absent call is not a runner that never reruns. The
+ * no-job `startup_failure` fragment run left alone (#1760) is read
+ * beside the same run with a started job, which is rerun.
  */
 import type { CiRerunReading, CiRerunSeams } from './rerun.js';
 import type { FakeRun } from '../../ci/runs-fake.js';
@@ -29,7 +31,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
-import { createFakeRunsGh, RECORDED_STRETCH_111 } from '../../ci/runs-fake.js';
+import { createFakeRunsGh, RECORDED_NO_JOB_VIEW, RECORDED_STRETCH_111, RECORDED_STRETCH_120 } from '../../ci/runs-fake.js';
 import { dispatchInProject, eventsOf, plantProject } from '../../tests/cli-capture.js';
 
 import { CI_RERUN_USAGE, createCiRerunCommand } from './rerun.js';
@@ -279,6 +281,76 @@ describe('rafa ci rerun over a fake gh', () => {
 
     expect(run.exitCode).toBe(0);
     expect(linesOf(run)).toEqual([`⚪ No run on ${BRANCH}: nothing to rerun.`]);
+    expect(rerunCalls(gh)).toEqual([]);
+  });
+});
+
+/** What `gh run view --json event,jobs` answered of `verify` run 49228546594: four jobs that started. */
+const STARTED_JOBS = (JSON.parse(await Bun.file(new URL('../../ci/testdata/49228546594.run-view.json', import.meta.url)).text()) as { jobs: unknown[] }).jobs;
+
+/** A fragment run on the head that ended `startup_failure`, viewed as `view`: no job, as run 49777602013 was, unless given. */
+function fragmentFailure(view = RECORDED_NO_JOB_VIEW): FakeRun {
+  return plantedRun({ databaseId: 61, workflowName: FRAGMENT, conclusion: 'startup_failure', createdAt: '2026-10-07T02:00:00Z', view });
+}
+
+describe('rafa ci rerun leaves a startup_failure that started no job alone (#1760)', () => {
+  it('reruns verify\'s failed jobs alone beside the no-job fragment run, naming that one not counted', async () => {
+    const gh = caseGh([fragmentFailure(), plantedRun({ databaseId: 62, conclusion: 'failure', createdAt: '2026-10-07T01:00:00Z' })]);
+
+    const run = await ran(gh.seams, [`--branch=${BRANCH}`]);
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(linesOf(run)).toEqual([
+      `🔁 ${BRANCH}: reran the failed jobs of 1 of 2 workflows on ${SHORT}, 1 not counted.`,
+      `   ⚪ ${FRAGMENT}: startup_failure, not counted (run 61): left alone.`,
+      `   🔁 ${VERIFY} run 62 is failure: rerun.`,
+    ]);
+    expect(rerunCalls(gh)).toEqual([['run', 'rerun', '62', '--failed']]);
+    expect(gh.calls().filter((call) => call[1] === 'view')).toEqual([['run', 'view', '61', '--json', 'event,jobs']]);
+  });
+
+  it('says nothing is left to rerun when verify is green beside it, against the fragment with a started job, which is rerun', async () => {
+    const green = caseGh([fragmentFailure(), plantedRun({ databaseId: 62, createdAt: '2026-10-07T01:00:00Z' })]);
+    const started = caseGh([
+      fragmentFailure({ event: 'pull_request_target', jobs: STARTED_JOBS }),
+      plantedRun({ databaseId: 62, createdAt: '2026-10-07T01:00:00Z' }),
+    ]);
+
+    const run = await ran(green.seams, [`--branch=${BRANCH}`]);
+    const control = await ran(started.seams, [`--branch=${BRANCH}`]);
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(linesOf(run)).toEqual([
+      `✅ ${BRANCH}: nothing to rerun on ${SHORT}, no newest attempt of 2 workflows failed, 1 not counted.`,
+      `   ⚪ ${FRAGMENT}: startup_failure, not counted (run 61): left alone.`,
+      `   ✅ ${VERIFY} run 62 is success: left alone.`,
+    ]);
+    expect(rerunCalls(green)).toEqual([]);
+    expect(control.exitCode).toBe(0);
+    expect(rerunCalls(started)).toEqual([['run', 'rerun', '61', '--failed']]);
+  });
+
+  it('reruns a broken verify file on a push, a startup_failure with no job of the commit\'s own file', async () => {
+    const gh = caseGh([plantedRun({ conclusion: 'startup_failure', view: { event: 'push', jobs: [] } })]);
+
+    const run = await ran(gh.seams, [`--branch=${BRANCH}`]);
+
+    expect(linesOf(run)[1]).toBe(`   🔁 ${VERIFY} run 37190089292 is startup_failure: rerun.`);
+    expect(rerunCalls(gh)).toEqual([['run', 'rerun', '37190089292', '--failed']]);
+  });
+
+  it('reruns nothing on the recorded stretch/120 head, writing the fragment line not counted in json mode', async () => {
+    const gh = caseGh(RECORDED_STRETCH_120);
+
+    const run = await ran(gh.seams, ['--branch=stretch/120', '--output=json']);
+
+    expect(run.exitCode).toBe(0);
+    const reading = (eventsOf(run.stdout).at(-1) as { data?: CiRerunReading }).data;
+    expect(reading).toMatchObject({ commit: 'b1228d718f02a92065e838a73973cdec4529ee14', rerun: [] });
+    expect(reading?.workflows.map((line) => [line.workflow, line.run.id, line.counted, line.rerun])).toEqual([
+      [FRAGMENT, 49777602013, false, false],
+      [VERIFY, 49777601972, true, false],
+    ]);
     expect(rerunCalls(gh)).toEqual([]);
   });
 });

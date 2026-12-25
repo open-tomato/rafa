@@ -50,7 +50,10 @@
  * in the known keys in all three fixtures, and moved nothing else; the
  * core keys `trust.linkHosts.own`, `trust.linkHosts.wellKnown` and
  * `trust.linkHosts.private` added three `load-config.json` entries, each
- * at its default from source `default`, and moved nothing else.
+ * at its default from source `default`, and moved nothing else; the
+ * `stretch` key `stretch.checksCeiling` added one `load-config.json`
+ * entry, `stretchChecksCeiling` at its `90m` default from source
+ * `default`, and moved nothing else.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
