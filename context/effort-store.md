@@ -56,9 +56,7 @@ form, so two rows that differ only in that form are one row to the merge
 ### Where it lives
 
 **Both backends write under `.rafa/effort/` in the state root, unless
-`RAFA_EFFORT_DIR` names another directory.** `effort schema` and `effort
-migrate` still hand the project root, not the state root, to
-`effortStoreDir`, so they open the store under the root. `EFFORT_STORE_DIR` in
+`RAFA_EFFORT_DIR` names another directory.** `EFFORT_STORE_DIR` in
 `packages/rafa/src/effort/store/ndjson-files.ts` spells the directory, and
 `effortStoreDir` (`store/location.ts`) resolves it once for both
 backends: `sqliteStorePath` (`store/sqlite.ts`) and the NDJSON backend's
@@ -214,10 +212,10 @@ applied or `schema_migrations` for an adoption alone, and swaps the new file in
 through `rebuildAside`. `--dry-run` deletes it instead and is refused nothing.
 The swap is refused before anything is built from a development build over a
 store it does not own, with `refuseUnownedDevelopmentWrite`'s text, and while a
-loop record under the project reads `running` or `paused`: `REFUSED — migration
-<id> breaks older runtimes, and loop <sessionId> (pid <pid>, plan <stub>) is
-running on this store. Nothing was migrated. Finish or stop that loop, then run
-it again.`, or, with only additive migrations pending, the loop and the writes a
+loop record under the store's state root reads `running` or `paused`: `REFUSED —
+migration <id> breaks older runtimes, and loop <sessionId> (pid <pid>, plan
+<stub>) is running on this store. Nothing was migrated. Finish or stop that
+loop, then run it again.`, or, with only additive migrations pending, the loop and the writes a
 swap under it would lose. `migrate.test.ts` leaves the directory byte-identical
 under a dry run that built the closed gate, refuses a synthetic rebuild that
 drops a null-note row while the same rebuild over non-null rows migrates, names

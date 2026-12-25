@@ -624,6 +624,11 @@
     },
     {
       "kind": "test",
+      "path": "src/commands/effort/schema-migrate-state-root.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/commands/effort/schema.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6140,7 +6145,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 622,
+        "test": 623,
         "testSupport": 22
       },
       "files": [
@@ -6298,6 +6303,7 @@
         "src/commands/effort/move.test.ts",
         "src/commands/effort/move.ts",
         "src/commands/effort/report.ts",
+        "src/commands/effort/schema-migrate-state-root.test.ts",
         "src/commands/effort/schema.test.ts",
         "src/commands/effort/schema.ts",
         "src/commands/effort/sync.test.ts",
