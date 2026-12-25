@@ -19,12 +19,15 @@
  *  - Home read off the position file is read beside the same line with
  *    no position file, where the default board's listing must be sent;
  *    the log shows which of the two was asked.
+ *  - Home under the state root is read beside the same gate handed the
+ *    checkout alone, whose position names the other board, and each root
+ *    holds a CODEOWNERS file of its own, so swapped roots fail.
  */
 import type { PullRequestReview } from '@open-tomato/rafa/pr/types';
 import type { GhResult } from '@open-tomato/rafa-board/adapters/tracker/github';
 import type { BoardIssue } from '@open-tomato/rafa-board/board/roadmap-board';
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -194,6 +197,24 @@ describe('the gate', () => {
     expect(positioned.calls).toEqual(['api orgs/acme/teams/home']);
     expect(await home(bare.gh, rootAt(null))).toEqual({ state: 'not-gated' });
     expect(bare.calls[0]).toBe('issue list --label type:roadmap --state open --limit 1000 --json number,title,body,state,stateReason,labels');
+  });
+
+  it('reads home under the state root and CODEOWNERS under the checkout', async () => {
+    const checkout = rootAt(10);
+    const stateRoot = rootAt(11);
+    writeFileSync(join(checkout, 'CODEOWNERS'), '/src/home/ @acme/home\n');
+    writeFileSync(join(stateRoot, 'CODEOWNERS'), '/src/home/ @acme/away\n');
+    const pair = ghStandIn({});
+    const alone = ghStandIn({});
+    const shared = { root: checkout, pulls: pullsOf(['src/home/x.ts'], []), configured: null, listing: () => Promise.resolve(listingOf(ROWS)) };
+
+    const gated = await nextOwnerGate({ ...shared, gh: pair.gh, stateRoot })(PR);
+    const control = await nextOwnerGate({ ...shared, gh: alone.gh })(PR);
+
+    expect(gated).toMatchObject({ state: 'unresolved' });
+    expect(pair.calls).toEqual(['api orgs/acme/teams/home']);
+    expect(control).toEqual({ state: 'not-gated' });
+    expect(alone.calls).toEqual([]);
   });
 
   it('rejects when the listing fails, which the asking row reads as unknown', async () => {

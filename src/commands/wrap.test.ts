@@ -64,7 +64,7 @@ import { CommandExit, commandProblem } from '@open-tomato/rafa/core/command';
 import { dispatch } from '../cli/dispatch.js';
 import { plantProjectConfig } from '../tests/cli-capture.js';
 
-import { wrapPhaseZeroCommand } from './wrap.js';
+import { onStateRoot, wrapPhaseZeroCommand } from './wrap.js';
 
 /** A temporary directory of this file's own. */
 const tempBase = mkdtempSync(join(tmpdir(), 'rafa-wrap-'));
@@ -295,6 +295,29 @@ describe('what a wrapped command is handed', () => {
       ok: false,
       error: { code: 'command_error', message: 'loop start: runs inside a rafa project, and its context carries none' },
     });
+  });
+});
+
+describe('onStateRoot', () => {
+  it('hands the state root after the words and the checkout after it, the reverse of what the wrapper hands', async () => {
+    const calls: string[][] = [];
+
+    await onStateRoot(async (args, stateRoot, checkout) => {
+      calls.push([...args, stateRoot, checkout]);
+    })(['--days=3'], '/the/checkout', '/the/state-root');
+
+    expect(calls).toEqual([['--days=3', '/the/state-root', '/the/checkout']]);
+  });
+
+  it('hands the one folder twice to a command of a project whose two roots are one', async () => {
+    const roots: string[][] = [];
+    const command = onStateRoot(async (_args, stateRoot, checkout) => {
+      roots.push([stateRoot, checkout]);
+    });
+
+    await dispatchOver(wrapPhaseZeroCommand(DECLARATION, command), ['loop', 'start']);
+
+    expect(roots).toEqual([[realpathSync(PROJECT), realpathSync(PROJECT)]]);
   });
 });
 

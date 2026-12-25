@@ -9,6 +9,11 @@
  * session records and the clock, and writes nothing. Starts no Claude
  * session and declares no `spends`.
  *
+ * The store and the session records are read under the project's state root
+ * (`ProjectFound.stateRoot`), the main checkout's folder in a linked worktree
+ * deferring its state; the module config file (`rafa.config.ts`) and the
+ * project's skills come from the checkout the command runs in.
+ *
  * Exit code 1 for an argument, for a flag value the parser refuses, and
  * for a config the loop cannot run on, one line per problem.
  */
@@ -60,13 +65,14 @@ function trendOptionsOf(context: RafaContext): NonNullable<ReturnType<typeof par
 /** Runs one invocation. See the module note. */
 export async function runDashboard(context: RafaContext, seams: DashboardCommandSeams): Promise<void> {
   expectNoArgument(context.args, USAGE);
-  const root = requireProject(context, COMMAND_NAME).root;
+  const { root, stateRoot } = requireProject(context, COMMAND_NAME);
   const trend = trendOptionsOf(context);
 
   let dashboard: Dashboard;
   try {
     dashboard = await readDashboard({
-      repoRoot: root,
+      repoRoot: stateRoot,
+      checkout: root,
       home: seams.home ?? homedir(),
       trend,
       now: (seams.now ?? ((): Date => new Date()))(),

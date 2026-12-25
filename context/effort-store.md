@@ -56,9 +56,7 @@ form, so two rows that differ only in that form are one row to the merge
 ### Where it lives
 
 **Both backends write under `.rafa/effort/` in the state root, unless
-`RAFA_EFFORT_DIR` names another directory.** `effort schema` and `effort
-migrate` still hand the project root, not the state root, to
-`effortStoreDir`, so they open the store under the root. `EFFORT_STORE_DIR` in
+`RAFA_EFFORT_DIR` names another directory.** `EFFORT_STORE_DIR` in
 `packages/rafa/src/effort/store/ndjson-files.ts` spells the directory, and
 `effortStoreDir` (`store/location.ts`) resolves it once for both
 backends: `sqliteStorePath` (`store/sqlite.ts`) and the NDJSON backend's
@@ -214,10 +212,10 @@ applied or `schema_migrations` for an adoption alone, and swaps the new file in
 through `rebuildAside`. `--dry-run` deletes it instead and is refused nothing.
 The swap is refused before anything is built from a development build over a
 store it does not own, with `refuseUnownedDevelopmentWrite`'s text, and while a
-loop record under the project reads `running` or `paused`: `REFUSED — migration
-<id> breaks older runtimes, and loop <sessionId> (pid <pid>, plan <stub>) is
-running on this store. Nothing was migrated. Finish or stop that loop, then run
-it again.`, or, with only additive migrations pending, the loop and the writes a
+loop record under the store's state root reads `running` or `paused`: `REFUSED —
+migration <id> breaks older runtimes, and loop <sessionId> (pid <pid>, plan
+<stub>) is running on this store. Nothing was migrated. Finish or stop that
+loop, then run it again.`, or, with only additive migrations pending, the loop and the writes a
 swap under it would lose. `migrate.test.ts` leaves the directory byte-identical
 under a dry run that built the closed gate, refuses a synthetic rebuild that
 drops a null-note row while the same rebuild over non-null rows migrates, names
@@ -319,16 +317,31 @@ directory structure it sits under is not part of the exchange; only the
 database file matters. Importing each other's files in a loop is safe
 and idempotent: a repeat of the same file merges nothing new.
 
-**A linked worktree writes the main checkout's store when its module config
-is found there.** A worktree with a module config and no `.rafa/config.yaml`
-of its own takes its state root from the main checkout (`<main>/.rafa`, the
-same relative folder there when it holds one of the config names), so `rafa
-effort` run in the worktree opens
+**A linked worktree with no `.rafa/config.yaml` of its own writes the main
+checkout's store, and reads its modules from its own branch.** Its state root
+is the same relative folder of the main checkout, when that folder holds a
+rafa config, so `rafa effort` run in the worktree opens
 `<main>/.rafa/effort/effort.sqlite` and no `.rafa/effort/` appears in the
-worktree. A worktree with its own `.rafa/config.yaml` (an island, as `rafa
-init` writes in it) keeps a store of its own under its `.rafa/effort/`. Island
-data merges back into the main store with `rafa effort import <file>`, taking
-that island's `effort.sqlite` as the exchange file above.
+worktree. The examples, in order:
+
+1. **A session worktree.** `rafa effort sync` there contacts the hub with
+   its store from the main checkout and its modules from the worktree's
+   checkout: modules resolve against the checkout, and the strategy is made
+   over the store under the state root. `effort collect`, `effort report` and
+   `effort dashboard` read the worktree's own `rafa.config.ts` over that store,
+   so a key the branch sets there counts, while `effort collect` still walks
+   the main checkout's HEAD for commits.
+2. **A stretch started from a worktree.** `rafa stretch start` and `rafa
+   stretch end` run in it are refused with exit code 1, naming the line to run
+   in the main checkout. Nothing is written in the worktree, and a stretch
+   opens only under the main checkout's `.rafa/stretch/`, from the main checkout.
+3. **An island made on purpose.** `rafa init --root=<worktree>` writes that
+   worktree's own `.rafa/config.yaml`, and it keeps a store of its own under its
+   `.rafa/effort/`, its plans and its stretches. A bare `rafa init` there is
+   refused while the main checkout holds a rafa project in that folder. Island
+   data merges back into the main store with `rafa effort import <file>`,
+   taking that island's `effort.sqlite` as the exchange file above.
+4. **A branch that adds a module** loads it from the worktree's checkout, with its rows in the main store.
 
 **The `service` strategy syncs rows through a wire format over HTTP, defined in
 `packages/rafa/src/effort/store/wire.ts`, and merged only by `mergeStore`.**
@@ -387,7 +400,11 @@ writing. A run stops at the first refusal,
 whose `refusal` names its cause, `skew`, `contract`, `project` (the hub's
 `project <id> is not served here`) or `token` (`HubTokenError`), and its one
 line, written once per contact in the hub line's place.
-`local` and `file` are never contacted:
+A contact takes the project's two roots (`HubContactInput`): modules
+resolve against `root`, the checkout, and the strategy's store opens under
+`stateRoot`, `root` when it is left out, so a linked worktree that defers its
+state syncs the main checkout's store through the modules its own branch
+names. `local` and `file` are never contacted:
 nothing is loaded, selected or written. The `service` adapter is selected once
 per contact by `selectSync` through the registry `loadModules` answers, and a
 selection that fails (e.g., `SyncModuleMissing`) is written once through
@@ -1668,14 +1685,17 @@ matches no plan called `rafa-21-changelog-and-release`. Write queue-id cases
 with `q`-prefixed stubs, and expect a `rafa-<n>` branch stub to fall through to
 `match: none`.
 
-**`effort collect` attributes by the plan stubs in `plan.dir`**, under
-the repo root and `.rafa/plans` unless a config names another, when its
-caller passes no `plansDir`.
+**`effort collect` attributes by the plan stubs in `plan.dir`**,
+`.rafa/plans` unless a config names another, when its caller passes no
+`plansDir`. A value under `.rafa/` is placed under the state root and any
+other relative one under the checkout (`projectPath`).
 
 ### Tests over the store
 
 **`collectEffort` writes the store under its `repoRoot`, and reads the
-config there unless it is handed both `store` and `plansDir`.** A case
+config there unless it is handed both `store` and `plansDir`.** Its
+optional `checkout`, `repoRoot` when left out, moves the module config and a
+`plan.dir` outside `.rafa/`, never the store. A case
 pointing `repoRoot` at the live sibling appends to the sibling's own
 `.rafa/effort/` unless it also passes a `store` opened under a temp root
 and `skills: null`, or uses a temp `repoRoot` with `plansDir` and

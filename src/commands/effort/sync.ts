@@ -109,7 +109,7 @@ const UNKNOWN = 'unknown';
 
 /** What the contact seam is handed. */
 export interface SyncContactInput {
-  /** The project root and the home the config is read under. */
+  /** The project's two roots and the home: the config is read under them, and the contact made over them. */
   readonly roots: ConfigRoots;
   /** Writes one line the contact has, as a command's `output.warn` does. */
   readonly warn: (message: string) => void;
@@ -169,13 +169,15 @@ type Contacted = Extract<HubSyncReading, { readonly state: 'contacted' }>;
 /**
  * The contact `rafa effort sync` makes: the config read silently under
  * `roots`, its warnings having been written once by the command, then
- * one contact's `sync({ stop })` run. See the module note.
+ * one contact's `sync({ stop })` run, its modules resolved against
+ * `roots.root` and its store opened under `roots.stateRoot`. See the
+ * module note.
  */
 export async function syncContact(input: SyncContactInput): Promise<HubSyncReading> {
   const { roots, warn, stop } = input;
   // Read silently: the command has read the config already and written its warnings once.
   const resolved: ResolvedConfig = await loadConfig(roots, {}, () => {});
-  return createHubContact({ root: roots.stateRoot ?? roots.root, home: roots.home, resolved, warn }).sync({ stop });
+  return createHubContact({ ...roots, resolved, warn }).sync({ stop });
 }
 
 /** Whether any step of a contacted run failed for a reason the contact names no refusal cause for. */

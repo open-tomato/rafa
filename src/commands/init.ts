@@ -31,6 +31,13 @@
  * as undefined. The list and each question go to stderr, so a json-mode
  * stdout stays NDJSON.
  *
+ * A root `--yes` or the prompt took is refused, with exit code 1, when
+ * it sits in a linked worktree with no `.rafa/config.yaml` of its own and
+ * the main checkout holds the project's config: the project's `.rafa/` is
+ * the main checkout's, and `init` would make an island beside it. Naming
+ * the folder with `--root` makes that island on purpose. The rule and the
+ * refusal's lines are `./init-worktree.ts`'s.
+ *
  * ## What it writes
  *
  * Nothing until every check has passed, so a refusal leaves no byte
@@ -238,6 +245,7 @@ import {
   runRelationsMoveStep,
 } from './init-board.js';
 import { renderReleaseStep, runReleaseStep } from './init-release.js';
+import { deferringWorktreeRefusal } from './init-worktree.js';
 
 /** What `init` reads beside its line; see the module note. */
 export interface InitSeams {
@@ -647,6 +655,8 @@ async function runInit(context: RafaContext, seams: InitSeams): Promise<void> {
   const start = seams.cwd();
   const home = seams.home();
   const root = await chooseRoot(context, seams, start, home, yes);
+  const deferring = deferringWorktreeRefusal(root, { home, yes, fs: seams.fs, gitToplevel: seams.gitToplevel });
+  if (deferring !== null) throw refusal(deferring);
   const scopes = await initialise(root, start, home, context, seams.entry());
   const release = await releaseStep(scopes, wantsRelease, yes, seams);
   const board = await boardStep(scopes, wantsBoard, seams);
@@ -714,7 +724,10 @@ export function createInitCommand(seams: InitSeams = DEFAULT_INIT_SEAMS): RafaCo
       + ' the working directory outside a repository and then the outermost monorepo root above it, each'
       + ' refused one with its reason, and reads a candidate number or a path typed freely. `--root=<path>`'
       + ' names the root instead, absolute or relative to the working directory, and `--yes` takes the'
-      + ' first candidate; without a terminal one of the two is needed. Under the root it writes'
+      + ' first candidate; without a terminal one of the two is needed. In a linked worktree with no'
+      + ' `.rafa/config.yaml` of its own, a root taken by `--yes` or at the prompt is refused when the main'
+      + ' checkout holds the project\'s config, since the worktree reads and writes the main checkout\'s'
+      + ' `.rafa/`; `--root=<path>` naming the worktree\'s folder gives it a `.rafa/` of its own. Under the root it writes'
       + ' `.rafa/config.yaml` with every setting commented out at its default, the tree `specs/`, `plans/`,'
       + ' `runs/`, `effort/` and `instincts/` under `.rafa/`, and the rafa block in `.gitignore` from the'
       + ' `tracking` settings; under the home it writes `~/.rafa/config.yaml` and `~/.rafa/instincts/` when'
@@ -742,12 +755,16 @@ export function createInitCommand(seams: InitSeams = DEFAULT_INIT_SEAMS): RafaCo
     flags: [
       {
         name: 'root',
-        description: 'The project root, absolute or relative to the working directory. No candidate is listed.',
+        description: 'The project root, absolute or relative to the working directory. No candidate is listed.'
+          + ' Naming a linked worktree\'s folder makes it an island: it keeps a `.rafa/` of its own, which no'
+          + ' other checkout reads.',
         type: 'string',
       },
       {
         name: 'yes',
-        description: 'Take the first root candidate without asking: the git toplevel, or the working directory.',
+        description: 'Take the first root candidate without asking: the git toplevel, or the working directory.'
+          + ' Refused in a linked worktree with no `.rafa/config.yaml` of its own whose main checkout holds the'
+          + ' project\'s config; run it in the main checkout, or name the folder with `--root=<path>`.',
         type: 'boolean',
       },
       {

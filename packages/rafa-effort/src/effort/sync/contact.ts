@@ -45,8 +45,10 @@
  * kind is selected by `selectSync` (`select.ts`) through the registry
  * `loadModules` (`packages/rafa/src/modules/load.ts`) answers for the config's
  * `modules:` and `allowList:`, as `rafa doctor`'s `effort sync` row
- * selects it. The loader's own warnings are not written here: the
- * dispatcher writes them once for every command already.
+ * selects it: modules resolve against the checkout
+ * ({@link HubContactInput}'s `root`), and the strategy is made over the
+ * store under `stateRoot`. The loader's own warnings are not written
+ * here: the dispatcher writes them once for every command already.
  *
  * ## Unreachable
  *
@@ -297,14 +299,14 @@
  *
  * {@link pullBeforeRead} is the one call a command that reads the store
  * makes before it reads: `rafa status`, `rafa next` and `rafa effort
- * report`. It reads the config under the project root and the home
- * without writing its warnings, since the command reads it again and
- * writes them once, then makes one contact and pulls alone: a command
- * that only reads has no rows of its own to push. A config the loop
- * cannot run on is left for the command to refuse in its own words, so
- * the helper contacts nothing and answers null; any other throw from
- * reading it is a fault, and is rethrown as the command's own read
- * would throw it.
+ * report`. It reads the config under the roots it is handed, and hands
+ * the contact the same two. It writes none of the config's warnings,
+ * since the command reads it again and writes them once. It makes one
+ * contact and pulls alone: a command that only reads has no rows of its
+ * own to push. A config the loop cannot run on is left for the command
+ * to refuse in its own words, so the helper contacts nothing and answers
+ * null; any other throw from reading it is a fault, and is rethrown as
+ * the command's own read would throw it.
  */
 import type { Attempted } from './contact-attempt.js';
 import type { PayloadCap } from './contact-pages.js';
@@ -420,8 +422,13 @@ export function hubLine(facts: HubLineFacts): string {
 
 /** What a contact is made with. */
 export interface HubContactInput {
-  /** The project root, which modules and the adapter resolve against. */
+  /** The project root, which modules resolve against, and the store opens under unless `stateRoot` is given. */
   readonly root: string;
+  /**
+   * The folder whose `.rafa/` holds the effort store the strategy is made
+   * under, a found project's `stateRoot`. `root` when left out.
+   */
+  readonly stateRoot?: string;
   /** The home, which a user-scope `modules:` source resolves against. */
   readonly home: string;
   /** The config as it resolves for the project. */
@@ -525,12 +532,12 @@ function isCoreStrategy(kind: unknown): boolean {
   return typeof kind === 'string' && baseAdapterRegistry().find('sync', kind) !== undefined;
 }
 
-/** Loads the modules and selects the `Sync`, answering the problem instead of throwing. */
+/** Loads the modules from the checkout and selects the `Sync` over the state root's store, answering the problem instead of throwing. */
 async function select(input: HubContactInput, seams: HubContactSeams): Promise<Selection> {
   try {
     const settings = moduleSettings(input.resolved, { root: input.root, home: input.home });
     const registry: AdapterRegistry = (await loadModules(settings, seams.modules)).adapters;
-    return { sync: selectSync(input.root, input.resolved.config, registry) };
+    return { sync: selectSync(input.stateRoot ?? input.root, input.resolved.config, registry) };
   } catch (error) {
     return { problem: messageOf(error) };
   }
@@ -761,7 +768,7 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
 
 /** What {@link pullBeforeRead} is made with. */
 export interface PullBeforeReadInput {
-  /** The project root and the home the config is read under. */
+  /** The project's two roots and the home: the config is read under them, and the contact made over them. */
   readonly roots: ConfigRoots;
   /** Writes one warning, as a command's `output.warn` does. */
   readonly warn: (message: string) => void;
@@ -783,5 +790,5 @@ export async function pullBeforeRead(input: PullBeforeReadInput, seams: HubConta
     if (error instanceof ConfigError) return null;
     throw error;
   }
-  return createHubContact({ root: roots.root, home: roots.home, resolved, warn }, seams).pull();
+  return createHubContact({ ...roots, resolved, warn }, seams).pull();
 }

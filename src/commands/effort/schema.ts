@@ -9,7 +9,9 @@
  * migration pending, or one no log was ever made for, keeps its bytes,
  * and a development build may run it over the live store. The store is
  * the one every other command would open: under `RAFA_EFFORT_DIR` when
- * it is set, and `<root>/.rafa/effort/effort.sqlite` otherwise.
+ * it is set, and `<stateRoot>/.rafa/effort/effort.sqlite` otherwise
+ * (`ProjectFound.stateRoot`, the main checkout's folder in a linked
+ * worktree deferring its state).
  *
  * It prints the applied, pending, unknown and edited migrations and the
  * legacy gate, then the verdict, and ends with `Next safe step:
@@ -113,10 +115,10 @@ export function renderSchema(report: SchemaReport): string[] {
   ];
 }
 
-/** The store file every other command would open under `root`, or a refusal of `RAFA_EFFORT_DIR`. */
-function storePath(context: RafaContext, root: string): string {
+/** The store file every other command would open under `stateRoot`, or a refusal of `RAFA_EFFORT_DIR`. */
+function storePath(context: RafaContext, stateRoot: string): string {
   try {
-    return join(effortStoreDir(root, context.env), SQLITE_STORE_FILE_NAME);
+    return join(effortStoreDir(stateRoot, context.env), SQLITE_STORE_FILE_NAME);
   } catch (error) {
     throw new CommandExit(REFUSED_EXIT, `❌ ${COMMAND_NAME}: ${messageOf(error)}`);
   }
@@ -126,7 +128,7 @@ function storePath(context: RafaContext, root: string): string {
 export function runSchema(context: RafaContext, seams: SchemaCommandSeams): void {
   expectNoArgument(context.args, SCHEMA_USAGE);
   const check = readSwitch(CHECK_FLAG, context.flags[CHECK_FLAG], `Usage: ${SCHEMA_USAGE}`);
-  const path = storePath(context, requireProject(context, COMMAND_NAME).root);
+  const path = storePath(context, requireProject(context, COMMAND_NAME).stateRoot);
 
   let report: SchemaReport;
   try {

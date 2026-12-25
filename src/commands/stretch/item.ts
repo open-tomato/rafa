@@ -22,7 +22,7 @@
  *     there is no line to pass it to;
  *   - `--checks-wait` with no value, or with one that is no wait
  *     duration ({@link readChecksWait}, `./item-checks.ts`);
- *   - a linked worktree, before any config is read (`refuseLinkedWorktree`,
+ *   - a linked worktree, before any config is read (`refuseItemWorktree`,
  *     `./item-resume.ts`), naming the main checkout and the line to run there;
  *   - a config `loadConfig` refuses, a `stretch.checksWait` that is no
  *     wait duration among it;
@@ -163,7 +163,7 @@ import { STRETCH_RULES_ENV } from '../plan/stretch-rules.js';
 
 import { CHECKS_WAIT_FLAG, checksBoundOf, checksCeilingOf, readChecksWait } from './item-checks.js';
 import { afterLoopWait, mergeDryRunLines } from './item-merge.js';
-import { refuseLinkedWorktree, resumeDryRunLines, resumeItem } from './item-resume.js';
+import { refuseItemWorktree, resumeDryRunLines, resumeItem } from './item-resume.js';
 import { startSteps } from './item-start-steps.js';
 import { PR_BASE_KEY, STRETCH_BRANCH_PREFIX } from './start.js';
 
@@ -589,7 +589,7 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
   const project = requireProject(context, COMMAND_NAME);
   const { root } = project;
   const names = ['wait', 'resume', REFRESH_FLAG, CHECKS_WAIT_FLAG, 'dry-run'];
-  refuseLinkedWorktree(createGitRunner(root), { root, issue: line.issue, flags: context.flags, names });
+  refuseItemWorktree(createGitRunner(root), { root, issue: line.issue, flags: context.flags, names });
   const warn = (text: string): void => context.output.warn(text);
   const config = await resolveProjectConfig(project, COMMAND_NAME, warn);
   const n = requireStretchBase(config.prBase);

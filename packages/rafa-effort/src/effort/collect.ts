@@ -68,17 +68,21 @@
  * the reading that says the collector's key and the store's agree.
  *
  * The store is the one a caller passes as {@link CollectOptions.store},
- * else the one the config selects: the project's config under the repo
- * root over the user scope's under {@link CollectOptions.home}, and
- * `sqlite` when neither names one. That selection is made ONCE per run,
+ * else the one the config selects: the project's config over the user
+ * scope's under {@link CollectOptions.home}, and `sqlite` when neither
+ * names one. The project's is read from two folders
+ * ({@link CollectOptions.checkout} and {@link CollectOptions.repoRoot}),
+ * and the store opens under the second. That selection is made ONCE per run,
  * before either half reads a log or runs git, and both halves use the
  * one store it answered. So the two halves cannot land in two backends,
  * and a config the loop cannot run on refuses the run before anything
  * is read. The same read answers `plan.dir`, the roster's directory,
- * unless {@link CollectOptions.plansDir} is passed. This command has no
- * store flag, so the files outrank only the default. A store and a plans
- * directory both passed in mean neither file is read at all. An unknown
- * key in either file is warned about through {@link CollectOptions.log},
+ * placed as `projectPath` places a configured path (`.rafa/...` under the
+ * repo root, any other relative path under the checkout), unless
+ * {@link CollectOptions.plansDir} is passed. This command has no store
+ * flag, so the files outrank only the default. A store and a plans
+ * directory both passed in mean no config file is read at all. An unknown
+ * key in any of them is warned about through {@link CollectOptions.log},
  * with everything else the run reports.
  *
  * ## `--since` is one instant, resolved once
@@ -160,9 +164,10 @@
  * pushes this store's rows to the project's other devices and pulls
  * theirs, through one contact (`sync/contact.ts`). The contact writes
  * any problem as a warning, at most one of them saying the hub is
- * unreachable, and never changes how the command exits. `local` and
- * `file` are not contacted. {@link collectEffort} makes no contact, so
- * a caller handing it a store syncs nothing.
+ * unreachable, and never changes how the command exits. Its modules
+ * resolve against the checkout and its store opens under the repo root.
+ * `local` and `file` are not contacted. {@link collectEffort} makes no
+ * contact, so a caller handing it a store syncs nothing.
  */
 import type { SkillCollectSummary, SkillLog, SkillScope } from './collect-skills.js';
 import type {
@@ -180,12 +185,12 @@ import type {
 
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { resolve } from 'node:path';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { ConfigError, registeredDefaults } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { activeOutput } from '@open-tomato/rafa/core/output';
+import { plansDirAt } from '@open-tomato/rafa/core/plan';
 import { readLines, readSessionLog } from '@open-tomato/rafa/effort/session-log';
 import { listProjectSessionLogs, projectLogDirs } from '@open-tomato/rafa/effort/session-log-dirs';
 import { selectEffortStore } from '@open-tomato/rafa/store';
@@ -294,8 +299,18 @@ export interface CollectResult {
 
 /** How a run is bounded and where it reads from. */
 export interface CollectOptions {
-  /** The project root, with no default. Governs the store and git's cwd. */
+  /**
+   * The folder whose `.rafa/` is the project scope, a found project's
+   * `stateRoot`, with no default. Governs the store, the YAML config
+   * layer, the session log folders and git's cwd.
+   */
   repoRoot: string;
+  /**
+   * The checkout the run was started in, a found project's `root`.
+   * Governs the module config file (`rafa.config.ts`) and a `plan.dir`
+   * outside `.rafa/`. `repoRoot` when left out.
+   */
+  checkout?: string;
   /**
    * One folder read in place of the derived set: the main checkout's
    * project folder and its worktrees' under {@link home}. See the module note.
@@ -307,7 +322,7 @@ export interface CollectOptions {
    * `.rafa/worktrees` when no config is read. Unread beside `logDir`.
    */
   worktreeDir?: string;
-  /** Defaults to `plan.dir` under the repo root, as the config resolves it. */
+  /** Defaults to `plan.dir`, as the config resolves it and `projectPath` places it. See the module note. */
   plansDir?: string;
   /** The resolved `--since` instant, shared by both halves. */
   sinceEpochMs?: number | null;
@@ -322,7 +337,7 @@ export interface CollectOptions {
   home: string;
   /**
    * The store both halves read their keys from and append to. Defaults
-   * to the backend the config under the repo root and the home selects;
+   * to the backend the config under the two roots and the home selects;
    * passed with `plansDir`, neither file is read. See the module note.
    */
   store?: EffortStore;
@@ -564,7 +579,7 @@ function collectCommitHalf(context: HalfContext): CommitCollectSummary {
 
 /**
  * The store, the plans directory and the worktree directory a run goes
- * through: each one passed, else the one the config under the repo root
+ * through: each one passed, else the one the config under the two roots
  * and the home names, with the config's warnings sent to `log`. Passed a
  * store and a plans directory, it reads no file, and the worktree
  * directory not passed is the default.
@@ -576,20 +591,26 @@ async function resolveSources(
   options: CollectOptions,
   log: (line: string) => void,
 ): Promise<Pick<HalfContext, 'store' | 'plansDir'> & { worktreeDir: string }> {
-  const { repoRoot: root, store, plansDir } = options;
+  const { repoRoot: stateRoot, store, plansDir } = options;
   if (store !== undefined && plansDir !== undefined) {
     return { store, plansDir, worktreeDir: options.worktreeDir ?? registeredDefaults().loopWorktreeDir };
   }
 
-  const { config } = await loadConfig({ root, home: options.home }, {}, log);
+  const root = options.checkout ?? stateRoot;
+  const { config } = await loadConfig({ root, stateRoot, home: options.home }, {}, log);
   return {
-    store: store ?? selectEffortStore(root, config),
-    plansDir: plansDir ?? resolve(root, config.planDir),
+    store: store ?? selectEffortStore(stateRoot, config),
+    plansDir: plansDir ?? plansDirAt({ root, stateRoot }, config.planDir).path,
     worktreeDir: options.worktreeDir ?? config.loopWorktreeDir,
   };
 }
 
-/** The folders the session half reads: the `logDir` override alone, else the derived set. */
+/**
+ * The folders the session half reads: the `logDir` override alone, else
+ * the derived set. A relative `loop.worktreeDir` is read against the repo
+ * root alone, never the checkout: the worktrees whose logs it names were
+ * added from the main checkout, and this run may itself be in one.
+ */
 function logDirsOf(options: CollectOptions, worktreeDir: string): ProjectLogDir[] {
   return options.logDir === undefined
     ? projectLogDirs(options.repoRoot, worktreeDir, options.home)
@@ -607,7 +628,7 @@ function logDirsOf(options: CollectOptions, worktreeDir: string): ProjectLogDir[
  *
  * Rejects with a `ConfigError`, having read no log and run no git, when
  * a store or a plans directory is not passed and a config file under the
- * repo root or the home is one the loop cannot run on.
+ * checkout, the repo root or the home is one the loop cannot run on.
  */
 export async function collectEffort(
   options: CollectOptions,
@@ -701,8 +722,10 @@ function refuse(problems: readonly string[]): never {
 }
 
 /**
- * `rafa effort collect` — the command entry, over `repoRoot`, the project
- * root the dispatcher resolved (`src/commands/wrap.ts`).
+ * `rafa effort collect` — the command entry, over the two roots the
+ * dispatcher resolved (`src/commands/wrap.ts`): `repoRoot`, the project's
+ * state root, holds the store, and `checkout`, `repoRoot` when left out,
+ * is where the module config is read and the contact's modules resolve.
  *
  * Writes the summary through the active output
  * (`core/output/active.ts`), one `info` line each, as the run's
@@ -721,15 +744,17 @@ function refuse(problems: readonly string[]): never {
  * class exists for. Anything else thrown is a fault rather than a
  * refusal, and is rethrown.
  */
-export default async function collect(args: string[], repoRoot: string): Promise<void> {
+export default async function collect(args: string[], repoRoot: string, checkout: string = repoRoot): Promise<void> {
   const parsed = parseCollectArgs(args);
   if (parsed.errors.length > 0) refuse(parsed.errors);
 
   let result: CollectResult;
   let resolved: ResolvedConfig;
+  const roots = { root: checkout, stateRoot: repoRoot, home: homedir() };
   try {
     result = await collectEffort({
       repoRoot,
+      checkout,
       home: homedir(),
       sinceEpochMs: parsed.sinceEpochMs,
       collectSessions: parsed.collectSessions,
@@ -740,7 +765,7 @@ export default async function collect(args: string[], repoRoot: string): Promise
       verbose: parsed.verbose,
     });
     // Read again for the contact, silently: `collectEffort` warned about it once.
-    resolved = await loadConfig({ root: repoRoot, home: homedir() }, {}, () => {});
+    resolved = await loadConfig(roots, {}, () => {});
   } catch (error) {
     if (!(error instanceof ConfigError)) throw error;
     refuse(error.problems);
@@ -749,5 +774,5 @@ export default async function collect(args: string[], repoRoot: string): Promise
     activeOutput().info(line);
   }
   const warn = (message: string): void => activeOutput().warn(message);
-  await createHubContact({ root: repoRoot, home: homedir(), resolved, warn }).pushThenPull();
+  await createHubContact({ ...roots, resolved, warn }).pushThenPull();
 }

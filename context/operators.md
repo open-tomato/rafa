@@ -99,6 +99,24 @@ the copies, since no new stretch reads them and one started with them may.
 Whether the tmux session stays is open: #598 rejected a tmux session on
 the host, read with capture-pane.
 
+`rafa stretch start`, with `--role` or without, and `rafa stretch end` are
+refused in a linked worktree that has no `.rafa/config.yaml` of its own.
+Such a worktree uses the main checkout's `.rafa/`, where the stretch folder
+and `pr.base` live. The refusal comes before any config is read, `--dry-run`
+included, with exit code 1 and nothing run. It names the main checkout and
+the line to run there:
+
+- a loop or session worktree with no `.rafa/config.yaml`: refused, ending
+  `run it from the main checkout: cd <main checkout> && rafa stretch start
+  --dry-run`, with the line's own flags;
+- a worktree that has the file, made on purpose or tracked by the branch:
+  it runs, on that worktree's own `.rafa/`;
+- the main checkout: it runs.
+
+The code is `refuseDeferringWorktree`, in
+`src/commands/stretch/linked-worktree.ts`. `rafa stretch item` is stricter,
+as told below: it refuses every linked worktree.
+
 `rafa stretch item <issue> [--wait | --resume] [--refresh]
 [--checks-wait=<duration>] [--dry-run]` handles one item from loop start to
 its pit-stop readings. It takes the integration branch from `pr.base` (which
@@ -137,7 +155,7 @@ config. In a linked worktree, as a loop's, `--resume`, `--wait` and
 `--dry-run` alike are refused with exit code 1 before any config is read,
 nothing run. The refusal names the main checkout and the line to run there,
 `cd <main checkout> && rafa stretch item <issue>` with the line's own flags
-after it (`refuseLinkedWorktree`, `src/commands/stretch/item-resume.ts`). A
+after it (`refuseLinkedWorktree`, `src/commands/stretch/linked-worktree.ts`). A
 checkout is a linked worktree when git's `--git-dir` and `--git-common-dir`
 differ, and its main checkout is the common dir's parent; when that parent
 holds no `.rafa/stretch/` folder, the refusal says the main checkout could

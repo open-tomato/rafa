@@ -624,6 +624,11 @@
     },
     {
       "kind": "test",
+      "path": "src/commands/effort/schema-migrate-state-root.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/commands/effort/schema.test.ts",
       "upwardEdgesIn": 0
     },
@@ -700,6 +705,11 @@
     {
       "kind": "test",
       "path": "src/commands/init-scratch.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/init-worktree.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -1754,6 +1764,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/board-coupled/commands/epic/close-state-root.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/board-coupled/commands/epic/close.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2454,6 +2469,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/effort-checkout-roots-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/effort-collect-worktrees-integration.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2748,6 +2768,16 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test",
+      "path": "src/tests/linked-worktree-contact-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/linked-worktree-sites-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test-support",
       "path": "src/tests/logger-harness.ts",
       "upwardEdgesIn": 0
@@ -2970,6 +3000,11 @@
     {
       "kind": "test",
       "path": "src/tests/plan-create-refs-gate-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/plan-create-state-root-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3780,6 +3815,11 @@
     {
       "kind": "test",
       "path": "src/tests/switch-next-plan-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/sync-contact-roots.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -6120,7 +6160,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 618,
+        "test": 626,
         "testSupport": 22
       },
       "files": [
@@ -6278,6 +6318,7 @@
         "src/commands/effort/move.test.ts",
         "src/commands/effort/move.ts",
         "src/commands/effort/report.ts",
+        "src/commands/effort/schema-migrate-state-root.test.ts",
         "src/commands/effort/schema.test.ts",
         "src/commands/effort/schema.ts",
         "src/commands/effort/sync.test.ts",
@@ -6296,6 +6337,7 @@
         "src/commands/init-release.test.ts",
         "src/commands/init-release.ts",
         "src/commands/init-scratch.test.ts",
+        "src/commands/init-worktree.test.ts",
         "src/commands/init.test.ts",
         "src/commands/init.ts",
         "src/commands/instinct/check.ts",
@@ -6519,6 +6561,7 @@
         "src/tests/board-coupled/commands/epic/cancel.test.ts",
         "src/tests/board-coupled/commands/epic/close-docs.test.ts",
         "src/tests/board-coupled/commands/epic/close-native.test.ts",
+        "src/tests/board-coupled/commands/epic/close-state-root.test.ts",
         "src/tests/board-coupled/commands/epic/close.test.ts",
         "src/tests/board-coupled/commands/epic/epic-project.test.ts",
         "src/tests/board-coupled/commands/epic/horizon-change.test.ts",
@@ -6659,6 +6702,7 @@
         "src/tests/doctor-deep-env-integration.test.ts",
         "src/tests/doctor-deep-spawned.test.ts",
         "src/tests/doctor-preflight-parity.test.ts",
+        "src/tests/effort-checkout-roots-spawned.test.ts",
         "src/tests/effort-collect-worktrees-integration.test.ts",
         "src/tests/effort-coupled/effort/classify.test.ts",
         "src/tests/effort-coupled/effort/collect.test.ts",
@@ -6718,6 +6762,8 @@
         "src/tests/learning-boundary.test.ts",
         "src/tests/learning-contract.test.ts",
         "src/tests/lesson-push-e2e.test.ts",
+        "src/tests/linked-worktree-contact-spawned.test.ts",
+        "src/tests/linked-worktree-sites-spawned.test.ts",
         "src/tests/logger-harness.ts",
         "src/tests/loop-continue-spawned.test.ts",
         "src/tests/loop-events-file-integration.test.ts",
@@ -6763,6 +6809,7 @@
         "src/tests/plan-board-integration.test.ts",
         "src/tests/plan-claim-race-spawned.test.ts",
         "src/tests/plan-create-refs-gate-integration.test.ts",
+        "src/tests/plan-create-state-root-spawned.test.ts",
         "src/tests/plan-create-store-rules-integration.test.ts",
         "src/tests/plan-spec-filter-integration.test.ts",
         "src/tests/plan-format-source.test.ts",
@@ -6925,6 +6972,7 @@
         "src/tests/sweep-timeout.ts",
         "src/tests/switch-drift-spawned.test.ts",
         "src/tests/switch-next-plan-cli.test.ts",
+        "src/tests/sync-contact-roots.test.ts",
         "src/tests/sync-contact-spawned.test.ts",
         "src/tests/sync-contact-service-integration.test.ts",
         "src/tests/sync-local-default-spawned.test.ts",
@@ -7018,6 +7066,7 @@
         "src/commands/stretch/item-worktree.test.ts",
         "src/commands/stretch/item.test.ts",
         "src/commands/stretch/item.ts",
+        "src/commands/stretch/linked-worktree.test.ts",
         "src/commands/stretch/start.test.ts",
         "src/commands/stretch/start.ts"
       ],

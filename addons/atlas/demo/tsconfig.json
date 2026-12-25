@@ -24,6 +24,7 @@
     { "path": "../data" },
     { "path": "../transport" },
     { "path": "../ui" },
-    { "path": "../rafa-atlas" }
+    { "path": "../rafa-atlas" },
+    { "path": "../../../packages/rafa" }
   ]
 }

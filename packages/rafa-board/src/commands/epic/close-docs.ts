@@ -60,6 +60,7 @@ export function isDocsOnlyCriterion(criterion: EpicCriterion): boolean {
 
 /** One failed check of a criterion naming only documentation. */
 export interface DocsOnlyFailure {
+  /** The folder whose `.rafa/` holds the store the row is written to: the project's state root. */
   readonly repoRoot: string;
   readonly epic: number;
   /** The branch the check ran against, as `pr.base` names it. */

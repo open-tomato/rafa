@@ -425,7 +425,9 @@
  *     the operators copied from the installed package once with the
  *     version printed, and the three operators opened in one tmux
  *     session, or the engineer in this terminal without tmux; `--role`
- *     starts that one session here. It spends unless `--dry-run`.
+ *     starts that one session here. Refused with exit code 1 in a
+ *     linked worktree with no `.rafa/config.yaml` of its own
+ *     (`./stretch/linked-worktree.ts`). It spends unless `--dry-run`.
  *   - `stretch item <issue> [--wait | --resume] [--refresh]
  *     [--checks-wait=<duration>] [--dry-run]`: one item of the stretch
  *     `pr.base` names planned with `plan create --issue`, `--refresh`
@@ -458,8 +460,8 @@
  *     `Closes` lines appended; once that pull request has merged, a
  *     later run puts back the `pr.base` recorded in `stretch.json`
  *     (`./stretch/end.ts`). Refused with exit code 1 when `pr.base`
- *     names no `stretch/<n>` branch or there is no `report.md`. It
- *     starts no session.
+ *     names no `stretch/<n>` branch, there is no `report.md`, or the
+ *     line runs where `stretch start` is refused. It starts no session.
  *   - `bug codes [--suggest=<text> [--no-proposals]] [--family=<family>] [--check]`: the
  *     cause codes a bug can carry, rafa's own and then the project's
  *     `errors.codes`, by family; `--suggest` ranks the closest to a
@@ -487,7 +489,10 @@
  *     `.rafa/position.json`; a number that is no open board or epic, and
  *     `-` with no previous place, refused with exit code 2.
  *   - `init [--root=<path>] [--yes]`, top-level: the project root, its
- *     `.rafa/` scope and `.gitignore` entry, and the user scope.
+ *     `.rafa/` scope and `.gitignore` entry, and the user scope. In a
+ *     linked worktree with no `.rafa/config.yaml` of its own, refused
+ *     with exit code 1 unless `--root` names the folder, when the main
+ *     checkout holds the project's config (`./init-worktree.ts`).
  *   - `doctor [--plan=<file>]`, top-level: the preflight `loop start`
  *     checks, checked and printed with no run started, beside two
  *     warnings about the install.

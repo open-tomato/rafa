@@ -12,6 +12,16 @@
  * engineer's prompt (`prompt.ts`) and the `claude` and tmux lines
  * (`launch.ts`).
  *
+ * ## Where it runs
+ *
+ * In a deferring worktree, a linked worktree with no `.rafa/config.yaml`
+ * of its own, every line is refused with exit code 1 before any config
+ * is read, `--role` and `--dry-run` included (`refuseDeferringWorktree`,
+ * `./linked-worktree.ts`): the project's `.rafa/` is the main checkout's,
+ * and a stretch opened from the worktree would sit where no other
+ * session looks. The refusal names the main checkout and the line to run
+ * there. An island, a worktree holding that file, opens a stretch of its own.
+ *
  * ## Opening a stretch, without `--role`
  *
  * The stretch is `--n`, else the next one (`nextStretch`). Before any
@@ -53,7 +63,7 @@
  *
  * ## One session, with `--role`
  *
- * No refusal of the list above applies: the tmux session that runs it is
+ * No refusal of the list above applies, the worktree one aside: the tmux session that runs it is
  * itself what makes the stretch live. The engineer's stretch is `--n`,
  * else the next one, and its opening message is `engineerPrompt`'s. The
  * watchtower's and the analyst's is `--n`, else the newest one with an
@@ -135,6 +145,8 @@ import {
   operatorsCopyPath,
 } from '../../stretch/operators.js';
 import { defaultPromptSeams, engineerPrompt } from '../../stretch/prompt.js';
+
+import { refuseDeferringWorktree } from './linked-worktree.js';
 
 /** The command's spelling, as its refusals name it. */
 const COMMAND_NAME = 'rafa stretch start';
@@ -542,7 +554,15 @@ async function runRole(context: RafaContext, root: string, line: StartLine, seam
 /** Runs the line: one role session with `--role`, the whole stretch without. */
 export async function runStretchStart(context: RafaContext, seams: StretchStartSeams): Promise<void> {
   const line = readStartLine(context);
-  const root = requireProject(context, COMMAND_NAME).root;
+  const project = requireProject(context, COMMAND_NAME);
+  refuseDeferringWorktree(project, {
+    command: COMMAND_NAME,
+    reason: 'a stretch keeps its folder, its records and pr.base in the main checkout',
+    words: [],
+    flags: context.flags,
+    names: ['n', 'remote-control', 'role', 'dry-run'],
+  });
+  const { root } = project;
   if (line.role !== null) {
     await runRole(context, root, line, seams);
     return;
@@ -610,6 +630,8 @@ export function createStretchStartCommand(seams?: StretchStartSeams): RafaComman
       + ' the tmux session `stretch-<project>-<n>`. Without tmux it starts the engineer in this terminal and'
       + ' prints the lines for the other two. `--role` starts that one operator session here and nothing'
       + ' else, which is what each tmux window runs. `--dry-run` prints every step in order and runs none.'
+      + ' In a linked worktree with no `.rafa/config.yaml` of its own every line, `--role` and `--dry-run` included,'
+      + ' is refused before any config is read, naming the main checkout and the line to run there.'
       + ' Exit code 1 for a refusal, 2 for a step that failed, naming the steps already done.',
     args: [],
     flags: [

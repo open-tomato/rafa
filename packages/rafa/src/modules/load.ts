@@ -15,10 +15,11 @@
  *
  * A source names its module by what phase 1 can read of it:
  *
- *   - `path`: the directory, resolved against the project root when the
- *     project's config gives `modules:` and against the home when the
- *     user scope's does. Its `package.json` is read, and the
- *     module's name is that file's `name`, its manifest the `rafa` key.
+ *   - `path`: the directory, resolved against the project root, the
+ *     checkout and never its state root, when the project's config gives
+ *     `modules:`, and against the home when the user scope's does.
+ *     Its `package.json` is read, and the module's name is that file's
+ *     `name`, its manifest the `rafa` key.
  *   - `npm`: the package name. Refused: installing a package is phase 7's.
  *   - `github`: the `owner/repo` it names. Refused, for the same reason.
  *
@@ -491,6 +492,13 @@ function noModules(): LoadedModules {
  * The modules of the project an invocation runs in, read before the line
  * is routed so a module's actions route, render help and are described.
  *
+ * `rafa.config.ts` is read from the checkout the walk found and
+ * `.rafa/config.yaml` from the project's state root, so
+ * a linked worktree with no YAML file of its own loads the modules, and
+ * turns off the features, the main checkout's file names. A relative
+ * `path` of either file resolves against the checkout, so the worktree
+ * loads its own branch's copy of the module.
+ *
  * Outside a project there are none and nothing is warned. A config
  * `loadConfig` refuses, and a working directory or home the walk refuses,
  * load none and warn nothing either: every command reading the config
@@ -508,7 +516,7 @@ export async function loadInvocationModules(place: InvocationPlace, seams: Modul
   try {
     const scope = resolveScope(place.cwd, { home: place.home });
     if (!scope.found) return noModules();
-    const resolved = await loadConfig({ root: scope.root, home: scope.home }, {}, () => {});
+    const resolved = await loadConfig({ root: scope.root, stateRoot: scope.stateRoot, home: scope.home }, {}, () => {});
     return await loadModules(moduleSettings(resolved, scope), seams);
   } catch (error) {
     if (error instanceof ConfigError || error instanceof ScopeError) return noModules();

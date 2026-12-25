@@ -647,9 +647,11 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
     // end of each task (`effort/sync/contact.ts`): it warns at most once
     // that the hub is unreachable, and never throws. Its pulls name the
     // run's session id, so the merge's live-loop guard passes this run's
-    // own record and still refuses any other live one.
+    // own record and still refuses any other live one. Modules resolve
+    // against the checkout, and the store opens under the state root.
     const hubContact = createHubContact({
-      root: stateRoot,
+      root: repoRoot,
+      stateRoot,
       home: homedir(),
       resolved: runConfig,
       warn: (message) => activeOutput().warn(message),

@@ -23,7 +23,8 @@
  * pick itself — where the walk starts, the walk, the lines it prints, a
  * blocked line and the roadmap's own checks — is
  * `./spec-source-roadmap.ts`'s, handed this module's memoised reader and
- * {@link SpecSourceOptions.repoRoot}, and answering a number or a stop.
+ * {@link SpecSourceOptions.stateRoot}, whose `.rafa/` holds the position
+ * and the hop it starts from, and answering a number or a stop.
  *
  * Nothing here spawns and nothing here reads a flag it was not handed.
  * The issue arrives through `./issue.ts`'s {@link SpecIssueReader} and
@@ -411,9 +412,11 @@ export interface SpecSourceOptions {
   readonly refresh: boolean;
   /** True under `--dry-run`. */
   readonly dryRun: boolean;
-  /** The project root every path is resolved under. */
+  /** The project root every relative path is resolved under. */
   readonly repoRoot: string;
-  /** Where snapshots live, as `specs.dir` resolved it. */
+  /** The folder whose `.rafa/` holds the position and the hop `--next` reads; `repoRoot` when left out. */
+  readonly stateRoot?: string;
+  /** Where snapshots live, as `specs.dir` resolved it: absolute, or relative to `repoRoot`. */
   readonly specsDir: string;
   /** Where `--spec` looks for its file; `src/commands/plan/spec-route.ts`'s own candidate rule. */
   readonly findSpec: (spec: string) => string;
@@ -578,7 +581,7 @@ function lineAheadOf(flag: boolean, number: number, walk: RoadmapWalk | undefine
  * from `./issue.ts`, `./roadmap.ts` and `./snapshot-settle.ts` unchanged.
  */
 export async function resolveSpecSource(options: SpecSourceOptions): Promise<SpecSourceResolution> {
-  const { request, repoRoot, specsDir, refresh, dryRun } = options;
+  const { request, repoRoot, stateRoot = repoRoot, specsDir, refresh, dryRun } = options;
   const output = options.output ?? activeOutput();
 
   if (request.kind === 'spec') {
@@ -606,7 +609,7 @@ export async function resolveSpecSource(options: SpecSourceOptions): Promise<Spe
     : await pickRoadmapIssue({
       roadmap: request.roadmap,
       seams: requireRoadmapSeams(options.roadmap),
-      root: repoRoot,
+      root: stateRoot,
       issues,
       output,
       ...request.followHop === true
