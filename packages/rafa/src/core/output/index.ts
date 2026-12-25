@@ -1,6 +1,7 @@
 /**
  * The barrel over core's output: every name `active.ts`, `line.ts`,
- * `say.ts`, `text.ts` and `stream.ts` export, and nothing else.
+ * `say.ts`, `text.ts`, `stream.ts` and `translate.ts` export, and nothing
+ * else.
  *
  * A file outside `packages/rafa/src/core/` imports this file and never the ones behind
  * it (`scripts/survey/core-barrels.ts` measures that, and
@@ -19,6 +20,8 @@
  * output adapter writes to. `line.ts`: building a `Line` from strings and
  * marked parts, and reading it back as plain text. `say.ts`: saying a
  * typed message through any output, and the lines a message is drawn as.
+ * `translate.ts`: filling a pattern of a module's catalogue, and the
+ * language it is read in, held in a scope as the output is.
  * The `json` and `events` adapters stay in
  * `src/adapters/output/`, where `text.ts` and `stream.ts` keep a
  * re-export each for their importers outside core. The `Output` port
@@ -32,9 +35,10 @@
  * this barrel imports a file outside `packages/rafa/src/core/` by value: `active.ts`
  * imports `text.ts` beside it, for the default output it makes at load,
  * `say.ts` imports `line.ts` beside it, for the line a summary is drawn
- * as, and `line.ts`, `text.ts` and `stream.ts` import nothing by value,
- * only port types and `OutputStream` with `import type`, which is erased
- * before anything loads. So nothing behind it reaches this barrel back.
+ * as, and `line.ts`, `text.ts`, `stream.ts` and `translate.ts` import no
+ * file of rafa by value, only port types and `OutputStream` with
+ * `import type`, which is erased before anything loads. So nothing behind
+ * it reaches this barrel back.
  *
  * ## What it exports
  *
@@ -42,14 +46,16 @@
  * here is part of the published surface: `src/index.ts` re-exports
  * nothing from this file.
  *
- * `index.test.ts` holds the list to the files: every name the five
+ * `index.test.ts` holds the list to the files: every name the six
  * export is here once, as the same binding, and no other name is here.
  */
 export type { LineInput } from './line.js';
 export type { OutputStream } from './stream.js';
 export type { CreateTextOutputOptions } from './text.js';
+export type { Catalogue, Pattern, Slot, Translate } from './translate.js';
 
 export { activeOutput, activeOutputMode, runWithActiveOutput, setActiveOutput } from './active.js';
 export { issueRef, line, marked, plainLine, statusMark } from './line.js';
 export { messageLines, sayTo } from './say.js';
 export { createTextOutput } from './text.js';
+export { createTranslator, outputLanguage, runWithOutputLanguage } from './translate.js';

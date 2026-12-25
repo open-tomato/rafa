@@ -1,9 +1,9 @@
 /**
  * Tests for the `index.ts` barrel: it exports every name `active.ts`,
- * `line.ts`, `say.ts`, `text.ts` and `stream.ts` export, each once, as
- * the same binding, and no other name.
+ * `line.ts`, `say.ts`, `text.ts`, `stream.ts` and `translate.ts` export,
+ * each once, as the same binding, and no other name.
  *
- * The barrel spells its names, so a name added to one of the five and
+ * The barrel spells its names, so a name added to one of the six and
  * not to the barrel is a name no file outside `packages/rafa/src/core/` can import.
  * Nothing here is spelled a second time: both sides are read off the
  * modules, the runtime names off their namespaces and the type names
@@ -12,9 +12,10 @@
  *
  * `active.ts` and `say.ts` export no type, `text.ts` exports one, the
  * interface `CreateTextOutputOptions`, `line.ts` exports one, `LineInput`,
- * and `stream.ts` exports one and nothing else, the interface
- * `OutputStream`. So the checker's list is the namespaces' twelve runtime
- * names and those three. `packages/rafa/src/core/config/load.ts`,
+ * `translate.ts` exports four, `Catalogue`, `Pattern`, `Slot` and
+ * `Translate`, and `stream.ts` exports one and nothing else, the interface
+ * `OutputStream`. So the checker's list is the namespaces' fifteen runtime
+ * names and those seven. `packages/rafa/src/core/config/load.ts`,
  * which exports the type `ConfigRoots`, is read beside them as the
  * control that the checker's reading sees a type name at all.
  *
@@ -49,6 +50,7 @@ import * as active from '@open-tomato/rafa/core/output/active';
 import * as line from '@open-tomato/rafa/core/output/line';
 import * as say from '@open-tomato/rafa/core/output/say';
 import * as text from '@open-tomato/rafa/core/output/text';
+import * as translate from '@open-tomato/rafa/core/output/translate';
 
 import { createJsonOutput } from '../../../../adapters/output/json.js';
 
@@ -60,13 +62,14 @@ const LINE = 'packages/rafa/src/core/output/line.ts';
 const SAY = 'packages/rafa/src/core/output/say.ts';
 const TEXT = 'packages/rafa/src/core/output/text.ts';
 const STREAM = 'packages/rafa/src/core/output/stream.ts';
+const TRANSLATE = 'packages/rafa/src/core/output/translate.ts';
 const LOAD_BARREL = 'packages/rafa/src/core/config/load.ts';
 
 /** The namespace of each file behind the barrel that exports a runtime name. */
-const RUNTIME_FILES = [active, line, say, text];
+const RUNTIME_FILES = [active, line, say, text, translate];
 
 /** Every file behind the barrel, for the checker's reading. */
-const FILES = [ACTIVE, LINE, SAY, TEXT, STREAM];
+const FILES = [ACTIVE, LINE, SAY, TEXT, STREAM, TRANSLATE];
 
 /**
  * Every export name of each file, types included, sorted.

@@ -4019,8 +4019,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 221,
-        "test": 162,
+        "source": 222,
+        "test": 163,
         "testSupport": 9
       },
       "files": [
@@ -4179,6 +4179,8 @@
         "packages/rafa/src/core/output/stream.ts",
         "packages/rafa/src/core/output/text.test.ts",
         "packages/rafa/src/core/output/text.ts",
+        "packages/rafa/src/core/output/translate.test.ts",
+        "packages/rafa/src/core/output/translate.ts",
         "packages/rafa/src/core/plan/block-reader.test.ts",
         "packages/rafa/src/core/plan/block-reader.ts",
         "packages/rafa/src/core/plan/blocker-comment.test.ts",
@@ -4418,7 +4420,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 392
+        "packages/rafa/": 394
       },
       "folders": [
         "packages/rafa/"
