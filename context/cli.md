@@ -298,8 +298,9 @@ and nothing else; every later write keeps the record.
 The owner gate reading: The gate (`packages/rafa-run/src/next/owner-gate.ts`,
 read once per turn by `pr-owner-review`) composes `readOwnerApproval`
 (`packages/rafa-pr/src/pr/owner-approval.ts`) over the home board (the
-position's `home`, or the default board when there is no position file), every
-open `type:roadmap` board and their `Owner:` and `Owns:` lines, and CODEOWNERS.
+position's `home`, read under the state root, or the default board when there
+is no position file), every open `type:roadmap` board and their `Owner:` and
+`Owns:` lines, and the checkout's own CODEOWNERS.
 The gate answers `not-gated`, `approved`, `waiting`, `unresolved` or `unknown`;
 `waiting` and `unresolved` hold the merge back, and a failed reading is read as
 `unknown`, which also holds it back.
