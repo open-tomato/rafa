@@ -6167,7 +6167,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 626,
+        "test": 627,
         "testSupport": 22
       },
       "files": [
@@ -6193,6 +6193,7 @@
         "src/cli/dispatch-hook.test.ts",
         "src/cli/dispatch-logger-scope.test.ts",
         "src/cli/dispatch-logger.test.ts",
+        "src/cli/dispatch-say.test.ts",
         "src/cli/dispatch-scope.test.ts",
         "src/cli/dispatch.test.ts",
         "src/cli/dispatch.ts",
@@ -7009,7 +7010,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 30
+        "src/cli/": 31
       },
       "folders": [
         "src/cli/"
