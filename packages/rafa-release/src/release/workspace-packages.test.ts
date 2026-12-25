@@ -152,6 +152,38 @@ describe('workspaceManifestPaths', () => {
     ]);
   });
 
+  it('reads packages/*/, ./packages/*, packages/*// and packages/* the same, which tools/* does not', () => {
+    const folders = ['packages/a', 'packages/leftover', 'tools/x'];
+    const expected = workspaceManifestPaths(['packages/*'], candidates);
+    expect(expected).toEqual(['packages/a/package.json', 'packages/b/package.json']);
+    expect(workspaceManifestPaths(['tools/*'], candidates)).not.toEqual(expected);
+    for (const glob of ['packages/*/', './packages/*', 'packages/*//', 'packages/*']) {
+      expect(workspaceManifestPaths([glob], candidates)).toEqual(expected);
+      expect(workspaceStrayFolders([glob], folders, candidates)).toEqual([{ dir: 'packages/leftover', glob }]);
+    }
+  });
+
+  it('reads a glob of only slashes as empty, which a glob naming a folder does not', () => {
+    const paths = ['/package.json', 'packages/a/package.json'];
+    expect(workspaceManifestPaths(['///'], paths)).toEqual(['/package.json']);
+    expect(workspaceManifestPaths(['/'], paths)).toEqual(['/package.json']);
+    expect(workspaceStrayFolders(['///'], ['', 'packages/a'], [])).toEqual([{ dir: '', glob: '///' }]);
+    expect(workspaceStrayFolders(['packages/a//'], ['', 'packages/a'], [])).toEqual([
+      { dir: 'packages/a', glob: 'packages/a//' },
+    ]);
+  });
+
+  it('trims a glob of 200,000 slashes before one letter in under 50 ms', () => {
+    const glob = `${'/'.repeat(200_000)}x`;
+    const started = performance.now();
+    const paths = workspaceManifestPaths([glob], candidates);
+    const strays = workspaceStrayFolders([glob], ['packages/a'], []);
+    const elapsed = performance.now() - started;
+    expect(paths).toEqual([]);
+    expect(strays).toEqual([]);
+    expect(elapsed).toBeLessThan(50);
+  });
+
   it('answers nothing for a value naming no glob, and passes over entries that are no string', () => {
     expect(workspaceManifestPaths(undefined, candidates)).toEqual([]);
     expect(workspaceManifestPaths('packages/*', candidates)).toEqual([]);
