@@ -2999,6 +2999,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/plan-create-state-root-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/plan-create-store-rules-integration.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6150,7 +6155,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 624,
+        "test": 625,
         "testSupport": 22
       },
       "files": [
@@ -6798,6 +6803,7 @@
         "src/tests/plan-board-integration.test.ts",
         "src/tests/plan-claim-race-spawned.test.ts",
         "src/tests/plan-create-refs-gate-integration.test.ts",
+        "src/tests/plan-create-state-root-spawned.test.ts",
         "src/tests/plan-create-store-rules-integration.test.ts",
         "src/tests/plan-spec-filter-integration.test.ts",
         "src/tests/plan-format-source.test.ts",

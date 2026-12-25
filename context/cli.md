@@ -1137,7 +1137,11 @@ New; it replaces no earlier text. What a row or an action added to
   (`src/commands/plan/stretch-rules.ts`) is appended after the notes
   under "Stretch rules", a change in it rebuilding the snapshot as a
   notes change does, and is named on the line after the snapshot and on
-  the `--dry-run` line. `--next=<n>` reads roadmap issue `n`. A bare
+  the `--dry-run` line. In a linked worktree that defers its state, a
+  `specs.dir` or a typed `--spec` under `.rafa/` is the main checkout's
+  (`handedPath`, `spec-route.ts`), printed absolute, and the position and
+  hop files below are read there; `gh`, git and the reference checks run
+  in the worktree. `--next=<n>` reads roadmap issue `n`. A bare
   `--next` starts from the current place (`pickRoadmapIssue`,
   `packages/rafa-board/src/board/spec-source-roadmap.ts`): with no position file, the
   default board — the issue `roadmap.issue` names, else the

@@ -180,6 +180,7 @@ import { join } from 'node:path';
 
 import { notesPath, specPath } from '@open-tomato/rafa/board/naming';
 import { CommandExit, lazyPrompter } from '@open-tomato/rafa/core/command';
+import { positionAt, writePositionFile } from '@open-tomato/rafa/project/position';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 
@@ -382,6 +383,7 @@ interface PlanSpecFields {
   readonly output?: Output;
   readonly rules?: StretchRules;
   readonly linkHosts?: LinkHostLists;
+  readonly stateRoot?: string;
 }
 
 /**
@@ -418,6 +420,9 @@ function ask(
     refresh: fields.refresh ?? false,
     dryRun: fields.dryRun ?? false,
     repoRoot: root,
+    ...fields.stateRoot === undefined
+      ? {}
+      : { stateRoot: fields.stateRoot },
     specsDir: SPECS_DIR,
     roadmapIssue: fields.roadmapIssue ?? null,
     trustedAuthors: fields.trustedAuthors ?? [],
@@ -667,6 +672,25 @@ describe('DEFAULT_LINK_HOST_LISTS', () => {
 });
 
 describe('the spec the roadmap picks', () => {
+  it('starts from the place the state root holds when one is named, and from the default board without it', async () => {
+    const board = plantedGh([
+      issueOf(ROADMAP, { title: 'Roadmap', body: ROADMAP_BODY }),
+      issueOf(40, { title: 'Team board', body: '- [ ] #42 the first line of the other board', labels: ['type:roadmap'] }),
+      issueOf(17, { state: 'CLOSED' }),
+      issueOf(20),
+      issueOf(42),
+    ]);
+    const stateRoot = mkdtempSync(join(tmpdir(), 'rafa-plan-spec-state-'));
+    roots.push(stateRoot);
+    writePositionFile(stateRoot, positionAt({ board: 40, epic: null }));
+
+    const placed = await ask({ kind: 'next', roadmap: null }, board.gh, plantedGit().git, { roadmapIssue: ROADMAP, stateRoot });
+    const unplaced = await ask({ kind: 'next', roadmap: null }, board.gh, plantedGit().git, { roadmapIssue: ROADMAP });
+
+    expect(placed).toMatchObject({ outcome: 'spec', spec: { issue: 42 } });
+    expect(unplaced).toMatchObject({ outcome: 'spec', spec: { issue: 20 } });
+  });
+
   it('walks the configured roadmap through gh and git, and snapshots the line it picks', async () => {
     const board = plantedGh([issueOf(ROADMAP, { body: ROADMAP_BODY, labels: [] }), issueOf(17, { state: 'CLOSED' }), issueOf(20)]);
     const git = plantedGit();

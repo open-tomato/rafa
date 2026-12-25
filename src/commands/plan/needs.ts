@@ -39,7 +39,8 @@
  * stack markers, skills and agents. What the project keeps under `.rafa/`
  * is read under its state root (`ProjectFound.stateRoot`), the main
  * checkout's folder in a linked worktree deferring its state: a `.rafa/`
- * `plan.dir` and `specs.dir` (`projectPath`), the instincts tier and the
+ * `plan.dir` and `specs.dir` (`projectPath`), a `--spec` typed under
+ * `.rafa/` (`findSpec`, `spec-route.ts`), the instincts tier and the
  * local YAML config layer. A plan under the state root is labelled
  * relative to it ({@link projectLabel}).
  *
@@ -417,6 +418,7 @@ async function routedSpec(
   const resolution = await resolveCreateSpec({
     args: words,
     repoRoot: project.root,
+    stateRoot: project.stateRoot,
     specsDir: projectPath(project, config.specsDir),
     roadmapIssue: config.roadmapIssue,
     trustedAuthors: config.trustAuthors,

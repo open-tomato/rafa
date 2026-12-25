@@ -76,6 +76,20 @@
  * handed the candidate found, as the port documents a spec path:
  * repository-relative or absolute.
  *
+ * ## Which root a path sits under
+ *
+ * A candidate under `.rafa/` is project state, so it is looked for under
+ * the state root ({@link SpecRouteOptions.stateRoot}), which a linked
+ * worktree deferring its state shares with the main checkout; any other
+ * relative candidate is looked for under the checkout. The planner reads
+ * a relative path against the checkout, so a candidate the two roots
+ * place apart is answered absolute, and one they place alike is answered
+ * as it was typed ({@link handedPath}). A main checkout and a worktree
+ * holding its own `.rafa/config.yaml` have one root, and so answer the
+ * relative path always. The state root is also handed to the resolution,
+ * where `--next` reads the position and the hop under it; `gh` and `git`
+ * keep the checkout.
+ *
  * The two board routes append a stretch's rules file to the snapshot
  * when `rafa stretch item` handed one over in `RAFA_STRETCH_RULES`:
  * {@link SpecRouteOptions.readRules} reads it (`./stretch-rules.ts`)
@@ -94,6 +108,7 @@
  * {@link createPlanRefreshOffer} read
  * `process.stdin.isTTY` and open a prompter only to ask.
  */
+import type { ProjectFound } from '@open-tomato/rafa/core/config';
 import type { BoardRelationshipMode } from '@open-tomato/rafa/core/config/sections';
 import type {
   AlternativeOffer,
@@ -117,14 +132,27 @@ import {
 } from '@open-tomato/rafa-board';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
+import { projectPath } from '@open-tomato/rafa/core/config';
 
 import { createPlanBlockedOffer } from './blocked-offer.js';
 import { createPlanReadyOffer } from './ready-offer.js';
 import { createPlanRefreshOffer } from './refresh-offer.js';
 
 /**
- * Where `--spec` looks for its spec, in order, each as the planner is
- * handed it: the value itself, read against the project root, then the
+ * `configured` as a reader that resolves it against `roots.root` is to be
+ * handed it: absolute, under the state root, when `projectPath` places it
+ * under another folder than the checkout, and as written otherwise.
+ */
+export function handedPath(roots: Pick<ProjectFound, 'root' | 'stateRoot'>, configured: string): string {
+  const placed = projectPath(roots, configured);
+  return placed === projectPath({ root: roots.root, stateRoot: roots.root }, configured)
+    ? configured
+    : placed;
+}
+
+/**
+ * Where `--spec` looks for its spec, in order, each before a root is
+ * read: the value itself, read against the project root, then the
  * same value under `specsDir`. An absolute value is its one candidate,
  * and a second candidate spelled as the first is dropped.
  */
@@ -135,11 +163,13 @@ export function specCandidates(specArg: string, specsDir: string): string[] {
 
 /**
  * The spec `--spec` names, as the planner is handed it: the first of
- * {@link specCandidates} that exists under `repoRoot`. When none does, a
- * `CommandExit` with exit code 1 naming every path looked at.
+ * {@link specCandidates} that exists, a `.rafa/` one looked for under
+ * `stateRoot` and any other under `repoRoot` ({@link handedPath}). When
+ * none does, a `CommandExit` with exit code 1 naming every path looked at.
  */
-export function findSpec(repoRoot: string, specArg: string, specsDir: string): string {
-  const candidates = specCandidates(specArg, specsDir);
+export function findSpec(repoRoot: string, specArg: string, specsDir: string, stateRoot: string = repoRoot): string {
+  const roots = { root: repoRoot, stateRoot };
+  const candidates = specCandidates(specArg, specsDir).map((candidate) => handedPath(roots, candidate));
   const found = candidates.find((candidate) => fs.existsSync(path.resolve(repoRoot, candidate)));
   if (found === undefined) {
     const looked = [...new Set(candidates.map((candidate) => path.resolve(repoRoot, candidate)))];
@@ -165,9 +195,15 @@ export function usageRefusal(specsDir: string): string {
 export interface SpecRouteOptions {
   /** The words the command was handed; the source flags are read off them. */
   readonly args: readonly string[];
-  /** The project root every path and every runner is made against. */
+  /** The checkout every runner is made against, and every path outside `.rafa/`. */
   readonly repoRoot: string;
-  /** Where snapshots live and where a `--spec` file is looked for, as `specs.dir` resolved it. */
+  /** The folder whose `.rafa/` is the project's, a found project's `stateRoot`; `repoRoot` when left out. */
+  readonly stateRoot?: string;
+  /**
+   * Where snapshots live and where a `--spec` file is looked for, as
+   * `specs.dir` resolved it. Snapshots resolve it against `repoRoot`, so
+   * a caller whose roots differ hands it placed ({@link handedPath}).
+   */
   readonly specsDir: string;
   /** `roadmap.issue` as config resolved it, or null for the titled issue. */
   readonly roadmapIssue: number | null;
@@ -222,7 +258,7 @@ export async function resolveCreateSpec(
   options: SpecRouteOptions,
   seams: SpecRouteSeams = DEFAULT_ROUTE_SEAMS,
 ): Promise<PlanSpecResolution> {
-  const { repoRoot, specsDir } = options;
+  const { repoRoot, specsDir, stateRoot = repoRoot } = options;
   const source = readSpecSourceFlags(options.args);
   if (source.request === null) throw new CommandExit(SOURCE_REFUSAL_EXIT, usageRefusal(specsDir));
 
@@ -239,6 +275,7 @@ export async function resolveCreateSpec(
     refresh: source.refresh,
     dryRun: source.dryRun,
     repoRoot,
+    stateRoot,
     specsDir,
     roadmapIssue: options.roadmapIssue,
     trustedAuthors: options.trustedAuthors,
@@ -248,7 +285,7 @@ export async function resolveCreateSpec(
     ...options.relationships === undefined
       ? {}
       : { relationships: options.relationships },
-    findSpec: (spec) => findSpec(repoRoot, spec, specsDir),
+    findSpec: (spec) => findSpec(repoRoot, spec, specsDir, stateRoot),
     // All three are read for the terminal when they are made, which is once
     // per run and before any body is: see `./ready-offer.ts` for why
     // that reading must not wait until an unlabelled line turns up.
