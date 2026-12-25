@@ -7036,6 +7036,7 @@
         "src/commands/stretch/item-worktree.test.ts",
         "src/commands/stretch/item.test.ts",
         "src/commands/stretch/item.ts",
+        "src/commands/stretch/linked-worktree.test.ts",
         "src/commands/stretch/start.test.ts",
         "src/commands/stretch/start.ts"
       ],

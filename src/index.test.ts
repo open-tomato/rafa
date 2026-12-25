@@ -953,6 +953,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['../../stretch/launch.js', ['besideEngineerPrompt', 'claudeLine', 'DEFAULT_RAFA_COMMAND', 'lineText', 'OPERATOR_ROLES', 'roleCommand', 'tmuxLines']],
     ['../../stretch/operators.js', ['copyOperators', 'defaultOperatorsSeams', 'findOperators', 'linkedOperatorLines', 'linkedOperators', 'missingOperatorsLine', 'operatorsCopyPath']],
     ['../../stretch/prompt.js', ['defaultPromptSeams', 'engineerPrompt']],
+    ['./linked-worktree.js', ['refuseDeferringWorktree']],
   ]],
   ['./commands/stretch/item.js', [
     ['@open-tomato/rafa-board', ['createGhRunner', 'createGithubTracker']],
@@ -972,7 +973,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['../plan/stretch-rules.js', ['STRETCH_RULES_ENV']],
     ['./item-checks.js', ['CHECKS_WAIT_FLAG', 'checksBoundOf', 'checksCeilingOf', 'readChecksWait']],
     ['./item-merge.js', ['afterLoopWait', 'mergeDryRunLines']],
-    ['./item-resume.js', ['refuseLinkedWorktree', 'resumeDryRunLines', 'resumeItem']],
+    ['./item-resume.js', ['refuseItemWorktree', 'resumeDryRunLines', 'resumeItem']],
     ['./item-start-steps.js', ['startSteps']],
     ['./start.js', ['PR_BASE_KEY', 'STRETCH_BRANCH_PREFIX']],
   ]],
@@ -1000,6 +1001,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['../../stretch/items.js', ['malformedItemLines', 'readItems']],
     ['../../stretch/launch.js', ['lineText']],
     ['./item.js', ['stretchOfBase']],
+    ['./linked-worktree.js', ['refuseDeferringWorktree']],
     ['./start.js', ['PR_BASE_KEY', 'STRETCH_BRANCH_PREFIX', 'stretchBranch', 'stretchRecordPath']],
   ]],
   ['./commands/bug/codes.js', [

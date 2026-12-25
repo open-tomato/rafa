@@ -51,21 +51,16 @@
  *
  * ## The worktree refusal
  *
- * {@link refuseLinkedWorktree} (#1772) runs for every line of
+ * {@link refuseItemWorktree} (#1772) runs for every line of
  * `stretch item`, `--resume`, `--wait` and `--dry-run` included, before
  * `./item.ts` reads any config: `pr.base` as `stretch start` set it, the
  * stretch folder, its item logs and `items.ndjson` live in the main
  * checkout alone, and a loop's linked worktree tracks its own config.
- * {@link readLinkedWorktree} asks git for `--git-dir` and
- * `--git-common-dir`, both `--path-format=absolute`; the checkout is a
- * linked worktree when the two differ, and its main checkout is the
- * common dir's parent. A git that does not answer, as outside a
- * repository, reads as no linked worktree. The refusal, exit code 1,
- * names the main checkout and the line to run there, `cd <main checkout>
- * && rafa stretch item <issue>` with the caller's own flags after it.
- * When the common dir's parent holds no `.rafa/stretch/` folder, as for a
- * worktree of a bare repository, it says instead that the main checkout
- * could not be found.
+ * The reading and the refusal are `refuseLinkedWorktree`'s of
+ * `./linked-worktree.ts`, handed the item's own words: exit code 1,
+ * naming the main checkout and the line to run there, `cd <main
+ * checkout> && rafa stretch item <issue>` with the caller's own flags
+ * after it.
  *
  * Every process goes through `ItemMergeSeams`, so no test runs `rafa`,
  * reaches GitHub or sleeps; the worktree read takes its own `GitRunner`.
@@ -78,8 +73,8 @@ import type { RafaContext } from '@open-tomato/rafa/core/command';
 import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { PlansDir } from '@open-tomato/rafa/core/plan';
 
-import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, join, posix, resolve } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { posix } from 'node:path';
 
 import { EVENT_PREFIX } from '@open-tomato/rafa/adapters/output/events';
 import { CommandExit } from '@open-tomato/rafa/core/command';
@@ -87,12 +82,12 @@ import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { errorCode } from '@open-tomato/rafa/core/loop';
 import { stubOfPlanFile } from '@open-tomato/rafa/core/plan';
 
-import { STRETCH_DIR } from '../../stretch/folder.js';
 import { itemsPath, readItems } from '../../stretch/items.js';
 import { lineText } from '../../stretch/launch.js';
 
 import { finishItem, itemReviewQuery, mergeDryRunLines, mergePull, stretchStartedAt } from './item-merge.js';
 import { viewPull } from './item-pull.js';
+import { refuseLinkedWorktree } from './linked-worktree.js';
 import { STRETCH_BRANCH_PREFIX } from './start.js';
 
 /** The command's spelling, as its refusals name it. */
@@ -187,59 +182,8 @@ export function resumeDryRunLines(
   ];
 }
 
-/** A linked worktree as git names it, and the main checkout its common dir's parent is. */
-export interface LinkedWorktree {
-  /** `git rev-parse --path-format=absolute --git-dir`, its links resolved. */
-  readonly gitDir: string;
-  /** `git rev-parse --path-format=absolute --git-common-dir`, its links resolved. */
-  readonly commonDir: string;
-  /** The common dir's parent. */
-  readonly mainCheckout: string;
-  /** Whether the common dir's parent holds a `.rafa/stretch/` folder. */
-  readonly found: boolean;
-}
-
-/** `path` with its links resolved, or resolved alone when it cannot be. */
-function realPath(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
-}
-
-/** The absolute path `git rev-parse --path-format=absolute <option>` prints, or null when git does not answer. */
-function gitPath(git: GitRunner, option: string): string | null {
-  const result = git(['rev-parse', '--path-format=absolute', option]);
-  const path = result.stdout.trim();
-  return result.ok && path !== ''
-    ? realPath(path)
-    : null;
-}
-
-/** The linked worktree `git` runs in, or null for a main checkout or a git that does not answer; see the module note. */
-export function readLinkedWorktree(git: GitRunner): LinkedWorktree | null {
-  const gitDir = gitPath(git, '--git-dir');
-  const commonDir = gitPath(git, '--git-common-dir');
-  if (gitDir === null || commonDir === null || gitDir === commonDir) return null;
-  const mainCheckout = dirname(commonDir);
-  const found = statSync(join(mainCheckout, STRETCH_DIR), { throwIfNoEntry: false })?.isDirectory() === true;
-  return { gitDir, commonDir, mainCheckout, found };
-}
-
-/** The line's flags of `names`, in that order: `--<name>` for a bare one, `--<name>=<value>` for one with a value. */
-function flagWords(flags: Readonly<Record<string, string | boolean>>, names: readonly string[]): string[] {
-  return names.flatMap((name) => {
-    const value = flags[name];
-    if (value === true) return [`--${name}`];
-    return typeof value === 'string'
-      ? [`--${name}=${value}`]
-      : [];
-  });
-}
-
 /** What the worktree refusal repeats of the line. */
-export interface WorktreeLine {
+export interface ItemWorktreeLine {
   /** Where the line runs, as the refusal names it. */
   readonly root: string;
   readonly issue: number;
@@ -249,18 +193,15 @@ export interface WorktreeLine {
   readonly names: readonly string[];
 }
 
-/** Refuses a line run in a linked worktree, naming the main checkout and the line to run there; see the module note. */
-export function refuseLinkedWorktree(git: GitRunner, line: WorktreeLine): void {
-  const linked = readLinkedWorktree(git);
-  if (linked === null) return;
-  const command = lineText([...COMMAND_NAME.split(' '), String(line.issue), ...flagWords(line.flags, line.names)]);
-  const why = `${line.root} is a linked worktree (git dir ${linked.gitDir}), and an item reads pr.base, the stretch folder`
-    + ' and its ledger in the main checkout.';
-  if (!linked.found) {
-    throw refusal(`${why} The main checkout could not be found: ${linked.mainCheckout}, the parent of git's common dir`
-      + ` ${linked.commonDir}, holds no ${STRETCH_DIR}/ folder. Run ${command} from the main checkout. Nothing was run.`);
-  }
-  throw refusal(`${why} Nothing was run; run it from the main checkout: cd ${lineText([linked.mainCheckout])} && ${command}`);
+/** Refuses an item's line run in a linked worktree, naming the main checkout and the line to run there; see the module note. */
+export function refuseItemWorktree(git: GitRunner, line: ItemWorktreeLine): void {
+  refuseLinkedWorktree(git, line.root, {
+    command: COMMAND_NAME,
+    reason: 'an item reads pr.base, the stretch folder and its ledger in the main checkout',
+    words: [String(line.issue)],
+    flags: line.flags,
+    names: line.names,
+  });
 }
 
 /** The items the ledger holds, a ledger that cannot be read being exit code 2. */
