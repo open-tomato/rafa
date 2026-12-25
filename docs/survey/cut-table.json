@@ -1764,6 +1764,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/board-coupled/commands/epic/close-state-root.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/board-coupled/commands/epic/close.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6145,7 +6150,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 623,
+        "test": 624,
         "testSupport": 22
       },
       "files": [
@@ -6546,6 +6551,7 @@
         "src/tests/board-coupled/commands/epic/cancel.test.ts",
         "src/tests/board-coupled/commands/epic/close-docs.test.ts",
         "src/tests/board-coupled/commands/epic/close-native.test.ts",
+        "src/tests/board-coupled/commands/epic/close-state-root.test.ts",
         "src/tests/board-coupled/commands/epic/close.test.ts",
         "src/tests/board-coupled/commands/epic/epic-project.test.ts",
         "src/tests/board-coupled/commands/epic/horizon-change.test.ts",
