@@ -749,5 +749,6 @@ export default async function collect(args: string[], repoRoot: string): Promise
     activeOutput().info(line);
   }
   const warn = (message: string): void => activeOutput().warn(message);
-  await createHubContact({ root: repoRoot, home: homedir(), resolved, warn }).pushThenPull();
+  // Both roots are the one this command is handed: the store's, which the modules resolve against too.
+  await createHubContact({ root: repoRoot, stateRoot: repoRoot, home: homedir(), resolved, warn }).pushThenPull();
 }

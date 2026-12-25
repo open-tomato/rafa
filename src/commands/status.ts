@@ -106,8 +106,9 @@ export const DEFAULT_STATUS_SEAMS: StatusCommandSeams = Object.freeze({});
 /**
  * The pull `rafa status` makes before it reads: the config read silently
  * under `roots`, as `pullBeforeRead` reads it, then one contact's
- * `status()` run. Null, having contacted nothing, for a config the loop
- * cannot run on; see the module note.
+ * `status()` run, its modules resolved against `roots.root` and its store
+ * opened under `roots.stateRoot`. Null, having contacted nothing, for a
+ * config the loop cannot run on; see the module note.
  */
 export async function statusBeforeRead(input: PullBeforeReadInput): Promise<HubStatusReading | null> {
   const { roots, warn } = input;
@@ -119,7 +120,7 @@ export async function statusBeforeRead(input: PullBeforeReadInput): Promise<HubS
     if (error instanceof ConfigError) return null;
     throw error;
   }
-  return createHubContact({ root: roots.stateRoot ?? roots.root, home: roots.home, resolved, warn }).status();
+  return createHubContact({ ...roots, resolved, warn }).status();
 }
 
 /** The hub line a `status()` reading makes, or null when the pull did not answer and its own line stands instead. */

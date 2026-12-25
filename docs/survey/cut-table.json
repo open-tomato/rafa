@@ -3784,6 +3784,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/sync-contact-roots.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/sync-contact-spawned.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6120,7 +6125,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 618,
+        "test": 619,
         "testSupport": 22
       },
       "files": [
@@ -6925,6 +6930,7 @@
         "src/tests/sweep-timeout.ts",
         "src/tests/switch-drift-spawned.test.ts",
         "src/tests/switch-next-plan-cli.test.ts",
+        "src/tests/sync-contact-roots.test.ts",
         "src/tests/sync-contact-spawned.test.ts",
         "src/tests/sync-contact-service-integration.test.ts",
         "src/tests/sync-local-default-spawned.test.ts",

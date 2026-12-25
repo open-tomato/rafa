@@ -387,7 +387,11 @@ writing. A run stops at the first refusal,
 whose `refusal` names its cause, `skew`, `contract`, `project` (the hub's
 `project <id> is not served here`) or `token` (`HubTokenError`), and its one
 line, written once per contact in the hub line's place.
-`local` and `file` are never contacted:
+A contact takes the project's two roots (`HubContactInput`): modules
+resolve against `root`, the checkout, and the strategy's store opens under
+`stateRoot`, `root` when it is left out, so a linked worktree that defers its
+state syncs the main checkout's store through the modules its own branch
+names. `local` and `file` are never contacted:
 nothing is loaded, selected or written. The `service` adapter is selected once
 per contact by `selectSync` through the registry `loadModules` answers, and a
 selection that fails (e.g., `SyncModuleMissing`) is written once through

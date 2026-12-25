@@ -376,6 +376,9 @@ describe('the two directories start.ts points each call at', () => {
     expect(firstArgument('runStartPreflight')).toContain('stateRoot,');
     expect(firstArgument('holdWhilePaused')).toContain('repoRoot: stateRoot,');
     expect(firstArgument('createStartTriage')).toContain('repoRoot: stateRoot,');
+    // The hub contact resolves modules against the checkout the walk found
+    // and opens the store under the state root (`effort/sync/contact.ts`).
+    expect(firstArgument('createHubContact')).toMatch(/^\s*root: repoRoot,\n\s*stateRoot,$/m);
     for (const name of ['loadRunConfig', 'runStartPreflight', 'holdWhilePaused']) {
       expect(firstArgument(name)).not.toContain('checkout');
     }
