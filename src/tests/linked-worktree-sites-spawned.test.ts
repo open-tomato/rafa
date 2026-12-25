@@ -21,6 +21,7 @@
  */
 import type { CapturedRun, ScratchRepo } from './cli-capture.js';
 import type { SessionEffortRow } from '@open-tomato/rafa/store/types';
+import type { Dashboard } from '@open-tomato/rafa-effort/effort/dashboard';
 import type { EffortReport } from '@open-tomato/rafa-effort/effort/report';
 
 import { execFileSync } from 'node:child_process';
@@ -144,6 +145,8 @@ function commitAll(scratch: ScratchRepo, dir: string, message: string): void {
 async function rowOf(planted: Planted, sessionId: string): Promise<SessionEffortRow> {
   const name = `${sessionId}.jsonl`;
   const path = join(dirname(planted.main), 'seed-logs', name);
+  // The prompt is what makes the session a task's, which `effort dashboard` lists loops of.
+  const prompt = { type: 'queue-operation', operation: 'enqueue', content: 'Your scoped task is: probe' };
   const turn = {
     type: 'assistant',
     timestamp: '2026-12-01T10:00:00.000Z',
@@ -155,7 +158,7 @@ async function rowOf(planted: Planted, sessionId: string): Promise<SessionEffort
       usage: { input_tokens: 10, output_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
     },
   };
-  plantFile(dirname(path), name, `${JSON.stringify(turn)}\n`);
+  plantFile(dirname(path), name, `${JSON.stringify(prompt)}\n${JSON.stringify(turn)}\n`);
   return collectSessionRow({ path, sessionId, sizeBytes: 1, modifiedAtMs: 0 }, [], planted.scratch.home);
 }
 
@@ -240,6 +243,13 @@ function reportedBranches(run: CapturedRun): readonly string[] {
   return result.data.groups.map(({ key }) => key);
 }
 
+/** The branches of the loops a json `rafa effort dashboard` listed. */
+function dashboardBranches(run: CapturedRun): readonly string[] {
+  const result = eventsOf(run.stdout).find((event) => event.type === 'result') as { data?: Dashboard } | undefined;
+  if (result?.data === undefined) throw new Error(`effort dashboard answered no result: ${run.stdout}`);
+  return result.data.loops.rows.map(({ key }) => key);
+}
+
 /** The effort database under `root`. */
 function databaseOf(root: string): string {
   return join(root, '.rafa', 'effort', 'effort.sqlite');
@@ -289,6 +299,14 @@ const COMMANDS: readonly SweptCommand[] = [
     contacts: true,
     expectDeferred: answers((run) => expect(reportedBranches(run)).toEqual(['of-main'])),
     expectIsland: answers((run) => expect(reportedBranches(run)).toEqual(['of-island'])),
+  },
+  {
+    line: 'rafa effort dashboard',
+    // `--loops` lists the planted session whatever its age.
+    words: ['effort', 'dashboard', '--loops=5', '--output=json'],
+    contacts: false,
+    expectDeferred: answers((run) => expect(dashboardBranches(run)).toEqual(['of-main'])),
+    expectIsland: answers((run) => expect(dashboardBranches(run)).toEqual(['of-island'])),
   },
   {
     line: 'rafa effort collect',

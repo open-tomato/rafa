@@ -1,6 +1,6 @@
 /**
- * The two roots of `rafa effort collect` and `rafa effort report`: the
- * store, the held lessons and the session logs are the state root's, and
+ * The two roots of `rafa effort collect`, `rafa effort report` and
+ * `rafa effort dashboard`: the store, the held lessons and the session logs are the state root's, and
  * the module config (`rafa.config.ts`), the modules it names, a `plan.dir`
  * outside `.rafa/` and the project's skills are the checkout's.
  *
@@ -29,6 +29,7 @@
 import type { CapturedRun, ScratchRepo } from './cli-capture.js';
 import type { SessionEffortRow } from '@open-tomato/rafa/store/types';
 import type { CollectOptions, CollectResult } from '@open-tomato/rafa-effort/effort/collect';
+import type { Dashboard } from '@open-tomato/rafa-effort/effort/dashboard';
 import type { EffortReport } from '@open-tomato/rafa-effort/effort/report';
 import type { SkillsReport } from '@open-tomato/rafa-effort/effort/report-skills';
 import type { TrendReport } from '@open-tomato/rafa-effort/effort/report-trend';
@@ -52,6 +53,7 @@ import { buildReport } from '@open-tomato/rafa-effort/effort/report';
 import { readTrendInputs } from '@open-tomato/rafa-effort/effort/report-trend-read';
 
 import { eventsOf, expectExit, plantProjectConfig, plantScratchRepo, runRafa } from './cli-capture.js';
+import { plantSession, sessionRecord } from './loop-session-fixtures.js';
 
 /** A case planting a repository and spawning commands, each of which starts a `bun`. */
 const RUN_TIMEOUT = { timeout: 120_000 };
@@ -319,6 +321,32 @@ describe.each(READERS)('the store %s reads', (_name, read) => {
   }, RUN_TIMEOUT);
 });
 
+/**
+ * Stores one task session offered a skill under the main checkout and under
+ * the island, each naming its own plan, and writes that skill's file into
+ * the two worktrees alone.
+ */
+function seedSkills(planted: Planted): void {
+  for (const root of [planted.main, planted.island]) {
+    const planStub = root === planted.main
+      ? 'of-main'
+      : 'of-island';
+    const dispatch = { sessionId: 'skills-1', planStub, taskLine: 'A task' };
+    writeTaskReport(root, { dispatch, outcome: 'done', report: { status: 'done', skillsUsed: [] } });
+    writeDispatch(root, {
+      ...dispatch,
+      declaration: null,
+      flags: [],
+      resolver: 'planner',
+      skillsOffered: ['branch-skill'],
+      lessonsOffered: [],
+    });
+    writeSkillInvocations(root, [{ sessionId: dispatch.sessionId, uses: [{ name: 'branch-skill', sidechain: false, count: 1 }] }]);
+  }
+  const skill = ['---', 'name: branch-skill', 'description: a probe', 'failure_strings:', '  - "TS2769"', '---', '', 'Body.', ''].join('\n');
+  for (const root of [planted.beside, planted.island]) plantFile(root, join('.claude', 'skills', 'branch-skill', 'SKILL.md'), skill);
+}
+
 /** Runs `rafa effort <words>` from `cwd`, failing the case unless it exits 0. */
 function effort(planted: Planted, cwd: string, ...words: readonly string[]): CapturedRun {
   const run = runRafa(planted.scratch, cwd, ['effort', ...words]);
@@ -326,12 +354,17 @@ function effort(planted: Planted, cwd: string, ...words: readonly string[]): Cap
   return run;
 }
 
-/** The `data` of the result event of `rafa effort report <words>` in json mode from `cwd`. */
-function reportData<T>(planted: Planted, cwd: string, ...words: readonly string[]): T {
-  const run = effort(planted, cwd, 'report', ...words, '--output=json');
+/** The `data` of the result event of `rafa effort <words>` in json mode from `cwd`. */
+function resultData<T>(planted: Planted, cwd: string, ...words: readonly string[]): T {
+  const run = effort(planted, cwd, ...words, '--output=json');
   const result = eventsOf(run.stdout).find((event) => event.type === 'result') as { data?: T } | undefined;
-  if (result?.data === undefined) throw new Error(`effort report answered no result: ${run.stdout}`);
+  if (result?.data === undefined) throw new Error(`effort ${words.join(' ')} answered no result: ${run.stdout}`);
   return result.data;
+}
+
+/** {@link resultData} of `rafa effort report <words>`. */
+function reportData<T>(planted: Planted, cwd: string, ...words: readonly string[]): T {
+  return resultData<T>(planted, cwd, 'report', ...words);
 }
 
 describe('rafa effort collect', () => {
@@ -403,24 +436,7 @@ describe('rafa effort report', () => {
 
   it('reads --skills off the main checkout\'s dispatches and the branch\'s own skill files', () => {
     const planted = plantRepository();
-    for (const root of [planted.main, planted.island]) {
-      const planStub = root === planted.main
-        ? 'of-main'
-        : 'of-island';
-      const dispatch = { sessionId: 'skills-1', planStub, taskLine: 'A task' };
-      writeTaskReport(root, { dispatch, outcome: 'done', report: { status: 'done', skillsUsed: [] } });
-      writeDispatch(root, {
-        ...dispatch,
-        declaration: null,
-        flags: [],
-        resolver: 'planner',
-        skillsOffered: ['branch-skill'],
-        lessonsOffered: [],
-      });
-      writeSkillInvocations(root, [{ sessionId: dispatch.sessionId, uses: [{ name: 'branch-skill', sidechain: false, count: 1 }] }]);
-    }
-    const skill = ['---', 'name: branch-skill', 'description: a probe', 'failure_strings:', '  - "TS2769"', '---', '', 'Body.', ''].join('\n');
-    for (const root of [planted.beside, planted.island]) plantFile(root, join('.claude', 'skills', 'branch-skill', 'SKILL.md'), skill);
+    seedSkills(planted);
     /** The plan and the signal of each skill offered, as the report from `cwd` reads them. */
     const signals = (cwd: string): unknown => reportData<SkillsReport>(planted, cwd, '--skills')
       .plans.map(({ planStub, resolvers }) => [planStub, resolvers.flatMap((arm) => arm.skills.map(({ signal }) => signal))]);
@@ -430,5 +446,71 @@ describe('rafa effort report', () => {
     expect(fromMain).toEqual([['of-main', ['unmeasured']]]);
     expect(fromBeside).toEqual([['of-main', ['earning']]]);
     expect(fromIsland).toEqual([['of-island', ['earning']]]);
+  }, RUN_TIMEOUT);
+});
+
+describe('rafa effort dashboard', () => {
+  /** Seeds the stores, the skills and one running loop each, named for its checkout, in the main checkout and the island. */
+  async function plantDashboards(): Promise<Planted> {
+    const planted = plantRepository();
+    seedSkills(planted);
+    for (const checkout of ['main', 'island'] as const) {
+      await seedStore(planted, checkout);
+      // This process's pid, so the spawned command's probe finds the loop alive.
+      plantSession(planted[checkout], sessionRecord({ pid: process.pid, branch: `loop-of-${checkout}` }));
+    }
+    return planted;
+  }
+
+  /** What each widget of the dashboard from `cwd` names, `--loops=5` listing the seeded sessions whatever their age. */
+  function widgets(planted: Planted, cwd: string): Readonly<Record<string, unknown>> {
+    const data = resultData<Dashboard>(planted, cwd, 'dashboard', '--loops=5');
+    return {
+      sessions: data.totals.sessions,
+      reportsDone: data.totals.taskReports.done,
+      loops: data.loops.rows.map(({ key }) => key),
+      running: data.status.loops.map(({ branch }) => branch),
+      skills: data.skills.report.plans.map(({ planStub, resolvers }) => [
+        planStub,
+        resolvers.flatMap((arm) => arm.skills.map(({ signal }) => signal)),
+      ]),
+    };
+  }
+
+  it('reads every widget off the main checkout from a deferring worktree, under the branch\'s key and skills', async () => {
+    const planted = await plantDashboards();
+
+    expect(widgets(planted, planted.beside)).toEqual({
+      sessions: 1,
+      reportsDone: 1,
+      loops: ['main-ndjson'],
+      running: ['loop-of-main'],
+      skills: [['of-main', ['earning']]],
+    });
+    expect(existsSync(join(planted.beside, '.rafa'))).toBe(false);
+  }, RUN_TIMEOUT);
+
+  it('reads the main checkout\'s own selection and skills from there, the control', async () => {
+    const planted = await plantDashboards();
+
+    expect(widgets(planted, planted.main)).toEqual({
+      sessions: 1,
+      reportsDone: 1,
+      loops: ['main-sqlite'],
+      running: ['loop-of-main'],
+      skills: [['of-main', ['unmeasured']]],
+    });
+  }, RUN_TIMEOUT);
+
+  it('keeps an island\'s store, loops, key and skills its own', async () => {
+    const planted = await plantDashboards();
+
+    expect(widgets(planted, planted.island)).toEqual({
+      sessions: 1,
+      reportsDone: 1,
+      loops: ['island-ndjson'],
+      running: ['loop-of-island'],
+      skills: [['of-island', ['earning']]],
+    });
   }, RUN_TIMEOUT);
 });
