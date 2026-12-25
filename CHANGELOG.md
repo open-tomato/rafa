@@ -9,6 +9,23 @@ a phase is a minor, a fix between phases is a patch. Each released
 version is tagged `v<version>` (`v0.1.0` was never tagged;
 `f9954e2..da0a76c` is its range).
 
+## 0.62.0 — 2026-12-25, chore(deps): bump the minor-and-patch group with 5 updates; `rafa doctor` names every workspace folder that holds no `package.json`; Bug sweep 54 — ci status head and startup_failure, a label fake, the atlas key, epic close base, pr wait durations; `rafa stretch item` waits while checks run, and reads the base; `rafa pr triage --resolve` repairs a red test the change caused; `rafa stretch item` refuses in a loop worktree and names the main checkout; A linear trailing-slash trim in the workspace glob reader
+<!-- rafa:fragments dependabot-1799 rafa-1736-rafa-doctor-names-workspace rafa-1768-fix-storybook-11-addons rafa-1769-bug-sweep-54 rafa-1770-stretch-item-waits-while rafa-1771-pr-triage-resolve-repairs rafa-1772-stretch-item-loop-worktree rafa-workspace-dir-trim -->
+
+- chore(deps): bump the minor-and-patch group with 5 updates
+- doctor: `rafa doctor` prints a workspace row with the member count and a warning for each folder a root `workspaces` glob matches that holds no `package.json`, says first when that folder holds an effort store to import, and carries the folders as `workspace.strays` under `--output=json`; the exit code never changes.
+- ci: `rafa ci status` answers only the runs of the branch's head on origin: right after a push it prints `no run of <sha> yet` and exits 3, or keeps waiting under `--wait`, instead of reporting the previous commit's result. A `startup_failure` run of the Release bot fragment that started no job no longer turns a branch red; it is named as not counted, and `rafa ci rerun` leaves it alone
+- atlas: rafa lines in this repository no longer warn `unknown key "atlas"`, since `rafa.config.ts` now loads the Atlas add-on, and the import flow card draws the hub's store port and its postgres connector in the platform column instead of unassigned
+- epic: `rafa epic close` checks the acceptance criteria against the project's `pr.base`, and against `main` only when none is set; its close comment and the bug or stale-docs line it files for a failed check name that branch
+- pr: `rafa pr wait --timeout` takes a duration such as `90s`, `40m` or `1h` as well as a whole number of minutes, and a refused value is named
+- pr: `rafa pr triage --resolve` now repairs a `ci-test` red when the change caused every failing case, reading the cases of every red job in the run; otherwise it names each case outside the change's reach with its reading (`flaky`, `inherited` or `unrun`) and runs nothing. The new `--dry-run` beside `--resolve` prints the plan the first attempt would run, opening no loop, pushing nothing and writing no comment
+- docs: the trace note for `rafa epic close` names the moved `packages/rafa-board` paths and the project's `pr.base`
+- config: new key `stretch.checksCeiling` (default `90m`) sets how long `rafa stretch item` waits while checks are still running
+- stretch: `rafa stretch item` keeps waiting past `stretch.checksWait` once a check has started, up to `stretch.checksCeiling`, naming the running checks and how long each has run; its closing readings gain a `Base:` line (`baseReading` in the `stretch-item-closed` event) saying how far the default branch moved and whether the stretch still merges with it; and the new `rafa stretch base --merge [--dry-run]` merges a default branch that moved clean into the stretch branch, runs the changed gates and pushes, undoing the merge when a gate is red
+- stretch: `rafa stretch item` now refuses to run in a linked worktree, such as a loop's, and names the main checkout with the line to run there
+- CLI: `rafa stretch item --help` now says the command runs from the main checkout and is refused in a linked worktree
+- release: The workspace glob reader drops a glob's trailing slashes by a linear trim, and every glob reads the same folder as before.
+
 ## 0.61.0 — 2026-12-21, A linked worktree reads and writes the main checkout's `.rafa/`
 <!-- rafa:fragments rafa-1731-spec-linked-worktree-reads -->
 
