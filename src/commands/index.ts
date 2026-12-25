@@ -489,7 +489,10 @@
  *     `.rafa/position.json`; a number that is no open board or epic, and
  *     `-` with no previous place, refused with exit code 2.
  *   - `init [--root=<path>] [--yes]`, top-level: the project root, its
- *     `.rafa/` scope and `.gitignore` entry, and the user scope.
+ *     `.rafa/` scope and `.gitignore` entry, and the user scope. In a
+ *     linked worktree with no `.rafa/config.yaml` of its own, refused
+ *     with exit code 1 unless `--root` names the folder, when the main
+ *     checkout holds the project's config (`./init-worktree.ts`).
  *   - `doctor [--plan=<file>]`, top-level: the preflight `loop start`
  *     checks, checked and printed with no run started, beside two
  *     warnings about the install.

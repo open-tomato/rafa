@@ -483,15 +483,20 @@ config (`rafa.config.ts` or `.mjs`) from its own working tree.
 (or in a directory you configure); without it, the checkout IS the project
 root, and you run the loop where you already are.
 
-**A worktree with its own `.rafa/config.yaml` is an island.** `rafa init` in
-a worktree writes that file, and the worktree then keeps a `.rafa/` of its
-own: its plans, specs and effort stay there, and no other checkout reads
-them. `.rafa/` is gitignored, so nothing carries an island's records back to
-the main checkout by itself; `rafa effort import` merges an island's effort
-data into the project's store. A worktree with no `config.yaml` of its own,
-whose found folder holds a module config, reads the main checkout's `.rafa/`
-(at the same relative folder, when that folder holds a module config), so it
-is not an island.
+**A worktree with its own `.rafa/config.yaml` is an island.** It keeps a
+`.rafa/` of its own: its plans, specs and effort stay there, and no other
+checkout reads them. `rafa init --root=<the worktree's folder>` makes one on
+purpose, by writing that file. `rafa init` without `--root`, `--yes` and a root
+picked at the prompt included, is refused in a linked worktree that has no such
+file while the main checkout holds a rafa config at the same relative folder:
+it exits 1 with nothing written, names that config, and prints the `rafa init`
+line to run in the main checkout. A rerun in an island goes on as before, and
+so does `rafa init` when the main checkout holds no rafa config. `.rafa/` is
+gitignored, so nothing carries an island's records back to the main checkout by
+itself; `rafa effort import` merges an island's effort data into the project's
+store. A worktree with no `config.yaml` of its own, whose found folder holds a
+module config, reads the main checkout's `.rafa/` (at the same relative folder,
+when that folder holds a module config), so it is not an island.
 
 **The base is read one way, by the start and by the wrap-up.** It is
 `pr.base` when the config sets it (`rafa config set pr.base=<branch>`), else

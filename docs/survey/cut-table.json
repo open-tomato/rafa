@@ -704,6 +704,11 @@
     },
     {
       "kind": "test",
+      "path": "src/commands/init-worktree.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/commands/init.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6135,7 +6140,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 621,
+        "test": 622,
         "testSupport": 22
       },
       "files": [
@@ -6311,6 +6316,7 @@
         "src/commands/init-release.test.ts",
         "src/commands/init-release.ts",
         "src/commands/init-scratch.test.ts",
+        "src/commands/init-worktree.test.ts",
         "src/commands/init.test.ts",
         "src/commands/init.ts",
         "src/commands/instinct/check.ts",

@@ -1087,6 +1087,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['./init-board-project.js', ['projectStepChanged', 'renderProjectStep', 'runProjectStep']],
     ['./init-board.js', ['boardStepChanged', 'epicGuardChanged', 'relationsMoveChanged', 'renderBoardStep', 'renderEpicGuardStep', 'renderRelationsMoveStep', 'runBoardStep', 'runEpicGuardStep', 'runRelationsMoveStep']],
     ['./init-release.js', ['renderReleaseStep', 'runReleaseStep']],
+    ['./init-worktree.js', ['deferringWorktreeRefusal']],
   ]],
   ['./commands/doctor.js', [
     ['@open-tomato/rafa-board', ['commandRetrySeams', 'readDoctorRefs', 'registryRoster', 'renderDoctorRefs']],
