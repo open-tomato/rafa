@@ -317,20 +317,31 @@ directory structure it sits under is not part of the exchange; only the
 database file matters. Importing each other's files in a loop is safe
 and idempotent: a repeat of the same file merges nothing new.
 
-**A linked worktree writes the main checkout's store when its module config
-is found there.** A worktree with a module config and no `.rafa/config.yaml`
-of its own takes its state root from the main checkout (`<main>/.rafa`, the
-same relative folder there when it holds one of the config names), so `rafa
-effort` run in the worktree opens
+**A linked worktree with no `.rafa/config.yaml` of its own writes the main
+checkout's store, and reads its modules from its own branch.** Its state root
+is the same relative folder of the main checkout, when that folder holds a
+rafa config, so `rafa effort` run in the worktree opens
 `<main>/.rafa/effort/effort.sqlite` and no `.rafa/effort/` appears in the
-worktree. `effort collect`, `effort report` and `effort dashboard` read the
-worktree's own `rafa.config.ts` over that store, so a key the branch sets
-there counts, while `effort collect` still walks the main checkout's HEAD for
-commits. A worktree with its own `.rafa/config.yaml` (an island, as `rafa init
---root=<worktree>` makes of it) keeps a store of its own under its
-`.rafa/effort/`. Island data merges back into the main store with `rafa effort
-import <file>`, taking that island's `effort.sqlite` as the exchange file
-above.
+worktree. The examples, in order:
+
+1. **A session worktree.** `rafa effort sync` there contacts the hub with
+   its store from the main checkout and its modules from the worktree's
+   checkout: modules resolve against the checkout, and the strategy is made
+   over the store under the state root. `effort collect`, `effort report` and
+   `effort dashboard` read the worktree's own `rafa.config.ts` over that store,
+   so a key the branch sets there counts, while `effort collect` still walks
+   the main checkout's HEAD for commits.
+2. **A stretch started from a worktree.** `rafa stretch start` and `rafa
+   stretch end` run in it are refused with exit code 1, naming the line to run
+   in the main checkout. Nothing is written in the worktree, and a stretch
+   opens only under the main checkout's `.rafa/stretch/`, from the main checkout.
+3. **An island made on purpose.** `rafa init --root=<worktree>` writes that
+   worktree's own `.rafa/config.yaml`, and it keeps a store of its own under its
+   `.rafa/effort/`, its plans and its stretches. A bare `rafa init` there is
+   refused while the main checkout holds a rafa project in that folder. Island
+   data merges back into the main store with `rafa effort import <file>`,
+   taking that island's `effort.sqlite` as the exchange file above.
+4. **A branch that adds a module** loads it from the worktree's checkout, with its rows in the main store.
 
 **The `service` strategy syncs rows through a wire format over HTTP, defined in
 `packages/rafa/src/effort/store/wire.ts`, and merged only by `mergeStore`.**
