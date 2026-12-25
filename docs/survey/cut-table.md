@@ -1,6 +1,6 @@
 # Cut table
 
-Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 41, since the survey JSON lists 14 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2286 files, 116 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2290, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
+Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 41, since the survey JSON lists 14 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2287 files, 117 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2291, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
 
 The counts rank options. They do not certify a cut: `tsc --build` with project references is that gate (#807).
 
@@ -21,7 +21,7 @@ An upward edge leaves a package for one further down this table. A file left to 
 | 9 | `rafa-effort` | 58 | 36 | 22 | 0 | 0 | 0 | 0 |
 | 10 | `rafa-hub` | 70 | 11 | 50 | 9 | 0 | 0 | 0 |
 | 11 | `rafa-sync-service` | 13 | 4 | 7 | 2 | 0 | 0 | 0 |
-| 12 | `@open-tomato/rafa` | 826 | 179 | 625 | 22 | 0 | 0 | 0 |
+| 12 | `@open-tomato/rafa` | 827 | 179 | 626 | 22 | 0 | 0 | 0 |
 
 ## What each package holds by rule
 
@@ -119,7 +119,7 @@ No rule holds these 764 files. By folder, with the upward edges that end on its 
 | `src/ports/` | 1 | 1 | 0 |
 | `src/project/` | 11 | 6 | 0 |
 | `src/status/` | 19 | 9 | 0 |
-| `src/tests/` | 229 | 19 | 0 |
+| `src/tests/` | 230 | 19 | 0 |
 | `src/tests/board-coupled/adapters/tracker/` | 2 | 0 | 0 |
 | `src/tests/board-coupled/board/` | 8 | 0 | 0 |
 | `src/tests/board-coupled/board/project/` | 1 | 0 | 0 |

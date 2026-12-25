@@ -2773,6 +2773,11 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test",
+      "path": "src/tests/linked-worktree-sites-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test-support",
       "path": "src/tests/logger-harness.ts",
       "upwardEdgesIn": 0
@@ -6155,7 +6160,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 625,
+        "test": 626,
         "testSupport": 22
       },
       "files": [
@@ -6758,6 +6763,7 @@
         "src/tests/learning-contract.test.ts",
         "src/tests/lesson-push-e2e.test.ts",
         "src/tests/linked-worktree-contact-spawned.test.ts",
+        "src/tests/linked-worktree-sites-spawned.test.ts",
         "src/tests/logger-harness.ts",
         "src/tests/loop-continue-spawned.test.ts",
         "src/tests/loop-events-file-integration.test.ts",
