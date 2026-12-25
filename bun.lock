@@ -45,6 +45,7 @@
         "@open-tomato/atlas-ui": "workspace:*",
         "@open-tomato/charts": "^0.1.2",
         "@open-tomato/rafa-atlas": "workspace:*",
+        "@open-tomato/rafa-core": "workspace:*",
         "class-variance-authority": "^0.7.1",
         "lucide-react": "^1.89.0",
         "react": "^19.3.1",

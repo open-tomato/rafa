@@ -5,10 +5,12 @@ Atlas replica. It holds what the two libraries, `@open-tomato/charts`
 (from npm) and `@open-tomato/atlas-ui` (`../ui`), leave to their consumer:
 the theme values, the mock data, the live page source and the four lens
 pages. The server mounts the Atlas API under `/api/atlas` when the
-project root holds an effort store and a replica built from it:
-`ATLAS_PROJECT_ROOT` names the root (the repository this folder sits in
-otherwise), which a worktree needs because the store lives in the main
-checkout, and `RAFA_EFFORT_DIR` names the store and wins over both.
+root it reads holds an effort store and a replica built from it.
+`ATLAS_PROJECT_ROOT` names that root. Unset, the server finds it from the
+repository this folder sits in, as the `rafa` CLI does: the main checkout
+from a linked worktree that defers its state, the worktree itself when it
+holds a `.rafa/config.yaml` of its own, and the repository when it is no
+rafa project. `RAFA_EFFORT_DIR` names the store and wins over both.
 
 ## Run it
 
@@ -16,19 +18,21 @@ checkout, and `RAFA_EFFORT_DIR` names the store and wins over both.
 bun run dev      # Bun.serve with hot reload on 127.0.0.1:4319 (PORT overrides)
 ```
 
-Real data, from a worktree:
+Real data, from the main checkout or a worktree of it:
 
 ```sh
-ATLAS_PROJECT_ROOT=<main checkout> bun run --cwd addons/atlas/demo dev
+bun run --cwd addons/atlas/demo dev
 ```
 
-then open the page with `?source=live`. The server builds nothing. With
-a store and no replica at `<root>/.rafa/atlas/atlas.sqlite`, it mounts no
-API and prints the build line that writes one, `rafa module exec
-@open-tomato/rafa-atlas build`, which copies the store with `vacuumInto`
-and reads only the copy; run it, then start the demo again. With no
-store, it serves the page alone, `/api/atlas` answers 404, and the
-server prints why. It binds to loopback, since Atlas has no auth.
+then open the page with `?source=live`. To read another checkout's data,
+put `ATLAS_PROJECT_ROOT=<that checkout>` before the command. The server
+builds nothing. With a store and no replica at
+`<root>/.rafa/atlas/atlas.sqlite`, it mounts no API and prints the build
+line that writes one, `rafa module exec @open-tomato/rafa-atlas build`,
+which copies the store with `vacuumInto` and reads only the copy; run
+it, then start the demo again. With no store, it serves the page alone,
+`/api/atlas` answers 404, and the server prints why. It binds to
+loopback, since Atlas has no auth.
 
 `src/server.ts` serves `src/index.html` through an HTML import, so Bun
 bundles the page's TSX and its stylesheet on request; `bunfig.toml` runs
@@ -68,7 +72,7 @@ Every other field is marked
 in the result's `notWired`, and a card or tile that reads one shows
 "Not wired yet" instead of a number; a card names the fields it reads
 with `reads`, and one that names none is never live. An API that is not
-there fails every card with the run line above.
+there fails every card with a line that says how to start the demo.
 
 `live-sources.ts` adds the metrics over the git, board, module and
 GitHub sources: release tags per week (`deploysPerWeek`), lines of code
@@ -181,7 +185,8 @@ tests draw with a stub engine, since happy-dom has no canvas, and
 `src/build.test.ts` bundles `index.html` with the Tailwind plugin.
 `src/server.test.ts` serves a fixture replica on port 0 with Bun's own
 `fetch` globals, which `test/bun-network.ts` keeps from before happy-dom
-replaced them.
+replaced them, and finds its root in a scratch repository with two linked
+worktrees.
 
 Like every file under `addons/atlas/`, nothing here names a host, a home
 path or a private repository; `privacy.sweep.test.ts` in
