@@ -4019,8 +4019,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 218,
-        "test": 160,
+        "source": 221,
+        "test": 162,
         "testSupport": 9
       },
       "files": [
@@ -4172,6 +4172,10 @@
         "packages/rafa/src/core/loop/suite-failure.ts",
         "packages/rafa/src/core/output/active.ts",
         "packages/rafa/src/core/output/index.ts",
+        "packages/rafa/src/core/output/line.test.ts",
+        "packages/rafa/src/core/output/line.ts",
+        "packages/rafa/src/core/output/say.test.ts",
+        "packages/rafa/src/core/output/say.ts",
         "packages/rafa/src/core/output/stream.ts",
         "packages/rafa/src/core/output/text.test.ts",
         "packages/rafa/src/core/output/text.ts",
@@ -4338,6 +4342,7 @@
         "packages/rafa/src/ports/index.ts",
         "packages/rafa/src/ports/learning.ts",
         "packages/rafa/src/ports/log-level.ts",
+        "packages/rafa/src/ports/message.ts",
         "packages/rafa/src/ports/spec-review.ts",
         "packages/rafa/src/ports/unresolved-tracker.test.ts",
         "packages/rafa/src/ports/unresolved-tracker.ts",
@@ -4413,7 +4418,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 387
+        "packages/rafa/": 392
       },
       "folders": [
         "packages/rafa/"

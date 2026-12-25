@@ -161,6 +161,7 @@ ports/index.d.ts
 ports/index.js
 ports/learning.d.ts
 ports/log-level.d.ts
+ports/message.d.ts
 ports/spec-review.d.ts
 ready-<hash>.js
 release-templates/release-bot-fragment.yml
