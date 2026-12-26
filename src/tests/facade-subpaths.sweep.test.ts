@@ -1,8 +1,8 @@
 /**
  * The facade-subpaths sweep: a non-test file outside the six facade
  * folders (`packages/rafa-<name>/` for board, effort, inventory, pr,
- * release and run) takes a facade by its name or by its `commands` entry,
- * never by any other subpath.
+ * release and run) takes a facade by its name or by its `commands` or
+ * `output` entry, never by any other subpath.
  *
  * A facade's `"./*"` export, which maps `@open-tomato/rafa-<name>/<path>`
  * onto `src/<path>.ts` of the package, exists for the tests outside the
@@ -22,9 +22,8 @@
  *
  * Two files are excepted, by name, from the rule, and only for a dynamic
  * `import()` of a subpath (see {@link LAZY_SUBPATH_FILES}): each is a CLI
- * command module that loads one board command module lazily, which neither
- * the facade nor its `commands` entry can carry without loading it with
- * them. A static subpath import in either file is still refused, as is the
+ * command module that loads one board command module lazily, which no
+ * entry of the facade can carry without loading it with the rest. A static subpath import in either file is still refused, as is the
  * same dynamic import in any other file; planted controls hold both. The
  * exception names files, not a folder or a pattern, and a third case goes
  * to the person before it joins the list.
@@ -47,8 +46,13 @@ const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 /** The six facades, by the name after `rafa-`. */
 const FACADE_NAMES: readonly string[] = ['board', 'effort', 'inventory', 'pr', 'release', 'run'];
 
-/** The one subpath a non-test file may take a facade by. */
-const ALLOWED_SUBPATH = 'commands';
+/**
+ * The subpaths a non-test file may take a facade by, each a named entry of
+ * the `exports` of a facade that has one: `commands`, the feature object,
+ * and `output`, the reports of the commands that answer with data. A file
+ * behind an entry, `output/<file>`, is not one.
+ */
+const ALLOWED_SUBPATHS: readonly string[] = ['commands', 'output'];
 
 /**
  * The files that may take a facade subpath by a dynamic `import()`, each
@@ -132,9 +136,9 @@ function facadeImports(text: string): FacadeImport[] {
 }
 
 /**
- * The refusals of one non-test file: each facade import on a subpath other
- * than `commands`, as `<file>:<line>: <specifier>`, but for a dynamic
- * `import()` in a file of {@link LAZY_SUBPATH_FILES}.
+ * The refusals of one non-test file: each facade import on a subpath not in
+ * {@link ALLOWED_SUBPATHS}, as `<file>:<line>: <specifier>`, but for a
+ * dynamic `import()` in a file of {@link LAZY_SUBPATH_FILES}.
  *
  * @param path - The file's repository-relative path.
  * @param text - Its text.
@@ -142,7 +146,7 @@ function facadeImports(text: string): FacadeImport[] {
  */
 function subpathRefusals(path: string, text: string): string[] {
   return facadeImports(text)
-    .filter(({ subpath }) => subpath !== undefined && subpath !== ALLOWED_SUBPATH)
+    .filter(({ subpath }) => subpath !== undefined && !ALLOWED_SUBPATHS.includes(subpath))
     .filter(({ dynamic }) => !(dynamic && LAZY_SUBPATH_FILES.has(path)))
     .map(({ line, specifier }) => `${path}:${line}: ${specifier}`);
 }
@@ -209,7 +213,7 @@ describe('the facade subpaths of the live tree', () => {
     expect(testsOnSubpath.length).toBeGreaterThan(0);
   });
 
-  test('no non-test file outside a facade imports a facade subpath other than commands', () => {
+  test('no non-test file outside a facade imports a facade subpath other than commands and output', () => {
     expect(refusals, `take the facade by its name instead: ${refusals.join(', ')}`).toEqual([]);
   });
 });
@@ -230,6 +234,17 @@ describe('the subpath reading', () => {
       'src/planted.ts:3: @open-tomato/rafa-inventory/tiers/resolve',
       'src/planted.ts:5: @open-tomato/rafa-effort/report',
       'src/planted.ts:6: @open-tomato/rafa-run/loop',
+    ]);
+  });
+
+  test('control: the output entry is accepted, and a file behind it is refused', () => {
+    const planted = [
+      'import { issueListReport } from \'@open-tomato/rafa-board/output\';',
+      'import { issueListReport as deep } from \'@open-tomato/rafa-board/output/issue-list-report\';',
+    ].join('\n');
+
+    expect(subpathRefusals('src/planted.ts', planted)).toEqual([
+      'src/planted.ts:2: @open-tomato/rafa-board/output/issue-list-report',
     ]);
   });
 

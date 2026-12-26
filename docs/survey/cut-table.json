@@ -4677,8 +4677,8 @@
         }
       ],
       "fileCounts": {
-        "source": 163,
-        "test": 151,
+        "source": 165,
+        "test": 152,
         "testSupport": 9
       },
       "files": [
@@ -4980,6 +4980,9 @@
         "packages/rafa-board/src/next/relation-readings-native.test.ts",
         "packages/rafa-board/src/next/relation-readings.test.ts",
         "packages/rafa-board/src/next/relation-readings.ts",
+        "packages/rafa-board/src/output/index.ts",
+        "packages/rafa-board/src/output/issue-list-report.test.ts",
+        "packages/rafa-board/src/output/issue-list-report.ts",
         "packages/rafa-board/src/output/issue-list-rows.test.ts",
         "packages/rafa-board/src/output/issue-list-rows.ts",
         "packages/rafa-board/src/output/messages.en.ts",
@@ -5007,7 +5010,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 314,
+        "packages/rafa-board/": 317,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,

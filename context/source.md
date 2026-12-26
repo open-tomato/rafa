@@ -853,7 +853,8 @@ names come from, and the facade entry is no node.
   at `./src/…`. The package's `exports` maps `"./*"` to `./src/*.ts`, for the
   tests outside it that take names the facade does not export, and
   `src/tests/facade-subpaths.sweep.test.ts` holds that no non-test file takes a
-  subpath. Its `tsconfig.json` is composite, references core and each feature
+  subpath other than the named entries `commands` and `output`; board's
+  `"./output"` maps to `./src/output/index.ts`, the reports of its commands. Its `tsconfig.json` is composite, references core and each feature
   package it depends on, and `check-types` runs `tsc --build`. Its `bunfig.toml`
   preloads `test-preload.ts`, which registers core's section and nothing of the
   root, since no package may import the root. Effort's move (pass 4b) differed
