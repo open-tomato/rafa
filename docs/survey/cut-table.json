@@ -2404,6 +2404,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/core-coupled/modules/npm-source.integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/core-coupled/modules/running-entries.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6277,7 +6282,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 648,
+        "test": 649,
         "testSupport": 22
       },
       "files": [
@@ -6808,6 +6813,7 @@
         "src/tests/core-coupled/effort/store/store-sources.sweep.test.ts",
         "src/tests/core-coupled/errors/rafa-codes.test.ts",
         "src/tests/core-coupled/modules/load.test.ts",
+        "src/tests/core-coupled/modules/npm-source.integration.test.ts",
         "src/tests/core-coupled/modules/running-entries.test.ts",
         "src/tests/core-coupled/next/hop-record.integration.test.ts",
         "src/tests/core-coupled/plan/doc-task.test.ts",

@@ -70,6 +70,7 @@ file: back into the package once its coupling is gone, or into the module it rea
 | `effort/store/store-sources.sweep.test.ts` | `src/tests/sweep-timeout.ts` |
 | `errors/rafa-codes.test.ts` | `src/cli/dispatch.ts`, `src/cli/route.ts`, `src/errors/match.ts`, `packages/rafa-inventory/src/schema/failure-strings.ts`, `packages/rafa-inventory/src/schema/skill.ts` |
 | `modules/load.test.ts` | `src/config-registry.ts` |
+| `modules/npm-source.integration.test.ts` | `src/rafa.ts`, `src/config-registry.ts`, `src/tests/cli-capture.ts` |
 | `modules/running-entries.test.ts` | `package.json`, the root manifest |
 | `next/hop-record.integration.test.ts` | `src/project/gitignore.ts`, `src/tests/cli-capture.ts` |
 | `plan/doc-task.test.ts` | `src/plan/index.ts`, `packages/rafa/src/plan/validate.ts` |

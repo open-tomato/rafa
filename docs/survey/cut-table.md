@@ -1,6 +1,6 @@
 # Cut table
 
-Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 41, since the survey JSON lists 14 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2331 files, 161 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2335, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
+Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 41, since the survey JSON lists 14 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2332 files, 162 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2336, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
 
 The counts rank options. They do not certify a cut: `tsc --build` with project references is that gate (#807).
 
@@ -21,7 +21,7 @@ An upward edge leaves a package for one further down this table. A file left to 
 | 9 | `rafa-effort` | 58 | 36 | 22 | 0 | 0 | 0 | 0 |
 | 10 | `rafa-hub` | 70 | 11 | 50 | 9 | 0 | 0 | 0 |
 | 11 | `rafa-sync-service` | 13 | 4 | 7 | 2 | 0 | 0 | 0 |
-| 12 | `@open-tomato/rafa` | 849 | 179 | 648 | 22 | 0 | 0 | 0 |
+| 12 | `@open-tomato/rafa` | 850 | 179 | 649 | 22 | 0 | 0 | 0 |
 
 ## What each package holds by rule
 
@@ -140,7 +140,7 @@ No rule holds these 764 files. By folder, with the upward edges that end on its 
 | `src/tests/core-coupled/core/runtime/` | 1 | 0 | 0 |
 | `src/tests/core-coupled/effort/store/` | 15 | 0 | 0 |
 | `src/tests/core-coupled/errors/` | 1 | 0 | 0 |
-| `src/tests/core-coupled/modules/` | 2 | 0 | 0 |
+| `src/tests/core-coupled/modules/` | 3 | 0 | 0 |
 | `src/tests/core-coupled/next/` | 1 | 0 | 0 |
 | `src/tests/core-coupled/plan/` | 1 | 0 | 0 |
 | `src/tests/core-coupled/ports/` | 1 | 0 | 0 |
