@@ -5,6 +5,8 @@
  */
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
+import { REST_MS } from '../src/ink/drag.js';
+
 import { FIXTURE, SPINNER, STILL, allRowsOf, expectStill, rowsOf, start } from './live-program.js';
 import { runInPty } from './pty.js';
 
@@ -123,6 +125,18 @@ describe('a live line in a small window', () => {
     run.resize(90, 24);
     await run.until('25%');
     expect(allRowsOf(run)).toEqual([LONG]);
+  });
+
+  it('is left out of a window that gets too narrow for it until that rests, so a drag wraps it once', async () => {
+    await using run = start('long', { env: STILL });
+    await run.until('25%');
+    const from = performance.now();
+    run.resize(40, 24);
+    await run.until('…');
+
+    // A slow machine only adds to it.
+    expect(performance.now() - from).toBeGreaterThanOrEqual(REST_MS);
+    expect(allRowsOf(run)).toEqual([`${LONG.slice(0, 39)}…`]);
   });
 
   /** The nine live lines of the fixture in a window of eight rows, the last of which the cursor has. */

@@ -1,136 +1,156 @@
-import type { Line } from '../types.js';
-
-import { EventEmitter } from 'node:events';
-
 import { describe, expect, it } from 'bun:test';
+
+import { ScreenModel } from '../../test/screen-model.js';
 
 import { followReflow } from './reflow.js';
 
-/** What goes before a write for each row the terminal has made of what was drawn on one. */
-const ERASE_ONE = '\u001b[2K\u001b[1A';
+const FRAME_START = '\u001b[?2026h';
+const FRAME_END = '\u001b[?2026l';
+const SHOW_CURSOR = '\u001b[?25h';
 
-interface Measured {
-  columns: number;
-  rows: number;
-  readonly emit: (event: string) => boolean;
+/** What Ink writes to erase a frame of `rows` rows. */
+function erased(rows: number): string {
+  return `${'\u001b[2K\u001b[1A'.repeat(rows)}\u001b[2K\u001b[G`;
 }
 
-/**
- * A terminal whose window is `window.columns` wide. Its stream says so once
- * it was asked, or never when `answers` is false, as a bun without the
- * method behind it would.
- */
-class FakeTerminal extends EventEmitter {
-  readonly window = { columns: 90 };
+/** A terminal in memory, and the writes of Ink through the stream under test. */
+class Drawing {
   readonly written: string[] = [];
-  readonly isTTY = true;
-  readonly fd = 1;
-  readonly rows = 24;
-  columns = 90;
-  resizes = 0;
-  _refreshSize?: (this: Measured) => void;
+  readonly #model: ScreenModel;
+  readonly #stream: NodeJS.WriteStream;
+  #rows = 0;
 
-  constructor(answers = true) {
-    super();
-    const { window } = this;
-    this.on('resize', () => {
-      this.resizes += 1;
-    });
-    if (!answers) return;
-    this._refreshSize = function refresh(this: Measured) {
-      if (this.columns === window.columns) return;
-      this.columns = window.columns;
-      this.emit('resize');
-    };
+  constructor(columns: number, rows: number) {
+    this.#model = new ScreenModel(columns, rows);
+    this.#stream = followReflow({
+      isTTY: true,
+      columns,
+      write: (text: string) => {
+        this.written.push(text);
+        // A terminal adds the carriage return.
+        this.#model.write(text.replaceAll('\n', '\r\n'));
+        return true;
+      },
+    } as unknown as NodeJS.WriteStream);
   }
 
-  write(text: string): boolean {
-    this.written.push(text);
-    return true;
+  write(...texts: readonly string[]): void {
+    texts.forEach((text) => this.#stream.write(text));
+  }
+
+  /** Draws a frame in the place of the last. */
+  frame(...rows: readonly string[]): void {
+    const erase = this.#rows > 0
+      ? erased(this.#rows)
+      : '';
+    this.write(FRAME_START, `${erase}${rows.join('\n')}\n`, FRAME_END);
+    this.#rows = rows.length;
+  }
+
+  /** Writes `line` above the last frame, `rows`, as Ink does with one that stays. */
+  keep(line: string, ...rows: readonly string[]): void {
+    this.write(FRAME_START, erased(this.#rows), `${line}\n`, `${rows.join('\n')}\n`, FRAME_END);
+  }
+
+  resize(columns: number, rows: number): void {
+    this.#model.resize(columns, rows);
+  }
+
+  /** All the terminal holds, without the blank rows at its end. */
+  left(): string[] {
+    const { scrollback, rows } = this.#model.read();
+    return [...scrollback, ...rows].join('\n').trimEnd()
+      .split('\n');
   }
 }
 
-function row(width: number, text = 'x'): Line {
-  return { parts: [{ text: text.repeat(width) }] };
-}
-
-/** What reaches a terminal for one write after it drew `rows` and its window became `columns` wide. */
-function writtenAfter(rows: readonly Line[], columns: number, terminal: FakeTerminal = new FakeTerminal()): string[] {
-  const { stream, drew } = followReflow(terminal as unknown as NodeJS.WriteStream);
-  drew(rows);
-  terminal.window.columns = columns;
-  stream.write('next');
-  return terminal.written;
-}
+/** Two frames of the same row, 62 columns wide. */
+const WIDE = `one ${'x'.repeat(58)}`;
+const NEXT = `two ${'x'.repeat(58)}`;
 
 describe('followReflow', () => {
-  it('writes what it is given and nothing else while the rows still fit', () => {
-    expect(writtenAfter([row(62)], 90)).toEqual(['next']);
-    expect(writtenAfter([row(62)], 120)).toEqual(['next']);
-    expect(writtenAfter([row(40), row(0)], 40)).toEqual(['next']);
-    expect(writtenAfter([], 10)).toEqual(['next']);
+  it('leaves one copy of a frame the terminal has wrapped, whatever its new width is', () => {
+    for (const columns of [61, 40, 20, 7]) {
+      const drawing = new Drawing(80, 24);
+      drawing.write('before\n', FRAME_START);
+      drawing.frame(WIDE, 'short', WIDE);
+      drawing.resize(columns, 24);
+      drawing.frame('cut', 'short');
+
+      expect(drawing.left().slice(-2)).toEqual(['cut', 'short']);
+      expect(drawing.left().join('')).toBe('beforecutshort');
+    }
   });
 
-  it('erases first the rows the terminal has made of the ones that no longer fit', () => {
-    expect(writtenAfter([row(62)], 40)).toEqual([ERASE_ONE, 'next']);
-    expect(writtenAfter([row(62), row(10), row(41)], 40)).toEqual([ERASE_ONE.repeat(2), 'next']);
-    expect(writtenAfter([row(62)], 20)).toEqual([ERASE_ONE.repeat(3), 'next']);
+  it('leaves one copy of a frame that was made for a wider window than there is by now', () => {
+    const drawing = new Drawing(80, 24);
+    drawing.resize(40, 24);
+    drawing.frame(WIDE);
+    drawing.resize(30, 24);
+    drawing.frame(NEXT);
+    drawing.frame('last');
+
+    expect(drawing.left()).toEqual(['last']);
   });
 
-  it('counts a wide character as two columns, and a row longer than the window as cut to it', () => {
-    expect(writtenAfter([row(21, '界')], 40)).toEqual([ERASE_ONE, 'next']);
-    expect(writtenAfter([row(300)], 45)).toEqual([ERASE_ONE, 'next']);
+  it('leaves one copy at the last row of the window too', () => {
+    const drawing = new Drawing(80, 4);
+    drawing.write('1\n2\n3\n4\n', FRAME_START);
+    drawing.frame(WIDE);
+    drawing.resize(40, 4);
+    drawing.frame('last');
+
+    expect(drawing.left()).toEqual(['1', '2', '3', '4', 'last']);
   });
 
-  it('erases them once, and again only for a window narrower still', () => {
-    const terminal = new FakeTerminal();
-    const { stream, drew } = followReflow(terminal as unknown as NodeJS.WriteStream);
-    drew([row(62)]);
-    terminal.window.columns = 40;
-    stream.write('one');
-    stream.write('two');
-    terminal.window.columns = 30;
-    stream.write('three');
+  it('never erases the window from its first place on, which tmux takes for a cleared one and keeps a copy of', () => {
+    const drawing = new Drawing(80, 24);
+    drawing.frame('one', 'two');
+    drawing.frame('next');
 
-    expect(terminal.written).toEqual([ERASE_ONE, 'one', 'two', ERASE_ONE, 'three']);
+    expect(drawing.left()).toEqual(['next']);
+    expect(drawing.written.join('')).toContain('\u001b[2K\n\u001b[J');
+    expect(drawing.written.join('')).not.toContain('\r\u001b[J');
   });
 
-  it('erases them for a frame made for the old window too, as long as the program has not heard of the new one', () => {
-    const terminal = new FakeTerminal();
-    const { stream, drew } = followReflow(terminal as unknown as NodeJS.WriteStream);
-    drew([row(62)]);
-    terminal.window.columns = 40;
-    stream.write('frame');
-    drew([row(62)]);
-    stream.write('next');
+  it('puts a line that stays above the frame, whole and wrapped by the terminal', () => {
+    const drawing = new Drawing(40, 24);
+    drawing.frame('live');
+    drawing.keep(WIDE, 'live');
+    drawing.frame('live again');
 
-    expect(terminal.written).toEqual([ERASE_ONE, 'frame', ERASE_ONE, 'next']);
+    expect(drawing.left()).toEqual([WIDE.slice(0, 40), WIDE.slice(40), 'live again']);
   });
 
-  it('reads the window without a word to the listeners of stdout, which hear of it in their own time', () => {
-    const terminal = new FakeTerminal();
-    writtenAfter([row(62)], 40, terminal);
+  it('keeps a line that Ink writes together with the frame below it', () => {
+    const drawing = new Drawing(40, 24);
+    drawing.write(FRAME_START, 'kept\nlive\n', FRAME_END, FRAME_START, `${erased(1)}next\n`, FRAME_END);
 
-    expect(terminal.resizes).toBe(0);
-    expect(terminal.columns).toBe(90);
+    expect(drawing.left()).toEqual(['kept', 'next']);
   });
 
-  it('goes by the size the stream says where it cannot be asked to look', () => {
-    const terminal = new FakeTerminal(false);
-    expect(writtenAfter([row(62)], 40, terminal)).toEqual(['next']);
+  it('goes below the frame once the cursor is shown, where the next text belongs', () => {
+    const drawing = new Drawing(40, 24);
+    drawing.frame('one', 'two');
+    drawing.write(SHOW_CURSOR);
+    drawing.write('after', SHOW_CURSOR);
 
-    terminal.columns = 40;
-    expect(writtenAfter([row(62)], 40, terminal)).toEqual(['next', 'next']);
+    expect(drawing.left()).toEqual(['one', 'two', 'after']);
+  });
+
+  it('leaves nothing of a frame that is erased and not drawn again', () => {
+    const drawing = new Drawing(80, 24);
+    drawing.frame(WIDE);
+    drawing.resize(30, 24);
+    drawing.write(erased(1), SHOW_CURSOR, 'after', SHOW_CURSOR);
+
+    expect(drawing.left()).toEqual(['after']);
   });
 
   it('is stdout in all else', () => {
-    const terminal = new FakeTerminal();
-    const { stream } = followReflow(terminal as unknown as NodeJS.WriteStream);
-    stream.on('resize', () => terminal.write('heard'));
-    terminal.emit('resize');
+    const { stdout } = process;
 
-    expect(stream.isTTY).toBe(true);
-    expect(stream.columns).toBe(90);
-    expect(terminal.written).toEqual(['heard']);
+    expect(followReflow(stdout).isTTY).toBe(stdout.isTTY);
+    expect(followReflow(stdout).columns).toBe(stdout.columns);
   });
 });

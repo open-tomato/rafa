@@ -59,6 +59,11 @@ function rowOf({ line, progress }: LiveState, turn: number | null): Line {
   };
 }
 
+/** How many columns `line` takes, before it is cut to any window. */
+export function widthOf({ parts }: Line): number {
+  return Bun.stringWidth(parts.map(({ text }) => text).join(''));
+}
+
 /**
  * Makes the rows of the live lines, in the order the lines came.
  *

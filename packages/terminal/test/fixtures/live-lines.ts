@@ -239,6 +239,15 @@ const scenarios: Scenarios = {
     await drawn('work', 'Working');
     throw new Error('boom');
   },
+  errors: async () => {
+    await drawn('work', 'Working');
+    // What bun does before it says what an error was that nobody caught.
+    process.emit('uncaughtExceptionMonitor', new Error('first'), 'uncaughtException');
+    process.stdout.write('said below\n');
+    process.emit('uncaughtExceptionMonitor', new Error('second'), 'uncaughtException');
+    process.stdout.write('said last\n');
+    await hold();
+  },
   terminated: async () => {
     await drawn('work', 'Working');
     process.kill(process.pid, 'SIGTERM');

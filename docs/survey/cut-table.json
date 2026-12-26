@@ -24,6 +24,11 @@
     },
     {
       "kind": "test",
+      "path": "packages/terminal/src/ink/drag.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/ink/foreground.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6263,6 +6268,7 @@
         "packages/terminal/src/create.test.ts",
         "packages/terminal/src/echo.test.ts",
         "packages/terminal/src/ink/ask-rows.test.ts",
+        "packages/terminal/src/ink/drag.test.ts",
         "packages/terminal/src/ink/foreground.test.ts",
         "packages/terminal/src/ink/interrupt.test.ts",
         "packages/terminal/src/ink/keyboard.test.ts",

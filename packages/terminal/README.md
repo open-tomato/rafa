@@ -121,6 +121,13 @@ Ink is never loaded.
 - A program that throws while a line is live has its cursor, echo and main
   screen restored.
 - In a terminal 20 columns wide, a live line is cut to the width.
+- In a window that gets narrower, one copy of a live line is left. One that no
+  longer fits is taken away while the window is dragged, and is back 0.4 s after
+  it rests.
+- In `tmux`, narrowing a pane moves its top rows into the history, where nothing
+  can be erased. When a live line that no longer fits is on one of the first rows
+  of the pane, its start goes with them. The screen shows one copy, and scrolling
+  back shows the piece.
 - Ctrl+Z while a line is live suspends the program, and `SIGCONT` redraws it.
 
 ## Rejected options
@@ -162,8 +169,86 @@ runner.
 
 ## Checks by hand
 
+Each runs in a `tmux` server of its own, from this folder.
+
 ### The live fixture in tmux, with a resize
 
+Passed, after a repair. Run by an agent on 2026-12-26: Ubuntu 26.04.1,
+Linux 7.0.0-48 x86_64, `tmux` 3.6, bun 1.3.14, bash 5.3.9.
+
+In a pane of 80 columns:
+
+```sh
+seq 3; bun test/fixtures/live-lines.ts long
+```
+
+From outside, with the line live:
+
+```sh
+tmux -L rafa-1792 resize-window -t c -x 40
+tmux -L rafa-1792 resize-window -t c -x 80
+```
+
+The pane and its history after the first, and after the second:
+
+```text
+$ seq 3; bun test/fixtures/live-lines.ts
+ long
+1
+2
+3
+⠼ Packing the libraries and their types…
+```
+
+```text
+$ seq 3; bun test/fixtures/live-lines.ts long
+1
+2
+3
+⠧ Packing the libraries and their types █████░░░░░░░░░░░░░░░ 25%
+```
+
+- Both resizes left one copy in 20 of 20 runs, with 6 rows above the line.
+- A drag from 80 to 40 columns, one column at a time, left one copy in 16 of 16
+  runs, with 5, 15 or 40 printed rows before the command. Before the repair in
+  [`src/ink/reflow.ts`](src/ink/reflow.ts) and
+  [`src/ink/drag.ts`](src/ink/drag.ts), 5 of 5 such drags left 11 to 27 copies.
+- With one row above the line, narrowing to 60, 50, 40 and then 30 columns left
+  one copy on the screen, and three pieces in the history. That is the limit
+  named under [Edge cases](#edge-cases).
+
 ### The live fixture started with & in a shell
+
+Passed. Run by an agent on 2026-12-26, on the same machine and versions, in
+interactive bash 5.3.9 and zsh 5.9, inside `tmux`:
+
+```sh
+bun test/fixtures/live-lines.ts progress &
+jobs -l
+stty -echo &
+jobs -l
+```
+
+The third line is the control: a program that sets the terminal from the
+background does stop there. What bash showed at the end:
+
+```text
+$ bun test/fixtures/live-lines.ts progress &
+[1] 3983900
+jobs -lng █████░░░░░░░░░░░░░░░ 25%
+[1]+ 3983900 Running                    bun test/fixtures/live-lines.ts progress &
+stty -echo &███░░░░░░░░░░░░░░░ 25%
+[2] 3983976
+jobs -lng █████░░░░░░░░░░░░░░░ 25%
+[1]- 3983900 Running                    bun test/fixtures/live-lines.ts progress &
+[2]+ 3983976 Stopped (tty output)       stty -echo
+⠏ Packing █████░░░░░░░░░░░░░░░ 25%
+```
+
+- The fixture is `Running` both times, and its spinner still turned. zsh said
+  `running` both times, and `suspended (tty output)` of `stty`.
+- What is typed lands on the row of the live line, as `jobs -l` over `Packing`
+  shows. The keyboard belongs to the shell there, so the renderer does not hold
+  it. The line is drawn again below what the shell answers.
 
 ### lend around a real claude session

@@ -114,11 +114,10 @@ class TerminalPanel implements Panel {
     terminal.on('resize', this.#draw);
     process.once('exit', giveBack);
     process.on('uncaughtExceptionMonitor', this.#onUncaught);
-    const reflow = followReflow(terminal);
     const ink = render(this.#tree(letGo), {
       // A terminal cuts the rows of its alternate screen and wraps none.
       stdout: place === 'inline'
-        ? reflow.stream
+        ? followReflow(terminal)
         : terminal,
       stdin,
       stderr,
@@ -128,7 +127,6 @@ class TerminalPanel implements Panel {
       patchConsole: Boolean(stdout.isTTY),
       exitOnCtrlC: false,
       interactive: true,
-      onRender: () => reflow.drew(this.#texts.map((text) => ({ parts: [{ text: Bun.stripANSI(text) }] }))),
     });
     this.#mounted = { ink, reader, letGo };
   }

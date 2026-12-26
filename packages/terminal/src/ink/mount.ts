@@ -4,8 +4,8 @@
  * and with it Ink, React, {@link openQuestions} and {@link openScreen}.
  */
 import type { TerminalAccess } from './app.js';
+import type { Drag } from './drag.js';
 import type { RaiseOptions } from './interrupt.js';
-import type { Reflow } from './reflow.js';
 import type { Line, LiveState, RendererOptions } from '../types.js';
 import type { Instance } from 'ink';
 
@@ -15,10 +15,11 @@ import { createElement } from 'react';
 import { windowSize } from '../window.js';
 
 import { LiveLines } from './app.js';
+import { followDrag } from './drag.js';
 import { raiseSignal, signalIn } from './interrupt.js';
 import { holdKeyboard } from './keyboard.js';
 import { followReflow } from './reflow.js';
-import { liveRows } from './rows.js';
+import { liveRows, widthOf } from './rows.js';
 import { LiveStore } from './store.js';
 
 export { openQuestions } from './ask.js';
@@ -28,6 +29,7 @@ export { openScreen } from './screen.js';
 const TURN_MS = 80;
 
 const SHOW_CURSOR = '\u001b[?25h';
+const HIDE_CURSOR = '\u001b[?25l';
 
 /**
  * What {@link mountLive} draws, and where.
@@ -64,15 +66,15 @@ class MountedLines implements LiveApp {
   readonly store: LiveStore;
   readonly #options: MountOptions;
   readonly #ink: Instance;
-  readonly #reflow: Reflow;
+  /** `stdout` as Ink writes to it. */
+  readonly #stream: NodeJS.WriteStream;
+  readonly #drag: Drag;
   readonly #stops: readonly (() => void)[];
   readonly #letGo: () => void;
   /** How many times the spinner has turned, or `null` for lines that keep still. */
   #turn: number | null;
-  /** The live rows of the tree as it was made last, which Ink may draw a moment later. */
+  /** The live rows of the tree as it was made last. */
   #rows: readonly Line[] = [];
-  /** The live rows Ink has drawn last. */
-  #drawn: readonly Line[] = [];
   #access: TerminalAccess = { suspend: () => undefined, write: () => undefined };
 
   constructor(options: MountOptions) {
@@ -82,24 +84,23 @@ class MountedLines implements LiveApp {
     this.#turn = motion === 'full'
       ? 0
       : null;
-    this.#reflow = followReflow(stdout);
+    this.#drag = followDrag({ columns: windowSize(stdout).columns, onRest: () => this.#draw() });
     // Before the first row is there to be pushed down by an Enter.
     this.#letGo = holdKeyboard(stdin, this.#onTyped);
     // Before Ink's own listener, which draws the rows it finds: a lower
     // window has room for fewer.
-    stdout.on('resize', this.#draw);
+    stdout.on('resize', this.#onResize);
+    this.#stream = followReflow(stdout);
     this.#ink = render(this.#tree(), {
-      stdout: this.#reflow.stream,
+      stdout: this.#stream,
       stdin,
       stderr,
       exitOnCtrlC: false,
       interactive: true,
-      onRender: () => {
-        this.#drawn = this.#rows;
-        this.#reflow.drew(this.#drawn);
-      },
     });
     process.once('exit', this.#restore);
+    // Once: on a terminal that is gone, what it writes is such an error too.
+    process.once('uncaughtExceptionMonitor', this.#onUncaught);
     this.#stops = [
       this.store.subscribe(this.#draw),
       this.store.onEcho(this.#echo),
@@ -111,8 +112,10 @@ class MountedLines implements LiveApp {
 
   unmount(): void {
     this.#stops.forEach((stop) => stop());
-    this.#options.stdout.off('resize', this.#draw);
+    this.#options.stdout.off('resize', this.#onResize);
+    this.#drag.stop();
     process.off('exit', this.#restore);
+    process.off('uncaughtExceptionMonitor', this.#onUncaught);
     // Suspended first: only unmounted, Ink leaves its last frame there.
     this.#access.suspend();
     // Which also lets go of the keyboard, as wherever the tree goes.
@@ -124,7 +127,9 @@ class MountedLines implements LiveApp {
     const { paint, stdout } = this.#options;
     // The cursor has the row below the last one.
     const room = Math.max(windowSize(stdout).rows - 1, 1);
-    this.#rows = liveRows(live, { turn: this.#turn, room });
+    this.#rows = this.#drag.active()
+      ? []
+      : liveRows(live, { turn: this.#turn, room });
     return createElement(LiveLines, {
       kept,
       rows: this.#rows,
@@ -136,6 +141,11 @@ class MountedLines implements LiveApp {
 
   readonly #draw = (): void => this.#ink.rerender(this.#tree());
 
+  readonly #onResize = (): void => {
+    this.#drag.resized(windowSize(this.#options.stdout).columns, Math.max(0, ...this.#rows.map(widthOf)));
+    this.#draw();
+  };
+
   readonly #turnSpinner = (): void => {
     this.#turn = (this.#turn ?? 0) + 1;
     this.#draw();
@@ -145,11 +155,7 @@ class MountedLines implements LiveApp {
     this.#access = access;
   };
 
-  readonly #echo = (lines: string): void => {
-    this.#access.write(lines);
-    // Ink has written its last frame again below, as wide as it was made.
-    this.#reflow.drew(this.#drawn);
-  };
+  readonly #echo = (lines: string): void => this.#access.write(lines);
 
   readonly #onTyped = (typed: string): void => {
     const signal = signalIn(typed);
@@ -163,13 +169,21 @@ class MountedLines implements LiveApp {
    * bun ends a program that threw or has nothing left to do. The last frame
    * stays then, above whatever bun says about the error.
    *
+   * The stream takes the cursor below that frame before it shows it.
+   *
    * bun 1.3.14 lets go of the keyboard at these ends too, so no test can tell
    * whether this did. The cursor it leaves hidden.
    */
   readonly #restore = (): void => {
     this.#letGo();
-    this.#options.stdout.write(SHOW_CURSOR);
+    this.#stream.write(SHOW_CURSOR);
   };
+
+  /**
+   * bun is about to say what the error was, below the last frame. The
+   * program may handle the error and go on, so nothing is taken down.
+   */
+  readonly #onUncaught = (): void => void this.#stream.write(`${SHOW_CURSOR}${HIDE_CURSOR}`);
 }
 
 /**

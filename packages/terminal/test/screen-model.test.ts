@@ -163,6 +163,12 @@ describe('ScreenModel: sequences', () => {
     expect(rowsOf(10, 1, `${CSI}?2026hx${CSI}?2026l`)).toEqual(['x']);
   });
 
+  it('writes over the last column while wrapping is off, and wraps again once it is on', () => {
+    expect(rowsOf(4, 2, `${CSI}?7labcdef`)).toEqual(['abcf', '']);
+    expect(rowsOf(4, 2, `${CSI}?7labcd\r\n${CSI}?7hx`)).toEqual(['abcd', 'x']);
+    expect(rowsOf(4, 2, `${CSI}?7labcd${CSI}?7hef`)).toEqual(['abcd', 'ef']);
+  });
+
   it('says whether the cursor is shown, whichever screen hides it', () => {
     const model = modelOf(10, 1, `${CSI}?25lx`);
     expect(model.read()).toEqual({ alternate: false, cursorShown: false, rows: ['x'], scrollback: [] });

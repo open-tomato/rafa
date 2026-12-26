@@ -225,6 +225,14 @@ describe('a program that ends badly while a line is live', () => {
     expect(run.screen()).toMatchObject({ cursorShown: true });
   });
 
+  it('is given room below the line for the first error alone, since on a terminal that is gone that is the next one', async () => {
+    await using run = start('errors', { env: STILL });
+    await run.until('said last');
+
+    expect(allRowsOf(run)).toEqual(['Working', 'said below', 'said last']);
+    expect(run.output().split('\u001b[?25h')).toHaveLength(2);
+  });
+
   it('has them restored when a signal ends it that nobody handles', async () => {
     await using run = startIn(SCRIPT, 'terminated');
     await run.exited;

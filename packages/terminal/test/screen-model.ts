@@ -9,8 +9,9 @@
  * - text, line feed, carriage return, backspace, tab and the bell;
  * - cursor moves, `CSI A` to `CSI H`;
  * - erases, `CSI J` and `CSI K`, scrollback included (`CSI 3 J`);
- * - the private modes 25 (cursor), 1049 (alternate screen) and 2026
- *   (synchronized output, which changes nothing here);
+ * - the private modes 7 (wrapping at the last column), 25 (cursor), 1049
+ *   (alternate screen) and 2026 (synchronized output, which changes nothing
+ *   here);
  * - colours (`CSI m`) and links (`OSC 8`), which are dropped.
  *
  * A line feed moves down and does not return the carriage, as on a real
@@ -75,6 +76,7 @@ const CONTROL = /\[([0-?]*)([ -/]*)([@-~])/y;
 const CONTROL_STARTED = /\[[0-?]*[ -/]*$/y;
 const NUMBERS = /^\d*(?:;\d*)*$/;
 const COLOURS = /^[\d;:]*$/;
+const WRAP_MODE = '7';
 const CURSOR_MODE = '25';
 const ALTERNATE_MODE = '1049';
 /** The mode that changes nothing {@link ScreenReading} holds. */
@@ -175,6 +177,8 @@ export class ScreenModel {
   private readonly main: Page;
   private alternate: Page | null = null;
   private cursorShown = true;
+  /** Whether text goes on in the next row at the last column. It is written over the last cell again when not. */
+  private wrapping = true;
   /** The main screen's cursor at the last time the alternate one opened. */
   private saved: Cursor | null = null;
   private scrollback: Row[] = [];
@@ -279,7 +283,9 @@ export class ScreenModel {
     const { page } = this;
     const width = Bun.stringWidth(char);
     if (width === 0) return this.join(char);
-    if (page.full || page.column + width > this.columns) {
+    if (!this.wrapping) {
+      page.column = Math.min(page.column, this.columns - width);
+    } else if (page.full || page.column + width > this.columns) {
       this.rowAt(page.row).wraps = true;
       this.lineFeed();
       page.column = 0;
@@ -425,10 +431,11 @@ export class ScreenModel {
   }
 
   private modeOf(modes: readonly string[], final: string): (() => void) | null {
-    const known = modes.every((mode) => [CURSOR_MODE, ALTERNATE_MODE, SILENT_MODE].includes(mode));
+    const known = modes.every((mode) => [WRAP_MODE, CURSOR_MODE, ALTERNATE_MODE, SILENT_MODE].includes(mode));
     if (!known || (final !== 'h' && final !== 'l')) return null;
     const on = final === 'h';
     return () => {
+      if (modes.includes(WRAP_MODE)) this.wrapping = on;
       if (modes.includes(CURSOR_MODE)) this.cursorShown = on;
       if (modes.includes(ALTERNATE_MODE)) this.showAlternate(on);
     };
