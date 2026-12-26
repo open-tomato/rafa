@@ -69,6 +69,11 @@
     },
     {
       "kind": "test",
+      "path": "packages/terminal/src/questions.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/rich.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6245,7 +6250,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 644,
+        "test": 645,
         "testSupport": 22
       },
       "files": [
@@ -6262,6 +6267,7 @@
         "packages/terminal/src/package-rules.test.ts",
         "packages/terminal/src/paint.test.ts",
         "packages/terminal/src/plain.test.ts",
+        "packages/terminal/src/questions.test.ts",
         "packages/terminal/src/rich.test.ts",
         "packages/terminal/src/window.test.ts",
         "src/adapter-registry.test.ts",
@@ -7126,8 +7132,8 @@
   ],
   "totals": {
     "clearedByIssue118": 0,
-    "files": 2213,
-    "leftToPlace": 779,
+    "files": 2214,
+    "leftToPlace": 780,
     "nonTestEdges": 4868,
     "unassignedFiles": 28,
     "unrankedEdges": 75,
