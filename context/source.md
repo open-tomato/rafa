@@ -300,9 +300,10 @@ the `paths` map of `tsconfig.packages.json` resolves to core's source, so no
 import line spells the manifest name. That name is `@open-tomato/rafa-core`,
 core's workspace package name for good (`packages/rafa/package.json`,
 private); the root publishes `@open-tomato/rafa` with core bundled. The
-manifests spell it in four places: core's own `package.json` and the three
-`workspace:*` lines, the root's `devDependencies` and the two services'
-`dependencies`. #808 retires the `types`-only `exports` entries the root keeps
+manifests spell it in core's own `package.json` and in the `workspace:*` line
+of the root's `devDependencies` and of each private member that imports core.
+`packages/rafa-sync-service` publishes, so it names `@open-tomato/rafa` as its
+peer instead. #808 retires the `types`-only `exports` entries the root keeps
 for core's files.
 
 **A subject's barrel is the only file under `packages/rafa/src/core/` that a
@@ -784,7 +785,8 @@ names come from, and the facade entry is no node.
 ### Packages under `packages/`
 
 - **`packages/*` is a bun workspace** (`workspaces` in the root
-  `package.json`) with thirteen members, all `private` but the last to join: the
+  `package.json`) with thirteen members, all `private` but two,
+  `packages/rafa-sync-service/` and `packages/terminal/`: the
   three that predate the facades, `packages/rafa/` (`@open-tomato/rafa-core`, core, the
   name for good), `packages/rafa-hub/` (`@open-tomato/rafa-hub`),
   `packages/rafa-sync-service/` (`@open-tomato/rafa-sync-service`); the tenth,
@@ -796,8 +798,8 @@ names come from, and the facade entry is no node.
   `packages/rafa-hub-postgres/` (`@open-tomato/rafa-hub-postgres`), the
   hub's `postgres` connector on Drizzle over `Bun.sql` (`drizzle-orm` and
   `drizzle-kit`, its `drizzle.config.ts` beside its `index.ts`); the thirteenth,
-  `packages/terminal/` (`@open-tomato/terminal`), the terminal renderer, the one
-  with no `private`, which imports nothing from rafa and which no rafa code
+  `packages/terminal/` (`@open-tomato/terminal`), the terminal renderer,
+  which imports nothing from rafa and which no rafa code
   imports yet; and the six feature packages that
   `docs/survey/facade-pile.md` lists as passing, `packages/rafa-effort/`,
   `packages/rafa-inventory/`, `packages/rafa-board/`,
@@ -1160,10 +1162,11 @@ names come from, and the facade entry is no node.
   the packages that publish. The build (`publishableOf` in
   `packages/rafa-release/src/release/workspace-packages.ts`) and the release
   read that one field; the graph check reads it through `isPublishable` in
-  `scripts/workspace/publish-rules.ts`. Two members hold no `private` today,
-  `packages/terminal` and `addons/atlas/ui`, both at `0.0.0` and unreleased, so
-  the build passes their two names as externals. No fragment can name either
-  while this repository's `release.packageFragments` is `refuse`.
+  `scripts/workspace/publish-rules.ts`. Three members hold no `private` today,
+  `packages/rafa-sync-service`, `packages/terminal` and `addons/atlas/ui`, all
+  at `0.0.0` and unreleased, so the build passes their three names as
+  externals. No fragment can name any of them while this repository's
+  `release.packageFragments` is `refuse`.
 - **The root `build` script keeps every publishable member out of the CLI.**
   The script runs `bun scripts/build/bundle.ts` after `rm -rf dist`. That
   script builds `src/rafa.ts` alone to `dist/cli.js`, then the six library
@@ -1198,7 +1201,7 @@ names come from, and the facade entry is no node.
   Nothing installs `@open-tomato/rafa` into `node_modules`: a member depending
   on that name with `workspace:*` fails `bun install` with
   `@open-tomato/rafa@workspace:* failed to resolve`, since the root is not a
-  member of its own workspace. The members depend on
+  member of its own workspace. The private members depend on
   `@open-tomato/rafa-core` instead.
 - **A publishable member names rafa as a peer, never as a dev dependency.** A
   member that publishes and imports `@open-tomato/rafa`, or a subpath of it,
@@ -1223,8 +1226,13 @@ names come from, and the facade entry is no node.
     "peerDependencies": { "@open-tomato/rafa": ">=0.46.0" } }
   ```
 
-  No member here has the shape yet: this plan ships no plugin, so the publish
-  rules and this example are what hold it.
+  `packages/rafa-sync-service` is the first member with the shape, its peer at
+  `>0.62.0 <1`. It marks that peer optional in `peerDependenciesMeta`: without
+  the mark bun 1.3.14 never finished `bun install` in this workspace (stopped
+  at 20 s, 3 of 3), and a project whose rafa is installed globally would pull a
+  second copy. Its manifest declares no `workspace:*` line for core, so its
+  `turbo.json` names `@open-tomato/rafa-core#check-types` in `dependsOn`,
+  which `^check-types` no longer reaches.
 - **A package imports core through the entries the import rule allows.** A
   file outside core takes the barrels, the store and ports entries and the
   named files by the subpaths of "Core and its barrels" above, and nothing
@@ -1338,9 +1346,9 @@ names come from, and the facade entry is no node.
   root's. Each member declares `@open-tomato/eslint-config` (`^0.2.0`) and
   `eslint` in its `devDependencies`, the last at the root's range, so one
   install serves its scripts; the members with a `check-types` script also
-  declare `typescript` at the root's range, and the two services also declare
-  `@open-tomato/rafa-core` (`workspace:*`). The graph check's fourth refusal
-  holds the `@open-tomato/*` imports to those declarations and reads no
+  declare `typescript` at the root's range, and the private members that import
+  core also declare `@open-tomato/rafa-core` (`workspace:*`). The graph
+  check's fourth refusal holds the `@open-tomato/*` imports to those declarations and reads no
   `eslint` or `typescript` import, which the scripts name. After a manifest
   edit, `bun install` refreshes `bun.lock` and
   the links.

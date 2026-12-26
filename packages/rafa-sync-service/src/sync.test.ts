@@ -217,7 +217,7 @@ describe('the package\'s rafa manifest', () => {
       manifestVersion: 1,
       types: ['sync'],
       provides: { sync: { kind: 'service', entry: './src/sync.ts' } },
-      requires: { rafa: '>=0.31 <1', ports: { sync: port } },
+      requires: { rafa: '>=0.62 <1', ports: { sync: port } },
     });
   });
 
@@ -228,8 +228,18 @@ describe('the package\'s rafa manifest', () => {
 
   it('names a rafa range the root package\'s version satisfies, and one it would not', async () => {
     const { version } = await Bun.file(new URL('package.json', ROOT)).json() as { version: string };
-    expect(Bun.semver.satisfies(version, '>=0.31 <1')).toBe(true);
-    expect(Bun.semver.satisfies('0.30.9', '>=0.31 <1')).toBe(false);
+    expect(Bun.semver.satisfies(version, '>=0.62 <1')).toBe(true);
+    expect(Bun.semver.satisfies('0.61.9', '>=0.62 <1')).toBe(false);
+  });
+
+  it('publishes: not private, no installed dependency, and rafa as an optional peer', async () => {
+    const manifest = await Bun.file(new URL('package.json', PACKAGE_DIR)).json() as Record<string, unknown>;
+    expect(manifest.private).toBeUndefined();
+    expect(manifest.dependencies).toBeUndefined();
+    expect(manifest.optionalDependencies).toBeUndefined();
+    expect(manifest.peerDependencies).toEqual({ '@open-tomato/rafa': '>0.62.0 <1' });
+    expect(manifest.peerDependenciesMeta).toEqual({ '@open-tomato/rafa': { optional: true } });
+    expect(manifest.files).toEqual(['src', '!src/**/*.test.ts', '!src/testdata', 'README.md']);
   });
 });
 
