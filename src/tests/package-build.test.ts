@@ -610,7 +610,10 @@ const OWN_SUBPATH = '@open-tomato/rafa/';
  * it imports. It has `config-schema-hints.d.ts` from the `hints` section,
  * `config-schema-stretch.d.ts` from the `stretch` section and
  * `config-schema-ci.d.ts` from the `ci` section. It has
- * `plans/resolve-ci-test.md`, the pinned plan `ci-test` came to ship.
+ * `plans/resolve-ci-test.md`, the pinned plan `ci-test` came to ship. It has
+ * `ports/message.d.ts`, the message and line types the ports entry
+ * re-exports, and `core/output/line.d.ts` and `say.d.ts`, which the text
+ * output draws a message with.
  */
 const DIST_FILES_BEFORE_MOVE = 'fixtures/dist-files-c920603.txt';
 
@@ -1337,7 +1340,7 @@ describe('the build script, run in a copy of the package', () => {
       .map((file) => file.replace(HASHED_CHUNK, '$1-<hash>.js'))
       .sort();
 
-    expect(before).toHaveLength(176);
+    expect(before).toHaveLength(179);
     expect(before.filter((file) => file.endsWith('-<hash>.js')).length).toBeGreaterThan(0);
     expect(now).toEqual(before);
   });

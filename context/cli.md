@@ -3256,8 +3256,9 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
   `--output=events` or `RAFA_OUTPUT=events` as text
   (`assembleContext`'s `eventsAllowed`). Its adapter
   (`packages/rafa/src/adapters/output/events.ts`) prints one `rafa· ` line per
-  named `event` and one per error, and nothing else; a session's stdout goes
-  to `info` there, so it never reaches the screen. The loop's events are
+  named `event`, one per typed message marked `event` and one per error, and
+  nothing else; a session's stdout goes to `info` there, so it never reaches
+  the screen. The loop's events are
   `packages/rafa-run/src/start/loop-events.ts`'s, and `context/operators.md`
   lists their line shapes.
 - **The context's output** passes lines and `step`, `log` and named
@@ -3322,8 +3323,9 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
 - **The context's output gates `warn`, `error` and `debug`** on that
   logger: a line passes only when `activeLogger().enabled(<level>)`, so
   `logger.level: error` quiets every warning a command writes through its
-  output, in text and json mode alike. `info`, `emit` and `result` are
-  never gated: they are the command's own answer. The dispatcher's own
+  output, in text and json mode alike. `info`, `say`, `emit` and
+  `result` are never gated: a typed message is not a warning, and `info`,
+  `emit` and `result` are the command's own answer. The dispatcher's own
   lines, such as a thrown error's stack at `debug`, go to the base output
   and are not gated. The gate reads the logger when the line is written,
   so a line written from a callback outside the scope is gated by the

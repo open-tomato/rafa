@@ -76,6 +76,11 @@
  *     `src/output.ts` at `18f94c843fff1bce65ed2245f8712ed9b64a2d51`
  *     (both 2026-06-25), where it is named `CliOutput`. The source's
  *     `text` and `json` factories are the two adapters phase 1 ports.
+ *     Its `say` is rafa's own and absent from the source. It is optional,
+ *     so an output written before it still satisfies the port, whose
+ *     version stays 1. The {@link Message} it takes and the {@link Line}
+ *     a message is drawn as are declared in `./message.ts` and
+ *     re-exported here.
  *   - {@link Planner}: no spec gives it a signature. The phase 1 table
  *     names its core adapter as today's `plan.ts`, so the request and the
  *     answer are read off what `rafa plan` takes and leaves behind.
@@ -115,10 +120,12 @@
  */
 import type { BlessedBundle, MergeResult, SyncPayload } from './learning.js';
 import type { LogLevel } from './log-level.js';
+import type { Message } from './message.js';
 import type { SpecReviewReading } from './spec-review.js';
 import type { MergeResult as StoreMergeResult } from '../effort/store/merge-store.js';
 
 export type { LogLevel } from './log-level.js';
+export type { Line, LineMark, LinePart, LineTone, Message } from './message.js';
 export type {
   BlessedBundle,
   InstinctRecord,
@@ -566,7 +573,10 @@ export interface CliEventLog {
   type: 'log';
   level: 'debug' | 'info' | 'warn' | 'error';
   message: string;
-  /** What a logger knew beyond the message: module, action, code, hint and the like. */
+  /**
+   * What the writer knew beyond the message: a logger's module, action, code, hint and the like,
+   * or the `name` and `data` of a typed message.
+   */
   fields?: Readonly<Record<string, unknown>>;
   ts: string;
 }
@@ -631,6 +641,12 @@ export interface Output {
   emit: (event: CliEvent) => void;
   /** The command's answer. */
   result: (payload: unknown) => void;
+  /**
+   * One typed message, rendered as the adapter renders messages. A module
+   * says one with `sayTo` (`packages/rafa/src/core/output/say.ts`), which
+   * falls back to `info` or `emit` on an output without this.
+   */
+  say?: (message: Message) => void;
 }
 
 // ---------------------------------------------------------------------

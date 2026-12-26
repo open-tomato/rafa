@@ -17,6 +17,11 @@
  * silence pairs it with a control that prints, since "no line" is what a
  * hint that never ran looks like too.
  *
+ * The output the composition is handed is read off {@link silenced}
+ * itself, since no seam hands it back. Its cases read what reached this
+ * process's stdout and stderr, and first say the same message through a
+ * text output over stdout, so a spy that sees nothing fails them.
+ *
  * ## What passes while wrong
  *
  * Five mutations of `hint.ts` were driven on 2026-09-22, one at a
@@ -51,14 +56,16 @@
 import type { NextHintSeams } from './hint.js';
 import type { NextState } from './state.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
+import type { Message } from '@open-tomato/rafa/ports';
 
 import { createCommandRegistry } from '@open-tomato/rafa/cli/registry';
 import { CommandExit, HINT_FLAG } from '@open-tomato/rafa/core/command';
+import { createTextOutput } from '@open-tomato/rafa/core/output';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 
 import { actionInvocation } from './actions.js';
-import { commandWords, HINT_TIMEOUT_MS, hintLine, nextQuestion, nextStepHint, wantsHint } from './hint.js';
+import { commandWords, HINT_TIMEOUT_MS, hintLine, nextQuestion, nextStepHint, silenced, wantsHint } from './hint.js';
 
 /** The base every state that names one is read against. */
 const BASE = 'main';
@@ -319,6 +326,44 @@ describe('the two-second timeout', () => {
 
     expect(driven.hint?.kind).toBe('question');
     expect(driven.waited).toEqual([HINT_TIMEOUT_MS]);
+  });
+});
+
+describe('the output the composition is handed', () => {
+  /** What `run` writes to this process's stdout and stderr, in one string. */
+  function writtenBy(run: () => void): string {
+    const chunks: string[] = [];
+    const keep = (chunk: string | Uint8Array): boolean => {
+      chunks.push(String(chunk));
+      return true;
+    };
+    const stdout = spyOn(process.stdout, 'write').mockImplementation(keep);
+    const stderr = spyOn(process.stderr, 'write').mockImplementation(keep);
+    try {
+      run();
+    } finally {
+      stdout.mockRestore();
+      stderr.mockRestore();
+    }
+    return chunks.join('');
+  }
+
+  /** A message with no template, so a text output writes its summary. */
+  const SAID: Message = { name: 'config.warned', data: { key: 'pr' }, summary: 'a typed message' };
+
+  /** {@link SAID} as a milestone. */
+  const SAID_EVENT: Message = { ...SAID, event: true };
+
+  it.each([
+    ['a plain message', SAID],
+    ['a message marked event', SAID_EVENT],
+  ])('has a say of its own, which writes nothing for %s', (_name, message) => {
+    const loud = createTextOutput({ verbosity: 0, stream: process.stdout });
+    const quiet = silenced();
+
+    expect(writtenBy(() => loud.say?.(message))).toBe('a typed message\n');
+    expect(quiet.say).toBeDefined();
+    expect(writtenBy(() => quiet.say?.(message))).toBe('');
   });
 });
 

@@ -4019,8 +4019,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 218,
-        "test": 160,
+        "source": 222,
+        "test": 163,
         "testSupport": 9
       },
       "files": [
@@ -4172,9 +4172,15 @@
         "packages/rafa/src/core/loop/suite-failure.ts",
         "packages/rafa/src/core/output/active.ts",
         "packages/rafa/src/core/output/index.ts",
+        "packages/rafa/src/core/output/line.test.ts",
+        "packages/rafa/src/core/output/line.ts",
+        "packages/rafa/src/core/output/say.test.ts",
+        "packages/rafa/src/core/output/say.ts",
         "packages/rafa/src/core/output/stream.ts",
         "packages/rafa/src/core/output/text.test.ts",
         "packages/rafa/src/core/output/text.ts",
+        "packages/rafa/src/core/output/translate.test.ts",
+        "packages/rafa/src/core/output/translate.ts",
         "packages/rafa/src/core/plan/block-reader.test.ts",
         "packages/rafa/src/core/plan/block-reader.ts",
         "packages/rafa/src/core/plan/blocker-comment.test.ts",
@@ -4338,6 +4344,7 @@
         "packages/rafa/src/ports/index.ts",
         "packages/rafa/src/ports/learning.ts",
         "packages/rafa/src/ports/log-level.ts",
+        "packages/rafa/src/ports/message.ts",
         "packages/rafa/src/ports/spec-review.ts",
         "packages/rafa/src/ports/unresolved-tracker.test.ts",
         "packages/rafa/src/ports/unresolved-tracker.ts",
@@ -4413,7 +4420,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 387
+        "packages/rafa/": 394
       },
       "folders": [
         "packages/rafa/"
@@ -5491,8 +5498,8 @@
         }
       ],
       "fileCounts": {
-        "source": 108,
-        "test": 126,
+        "source": 110,
+        "test": 127,
         "testSupport": 0
       },
       "files": [
@@ -5550,6 +5557,9 @@
         "packages/rafa-run/src/next/state-no-checks.test.ts",
         "packages/rafa-run/src/next/state.test.ts",
         "packages/rafa-run/src/next/state.ts",
+        "packages/rafa-run/src/output/messages.en.ts",
+        "packages/rafa-run/src/output/messages.test.ts",
+        "packages/rafa-run/src/output/messages.ts",
         "packages/rafa-run/src/plan/list.ts",
         "packages/rafa-run/src/plan/store-rules.test.ts",
         "packages/rafa-run/src/plan/store-rules.ts",
@@ -5732,7 +5742,7 @@
         "src/suite/run-recheck-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-run/": 165,
+        "packages/rafa-run/": 168,
         "src/commands/claim/": 2,
         "src/start/": 29,
         "src/suite/": 2
@@ -6160,7 +6170,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 626,
+        "test": 629,
         "testSupport": 22
       },
       "files": [
@@ -6186,6 +6196,7 @@
         "src/cli/dispatch-hook.test.ts",
         "src/cli/dispatch-logger-scope.test.ts",
         "src/cli/dispatch-logger.test.ts",
+        "src/cli/dispatch-say.test.ts",
         "src/cli/dispatch-scope.test.ts",
         "src/cli/dispatch.test.ts",
         "src/cli/dispatch.ts",
@@ -6740,6 +6751,7 @@
         "src/tests/hint-tool-names.test.ts",
         "src/tests/hub-requirements-page.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
+        "src/tests/info-lines.sweep.test.ts",
         "src/tests/init-board-project-spawned.test.ts",
         "src/tests/init-scope.test.ts",
         "src/tests/instinct-list-cli.test.ts",
@@ -6932,6 +6944,7 @@
         "src/tests/run-coupled/start/continue-exits.test.ts",
         "src/tests/run-coupled/start/convention-body.test.ts",
         "src/tests/run-coupled/start/loop-events.test.ts",
+        "src/tests/run-coupled/start/pause-output.test.ts",
         "src/tests/run-coupled/start/preflight-sync.test.ts",
         "src/tests/run-coupled/start/preflight.test.ts",
         "src/tests/run-coupled/start/release-body.test.ts",
@@ -7002,7 +7015,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 30
+        "src/cli/": 31
       },
       "folders": [
         "src/cli/"

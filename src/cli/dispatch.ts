@@ -117,8 +117,11 @@
  * `log` event to the output assembled for the invocation. A `warn` or
  * `error` line passes only when the command's logger has that level on
  * (see "The logger"); `info` is never gated, since it is the command's
- * own answer. A `debug` line is written as it always was in json and
- * events mode. In text mode the logger decides: it is written, as
+ * own answer. A typed message a command says goes to that output through
+ * `sayTo` (`packages/rafa/src/core/output/say.ts`), so the mode's own
+ * `say` writes it, and it is not gated either. A `debug` line is written
+ * as it always was in json and events mode. In text mode the logger
+ * decides: it is written, as
  * `debug: <message>`, at verbosity 2 or with `logger.level: debug`. A
  * logger whose `enabled` throws hides nothing. It holds a command's `result` payload for
  * the terminal event instead of writing it, and refuses a second one.
@@ -283,7 +286,7 @@ import type { LoggerResolver } from '@open-tomato/rafa/adapters/logger/active';
 import type { CommandRegistry } from '@open-tomato/rafa/cli/registry';
 import type { CliContext , RafaCommand, RafaContext, RafaFlagSpec } from '@open-tomato/rafa/core/command';
 import type { OutputStream } from '@open-tomato/rafa/core/output';
-import type { CliEvent, CliEventResult, Logger, LogLevel, Output } from '@open-tomato/rafa/ports';
+import type { CliEvent, CliEventResult, Logger, LogLevel, Message, Output } from '@open-tomato/rafa/ports';
 import type { ProjectFound } from '@open-tomato/rafa/project/scope';
 
 import { homedir } from 'node:os';
@@ -295,7 +298,7 @@ import { CORE_ADAPTER_REGISTRY } from '@open-tomato/rafa/core/adapters';
 import { CommandExit , versionLine , runAsRunningCommand } from '@open-tomato/rafa/core/command';
 import { runWithDangerousPhrases } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
-import { runWithActiveOutput } from '@open-tomato/rafa/core/output';
+import { runWithActiveOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { resolveScope, ScopeError } from '@open-tomato/rafa/project/scope';
 
 import { causeOfDispatchCode, failureOf } from '../errors/handler.js';
@@ -541,6 +544,9 @@ function guardOutput(base: Output, mode: CliContext['outputMode']): GuardedOutpu
     result: (value: unknown) => {
       if (held !== null) throw new Error(`${REFUSAL}: refused a second result; a command gives exactly one`);
       held = Object.freeze({ value });
+    },
+    say: (message: Message) => {
+      sayTo(base, message);
     },
   });
   return { output, payload: () => held };

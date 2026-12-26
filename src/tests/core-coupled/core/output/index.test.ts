@@ -1,19 +1,21 @@
 /**
  * Tests for the `index.ts` barrel: it exports every name `active.ts`,
- * `text.ts` and `stream.ts` export, each once, as the same binding, and
- * no other name.
+ * `line.ts`, `say.ts`, `text.ts`, `stream.ts` and `translate.ts` export,
+ * each once, as the same binding, and no other name.
  *
- * The barrel spells its names, so a name added to one of the three and
+ * The barrel spells its names, so a name added to one of the six and
  * not to the barrel is a name no file outside `packages/rafa/src/core/` can import.
  * Nothing here is spelled a second time: both sides are read off the
  * modules, the runtime names off their namespaces and the type names
  * with the TypeScript checker, as `packages/rafa/src/core/config/load.test.ts` reads
  * its barrel.
  *
- * `active.ts` exports no type, `text.ts` exports one, the interface
- * `CreateTextOutputOptions`, and `stream.ts` exports one and nothing
- * else, the interface `OutputStream`. So the checker's list is the
- * namespaces' five runtime names and those two. `packages/rafa/src/core/config/load.ts`,
+ * `active.ts` and `say.ts` export no type, `text.ts` exports one, the
+ * interface `CreateTextOutputOptions`, `line.ts` exports one, `LineInput`,
+ * `translate.ts` exports four, `Catalogue`, `Pattern`, `Slot` and
+ * `Translate`, and `stream.ts` exports one and nothing else, the interface
+ * `OutputStream`. So the checker's list is the namespaces' fifteen runtime
+ * names and those seven. `packages/rafa/src/core/config/load.ts`,
  * which exports the type `ConfigRoots`, is read beside them as the
  * control that the checker's reading sees a type name at all.
  *
@@ -45,7 +47,10 @@ import ts from 'typescript';
 
 import * as barrel from '@open-tomato/rafa/core/output';
 import * as active from '@open-tomato/rafa/core/output/active';
+import * as line from '@open-tomato/rafa/core/output/line';
+import * as say from '@open-tomato/rafa/core/output/say';
 import * as text from '@open-tomato/rafa/core/output/text';
+import * as translate from '@open-tomato/rafa/core/output/translate';
 
 import { createJsonOutput } from '../../../../adapters/output/json.js';
 
@@ -53,9 +58,18 @@ const ROOT = resolve(import.meta.dir, '../../../../..');
 
 const BARREL = 'packages/rafa/src/core/output/index.ts';
 const ACTIVE = 'packages/rafa/src/core/output/active.ts';
+const LINE = 'packages/rafa/src/core/output/line.ts';
+const SAY = 'packages/rafa/src/core/output/say.ts';
 const TEXT = 'packages/rafa/src/core/output/text.ts';
 const STREAM = 'packages/rafa/src/core/output/stream.ts';
+const TRANSLATE = 'packages/rafa/src/core/output/translate.ts';
 const LOAD_BARREL = 'packages/rafa/src/core/config/load.ts';
+
+/** The namespace of each file behind the barrel that exports a runtime name. */
+const RUNTIME_FILES = [active, line, say, text, translate];
+
+/** Every file behind the barrel, for the checker's reading. */
+const FILES = [ACTIVE, LINE, SAY, TEXT, STREAM, TRANSLATE];
 
 /**
  * Every export name of each file, types included, sorted.
@@ -93,8 +107,8 @@ describe('the output barrel', () => {
     active.setActiveOutput(null);
   });
 
-  it('exports the runtime names of active.ts and text.ts, each once, and no other', () => {
-    const expected = [...Object.keys(active), ...Object.keys(text)].sort();
+  it('exports the runtime names of the files behind it, each once, and no other', () => {
+    const expected = RUNTIME_FILES.flatMap((file) => Object.keys(file)).sort();
 
     expect(expected).toContain('activeOutput');
     expect(expected).toContain('runWithActiveOutput');
@@ -104,7 +118,7 @@ describe('the output barrel', () => {
 
   it('exports each runtime name as the binding its file declares', () => {
     const exported: Readonly<Record<string, unknown>> = barrel;
-    const declared = [...Object.entries(active), ...Object.entries(text)];
+    const declared = RUNTIME_FILES.flatMap((file) => Object.entries(file));
 
     expect(declared.length).toBeGreaterThan(0);
     for (const [name, value] of declared) {
@@ -127,9 +141,9 @@ describe('the output barrel', () => {
     expect(readThroughBarrel[1]).toBe('events');
   });
 
-  it('exports the type names of the three files with the runtime ones, each once, and no other', () => {
-    const names = readExportNames([BARREL, ACTIVE, TEXT, STREAM, LOAD_BARREL]);
-    const expected = [...(names[ACTIVE] ?? []), ...(names[TEXT] ?? []), ...(names[STREAM] ?? [])].sort();
+  it('exports the type names of the files behind it with the runtime ones, each once, and no other', () => {
+    const names = readExportNames([BARREL, ...FILES, LOAD_BARREL]);
+    const expected = FILES.flatMap((file) => names[file] ?? []).sort();
 
     expect(names[ACTIVE]).toContain('activeOutput');
     expect(names[ACTIVE]).toContain('runWithActiveOutput');

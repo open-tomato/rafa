@@ -29,6 +29,8 @@ import { join } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
+import { setActiveLoggerSettings } from '../../adapters/logger/settings.js';
+
 import { sortKeys } from './config-keys.js';
 import { loadConfig } from './config-load.js';
 import { ConfigError, parseConfigText, resolveConfig } from './config.js';
@@ -69,6 +71,8 @@ beforeAll(() => {
 
 afterAll(() => {
   restoreConfigSections(held);
+  // With core's section alone, each load hands the logger settings with no fields.
+  setActiveLoggerSettings(null);
   for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
 });
 
