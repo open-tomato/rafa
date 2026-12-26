@@ -17,12 +17,43 @@ barrels").
 
 ### What goes where
 
+- **A message is a typed line about the work; a log entry is a line about
+  how rafa decided.** A line about a task, branch, pull request or count is
+  a message, said by a module with `sayTo(output, message)`. A line about how
+  rafa decided something, a fallback taken or a config layer read, is a log
+  entry, written through the logger.
 - **`Output.info` and `Output.result` are a command's own answer.** A
   listing, a report, the json result. They are never filtered: with
-  `logger.level: error`, a listing still prints.
-- **The logger carries everything said ABOUT the work.** Its levels are
-  `error`, `warn` and `debug`, in that order, quietest first, plus `api`.
-  There is no `info` level.
+  `logger.level: error`, a listing still prints. A moved command's progress
+  is a message, not `info`; the ratchet below counts the `info` calls left.
+- **The logger carries the diagnostics: what rafa decided, and what went
+  wrong.** Its levels are `error`, `warn` and `debug`, in that order,
+  quietest first, plus `api`. There is no `info` level.
+- **What each output does with a message.** Text draws the message's `text`
+  lines, or its summary as one line, with no prefix; a `detail` message is
+  drawn from verbosity 1. Json writes a `log` record at `info`, with the
+  summary as `message` and the name and data under `fields`; a message
+  marked `event` is a named `event` instead. Events draws only a message
+  marked `event`, as one `rafa· ` line of its summary, and writes nothing
+  for any other. `live` and `settled` change nothing in text or json.
+- **How a module adds a catalogue and says a message.** Its English words go
+  in one file, `messages.en.ts`, as a `MESSAGES_EN` object keyed by message
+  name, with a `{slot}` where a value goes and a `one` and `other` pair for
+  a count, so `0 issues` takes `other`. A `messages.ts` beside it types each
+  message with `createTranslator(MESSAGES_EN)`, one function per message,
+  each answering a `Message` whose summary is its English line. The caller
+  never asks which mode is on, as `packages/rafa-run/src/start/pause.ts`
+  shows: `sayTo(activeOutput(), loopPaused({ session }))`. A value printed
+  in a slot prints as it is, so an issue title holding `{x}` stays so.
+- **The ratchet.** `src/tests/info-lines.sweep.test.ts` holds the count of
+  `info(` calls in each source file to `src/tests/testdata/info-lines.json`.
+  A count may only go down: after a line is converted, run
+  `bun scripts/output/info-lines.ts --write` to store the lower count, and
+  `--first` writes the file the first time, refused once it exists. A count
+  that rose, or a file with no entry that holds a call, makes `--write` refuse
+  and the sweep fail, so a new line is said as a message. A count that fell
+  fails the sweep too until `--write` stores it. A renamed file reads as a new
+  one: move its entry to the new path by hand, then run `--write`.
 
 ### The port
 

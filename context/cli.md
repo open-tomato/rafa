@@ -3323,8 +3323,9 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
 - **The context's output gates `warn`, `error` and `debug`** on that
   logger: a line passes only when `activeLogger().enabled(<level>)`, so
   `logger.level: error` quiets every warning a command writes through its
-  output, in text and json mode alike. `info`, `emit` and `result` are
-  never gated: they are the command's own answer. The dispatcher's own
+  output, in text and json mode alike. `info`, `say`, `emit` and
+  `result` are never gated: a typed message is not a warning, and `info`,
+  `emit` and `result` are the command's own answer. The dispatcher's own
   lines, such as a thrown error's stack at `debug`, go to the base output
   and are not gated. The gate reads the logger when the line is written,
   so a line written from a callback outside the scope is gated by the
