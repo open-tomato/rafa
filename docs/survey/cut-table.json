@@ -2404,6 +2404,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/core-coupled/modules/running-entries.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/core-coupled/next/hop-record.integration.test.ts",
       "upwardEdgesIn": 0
     },
@@ -4109,8 +4114,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 224,
-        "test": 165,
+        "source": 225,
+        "test": 166,
         "testSupport": 9
       },
       "files": [
@@ -4422,6 +4427,8 @@
         "packages/rafa/src/modules/manifest.ts",
         "packages/rafa/src/modules/npm-source.test.ts",
         "packages/rafa/src/modules/npm-source.ts",
+        "packages/rafa/src/modules/running-entries.test.ts",
+        "packages/rafa/src/modules/running-entries.ts",
         "packages/rafa/src/modules/testdata/hub-down-sync/sync.ts",
         "packages/rafa/src/modules/testdata/seam-fixture/commands.ts",
         "packages/rafa/src/modules/testdata/sync-fixture/sync.ts",
@@ -4514,7 +4521,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 398
+        "packages/rafa/": 400
       },
       "folders": [
         "packages/rafa/"
@@ -6270,7 +6277,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 647,
+        "test": 648,
         "testSupport": 22
       },
       "files": [
@@ -6801,6 +6808,7 @@
         "src/tests/core-coupled/effort/store/store-sources.sweep.test.ts",
         "src/tests/core-coupled/errors/rafa-codes.test.ts",
         "src/tests/core-coupled/modules/load.test.ts",
+        "src/tests/core-coupled/modules/running-entries.test.ts",
         "src/tests/core-coupled/next/hop-record.integration.test.ts",
         "src/tests/core-coupled/plan/doc-task.test.ts",
         "src/tests/core-coupled/ports/index.test.ts",
