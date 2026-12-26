@@ -35,6 +35,12 @@
  * seeded with one push of no rows, naming this rafa's migrations: one that
  * holds none is refused as behind, ahead of the hub line.
  *
+ * The README case takes the project block and the user block out of the
+ * package's `README.md` and writes each, byte for byte, as its scope's
+ * `rafa.config.ts`, so what the page tells a person to write is what is
+ * loaded. A block is found by the line that introduces it, and a page
+ * without either throws.
+ *
  * Each rafa child gets a registry address nothing listens on, and an empty
  * install cache under its scratch HOME, so nothing it imports can be
  * fetched.
@@ -47,7 +53,7 @@ import type { LoadedModules } from '@open-tomato/rafa/modules/load';
 import '../config-registry.js';
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -240,8 +246,41 @@ function plantInstalledProject(hubUrl: string, allowed: boolean): InstalledProje
   };
 }
 
+/** The line of the package's README that introduces each scope's `rafa.config.ts` block. */
+const README_LEAD_INS = {
+  project: 'The project\'s `rafa.config.ts`:',
+  user: 'The person\'s `~/.rafa/rafa.config.ts`:',
+} as const;
+
+/** The `ts` block the README puts straight under `leadIn`, throwing when the page holds none. */
+function readmeBlock(readme: string, leadIn: string): string {
+  const [, after] = readme.split(`\n${leadIn}\n\n\`\`\`ts\n`);
+  const end = after?.indexOf('\n```\n') ?? -1;
+  if (after === undefined || end < 0) throw new Error(`the README holds no ts block under "${leadIn}"`);
+  return after.slice(0, end + 1);
+}
+
+/**
+ * Plants a project holding the installed copy, its `rafa.config.ts` and
+ * the user's `~/.rafa/rafa.config.ts` written from the README's blocks.
+ */
+function plantReadmeProject(): Pick<InstalledProject, 'scratch' | 'env'> & { readonly files: Record<'project' | 'user', string> } {
+  const readme = readFileSync(join(SYNC_SERVICE_PACKAGE, 'README.md'), 'utf8');
+  const scratch = plantScratchRepo(tempBase, { project: false, gitOnlyPath: true });
+  const files = {
+    project: join(scratch.repo, 'rafa.config.ts'),
+    user: join(scratch.home, '.rafa', 'rafa.config.ts'),
+  };
+  mkdirSync(dirname(files.user), { recursive: true });
+  writeFileSync(files.project, readmeBlock(readme, README_LEAD_INS.project), 'utf8');
+  writeFileSync(files.user, readmeBlock(readme, README_LEAD_INS.user), 'utf8');
+  installSyncService(scratch.repo);
+
+  return { scratch, files, env: { BUN_CONFIG_REGISTRY: NO_REGISTRY } };
+}
+
 /** Runs `bun <entry> <words>` in the project without blocking the stand-in hub this process serves. */
-async function runEntry(entry: string, project: InstalledProject, words: readonly string[]): Promise<CapturedRun> {
+async function runEntry(entry: string, project: Pick<InstalledProject, 'scratch' | 'env'>, words: readonly string[]): Promise<CapturedRun> {
   const child = Bun.spawn([process.execPath, entry, ...words], {
     cwd: project.scratch.repo,
     env: spawnedEnv(project.scratch, project.env),
@@ -332,5 +371,21 @@ describe('the rafa-sync-service package installed in a project', () => {
     expectExit(run, 1, project.scratch);
     expect(`${run.stdout}${run.stderr}`).toContain(MISSING_MODULE);
     expect(hub.statusReads()).toBe(0);
+  }, INSTALLED_TIMEOUT_MS);
+
+  it('loads from the two rafa.config.ts blocks of its README, hub.url from the user scope', async () => {
+    const project = plantReadmeProject();
+
+    const list = await runEntry(RAFA_ENTRY, project, ['module', 'list']);
+    const show = await runEntry(RAFA_ENTRY, project, ['config', 'show', '--sources']);
+
+    expectExit(list, 0, project.scratch);
+    expect(list.stdout).toContain(LOADED_LINES);
+    expect(list.stdout).not.toContain('problem:');
+    expectExit(show, 0, project.scratch);
+    expect(show.stdout).toContain(`effort.sync: "service"  from project ${project.files.project} entry 0\n`);
+    expect(show.stdout).toContain(`hub.url: "https://hub.example.org"  from user ${project.files.user} entry 0\n`);
+    // A config warning is a `warn:` line, printed on stdout.
+    for (const run of [list, show]) expect(`${run.stdout}\n${run.stderr}`).not.toMatch(/^warn:/m);
   }, INSTALLED_TIMEOUT_MS);
 });
