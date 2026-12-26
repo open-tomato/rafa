@@ -4109,8 +4109,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 223,
-        "test": 164,
+        "source": 224,
+        "test": 165,
         "testSupport": 9
       },
       "files": [
@@ -4420,6 +4420,8 @@
         "packages/rafa/src/modules/load.ts",
         "packages/rafa/src/modules/manifest.test.ts",
         "packages/rafa/src/modules/manifest.ts",
+        "packages/rafa/src/modules/npm-source.test.ts",
+        "packages/rafa/src/modules/npm-source.ts",
         "packages/rafa/src/modules/testdata/hub-down-sync/sync.ts",
         "packages/rafa/src/modules/testdata/seam-fixture/commands.ts",
         "packages/rafa/src/modules/testdata/sync-fixture/sync.ts",
@@ -4512,7 +4514,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 396
+        "packages/rafa/": 398
       },
       "folders": [
         "packages/rafa/"
