@@ -2768,6 +2768,11 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test-support",
+      "path": "src/tests/installed-sync-service.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test",
       "path": "src/tests/instinct-list-cli.test.ts",
       "upwardEdgesIn": 0
@@ -6284,7 +6289,7 @@
       "fileCounts": {
         "source": 179,
         "test": 649,
-        "testSupport": 22
+        "testSupport": 23
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
@@ -6888,6 +6893,7 @@
         "src/tests/info-lines.sweep.test.ts",
         "src/tests/init-board-project-spawned.test.ts",
         "src/tests/init-scope.test.ts",
+        "src/tests/installed-sync-service.ts",
         "src/tests/instinct-list-cli.test.ts",
         "src/tests/inventory-browse.test.ts",
         "src/tests/inventory-cli.test.ts",
