@@ -26,7 +26,8 @@ renderer.print({ parts: [{ text: 'Build done' }] });
 await renderer.close();
 ```
 
-`kind: 'auto'` draws on a real terminal and prints plainly anywhere else.
+`kind: 'auto'` draws on a real terminal and prints plainly anywhere else, and
+also under `CI` or `TERM=dumb` (see [Plain output](#plain-output)).
 `close()` gives the terminal back, and a program calls it once, at the end.
 
 ## A spinner line with no rafa in it
