@@ -77,11 +77,14 @@ file list on this shell.
 The full-suite scripts treat the workspace packages apart only for types:
 `check-types` runs `tsc --noEmit` over the root, which leaves out `packages/`
 and the test files, then `bun run --filter './packages/*' check-types`, which
-runs the `check-types` script of each member that has one. Nine do:
+runs the `check-types` script of each member that has one. All thirteen do:
 `packages/rafa` (core), the six feature packages `packages/rafa-board`,
 `packages/rafa-effort`, `packages/rafa-inventory`, `packages/rafa-pr`,
-`packages/rafa-release` and `packages/rafa-run`, and the two services,
-`packages/rafa-hub` and `packages/rafa-sync-service`. Each runs `tsc --build`
+`packages/rafa-release` and `packages/rafa-run`, the two services,
+`packages/rafa-hub` and `packages/rafa-sync-service`, the hub's store port,
+postgres connector and search index, `packages/rafa-hub-port`,
+`packages/rafa-hub-postgres` and `packages/rafa-index`, and the terminal
+renderer, `packages/terminal`. Each runs `tsc --build`
 over its composite `tsconfig.json`, which leaves its test files out as the
 root does, writes
 declarations into its own `.tsbuild/`
@@ -315,7 +318,7 @@ ring runs three gates. **Triggers:** pull requests into `main`, `integration`
 or `stretch/**`, and pushes to `stretch/**`. **Gates** (each step runs
 unless the job was cancelled): ring 0's job `verify` runs `bun test`,
 `bunx eslint .`, and
-`bun run check-types`, the root config and the eleven composite members,
+`bun run check-types`, the root config and the thirteen composite members,
 which hold the types; it runs the `paradedb` service
 (`paradedb/paradedb:0.26.4-pg18`, pinned by digest) and hands its tests
 `POSTGRES_URL`, which `affected` does not set. Ring 1's job `affected` runs `bun run verify:affected`

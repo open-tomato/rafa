@@ -4,6 +4,11 @@
   "leftToPlace": [
     {
       "kind": "test",
+      "path": "packages/terminal/src/package-rules.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/adapter-registry.test.ts",
       "upwardEdgesIn": 0
     },

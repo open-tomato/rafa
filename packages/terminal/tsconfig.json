@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "../../tsconfig.packages.json",
+  // Composite, so `tsc --build tsconfig.references.json` builds it with the
+  // other members. It references none: the package imports nothing from
+  // rafa. `jsx` is for the Ink components under src/ink/.
+  "compilerOptions": {
+    "composite": true,
+    "noEmit": false,
+    "emitDeclarationOnly": true,
+    "rootDir": ".",
+    "outDir": ".tsbuild",
+    "tsBuildInfoFile": ".tsbuild/tsconfig.tsbuildinfo",
+    "jsx": "react-jsx"
+  },
+  // test/ holds the tools and programs the integration tests run, and
+  // scripts/ the build.
+  "include": ["src", "test", "scripts"],
+  // *.test.ts stays out of check-types, as at the root, until the test
+  // type-checking work lands (.rafa/specs/test-type-checking.md).
+  "exclude": ["**/*.test.ts", "**/*.test.tsx"]
+}

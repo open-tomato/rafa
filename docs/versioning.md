@@ -18,11 +18,23 @@ module it is built from. The build passes each publishable member to
 `context/source.md`'s "Packages under `packages/`" section names the
 externals and the guard that holds them.
 
-Every workspace member under `packages/*` is `"private": true` today, so
-none publishes yet:
+One workspace member under `packages/*` may publish: `packages/terminal`,
+`@open-tomato/terminal`, the terminal renderer. It sits at `0.0.0` with no
+changelog and no tag, the state `rafa release tag` passes over, so nothing
+of it is released until its first version is set. The other twelve are
+`"private": true`, so none of them publishes:
 
 - `packages/rafa`, `@open-tomato/rafa-core`
+- `packages/rafa-board`, `@open-tomato/rafa-board`
+- `packages/rafa-effort`, `@open-tomato/rafa-effort`
 - `packages/rafa-hub`, `@open-tomato/rafa-hub`
+- `packages/rafa-hub-port`, `@open-tomato/rafa-hub-port`
+- `packages/rafa-hub-postgres`, `@open-tomato/rafa-hub-postgres`
+- `packages/rafa-index`, `@open-tomato/rafa-index`
+- `packages/rafa-inventory`, `@open-tomato/rafa-inventory`
+- `packages/rafa-pr`, `@open-tomato/rafa-pr`
+- `packages/rafa-release`, `@open-tomato/rafa-release`
+- `packages/rafa-run`, `@open-tomato/rafa-run`
 - `packages/rafa-sync-service`, `@open-tomato/rafa-sync-service`
 
 A member that publishes has its own changelog, tag and publish line,
