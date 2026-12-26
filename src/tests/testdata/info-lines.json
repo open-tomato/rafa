@@ -29,7 +29,6 @@
   "packages/rafa-board/src/commands/issue/comment.ts": 1,
   "packages/rafa-board/src/commands/issue/create.ts": 2,
   "packages/rafa-board/src/commands/issue/edit.ts": 1,
-  "packages/rafa-board/src/commands/issue/list.ts": 3,
   "packages/rafa-board/src/commands/issue/move.ts": 1,
   "packages/rafa-board/src/commands/issue/ready.ts": 3,
   "packages/rafa-board/src/commands/issue/show.ts": 1,

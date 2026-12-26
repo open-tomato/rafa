@@ -104,8 +104,8 @@
  * In json mode the start and result events are written as NDJSON through
  * the context's output. In text mode neither is written, so a person
  * reads only what the command prints: a failure's message goes to stderr
- * as one line, and a result a command gave is written as the `text`
- * adapter writes one. Help and the version are text only: in json mode
+ * as one line, and the result of a command that succeeded is written as
+ * the `text` adapter writes one. Help and the version are text only: in json mode
  * each writes its two events and no text. Either way the terminal event is
  * answered with the exit code, in {@link DispatchOutcome}. `ending.ts`
  * builds that event from how the route settled and writes it, in each
@@ -154,11 +154,15 @@
  *
  *   - It returns: ok, with the payload it gave, if any.
  *   - It throws `CommandExit` with 0: ok, with that payload. A message is
- *     written as an `info` line.
+ *     written as an `info` line, and its `answered` is not read.
  *   - It throws `CommandExit` with another code: that exit code and the
  *     `command_exit` error. The message, when not empty, is the stderr
  *     line in text mode, written as the command gave it, and the error's
- *     message in json mode, where an empty one reads `exit code <n>`.
+ *     message in json mode, where an empty one reads `exit code <n>`. The
+ *     result of its `answered`, when it carries one, is the event's `data`
+ *     beside that error, and text mode does not write it; its `draw` is
+ *     `defineCommand`'s to read. A payload handed to `result` before the
+ *     throw is dropped.
  *   - It throws anything else: exit code 1, the `command_error` error
  *     with the thrown message, `rafa: <message>` on stderr in text mode,
  *     and the stack as a `debug` line.
@@ -688,7 +692,9 @@ async function runCommand(
       : error.message;
     return {
       exitCode: error.exitCode,
-      payload: null,
+      payload: error.answered === null
+        ? null
+        : { value: error.answered.answer.result },
       error: endingError('command_exit', message, found),
       stderrLine: error.message === ''
         ? null

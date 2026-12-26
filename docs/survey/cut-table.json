@@ -4109,8 +4109,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 222,
-        "test": 163,
+        "source": 223,
+        "test": 164,
         "testSupport": 9
       },
       "files": [
@@ -4178,6 +4178,8 @@
         "packages/rafa/src/core/command/command.ts",
         "packages/rafa/src/core/command/confirm.test.ts",
         "packages/rafa/src/core/command/confirm.ts",
+        "packages/rafa/src/core/command/define.test.ts",
+        "packages/rafa/src/core/command/define.ts",
         "packages/rafa/src/core/command/global-flags.test.ts",
         "packages/rafa/src/core/command/global-flags.ts",
         "packages/rafa/src/core/command/index.test.ts",
@@ -4510,7 +4512,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 394
+        "packages/rafa/": 396
       },
       "folders": [
         "packages/rafa/"
@@ -4675,8 +4677,8 @@
         }
       ],
       "fileCounts": {
-        "source": 161,
-        "test": 150,
+        "source": 165,
+        "test": 152,
         "testSupport": 9
       },
       "files": [
@@ -4978,6 +4980,12 @@
         "packages/rafa-board/src/next/relation-readings-native.test.ts",
         "packages/rafa-board/src/next/relation-readings.test.ts",
         "packages/rafa-board/src/next/relation-readings.ts",
+        "packages/rafa-board/src/output/index.ts",
+        "packages/rafa-board/src/output/issue-list-report.test.ts",
+        "packages/rafa-board/src/output/issue-list-report.ts",
+        "packages/rafa-board/src/output/issue-list-rows.test.ts",
+        "packages/rafa-board/src/output/issue-list-rows.ts",
+        "packages/rafa-board/src/output/messages.en.ts",
         "packages/rafa-board/src/refs/check-command.test.ts",
         "packages/rafa-board/src/refs/check-command.ts",
         "packages/rafa-board/src/refs/extract-relations.test.ts",
@@ -5002,7 +5010,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 311,
+        "packages/rafa-board/": 317,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,
@@ -6260,7 +6268,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 646,
+        "test": 647,
         "testSupport": 22
       },
       "files": [
@@ -6301,6 +6309,7 @@
         "src/cli/core/assembleContext.test.ts",
         "src/cli/core/assembleContext.ts",
         "src/cli/describe.test.ts",
+        "src/cli/dispatch-answer.test.ts",
         "src/cli/dispatch-hook.test.ts",
         "src/cli/dispatch-logger-scope.test.ts",
         "src/cli/dispatch-logger.test.ts",
@@ -7123,7 +7132,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 31
+        "src/cli/": 32
       },
       "folders": [
         "src/cli/"

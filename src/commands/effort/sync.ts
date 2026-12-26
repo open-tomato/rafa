@@ -62,7 +62,7 @@
  * exiting 0 gives {@link SyncCommandData} as the data of the terminal
  * result: whether a hub was contacted, the outcome, the hub's facts and
  * counts, and `lines`, every line written, in order. A run exiting 1
- * carries no data, since the dispatcher keeps none past a nonzero exit;
+ * carries no data, since its `CommandExit` hands over no answer;
  * its error's message is those lines, one per line, so a reader of the
  * result still has them.
  *

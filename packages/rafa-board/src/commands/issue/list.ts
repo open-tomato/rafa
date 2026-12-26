@@ -149,10 +149,12 @@
  * as `epicCheckFailure` (`./roadmap-check.ts`) reads them, and ends with
  * exit code 1 when one disagrees or the listing failed, naming each
  * disagreement on stderr in text mode and as the terminal error's message
- * in json mode. The dispatcher drops the payload of a non-zero ending,
- * so a failed check in json mode writes no result. A check that passes
- * changes nothing. `--check` without `--roadmap` is refused, as `--all`
- * is.
+ * in json mode. The failure carries the listing it weighed, as the
+ * `answered` of its `CommandExit`: text mode draws the table ahead of
+ * the stderr line, and json mode's one result holds the
+ * {@link RoadmapListResult} as `data` beside `error`. A check that
+ * passes changes nothing. `--check` without `--roadmap` is refused, as
+ * `--all` is.
  *
  * When the Roadmap names at least one epic, shown or hidden by horizon,
  * or when the board listing failed so no line could be told an epic,
@@ -177,6 +179,13 @@
  * printed and the rows sit under `Specs`.
  *
  * ## What it writes
+ *
+ * Nothing here writes a row. The command is a `defineCommand`: each
+ * listing answers its result, which json mode writes as it is, and the
+ * facts its words need, which `issueListReport`
+ * (`../../output/issue-list-report.ts`) draws the lines of text mode
+ * from. The rows are `../../output/issue-list-rows.ts`'s, which this
+ * module exports again.
  *
  * In text mode, `Tracker: <kind>`, then one row per issue: its id, state,
  * type and title, the first three padded to a column, or `No issues.`
@@ -220,21 +229,20 @@
  * failed, ends with `EPIC_CHECK_EXIT`, 1.
  */
 import type { IssueSeams, IssueTrackerData, LineFlags } from './issue-tracker.js';
-import type { TableStyle } from './roadmap-table.js';
 import type { GhRunner } from '../../adapters/tracker/github.js';
 import type { EpicProblem } from '../../board/epic-problems.js';
 import type { Epics } from '../../board/epics.js';
 import type { BoardIssueState, BoardListing } from '../../board/roadmap-board.js';
 import type { EpicHorizonGroup, MemberBlockers } from '../../board/roadmap-epic-rows.js';
 import type { RoadmapRefs, RoadmapRow } from '../../board/roadmap-rows.js';
+import type { IssueListAnswer, IssueListFacts } from '../../output/issue-list-report.js';
 import type { IssuesConfigSettings } from '@open-tomato/rafa/config-schema-issues';
-import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
+import type { Answer, RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { BoardRelationshipMode } from '@open-tomato/rafa/core/config/sections';
-import type { Issue, IssueQuery, IssueType, TrackerKind } from '@open-tomato/rafa/ports';
+import type { Issue, IssueQuery, IssueType } from '@open-tomato/rafa/ports';
 
-import { parseTitle } from '@open-tomato/rafa/bugs/title';
 import { expectNoArgument, readSwitch } from '@open-tomato/rafa/commands/plan/plan-files';
-import { CommandExit } from '@open-tomato/rafa/core/command';
+import { CommandExit, defineCommand } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { plansDirAt } from '@open-tomato/rafa/core/plan';
@@ -249,6 +257,7 @@ import { createGhBoardListing, keepListing } from '../../board/roadmap-board.js'
 import { hasEpicLines, readRoadmapEpicRows } from '../../board/roadmap-epic-rows.js';
 import { createPlanDirNames } from '../../board/roadmap-rows.js';
 import { createGhOpenPullRequests, createGhRoadmapSearch, ROADMAP_REFUSAL_EXIT } from '../../board/roadmap.js';
+import { issueListReport } from '../../output/issue-list-report.js';
 import { readDoctorRefs, roadmapRefsCells } from '../doctor-refs.js';
 import { registryRoster } from '../plan/refs-check.js';
 
@@ -268,9 +277,9 @@ import {
 import { carriesEveryLabel, readLabelFlag } from './list-label.js';
 import { listUpstreamIssues } from './list-upstream.js';
 import { EPIC_CHECK_EXIT, epicCheckFailure } from './roadmap-check.js';
-import { renderEpicTable } from './roadmap-epic-table.js';
-import { renderRoadmapTable } from './roadmap-table.js';
 import { UPSTREAM_FLAG } from './upstream.js';
+
+export { EMPTY_CELL, renderBugList, renderIssueList, renderRoadmapList, renderUpstreamList } from '../../output/issue-list-rows.js';
 
 /** The usage line a refusal names. */
 const USAGE = 'rafa issue list [--roadmap [--all] [--full] [--check] [--labels] [--texts] [--refresh]] [--state=<state>]'
@@ -409,68 +418,6 @@ export function readIssueListLine(flags: LineFlags): IssueListLine {
   return { roadmap, all, full, check, labels, texts, refresh };
 }
 
-/** The lines text mode writes for a list; see the module note. */
-export function renderIssueList(kind: TrackerKind, issues: readonly Issue[]): string[] {
-  const head = `Tracker: ${kind}`;
-  if (issues.length === 0) return [head, 'No issues.'];
-
-  const widest = (column: (issue: Issue) => string): number => Math.max(...issues.map((issue) => column(issue).length));
-  const idWidth = widest((issue) => issue.ref.externalId);
-  const stateWidth = widest((issue) => issue.state);
-  const typeWidth = widest((issue) => issue.type);
-  const rows = issues.map((issue) => [
-    issue.ref.externalId.padStart(idWidth),
-    issue.state.padEnd(stateWidth),
-    issue.type.padEnd(typeWidth),
-    issue.title,
-  ].join('  '));
-  return [head, ...rows.map((row) => `  ${row}`)];
-}
-
-/** The cell of a column a bug's title did not fill. */
-export const EMPTY_CELL = '-';
-
-/** The words heading the columns of a list of bugs. */
-const BUG_HEADER = ['#', 'state', 'module', 'action', 'summary'] as const;
-
-/** A bug's row: its id, its state, then its title read back through `template`. */
-function bugCells(issue: Issue, template: string): readonly string[] {
-  const read = parseTitle(template, issue.title);
-  return [
-    issue.ref.externalId,
-    issue.state,
-    read?.module ?? EMPTY_CELL,
-    read?.action ?? EMPTY_CELL,
-    read?.summary ?? issue.title,
-  ];
-}
-
-/**
- * The lines text mode writes for a list of bugs: the tracker, a header,
- * then a row per bug with its id, state, module, action and summary, the
- * last three read back from its title through `template`
- * (`../../bugs/title.ts`). A part a title lacks is {@link EMPTY_CELL},
- * and a title the template cannot hold is printed whole as its summary,
- * so a bug filed before the template still lists. Each column is as wide
- * as its widest cell, the id padded to the right as the plain list pads
- * it and the last column not padded.
- */
-export function renderBugList(kind: TrackerKind, issues: readonly Issue[], template: string): string[] {
-  const head = `Tracker: ${kind}`;
-  if (issues.length === 0) return [head, 'No issues.'];
-
-  const table = [BUG_HEADER, ...issues.map((issue) => bugCells(issue, template))];
-  const widths = BUG_HEADER.map((_, column) => Math.max(...table.map((cells) => (cells[column] ?? '').length)));
-  const last = BUG_HEADER.length - 1;
-  const rows = table.map((cells) => cells.map((cell, column) => {
-    if (column === 0) return cell.padStart(widths[column] ?? 0);
-    return column === last
-      ? cell
-      : cell.padEnd(widths[column] ?? 0);
-  }).join('  '));
-  return [head, ...rows.map((row) => `  ${row}`)];
-}
-
 /** True when `row` passes every narrowing `filter` holds but the limit; see the module note. */
 function matchesFilter(row: RoadmapRow, filter: RoadmapFilter): boolean {
   const { issue } = row;
@@ -490,30 +437,6 @@ export function narrowRoadmapRows(rows: readonly RoadmapRow[], filter: RoadmapFi
   return Object.freeze(filter.limit === undefined
     ? kept
     : kept.slice(0, filter.limit));
-}
-
-/**
- * The lines text mode writes for a roadmap listing, the table fitted to
- * `width`, each epic's members under it when `full` is set; see the
- * module note.
- */
-export function renderRoadmapList(
-  listed: Pick<RoadmapListResult, 'roadmap' | 'rows' | 'epics'>,
-  width?: number,
-  full = false,
-  style?: TableStyle,
-  states?: ReadonlyMap<number, BoardIssueState>,
-  memberBlockers?: MemberBlockers,
-): string[] {
-  if (listed.epics !== undefined) {
-    const rows = { ...listed.epics, roadmap: listed.roadmap, specs: listed.rows, states };
-    return renderEpicTable(memberBlockers === undefined
-      ? rows
-      : { ...rows, memberBlockers }, width, full, style);
-  }
-  const head = `Roadmap: #${String(listed.roadmap)}`;
-  if (listed.rows.length === 0) return [head, 'No issues.'];
-  return [head, ...renderRoadmapTable(listed.rows, width, style)];
 }
 
 /**
@@ -645,21 +568,30 @@ async function bugTemplate(context: RafaContext): Promise<IssuesConfigSettings['
   return (await issueSubjectConfig(issueProject(context), () => undefined)).issuesTitleBug;
 }
 
+/** What one `issue list` line answers: its listing, and what the words of it need. */
+type ListingAnswer = Answer<IssueListAnswer, IssueListFacts>;
+
 /**
- * The lines text mode writes for an upstream listing: the list's, its
- * head naming the upstream, `Tracker: github on <upstream>`.
+ * The facts of a list of issues, `upstream` null for the project's own
+ * tracker. The config is read for the template only when the query is
+ * narrowed to the bugs, and only when words are drawn.
  */
-export function renderUpstreamList(lines: readonly string[], upstream: string): string[] {
-  const [head = '', ...rows] = lines;
-  return [`${head} on ${upstream}`, ...rows];
+function issuesFacts(context: RafaContext, query: IssueQuery, upstream: string | null): () => Promise<IssueListFacts> {
+  return async () => ({
+    kind: 'issues',
+    bugTemplate: query.type === BUG_TYPE
+      ? await bugTemplate(context)
+      : null,
+    upstream,
+  });
 }
 
 /**
- * Runs an `issue list --upstream=<tool>` line: `--roadmap` and `--state`
+ * Answers an `issue list --upstream=<tool>` line: `--roadmap` and `--state`
  * refused, then the listing `listUpstreamIssues` (`./list-upstream.ts`)
  * reads behind the gate. See the module note.
  */
-async function runUpstreamList(context: RafaContext, seams: IssueSeams, line: IssueListLine, tool: string): Promise<void> {
+async function answerUpstream(context: RafaContext, seams: IssueSeams, line: IssueListLine, tool: string): Promise<ListingAnswer> {
   if (line.roadmap) {
     throw lineRefusal('--roadmap reads this board\'s Roadmap, so it cannot be typed with --upstream', USAGE);
   }
@@ -672,38 +604,12 @@ async function runUpstreamList(context: RafaContext, seams: IssueSeams, line: Is
       USAGE,
     );
   }
-  const listed = await listUpstreamIssues(context, seams, { tool, query });
-  if (context.outputMode === 'json') {
-    context.output.result(listed);
-    return;
-  }
-  const lines = listed.query.type === BUG_TYPE
-    ? renderBugList(listed.tracker.kind, listed.issues, await bugTemplate(context))
-    : renderIssueList(listed.tracker.kind, listed.issues);
-  for (const text of renderUpstreamList(lines, listed.upstream)) context.output.info(text);
+  const result = await listUpstreamIssues(context, seams, { tool, query });
+  return { result, facts: issuesFacts(context, result.query, result.upstream) };
 }
 
-/** Runs one `issue list` line with `seams`, either listing, writing it in the line's output mode. */
-export async function runIssueList(context: RafaContext, seams: IssueSeams): Promise<void> {
-  const line = readIssueListLine(context.flags);
-  const tool = readNonBlankFlag(context.flags, UPSTREAM_FLAG, USAGE);
-  if (tool !== undefined) {
-    await runUpstreamList(context, seams, line, tool);
-    return;
-  }
-  if (!line.roadmap) {
-    const listed = await listIssues(context, seams);
-    if (context.outputMode === 'json') {
-      context.output.result(listed);
-      return;
-    }
-    const lines = listed.query.type === BUG_TYPE
-      ? renderBugList(listed.tracker.kind, listed.issues, await bugTemplate(context))
-      : renderIssueList(listed.tracker.kind, listed.issues);
-    for (const text of lines) context.output.info(text);
-    return;
-  }
-
+/** Answers an `issue list --roadmap` line; a failed `--check` is thrown carrying that answer. See the module note. */
+async function answerRoadmap(context: RafaContext, seams: IssueSeams, line: IssueListLine): Promise<ListingAnswer> {
   expectNoArgument(context.args, USAGE);
   const filter: RoadmapFilter = readIssueQuery(context.flags, context.argv);
   const { result, epics, states, memberBlockers } = await listRoadmap(context, seams, {
@@ -713,28 +619,50 @@ export async function runIssueList(context: RafaContext, seams: IssueSeams): Pro
       ? 'always'
       : 'plain',
   }, filter);
+  const facts: IssueListFacts = {
+    kind: 'roadmap',
+    full: line.full,
+    style: { labels: line.labels, texts: line.texts },
+    states,
+    ...memberBlockers === undefined
+      ? {}
+      : { memberBlockers },
+  };
+  const answer: ListingAnswer = { result, facts: () => facts };
   const failure = line.check
     ? epicCheckFailure(epics)
     : null;
-  if (context.outputMode === 'json') {
-    // A non-zero ending drops the payload, so the failure is its message alone; see the module note.
-    if (failure !== null) throw new CommandExit(EPIC_CHECK_EXIT, failure);
-    context.output.result(result);
-    return;
-  }
-  const width = (seams.terminalWidth ?? ((): number | undefined => process.stdout.columns))();
-  const style: TableStyle = { labels: line.labels, texts: line.texts };
-  for (const text of renderRoadmapList(result, width, line.full, style, states, memberBlockers)) context.output.info(text);
-  if (failure !== null) throw new CommandExit(EPIC_CHECK_EXIT, failure);
+  if (failure !== null) throw new CommandExit(EPIC_CHECK_EXIT, failure, { answered: { answer, draw: true } });
+  return answer;
+}
+
+/** Answers one `issue list` line with `seams`, whichever listing it asks for. */
+async function answerIssueList(context: RafaContext, seams: IssueSeams): Promise<ListingAnswer> {
+  const line = readIssueListLine(context.flags);
+  const tool = readNonBlankFlag(context.flags, UPSTREAM_FLAG, USAGE);
+  if (tool !== undefined) return answerUpstream(context, seams, line, tool);
+  if (line.roadmap) return answerRoadmap(context, seams, line);
+  const result = await listIssues(context, seams);
+  return { result, facts: issuesFacts(context, result.query, null) };
 }
 
 /** The command, resolving the chain with `seams`; see the module note. */
 export function createIssueListCommand(seams: IssueSeams = DEFAULT_ISSUE_SEAMS): RafaCommand {
-  const command: RafaCommand = {
+  return defineCommand<IssueListAnswer, IssueListFacts>({
     ...ISSUE_LIST_DECLARATION,
-    run: (context) => runIssueList(context, seams),
-  };
-  return Object.freeze(command);
+    run: (context) => answerIssueList(context, seams),
+    report: issueListReport,
+    width: seams.terminalWidth,
+  });
+}
+
+/**
+ * Runs one `issue list` line with `seams`, writing it in the line's output
+ * mode: the defined command, for a command of another name that hands its
+ * own line over, as `rafa roadmap` does (`src/commands/roadmap.ts`).
+ */
+export async function runIssueList(context: RafaContext, seams: IssueSeams): Promise<void> {
+  await createIssueListCommand(seams).run(context);
 }
 
 const command: RafaCommand = createIssueListCommand();

@@ -11,6 +11,7 @@
   "exports": {
     ".": "./index.ts",
     "./commands": "./commands.ts",
+    "./output": "./src/output/index.ts",
     "./*": "./src/*.ts"
   },
   "scripts": {
