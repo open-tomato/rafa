@@ -38,6 +38,13 @@ released until its first version is set. The other eleven are
 - `packages/rafa-release`, `@open-tomato/rafa-release`
 - `packages/rafa-run`, `@open-tomato/rafa-run`
 
+`packages/rafa-sync-service` is the first member with rafa as a peer:
+`@open-tomato/rafa` at `>0.62.0 <1`, marked optional in
+`peerDependenciesMeta`. The mark keeps `bun install` finishing in this
+workspace, and keeps a project that runs the installed rafa from getting a
+second copy of it. `context/source.md`, under "Packages under `packages/`",
+holds the measurements.
+
 A member that publishes has its own changelog, tag and publish line,
 settled by `rafa release settle` beside the root's. Its `version` then
 carries release meaning: a fragment that names the member moves that

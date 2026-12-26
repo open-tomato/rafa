@@ -303,8 +303,8 @@ private); the root publishes `@open-tomato/rafa` with core bundled. The
 manifests spell it in core's own `package.json` and in the `workspace:*` line
 of the root's `devDependencies` and of each private member that imports core.
 `packages/rafa-sync-service` publishes, so it names `@open-tomato/rafa` as its
-peer instead. #808 retires the `types`-only `exports` entries the root keeps
-for core's files.
+optional peer instead, the one member that names rafa as a peer. #808 retires
+the `types`-only `exports` entries the root keeps for core's files.
 
 **A subject's barrel is the only file under `packages/rafa/src/core/` that a
 file outside it may import.** There are fifteen, all listed in `CORE_BARRELS`
