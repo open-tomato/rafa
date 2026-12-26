@@ -3,7 +3,8 @@
  * nothing from rafa, React and Ink stay inside `src/ink/`, every type of
  * `types.ts` is exported by the entry, and the manifest installs nothing on
  * whoever uses it. Each reading of the imports has a control planted beside
- * it, so an empty answer cannot come from a reader that sees nothing.
+ * it, so an empty answer cannot come from a reader that sees nothing. The one
+ * rule only the type checker holds, the `leaves` of a screen, is asked of it.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -105,6 +106,50 @@ describe('the entry of @open-tomato/terminal', () => {
     expect(declared).toContain('Renderer');
     expect(exported.sort()).toEqual(declared.sort());
   });
+});
+
+/** What `tsc` reports for each of `sources`, read as files beside `types.ts`, in the order given. */
+function typeErrorsOf(sources: readonly string[]): string[][] {
+  const planted = new Map(sources.map((source, index) => [join(PACKAGE_DIR, `src/planted-${index}.ts`), source]));
+  const options: ts.CompilerOptions = {
+    strict: true,
+    noEmit: true,
+    skipLibCheck: true,
+    types: [],
+    target: ts.ScriptTarget.ESNext,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+  };
+  const host = ts.createCompilerHost(options);
+  const program = ts.createProgram([...planted.keys()], options, {
+    ...host,
+    fileExists: (path) => planted.has(path) || host.fileExists(path),
+    getSourceFile: (path, language) => {
+      const source = planted.get(path);
+      return source === undefined
+        ? host.getSourceFile(path, language)
+        : ts.createSourceFile(path, source, language);
+    },
+  });
+  return Array.from(planted.keys(), (path) => ts
+    .getPreEmitDiagnostics(program, program.getSourceFile(path))
+    .map(({ messageText }) => ts.flattenDiagnosticMessageText(messageText, '\n')));
+}
+
+describe('the types of @open-tomato/terminal', () => {
+  it('require leaves of the body of a screen', () => {
+    const opening = (ending: string): string => [
+      'import type { Renderer } from \'./types.js\';',
+      'declare const renderer: Renderer;',
+      `await renderer.screen({ fit: 'content' }, async () => (${ending}));`,
+    ].join('\n');
+
+    // The second is the control: the same call with the line, which type-checks.
+    const [without, withIt] = typeErrorsOf([opening('{ value: 1 }'), opening('{ value: 1, leaves: { parts: [] } }')]);
+
+    expect(without?.join('\n')).toContain('Property \'leaves\' is missing');
+    expect(withIt).toEqual([]);
+  }, 30_000);
 });
 
 describe('the manifest of @open-tomato/terminal', () => {
