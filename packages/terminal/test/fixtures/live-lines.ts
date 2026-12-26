@@ -9,6 +9,8 @@ import type { LinePart, LiveState, RendererOptions } from '../../src/index.js';
 
 import { createRenderer } from '../../src/index.js';
 
+import { child, written } from './program.js';
+
 /** Far above what a test waits for. */
 const HOLD_MS = 60_000;
 
@@ -22,18 +24,6 @@ const renderer = createRenderer({
   stderr,
   env,
 });
-
-/** Ends once `text` has been written, which for a live line is when it was drawn. */
-async function written(text: string): Promise<void> {
-  const write = stdout.write.bind(stdout) as (...given: unknown[]) => boolean;
-  const { promise, resolve } = Promise.withResolvers<void>();
-  stdout.write = (...given: unknown[]) => {
-    if (String(given[0]).includes(text)) resolve();
-    return write(...given);
-  };
-  await promise;
-  stdout.write = write;
-}
 
 function line(...parts: readonly (string | LinePart)[]): LiveState['line'] {
   return {
@@ -60,11 +50,6 @@ async function resized(): Promise<void> {
   const { promise, resolve } = Promise.withResolvers<void>();
   stdout.once('resize', () => resolve());
   await promise;
-}
-
-/** Runs `script` in a shell that has the terminal to itself. */
-async function child(script: string): Promise<number> {
-  return Bun.spawn(['sh', '-c', script], { stdio: ['inherit', 'inherit', 'inherit'] }).exited;
 }
 
 /** Says whether the terminal shows what is typed, as it does unless a program holds the keyboard. */
