@@ -193,7 +193,11 @@ export interface RendererOptions {
   readonly motion?: 'full' | 'none';
   /** Where lines are written. */
   readonly stdout: NodeJS.WriteStream;
-  /** Where keys are read. */
+  /**
+   * Where keys are read. A renderer that draws holds the keyboard while a
+   * line is live: what is typed is dropped, and Ctrl+C and Ctrl+Z still reach
+   * the program and its children as signals.
+   */
   readonly stdin: NodeJS.ReadStream;
   /** Where questions are drawn, so output sent to a file holds none of them. */
   readonly stderr: NodeJS.WriteStream;

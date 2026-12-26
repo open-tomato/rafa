@@ -10,7 +10,7 @@
  * - cursor moves, `CSI A` to `CSI H`;
  * - erases, `CSI J` and `CSI K`, scrollback included (`CSI 3 J`);
  * - the private modes 25 (cursor), 1049 (alternate screen) and 2026
- *   (synchronized output);
+ *   (synchronized output, which changes nothing here);
  * - colours (`CSI m`) and links (`OSC 8`), which are dropped.
  *
  * A line feed moves down and does not return the carriage, as on a real
@@ -21,6 +21,8 @@
 export interface ScreenReading {
   /** Whether the alternate screen is the one showing. */
   readonly alternate: boolean;
+  /** Whether the cursor is there to see. A program that draws hides it, and shows it again when it is done. */
+  readonly cursorShown: boolean;
   /** Every row of the screen showing, top to bottom, the blank ones as `''`. */
   readonly rows: readonly string[];
   /** The rows that left the main screen at its top, oldest first. */
@@ -73,9 +75,10 @@ const CONTROL = /\[([0-?]*)([ -/]*)([@-~])/y;
 const CONTROL_STARTED = /\[[0-?]*[ -/]*$/y;
 const NUMBERS = /^\d*(?:;\d*)*$/;
 const COLOURS = /^[\d;:]*$/;
-/** The modes that change nothing {@link ScreenReading} holds. */
-const SILENT_MODES = ['25', '2026'];
+const CURSOR_MODE = '25';
 const ALTERNATE_MODE = '1049';
+/** The mode that changes nothing {@link ScreenReading} holds. */
+const SILENT_MODE = '2026';
 
 /** Matches `pattern`, a sticky one, at `at`. */
 function matchAt(pattern: RegExp, text: string, at: number): RegExpExecArray | null {
@@ -171,6 +174,7 @@ export class ScreenModel {
   private height: number;
   private readonly main: Page;
   private alternate: Page | null = null;
+  private cursorShown = true;
   /** The main screen's cursor at the last time the alternate one opened. */
   private saved: Cursor | null = null;
   private scrollback: Row[] = [];
@@ -213,6 +217,7 @@ export class ScreenModel {
   read(): ScreenReading {
     return {
       alternate: this.alternate !== null,
+      cursorShown: this.cursorShown,
       rows: this.page.rows.map(textOf),
       scrollback: this.scrollback.map(textOf),
     };
@@ -420,11 +425,13 @@ export class ScreenModel {
   }
 
   private modeOf(modes: readonly string[], final: string): (() => void) | null {
-    const known = modes.every((mode) => mode === ALTERNATE_MODE || SILENT_MODES.includes(mode));
+    const known = modes.every((mode) => [CURSOR_MODE, ALTERNATE_MODE, SILENT_MODE].includes(mode));
     if (!known || (final !== 'h' && final !== 'l')) return null;
-    return modes.includes(ALTERNATE_MODE)
-      ? () => this.showAlternate(final === 'h')
-      : () => undefined;
+    const on = final === 'h';
+    return () => {
+      if (modes.includes(CURSOR_MODE)) this.cursorShown = on;
+      if (modes.includes(ALTERNATE_MODE)) this.showAlternate(on);
+    };
   }
 
   /**

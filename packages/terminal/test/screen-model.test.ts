@@ -22,7 +22,7 @@ function rowsOf(columns: number, rows: number, ...writes: string[]): readonly st
 
 describe('ScreenModel: text', () => {
   it('starts blank, with every row in the reading', () => {
-    expect(modelOf(5, 3).read()).toEqual({ alternate: false, rows: ['', '', ''], scrollback: [] });
+    expect(modelOf(5, 3).read()).toEqual({ alternate: false, cursorShown: true, rows: ['', '', ''], scrollback: [] });
   });
 
   it('shows text row by row', () => {
@@ -121,20 +121,20 @@ describe('ScreenModel: cursor moves and erases', () => {
 
     model.write(`${CSI}3J`);
 
-    expect(model.read()).toEqual({ alternate: false, rows: ['bbbb', 'cccc'], scrollback: [] });
+    expect(model.read()).toEqual({ alternate: false, cursorShown: true, rows: ['bbbb', 'cccc'], scrollback: [] });
   });
 });
 
 describe('ScreenModel: the alternate screen', () => {
   it('opens blank with the cursor where it was, and leaves the main screen as it stood', () => {
     const model = modelOf(10, 3, 'one\r\ntwo', TO_ALTERNATE, 'x');
-    expect(model.read()).toEqual({ alternate: true, rows: ['', '   x', ''], scrollback: [] });
+    expect(model.read()).toEqual({ alternate: true, cursorShown: true, rows: ['', '   x', ''], scrollback: [] });
 
     model.write(`${CSI}2J${CSI}H1\r\n2\r\n3\r\n4`);
-    expect(model.read()).toEqual({ alternate: true, rows: ['2', '3', '4'], scrollback: [] });
+    expect(model.read()).toEqual({ alternate: true, cursorShown: true, rows: ['2', '3', '4'], scrollback: [] });
 
     model.write(`${TO_MAIN}!`);
-    expect(model.read()).toEqual({ alternate: false, rows: ['one', 'two!', ''], scrollback: [] });
+    expect(model.read()).toEqual({ alternate: false, cursorShown: true, rows: ['one', 'two!', ''], scrollback: [] });
   });
 
   it('keeps what it shows when it is opened twice', () => {
@@ -159,8 +159,19 @@ describe('ScreenModel: sequences', () => {
     expect(rowsOf(10, 1, LINK.replaceAll(`${ESC}\\`, BELL))).toEqual(['words']);
   });
 
-  it('passes over the cursor and the synchronized output modes', () => {
-    expect(rowsOf(10, 1, `${CSI}?25l${CSI}?2026hx${CSI}?2026l${CSI}?25;2026h`)).toEqual(['x']);
+  it('passes over the synchronized output mode', () => {
+    expect(rowsOf(10, 1, `${CSI}?2026hx${CSI}?2026l`)).toEqual(['x']);
+  });
+
+  it('says whether the cursor is shown, whichever screen hides it', () => {
+    const model = modelOf(10, 1, `${CSI}?25lx`);
+    expect(model.read()).toEqual({ alternate: false, cursorShown: false, rows: ['x'], scrollback: [] });
+
+    model.write(`${CSI}?25;2026h`);
+    expect(model.read()).toMatchObject({ cursorShown: true });
+
+    model.write(`${TO_ALTERNATE}${CSI}?25l${TO_MAIN}`);
+    expect(model.read()).toMatchObject({ alternate: false, cursorShown: false });
   });
 
   it('reads a sequence split between two writes, wherever it is split', () => {
@@ -236,10 +247,10 @@ describe('ScreenModel: a new size', () => {
     const model = modelOf(5, 4, 'one\r\ntwo\r\nthree');
 
     model.resize(5, 2);
-    expect(model.read()).toEqual({ alternate: false, rows: ['two', 'three'], scrollback: ['one'] });
+    expect(model.read()).toEqual({ alternate: false, cursorShown: true, rows: ['two', 'three'], scrollback: ['one'] });
 
     model.resize(5, 4);
-    expect(model.read()).toEqual({ alternate: false, rows: ['one', 'two', 'three', ''], scrollback: [] });
+    expect(model.read()).toEqual({ alternate: false, cursorShown: true, rows: ['one', 'two', 'three', ''], scrollback: [] });
   });
 
   it('keeps the cursor at the end of a row that is exactly as wide as the new width', () => {
@@ -255,9 +266,9 @@ describe('ScreenModel: a new size', () => {
     const model = modelOf(10, 3, 'abcdefgh', TO_ALTERNATE, `${CSI}H12345678\r\n2\r\n3`);
 
     model.resize(5, 2);
-    expect(model.read()).toEqual({ alternate: true, rows: ['2', '3'], scrollback: [] });
+    expect(model.read()).toEqual({ alternate: true, cursorShown: true, rows: ['2', '3'], scrollback: [] });
 
     model.write(TO_MAIN);
-    expect(model.read()).toEqual({ alternate: false, rows: ['abcde', 'fgh'], scrollback: [] });
+    expect(model.read()).toEqual({ alternate: false, cursorShown: true, rows: ['abcde', 'fgh'], scrollback: [] });
   });
 });

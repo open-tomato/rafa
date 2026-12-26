@@ -14,6 +14,21 @@
     },
     {
       "kind": "test",
+      "path": "packages/terminal/src/ink/foreground.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/interrupt.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/keyboard.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/ink/reflow.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6215,12 +6230,15 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 638,
+        "test": 641,
         "testSupport": 22
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
         "packages/terminal/src/create.test.ts",
+        "packages/terminal/src/ink/foreground.test.ts",
+        "packages/terminal/src/ink/interrupt.test.ts",
+        "packages/terminal/src/ink/keyboard.test.ts",
         "packages/terminal/src/ink/reflow.test.ts",
         "packages/terminal/src/ink/rows.test.ts",
         "packages/terminal/src/ink/store.test.ts",
@@ -7090,8 +7108,8 @@
   ],
   "totals": {
     "clearedByIssue118": 0,
-    "files": 2207,
-    "leftToPlace": 773,
+    "files": 2210,
+    "leftToPlace": 776,
     "nonTestEdges": 4868,
     "unassignedFiles": 28,
     "unrankedEdges": 75,

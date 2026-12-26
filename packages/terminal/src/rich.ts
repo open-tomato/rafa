@@ -80,6 +80,8 @@ class RichRenderer implements Renderer {
     this.#takeDown();
     this.#waiting.forEach(({ line }) => this.#write(line));
     this.#waiting.clear();
+    // The keyboard is the program's own again from the next tick on.
+    await new Promise<void>((resolve) => process.nextTick(resolve));
   }
 
   #paint(line: Line): string {
@@ -96,15 +98,26 @@ class RichRenderer implements Renderer {
       if (!this.#loading) void this.#load();
       return;
     }
-    this.#app = this.#mount({ ...this.#options, live: this.#waiting, paint: (line) => this.#paint(line) });
+    this.#app = this.#mount({
+      ...this.#options,
+      live: this.#waiting,
+      paint: (line) => this.#paint(line),
+      giveBack: () => this.#takeDown(),
+      takeBack: () => this.#drawWaiting(),
+    });
     this.#waiting.clear();
+  }
+
+  /** Draws the waiting lines, if there are any and they are not drawn yet. */
+  #drawWaiting(): void {
+    if (!this.#app && this.#waiting.size > 0) this.#draw();
   }
 
   async #load(): Promise<void> {
     this.#loading = true;
     const ink = await import('./ink/mount.js');
     this.#mount = ink.mountLive;
-    if (this.#waiting.size > 0) this.#draw();
+    this.#drawWaiting();
   }
 
   /** Takes Ink off the terminal, if it is there. What was live waits until it is drawn again or settled. */
@@ -128,6 +141,11 @@ class RichRenderer implements Renderer {
  *   the order of the calls.
  * - `close` keeps the last words of each line still live, with no spinner
  *   and no bar.
+ * - While a line is live the keyboard is held: what is typed shows nowhere
+ *   and is dropped. Ctrl+C and Ctrl+Z take the live lines away and then reach
+ *   the program and its children as signals. The lines are drawn again if the
+ *   program goes on, and when it is resumed. A program in the background, or
+ *   with `stdin` no terminal, draws without the keyboard.
  * - `ask`, `screen`, `echo` and `lend` are not written yet, and throw.
  *
  * With `stdout` sent to a file or a pipe there is nothing to draw on, and

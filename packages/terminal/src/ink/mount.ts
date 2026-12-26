@@ -3,6 +3,7 @@
  * the module the renderer loads at the first live line, and with it Ink and
  * React.
  */
+import type { RaiseOptions } from './interrupt.js';
 import type { Reflow } from './reflow.js';
 import type { Line, LiveState, RendererOptions } from '../types.js';
 import type { Instance } from 'ink';
@@ -11,6 +12,8 @@ import { render } from 'ink';
 import { createElement } from 'react';
 
 import { LiveLines } from './app.js';
+import { raiseSignal, signalIn } from './interrupt.js';
+import { holdKeyboard } from './keyboard.js';
 import { followReflow } from './reflow.js';
 import { liveRows } from './rows.js';
 import { LiveStore } from './store.js';
@@ -23,8 +26,16 @@ const FALLBACK_ROWS = 24;
 
 const SHOW_CURSOR = '\u001b[?25h';
 
-/** What {@link mountLive} draws, and where. */
-export interface MountOptions extends Pick<RendererOptions, 'stdout' | 'stdin' | 'stderr' | 'motion'> {
+/**
+ * What {@link mountLive} draws, and where.
+ *
+ * `giveBack` and `takeBack` are called around the signal of a Ctrl+C or a
+ * Ctrl+Z. The first unmounts the tree. The second mounts another, if there
+ * is still something to draw.
+ */
+export interface MountOptions extends
+  Pick<RendererOptions, 'stdout' | 'stdin' | 'stderr' | 'motion'>,
+  Pick<RaiseOptions, 'giveBack' | 'takeBack'> {
   /** The lines that are live from the start, under their ids. */
   readonly live: Iterable<readonly [string, LiveState]>;
   /** Turns a line into the text the terminal shows. */
@@ -35,7 +46,7 @@ export interface MountOptions extends Pick<RendererOptions, 'stdout' | 'stdin' |
 export interface LiveApp {
   /** What it draws. A line that stays is written by the time the call that adds it returns. */
   readonly store: LiveStore;
-  /** Erases the live lines and gives the terminal back, both by the time it returns. The lines that stay, stay. */
+  /** Erases the live lines and gives the terminal and its keyboard back, all by the time it returns. The lines that stay, stay. */
   unmount(): void;
 }
 
@@ -52,6 +63,7 @@ class MountedLines implements LiveApp {
   readonly #ink: Instance;
   readonly #reflow: Reflow;
   readonly #stops: readonly (() => void)[];
+  readonly #letGo: () => void;
   /** How many times the spinner has turned, or `null` for lines that keep still. */
   #turn: number | null;
   /** The live rows of the tree as it was made last, which Ink may draw a moment later. */
@@ -66,6 +78,8 @@ class MountedLines implements LiveApp {
       ? 0
       : null;
     this.#reflow = followReflow(stdout);
+    // Before the first row is there to be pushed down by an Enter.
+    this.#letGo = holdKeyboard(stdin, this.#onTyped);
     // Before Ink's own listener, which draws the rows it finds: a lower
     // window has room for fewer.
     stdout.on('resize', this.#draw);
@@ -77,7 +91,7 @@ class MountedLines implements LiveApp {
       interactive: true,
       onRender: () => this.#reflow.drew(this.#rows),
     });
-    process.once('exit', this.#showCursor);
+    process.once('exit', this.#restore);
     this.#stops = [
       this.store.subscribe(this.#draw),
       ...(this.#turn === null
@@ -89,9 +103,10 @@ class MountedLines implements LiveApp {
   unmount(): void {
     this.#stops.forEach((stop) => stop());
     this.#options.stdout.off('resize', this.#draw);
-    process.off('exit', this.#showCursor);
+    process.off('exit', this.#restore);
     // Suspended first: only unmounted, Ink leaves its last frame there.
     this.#suspend();
+    // Which also lets go of the keyboard, as wherever the tree goes.
     this.#ink.unmount();
   }
 
@@ -101,7 +116,13 @@ class MountedLines implements LiveApp {
     // The cursor has the row below the last one.
     const room = Math.max((stdout.rows || FALLBACK_ROWS) - 1, 1);
     this.#rows = liveRows(live, { turn: this.#turn, room });
-    return createElement(LiveLines, { kept, rows: this.#rows, paint, onSuspender: this.#onSuspender });
+    return createElement(LiveLines, {
+      kept,
+      rows: this.#rows,
+      paint,
+      onSuspender: this.#onSuspender,
+      onGone: this.#letGo,
+    });
   }
 
   readonly #draw = (): void => this.#ink.rerender(this.#tree());
@@ -115,25 +136,40 @@ class MountedLines implements LiveApp {
     this.#suspend = suspend;
   };
 
+  readonly #onTyped = (typed: string): void => {
+    const signal = signalIn(typed);
+    if (signal === null) return;
+    const { giveBack, takeBack } = this.#options;
+    raiseSignal(signal, { giveBack, kill: (pid, sent) => process.kill(pid, sent), takeBack });
+  };
+
   /**
-   * Ink shows the cursor at `process.exit()` and at a signal, but not when
-   * bun ends a program that threw or has nothing left to do.
+   * Ink takes its tree down at `process.exit()` and at a signal, but not when
+   * bun ends a program that threw or has nothing left to do. The last frame
+   * stays then, above whatever bun says about the error.
+   *
+   * bun 1.3.14 lets go of the keyboard at these ends too, so no test can tell
+   * whether this did. The cursor it leaves hidden.
    */
-  readonly #showCursor = (): void => {
+  readonly #restore = (): void => {
+    this.#letGo();
     this.#options.stdout.write(SHOW_CURSOR);
   };
 }
 
 /**
  * Draws live lines on `options.stdout` until {@link LiveApp.unmount} is
- * called. The spinner's timer never keeps the program running.
+ * called. Neither the spinner nor the keyboard keeps the program running.
+ *
+ * It holds the keyboard meanwhile, so nothing typed shows. Ctrl+C and Ctrl+Z
+ * take the lines off the terminal and then reach the program and its
+ * children as the signals they are anywhere else.
  *
  * What the program says through `console` meanwhile goes above the live
  * lines too, since Ink takes it over.
  *
  * Ink is told that a person looks at the terminal, since it decides
- * otherwise by itself when `CI` is set. It is kept from ending the program
- * at Ctrl+C.
+ * otherwise by itself when `CI` is set. It is not told of any key.
  */
 export function mountLive(options: MountOptions): LiveApp {
   return new MountedLines(options);

@@ -3,40 +3,18 @@
  * scenario of `fixtures/live-lines.ts` in a pseudo-terminal and compares the
  * rows left on the screen, and what scrolled off it.
  */
-import type { PtyOptions, PtyRun } from './pty.js';
-
-import { join } from 'node:path';
+import type { PtyRun } from './pty.js';
 
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
+import { FIXTURE, SPINNER, STILL, allRowsOf, rowsOf, start } from './live-program.js';
 import { runInPty } from './pty.js';
 
 setDefaultTimeout(30_000);
 
-const FIXTURE = [process.execPath, join(import.meta.dir, 'fixtures/live-lines.ts')];
-const SPINNER = /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/;
-const SHOW_CURSOR = '\u001b[?25h';
 const HIDE_CURSOR = '\u001b[?25l';
 /** The longest live line of the fixture, 62 columns wide with its bar. */
 const LONG = 'Packing the libraries and their types █████░░░░░░░░░░░░░░░ 25%';
-
-function start(scenario: string, options: PtyOptions = {}): PtyRun {
-  return runInPty([...FIXTURE, scenario], options);
-}
-
-/** The rows of the screen down to the last that holds something, with `*` for whichever frame the spinner shows. */
-function rowsOf(run: PtyRun): string[] {
-  return run.screen().rows
-    .join('\n')
-    .trimEnd()
-    .split('\n')
-    .map((row) => row.replace(SPINNER, '*'));
-}
-
-/** Everything the terminal still holds, scrollback first. */
-function allRowsOf(run: PtyRun): string[] {
-  return [...run.screen().scrollback, ...rowsOf(run)];
-}
 
 /**
  * Waits until the screen shows `rows` one below the other, and compares all
@@ -47,8 +25,6 @@ async function expectStill(run: PtyRun, rows: readonly string[]): Promise<void> 
   await run.until(rows.join('\n'));
   expect(allRowsOf(run)).toEqual([...rows]);
 }
-
-const STILL = { MOTION: 'none' } as const;
 
 describe('a live line', () => {
   it('is redrawn on one row', async () => {
@@ -217,7 +193,7 @@ describe('the end of a program', () => {
     expect(await run.exited).toBe(0);
     expect(allRowsOf(run)).toEqual(['Building first', 'Building second']);
     expect(run.output()).toContain(HIDE_CURSOR);
-    expect(run.output().lastIndexOf(SHOW_CURSOR)).toBeGreaterThan(run.output().lastIndexOf(HIDE_CURSOR));
+    expect(run.screen()).toMatchObject({ cursorShown: true });
   });
 
   it('comes by itself without a close too, and the cursor is back', async () => {
@@ -225,7 +201,8 @@ describe('the end of a program', () => {
 
     expect(await run.exited).toBe(0);
     expect(allRowsOf(run)).toEqual(['* Working']);
-    expect(run.output().lastIndexOf(SHOW_CURSOR)).toBeGreaterThan(run.output().lastIndexOf(HIDE_CURSOR));
+    expect(run.output()).toContain(HIDE_CURSOR);
+    expect(run.screen()).toMatchObject({ cursorShown: true });
   });
 });
 

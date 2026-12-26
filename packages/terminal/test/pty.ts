@@ -43,6 +43,14 @@ export interface PtyRun extends AsyncDisposable {
    * when not given, or as soon as the program has ended without showing it.
    */
   readonly until: (text: string, timeoutMs?: number) => Promise<void>;
+  /**
+   * Waits until `text` was written, whether or not it still shows. Only what
+   * came after the first `from` characters of {@link PtyRun.output} is
+   * searched, all of it when `from` is not given.
+   *
+   * Rejects as {@link PtyRun.until} does.
+   */
+  readonly untilWritten: (text: string, from?: number) => Promise<void>;
   /** What the terminal shows now, also after the program has ended. */
   readonly screen: () => ScreenReading;
   /**
@@ -53,6 +61,8 @@ export interface PtyRun extends AsyncDisposable {
   readonly output: () => string;
   /** The exit code, 128 plus the signal's number for a program ended by one. By then all its output is on the screen. */
   readonly exited: Promise<number>;
+  /** The signal that ended the program. It is `null` for one that chose its exit code itself, 130 included, and for one still running. */
+  readonly endedBy: () => Bun.Subprocess['signalCode'];
 }
 
 /** The screen as a failure's message shows it, its blank end left out. */
@@ -131,15 +141,16 @@ export function runInPty(command: readonly string[], options: PtyOptions = {}): 
     return model.read();
   };
 
-  const until = async (text: string, timeoutMs: number = DEFAULT_LIMIT_MS): Promise<void> => {
+  /** Waits until `isThere`, which asks for `text`, answers true. `missing` says in the error what it was not. */
+  const waitFor = async (text: string, missing: string, timeoutMs: number, isThere: () => boolean): Promise<void> => {
     const found = Promise.withResolvers<void>();
-    const refuse = (why: string): void => found.reject(new Error(`${JSON.stringify(text)} ${why}. ${drawn(model.read())}`));
+    const refuse = (when: string): void => found.reject(new Error(`${JSON.stringify(text)} ${missing} ${when}. ${drawn(model.read())}`));
     const check = (): void => {
       if (failure !== null) found.reject(failure);
-      else if (model.read().rows.join('\n').includes(text)) found.resolve();
-      else if (ended) refuse('was not on the screen when the program ended');
+      else if (isThere()) found.resolve();
+      else if (ended) refuse('when the program ended');
     };
-    const limit = setTimeout(() => refuse(`was not on the screen after ${timeoutMs} ms`), timeoutMs);
+    const limit = setTimeout(() => refuse(`after ${timeoutMs} ms`), timeoutMs);
     waiting.add(check);
     check();
     try {
@@ -158,10 +169,22 @@ export function runInPty(command: readonly string[], options: PtyOptions = {}): 
       terminal.resize(nextColumns, nextRows);
       model.resize(nextColumns, nextRows);
     },
-    until,
+    until: (text, timeoutMs = DEFAULT_LIMIT_MS) => waitFor(
+      text,
+      'was not on the screen',
+      timeoutMs,
+      () => model.read().rows.join('\n').includes(text),
+    ),
+    untilWritten: (text, from = 0) => waitFor(
+      text,
+      'was not written',
+      DEFAULT_LIMIT_MS,
+      () => received.includes(text, from),
+    ),
     screen,
     output: () => received,
     exited,
+    endedBy: () => child.signalCode,
     [Symbol.asyncDispose]: async () => {
       child.kill('SIGKILL');
       await exited;

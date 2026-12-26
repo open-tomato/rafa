@@ -54,7 +54,17 @@ describe('runInPty', () => {
     interrupted.write('\u0003');
 
     expect(await failed.exited).toBe(7);
+    expect(failed.endedBy()).toBeNull();
+    expect(interrupted.endedBy()).toBeNull();
     expect(await interrupted.exited).toBe(130);
+    expect(interrupted.endedBy()).toBe('SIGINT');
+  });
+
+  it('tells a program that exits with 130 from one that an interrupt ended', async () => {
+    await using run = runInPty(['sh', '-c', 'exit 130']);
+
+    expect(await run.exited).toBe(130);
+    expect(run.endedBy()).toBeNull();
   });
 
   it('holds all of a long output once the program has ended', async () => {
@@ -114,6 +124,28 @@ describe('runInPty: until', () => {
     await expect(run.until('done')).rejects.toThrow(unknown);
     await expect(run.until('done')).rejects.toThrow(unknown);
     expect(() => run.screen()).toThrow(unknown);
+  });
+});
+
+describe('runInPty: untilWritten', () => {
+  it('finds what no longer shows, and passes over what came before its start', async () => {
+    await using run = runInPty(['sh', '-c', 'printf "one\\rtwo"; read x; printf "one\\rsix"; exec sleep 30']);
+    await run.until('two');
+    const start = run.output().length;
+    await run.untilWritten('one');
+
+    const again = run.untilWritten('one', start);
+    run.write('\r');
+    await again;
+
+    expect(run.output().slice(start)).toContain('one');
+    expect(run.screen().rows.join('\n')).not.toContain('one');
+  });
+
+  it('rejects once the program has ended without writing it', async () => {
+    await using run = runInPty(['echo', 'one']);
+
+    await expect(run.untilWritten('two')).rejects.toThrow('"two" was not written when the program ended. The screen shows:\none');
   });
 });
 

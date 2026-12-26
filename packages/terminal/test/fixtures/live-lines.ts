@@ -55,6 +55,21 @@ async function hold(): Promise<void> {
   await Bun.sleep(HOLD_MS);
 }
 
+/** Ends when the test gives the terminal another size, which it can do while the keyboard is held. */
+async function resized(): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  stdout.once('resize', () => resolve());
+  await promise;
+}
+
+/** Says whether the terminal shows what is typed, as it does unless a program holds the keyboard. */
+function echoReport(): string {
+  const settings = Bun.spawnSync(['stty', '-a'], { stdin: 'inherit' }).stdout.toString();
+  return / -echo /.test(settings)
+    ? 'echo off'
+    : 'echo on';
+}
+
 /** Says how many modules under `src/ink/` this program has loaded. */
 function inkReport(): string {
   const ours = Object.keys(require.cache).filter((path) => path.includes('packages/terminal/src/'));
@@ -143,6 +158,56 @@ const scenarios: Readonly<Record<string, () => Promise<void>>> = {
     await drawn('work', 'Working');
     await renderer.close();
     renderer.print(line(inkReport()));
+  },
+  held: async () => {
+    renderer.print(line(`before: ${echoReport()}`));
+    await drawn('work', 'Working');
+    renderer.print(line(`live: ${echoReport()}`));
+    renderer.settle('work', line('Worked'));
+    renderer.print(line(`after: ${echoReport()}`));
+  },
+  handsOver: async () => {
+    await drawn('work', 'Working');
+    await resized();
+    renderer.settle('work', line('Worked'));
+    await Bun.spawn(['sh', '-c', 'echo reading; read x; echo "child got:$x"'], { stdio: ['inherit', 'inherit', 'inherit'] }).exited;
+    await drawn('work', 'Working again');
+    await renderer.close();
+    renderer.print(line('your turn'));
+    for await (const typed of stdin) {
+      renderer.print(line(`program got:${String(typed).trim()}`));
+      break;
+    }
+  },
+  interrupted: async () => {
+    const child = Bun.spawn(['sleep', '30']);
+    let caught = 0;
+    process.on('SIGINT', () => {
+      caught += 1;
+      renderer.print(line(`caught ${caught}`));
+    });
+    await drawn('work', 'Working');
+    await child.exited;
+    renderer.print(line(`sleep ended by ${child.signalCode}`));
+    await hold();
+  },
+  closesOnInterrupt: async () => {
+    process.on('SIGINT', async () => {
+      await renderer.close();
+      renderer.print(line('stopped'));
+      process.exit(130);
+    });
+    await drawn('work', 'Working');
+    await hold();
+  },
+  throws: async () => {
+    await drawn('work', 'Working');
+    throw new Error('boom');
+  },
+  terminated: async () => {
+    await drawn('work', 'Working');
+    process.kill(process.pid, 'SIGTERM');
+    await hold();
   },
 };
 
