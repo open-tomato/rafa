@@ -83,6 +83,9 @@
  *     out of its push;
  *   - {@link readStoreOrigin} (`store-meta.ts`), the origin a store file
  *     records, by which a sync strategy names its device;
+ *   - {@link readProjectIdentity} (`store-identity.ts`), the root commit
+ *     and the remote of a repository, by which a sync strategy names its
+ *     project;
  *   - `TRUSTED_PERMISSIONS` (`trusted-permissions.ts`), the repository
  *     permissions that are write access, so a hub checking a token's
  *     login spells them as core does.
@@ -151,6 +154,7 @@ export { readConflictedRows } from './merge-conflicts.js';
 export { mergeStore, readHeldMigrations } from './merge-store.js';
 export { openNdjsonStore } from './ndjson.js';
 export { openSqliteStore } from './sqlite.js';
+export { readProjectIdentity } from './store-identity.js';
 export { readStoreOrigin } from './store-meta.js';
 export { EFFORT_KEY_PROJECTIONS } from './types.js';
 export { TRUSTED_PERMISSIONS } from './trusted-permissions.js';

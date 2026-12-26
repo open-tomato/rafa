@@ -260,13 +260,13 @@ import {
   openSqliteStore,
   readConflictedRows,
   readHeldMigrations,
+  readProjectIdentity,
   readStoreOrigin,
   STORE_BACKENDS,
   WIRE_CONTRACT_VERSION,
   WIRE_FORMAT,
   WIRE_VERSION,
 } from '@open-tomato/rafa/store';
-import { readProjectIdentity } from '@open-tomato/rafa/store/store-identity';
 
 import { createHubClient, HubRefused } from './client.js';
 import { withoutConflicted } from './conflicted.js';

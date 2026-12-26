@@ -221,6 +221,7 @@ import {
 import * as storeEntry from '@open-tomato/rafa/store';
 import { readConflictedRows } from '@open-tomato/rafa/store/merge-conflicts';
 import { mergeStore, readHeldMigrations } from '@open-tomato/rafa/store/merge-store';
+import { readProjectIdentity } from '@open-tomato/rafa/store/store-identity';
 import { readStoreOrigin } from '@open-tomato/rafa/store/store-meta';
 import {
   decodeWirePayload,
@@ -332,6 +333,7 @@ const RUNTIME_EXPORTS = [
   'readConfigFile',
   'readConflictedRows',
   'readHeldMigrations',
+  'readProjectIdentity',
   'readProjectScope',
   'readRafaBlocks',
   'readStoreOrigin',
@@ -428,6 +430,7 @@ const REEXPORTS: readonly (readonly [string, unknown, unknown])[] = [
   ['readConfigFile', entry.readConfigFile, readConfigFile],
   ['readConflictedRows', entry.readConflictedRows, readConflictedRows],
   ['readHeldMigrations', entry.readHeldMigrations, readHeldMigrations],
+  ['readProjectIdentity', entry.readProjectIdentity, readProjectIdentity],
   ['readProjectScope', entry.readProjectScope, readProjectScope],
   ['readRafaBlocks', entry.readRafaBlocks, readRafaBlocks],
   ['readStoreOrigin', entry.readStoreOrigin, readStoreOrigin],
