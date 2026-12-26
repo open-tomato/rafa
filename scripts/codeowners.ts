@@ -30,9 +30,16 @@ export const CODEOWNERS_FILE = '.github/CODEOWNERS';
 
 /**
  * The manifests that may declare an owner, relative to the root: the root
- * manifest and each member under the one `workspaces` glob, `packages/*`.
+ * manifest, then one pattern per entry of its `workspaces`. A colocated
+ * test holds the two lists equal, so a new `workspaces` entry fails there
+ * until its pattern is added here.
  */
-export const MANIFEST_PATTERNS: readonly string[] = ['package.json', 'packages/*/package.json', 'addons/atlas/*/package.json'];
+export const MANIFEST_PATTERNS: readonly string[] = [
+  'package.json',
+  'packages/*/package.json',
+  'addons/atlas/*/package.json',
+  'addons/rafa-d2c/package.json',
+];
 
 /** One project and the team that owns it. */
 export interface OwnedProject {

@@ -3,7 +3,9 @@
  * collection over a planted tree under a temp directory, the command's
  * write and `--check` with a control for each refusal, and a live case
  * holding this repository's `.github/CODEOWNERS` equal to the rendering of
- * its own manifests, so a stale file fails `bun test`.
+ * its own manifests, so a stale file fails `bun test`. Another holds the
+ * patterns equal to the root's `workspaces`, so a member no pattern reads
+ * fails too.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,7 +15,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 
 import { SWEEP_TIMEOUT } from '../src/tests/sweep-timeout.js';
 
-import { CODEOWNERS_FILE, collectOwnedProjects, main, renderCodeowners } from './codeowners';
+import { CODEOWNERS_FILE, collectOwnedProjects, main, MANIFEST_PATTERNS, renderCodeowners } from './codeowners';
 
 setDefaultTimeout(SWEEP_TIMEOUT);
 
@@ -159,13 +161,20 @@ describe('main', () => {
 describe('this repository', () => {
   const repoRoot = join(import.meta.dir, '..');
 
-  test('every manifest the patterns name declares the maintainers team', () => {
+  /** The manifest patterns the root's `workspaces` entries ask for, the root's own first. */
+  function workspacePatterns(): string[] {
+    const root = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8')) as { workspaces: string[] };
+    return ['package.json', ...root.workspaces.map((entry) => `${entry}/package.json`)];
+  }
+
+  test('the patterns name the root and every `workspaces` entry, and nothing else', () => {
+    expect([...MANIFEST_PATTERNS].sort()).toEqual(workspacePatterns().sort());
+  });
+
+  test('every workspace manifest declares the maintainers team', () => {
     const projects = collectOwnedProjects(repoRoot);
-    const manifests = [
-      'package.json',
-      ...new Bun.Glob('packages/*/package.json').scanSync({ cwd: repoRoot }),
-      ...new Bun.Glob('addons/atlas/*/package.json').scanSync({ cwd: repoRoot }),
-    ];
+    const manifests = workspacePatterns()
+      .flatMap((pattern) => [...new Bun.Glob(pattern).scanSync({ cwd: repoRoot })]);
     expect(projects.length).toBe(manifests.length);
     expect(projects.every((project) => project.team === TEAM)).toBe(true);
   });
