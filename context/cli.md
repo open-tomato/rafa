@@ -13,7 +13,8 @@ module's note is the long form.
 | --- | --- |
 | `src/cli/core/` | `assembleContext.ts`, copied from open-tomato's `cli-core` with `types.ts` and `parseArgs.ts`, which are core's in `packages/rafa/src/core/command/` |
 | `packages/rafa/src/core/command/parseArgs.ts` | `parseArgs`, the words of a line read into positional words and flags, and `ParseArgsSpec`; read through its own subpath, `@open-tomato/rafa/core/command/parseArgs`, and not the command barrel |
-| `packages/rafa/src/core/command/command.ts` | `RafaCommand`, `RafaContext`, `CommandExit`, and the shape check `commandProblem` |
+| `packages/rafa/src/core/command/command.ts` | `RafaCommand`, `RafaContext`, `CommandExit` with its `answered`, the `ExitAnswer` a refusal carries (the answer the command finished, and whether its report is drawn ahead of the refusal), and the shape check `commandProblem` |
+| `packages/rafa/src/core/command/define.ts` | `defineCommand`, the command over a `CommandDefinition` whose `run` returns an `Answer` and whose `report` draws the lines of a result, with the `ReportView` and `Answer` types; `facts` and `report` are called only when text draws words, and json and events hand the result to the output |
 | `packages/rafa/src/cli/registry.ts` | subjects, core commands, aliases, and the `module/<name>` mounts; core's since pass 4c, moved from `src/cli/` with its test |
 | `packages/rafa/src/core/command/lazy.ts` | `CommandDeclaration`, a `RafaCommand` less `run`, and `lazyCommand(declaration, load, feature)`, the declaration under a `run` that imports the command's module, holds its default export to a command of the same subject and action and delegates to it; a rejected import or a wrong export exits 1 with `feature "<feature>": command "<spelling>" failed to load: <reason>` |
 | `packages/rafa/src/core/command/registry-types.ts` | the registry's contract, `CommandRegistry` and the five shapes it names, and `CommandFeature`, the name, subjects and commands one feature contributes, all seven re-exported by `packages/rafa/src/cli/registry.ts` |
@@ -2986,6 +2987,27 @@ New; it replaces no earlier text. What a row or an action added to
 - **A command refuses by throwing `CommandExit(code, message)`.** It
   calls no `process.exit`. The dispatcher never reads `process.exitCode`,
   so a command that sets it and returns ends as a success.
+- **A command with a report is `defineCommand`'s** (`define.ts`). Its
+  `run` returns `{ result, facts }`, an `Answer`, and its `report(result,
+  view)` returns the lines a person reads, top to bottom. The author
+  writes no json branch: text draws the report, and json and events hand
+  `result` to the output. A result never holds rendered text. A command
+  with several shapes of answer uses a union for the result. A command
+  with no report stays a plain `RafaCommand` whose `run` writes as it
+  goes.
+- **`facts` is the display context of a report**: the titles, hashes and
+  branch names a template wants and the result does not carry. `facts` is
+  awaited and read only when text draws words, so json and events never
+  pay for it, and a failure while it is read reaches the caller before any
+  line is said. It is separate from the machine context steps pass each
+  other (#119). A union result's facts say which shape the answer is.
+- **`answered` is what a refusal finished before it refused.** A
+  `CommandExit` may carry one `ExitAnswer`: the `answer` the command would
+  have returned, and `draw`. With `draw` true, text draws the answer's
+  report ahead of the refusal, then throws the same error; json and events
+  throw it without drawing. In json the answer's `result` is the failed
+  result's `data`, beside its `error` (see "One invocation"). A refusal given
+  none has `answered` null.
 - **`hidden` keeps an action out of every roster and every refusal's
   list of actions**, and it still dispatches.
 - **`dangerous` names what the command does under a `dangerous.*` key**: a
@@ -3236,24 +3258,28 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
 
 - **json mode writes one `start` event first and one terminal `result` last**,
   every line NDJSON. Text mode writes neither event. `writeEnding` in
-  `src/cli/ending.ts` writes a failed ending in the mode the invocation runs in.
-  In json mode the terminal `result` carries it, its `error` holding `code`,
-  `message` and the `cause`, `hint`, `module` and `action` members set out in
-  the result error codes bullet below, and nothing goes to stderr. When the
-  `CommandExit` thrown carries an `answered`, the answer's result is the event's
-  `data` beside that `error`; a failure with none has no `data` key. In text mode
-  the stderr line is a `CommandExit` message as the command gave it, or `rafa:
-  <message>` for any other failure. A coded failure, one whose error or `cause`
-  chain holds a `RafaError` (`failureOf`, `src/errors/handler.ts`), ends that
-  line with its `cause` in brackets, `rafa: x [git:no-identity]`, and writes its
-  `hint` on a line below it, `  hint: <hint>`, when it has one. An uncoded
-  failure's line has no bracket and no hint line. Events mode writes the bracket
-  alone: its one `error` line through the events output ends with the `cause` in
-  brackets and has no hint line, and a failure with no stderr line writes `exit
-  code <n>` in its place, its bracket after it when it is coded. Nothing is
-  written for a success. No flag hides the hint line, since the writer reads
-  none. A result a command gave is written as the `text` adapter writes one, for
-  a success only.
+  `src/cli/ending.ts` writes a failed ending in the mode the invocation runs
+  in. In json mode the terminal `result` carries it, its `error` holding
+  `code`, `message` and the `cause`, `hint`, `module` and `action` members set
+  out in the result error codes bullet below, and nothing goes to stderr. When
+  the `CommandExit` thrown carries an `answered`, the answer's `result` is the
+  event's `data` beside that `error`, never its `facts` nor the lines its
+  report draws; a failure with none, and any other throw, has no `data` key,
+  and a payload `result` took before a refusal is dropped. In text mode the
+  stderr line is a `CommandExit` message as the command gave it, or `rafa:
+  <message>` for any other failure. A coded failure, one whose error or
+  `cause` chain holds a `RafaError` (`failureOf`, `src/errors/handler.ts`),
+  ends that line with its `cause` in brackets, `rafa: x [git:no-identity]`,
+  and writes its `hint` on a line below it, `  hint: <hint>`, when it has one.
+  An uncoded failure's line has no bracket and no hint line. Events mode
+  writes the bracket alone: its one `error` line through the events output
+  ends with the `cause` in brackets and has no hint line, and a failure with
+  no stderr line writes `exit code <n>` in its place, its bracket after it
+  when it is coded. Nothing is written for a success. No flag hides the hint
+  line, since the writer reads none. In text mode a payload is written through
+  the `text` adapter for a success only, and never for a failure: a refused
+  command's `answered` result is data for a program, so text draws its report
+  (when `draw` is set) and writes no payload.
 - **events mode is given only to a command declaring `events` among its
   outputs**, which today is `loop start` alone; any other command reads
   `--output=events` or `RAFA_OUTPUT=events` as text
