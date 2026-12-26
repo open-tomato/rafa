@@ -1,0 +1,49 @@
+{
+  "name": "@open-tomato/terminal",
+  "version": "0.0.0",
+  "description": "Draws lines, live lines, questions and full screens on a real terminal, and prints plainly anywhere else.",
+  "license": "Apache-2.0",
+  "openTomato": {
+    "team": "@open-tomato/maintainers"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/open-tomato/rafa.git",
+    "directory": "packages/terminal"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "THIRD-PARTY-NOTICES.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "@open-tomato:registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "check-types": "tsc --build",
+    "test": "bun test",
+    "build": "bun scripts/build.ts",
+    "prepack": "bun run build"
+  },
+  "devDependencies": {
+    "@open-tomato/eslint-config": "^0.2.0",
+    "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.3",
+    "eslint": "^9.39.4",
+    "ink": "8.0.0",
+    "react": "19.3.1",
+    "typescript": "^5.9.3"
+  }
+}

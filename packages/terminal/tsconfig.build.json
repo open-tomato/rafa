@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.json",
+  // The declarations of `bun run build`. scripts/build.ts gives the folder
+  // to write to, and keeps only what the entry's declarations reach.
+  "compilerOptions": {
+    "composite": false,
+    "incremental": false,
+    "tsBuildInfoFile": null,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "include": ["src"]
+}

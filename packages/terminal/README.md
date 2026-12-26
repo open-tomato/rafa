@@ -1,0 +1,307 @@
+# @open-tomato/terminal
+
+Draws lines, live lines, questions and full screens on a real terminal, and
+prints plainly anywhere else. It has nothing from rafa in it, so any project
+that runs on bun can use it.
+
+The first release, 0.0.1, is published to npm by the person, not by the loop.
+Until it is out, use the package from this repository.
+
+## The lightest example
+
+A line that stays takes one call:
+
+```ts
+import { createRenderer } from '@open-tomato/terminal';
+
+const renderer = createRenderer({
+  kind: 'auto',
+  stdout: process.stdout,
+  stdin: process.stdin,
+  stderr: process.stderr,
+  env: process.env,
+});
+
+renderer.print({ parts: [{ text: 'Build done' }] });
+await renderer.close();
+```
+
+`kind: 'auto'` draws on a real terminal and prints plainly anywhere else, and
+also under `CI` or `TERM=dumb` (see [Plain output](#plain-output)).
+`close()` gives the terminal back, and a program calls it once, at the end.
+
+## A spinner line with no rafa in it
+
+A live line is redrawn in place under its id. `settle` keeps it as one line:
+
+```ts
+const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+let frame = 0;
+const timer = setInterval(() => {
+  const mark = frames[frame++ % frames.length];
+  renderer.live('build', { line: { parts: [{ text: `${mark} Building` }] } });
+}, 80);
+
+await work(); // any async work
+
+clearInterval(timer);
+renderer.settle('build', {
+  parts: [{ text: 'Built', mark: 'status', tone: 'ok' }],
+});
+await renderer.close();
+```
+
+Waiting looks like the dot spinner used by `npm`. Progress redraws the way
+`apt install` and `docker build` do, and a finished step stays where it was.
+
+## The interface by task
+
+| To | Call |
+|---|---|
+| show a line that stays | `print(line)` |
+| show a line that is redrawn in place | `live(id, state)` |
+| end a live line as a kept one | `settle(id, line)` |
+| ask questions, in order | `ask(questionnaire)` |
+| open a screen of its own, and leave one line | `screen(view, body)` |
+| write a child's own text above the live lines | `echo(text)` |
+| hand the terminal to a child, and take it back | `lend(body)` |
+| settle what is still live, and give the terminal back | `close()` |
+
+A `Line` is a list of `parts`, joined with nothing between them. Each part
+says what its words are through `mark`, `tone` and `href`, and the renderer
+decides how that looks. The types are in [`src/types.ts`](src/types.ts), each
+with its own documentation.
+
+Own screens work like when going in/out `vim`: the earlier output comes back
+when the screen closes, and the last line the screen leaves is a leftover
+passed to the main thread.
+
+## Contract rules
+
+- While a line is live, a question is open or a screen is shown, the renderer
+  holds the keyboard, provided stdin is a terminal. Typed keys are dropped, so
+  an Enter leaves no stray copy of a live line.
+- Ctrl+C is an interrupt. The renderer unmounts, restores the terminal, then
+  raises `SIGINT` for the whole foreground group, so the program's own handler
+  and any child still get it. Inside a question it exits 130. Ctrl+Z does the
+  same with `SIGTSTP`. With no handler, the program ends by the signal, with
+  the cursor shown.
+- Every live line ends settled. `close()` settles any that remain.
+- A screen starts at the top and leaves exactly the line its body returns as
+  `leaves`.
+- A screen's fit is either `content`, which hugs its content at the top, as
+  questions do, or `window`, which takes every row, as full views do.
+
+## Plain output
+
+`kind: 'plain'` always prints plainly. `kind: 'auto'` prints plainly when
+stdout is no terminal, when `CI` is set to anything but an empty value, `0` or
+`false`, and when `TERM` is `dumb`. Plain output holds:
+
+- `print`, `settle` and `live` append lines. A `live` line is appended once
+  for each text that changed, so no redraw is ever written.
+- `echo` writes the text untouched.
+- `ask` answers `unanswered` with the first question, and never waits.
+- `screen` prints the `leaves` line only.
+
+Ink is loaded at the first `live`, `ask` or `screen` on a real terminal, and
+never for a program that only prints. A program that saves a log, such as
+`bun app.ts > run.log` under `kind: 'auto'`, gets plain lines in the file, and
+Ink is never loaded.
+
+## Edge cases
+
+- Ctrl+C inside a question puts the screen back and exits 130.
+- Enter pressed during a progress line changes nothing on screen.
+- In a very tall window, a question's frame still fits its content, at the
+  top.
+- With stdin piped (`echo x | prog`), live lines still draw, and nothing holds
+  the keyboard.
+- A child that prints half a line and stops leaves that line on a row of its
+  own, above the live line.
+- A program that throws while a line is live has its cursor, echo and main
+  screen restored.
+- In a terminal 20 columns wide, a live line is cut to the width.
+- In a window that gets narrower, one copy of a live line is left. One that no
+  longer fits is taken away while the window is dragged, and is back 0.4 s after
+  it rests.
+- In `tmux`, narrowing a pane moves its top rows into the history, where nothing
+  can be erased. When a live line that no longer fits is on one of the first rows
+  of the pane, its start goes with them. The screen shows one copy, and scrolling
+  back shows the piece.
+- Ctrl+Z while a line is live suspends the program, and `SIGCONT` redraws it.
+
+## Rejected options
+
+- **The renderer inside core first.** It would be thrown away when the
+  terminal UI starts, so the work would be done twice.
+- **OpenTUI.** It was the runner-up to Ink on 2026-12-15, and it is still
+  before its 1.0.
+- **Rust for the terminal UI.** It cannot reuse the React components the other
+  UIs are built from.
+
+## Build and test
+
+From this folder:
+
+```sh
+bun test
+bun run check-types
+bun run lint
+bun run build
+bun run build --out <dir>
+```
+
+`build` writes `dist/`, which runs without any `node_modules`: Ink and React
+are in the bundle. It also writes
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md), the licences of the
+packages in the bundle, which is tracked. A test compares it with a fresh
+build, so after an update of Ink or React run `build` and commit the file. To
+build into another folder, give it an empty one with `--out <dir>`.
+
+From the checkout root, `bun test packages/terminal` runs the same suite.
+
+A test that needs a real terminal starts its program with `runInPty`
+([`test/pty.ts`](test/pty.ts)) and compares the rows left on the screen, which
+`ScreenModel` ([`test/screen-model.ts`](test/screen-model.ts)) reads from what
+the program wrote. A program that raises Ctrl+C or Ctrl+Z runs there and never
+through a plain `Bun.spawn`, whose child shares its signals with the test
+runner.
+
+## Checks by hand
+
+Each runs in a `tmux` server of its own, from this folder unless it says so.
+
+### The live fixture in tmux, with a resize
+
+Passed, after a repair. Run by an agent on 2026-12-26: Ubuntu 26.04.1,
+Linux 7.0.0-48 x86_64, `tmux` 3.6, bun 1.3.14, bash 5.3.9.
+
+In a pane of 80 columns:
+
+```sh
+seq 3; bun test/fixtures/live-lines.ts long
+```
+
+From outside, with the line live:
+
+```sh
+tmux -L rafa-1792 resize-window -t c -x 40
+tmux -L rafa-1792 resize-window -t c -x 80
+```
+
+The pane and its history after the first, and after the second:
+
+```text
+$ seq 3; bun test/fixtures/live-lines.ts
+ long
+1
+2
+3
+⠼ Packing the libraries and their types…
+```
+
+```text
+$ seq 3; bun test/fixtures/live-lines.ts long
+1
+2
+3
+⠧ Packing the libraries and their types █████░░░░░░░░░░░░░░░ 25%
+```
+
+- Both resizes left one copy in 20 of 20 runs, with 6 rows above the line.
+- A drag from 80 to 40 columns, one column at a time, left one copy in 16 of 16
+  runs, with 5, 15 or 40 printed rows before the command. Before the repair in
+  [`src/ink/reflow.ts`](src/ink/reflow.ts) and
+  [`src/ink/drag.ts`](src/ink/drag.ts), 5 of 5 such drags left 11 to 27 copies.
+- With one row above the line, narrowing to 60, 50, 40 and then 30 columns left
+  one copy on the screen, and three pieces in the history. That is the limit
+  named under [Edge cases](#edge-cases).
+
+### The live fixture started with & in a shell
+
+Passed. Run by an agent on 2026-12-26, on the same machine and versions, in
+interactive bash 5.3.9 and zsh 5.9, inside `tmux`:
+
+```sh
+bun test/fixtures/live-lines.ts progress &
+jobs -l
+stty -echo &
+jobs -l
+```
+
+The third line is the control: a program that sets the terminal from the
+background does stop there. What bash showed at the end:
+
+```text
+$ bun test/fixtures/live-lines.ts progress &
+[1] 3983900
+jobs -lng █████░░░░░░░░░░░░░░░ 25%
+[1]+ 3983900 Running                    bun test/fixtures/live-lines.ts progress &
+stty -echo &███░░░░░░░░░░░░░░░ 25%
+[2] 3983976
+jobs -lng █████░░░░░░░░░░░░░░░ 25%
+[1]- 3983900 Running                    bun test/fixtures/live-lines.ts progress &
+[2]+ 3983976 Stopped (tty output)       stty -echo
+⠏ Packing █████░░░░░░░░░░░░░░░ 25%
+```
+
+- The fixture is `Running` both times, and its spinner still turned. zsh said
+  `running` both times, and `suspended (tty output)` of `stty`.
+- What is typed lands on the row of the live line, as `jobs -l` over `Packing`
+  shows. The keyboard belongs to the shell there, so the renderer does not hold
+  it. The line is drawn again below what the shell answers.
+
+### lend around a real claude session
+
+Passed. Run by an agent on 2026-12-26, on the same machine and versions, with
+`claude` 2.1.358, signed in, in a pane of 100 columns and 40 rows. The `tmux`
+server was started without the `CLAUDECODE` variable (`env -u CLAUDECODE`).
+
+This one runs from the checkout root:
+
+```sh
+bun packages/terminal/test/fixtures/live-lines.ts lendTo claude
+```
+
+In this folder `claude` first asks whether it may import the root's `AGENTS.md`,
+and saves the answer. The agent left that question unanswered.
+
+The lower rows of the pane with `qwerty` typed and no Enter, its rules cut to 80
+columns here, and the last row after a second Ctrl+C:
+
+```text
+────────────────────────────────────────────────────────────────────────────────
+❯ qwerty
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+```
+
+```text
+  ctrl+c again to exit
+```
+
+The whole pane below the command, once `claude` had ended by a third Ctrl+C, and
+after a resize, which tells the fixture to settle its line and close:
+
+```text
+child ended with 0, live: echo off
+⠸ Working
+```
+
+```text
+child ended with 0, live: echo off
+Worked
+closed: echo on
+```
+
+- `claude` drew on the alternate screen with the cursor shown, and no `Working`
+  was on it.
+- `claude` owned the keyboard: the letters came into its input box, the first
+  Ctrl+C cleared them, and the fixture was not interrupted. No prompt was sent,
+  and `claude` saved no session.
+- The live line came back with its spinner turning, the cursor hidden and the
+  keyboard held: an Enter and two letters changed nothing on the screen.
+- After `close` the cursor and the echo were back, and the shell took the next
+  command.
+- A second run, left with Ctrl+D twice, ended the same, with exit code 0.

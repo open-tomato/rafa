@@ -4,6 +4,96 @@
   "leftToPlace": [
     {
       "kind": "test",
+      "path": "packages/terminal/src/colour.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/create.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/echo.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/ask-rows.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/drag.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/foreground.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/interrupt.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/keyboard.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/keys.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/reflow.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/rows.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/store.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/package-rules.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/paint.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/plain.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/questions.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/rich.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/window.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/adapter-registry.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6170,10 +6260,28 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 629,
+        "test": 646,
         "testSupport": 22
       },
       "files": [
+        "packages/terminal/src/colour.test.ts",
+        "packages/terminal/src/create.test.ts",
+        "packages/terminal/src/echo.test.ts",
+        "packages/terminal/src/ink/ask-rows.test.ts",
+        "packages/terminal/src/ink/drag.test.ts",
+        "packages/terminal/src/ink/foreground.test.ts",
+        "packages/terminal/src/ink/interrupt.test.ts",
+        "packages/terminal/src/ink/keyboard.test.ts",
+        "packages/terminal/src/ink/keys.test.ts",
+        "packages/terminal/src/ink/reflow.test.ts",
+        "packages/terminal/src/ink/rows.test.ts",
+        "packages/terminal/src/ink/store.test.ts",
+        "packages/terminal/src/package-rules.test.ts",
+        "packages/terminal/src/paint.test.ts",
+        "packages/terminal/src/plain.test.ts",
+        "packages/terminal/src/questions.test.ts",
+        "packages/terminal/src/rich.test.ts",
+        "packages/terminal/src/window.test.ts",
         "src/adapter-registry.test.ts",
         "src/adapter-registry.ts",
         "src/adapters/output/json.test.ts",
@@ -7036,8 +7144,8 @@
   ],
   "totals": {
     "clearedByIssue118": 0,
-    "files": 2198,
-    "leftToPlace": 764,
+    "files": 2215,
+    "leftToPlace": 781,
     "nonTestEdges": 4868,
     "unassignedFiles": 28,
     "unrankedEdges": 75,

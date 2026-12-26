@@ -60,6 +60,7 @@ COPY packages/rafa-pr/package.json packages/rafa-pr/
 COPY packages/rafa-release/package.json packages/rafa-release/
 COPY packages/rafa-run/package.json packages/rafa-run/
 COPY packages/rafa-sync-service/package.json packages/rafa-sync-service/
+COPY packages/terminal/package.json packages/terminal/
 RUN bun install --frozen-lockfile --production --ignore-scripts --filter=@open-tomato/rafa-hub
 COPY tsconfig.packages.json ./
 COPY packages/rafa packages/rafa

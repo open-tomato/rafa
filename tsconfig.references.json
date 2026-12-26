@@ -16,6 +16,7 @@
     { "path": "./packages/rafa-release" },
     { "path": "./packages/rafa-run" },
     { "path": "./packages/rafa-sync-service" },
+    { "path": "./packages/terminal" },
     { "path": "./addons/atlas/data" },
     { "path": "./addons/atlas/transport" },
     { "path": "./addons/atlas/ui" },
