@@ -41,7 +41,16 @@ From this folder:
 bun test
 bun run check-types
 bun run lint
+bun run build
 ```
+
+`build` writes `dist/`, which runs without any `node_modules`: Ink and React
+are in the bundle. It also writes
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md), the licences of the
+packages in the bundle, which is tracked. A test compares it with a fresh
+build, so after an update of Ink or React run `build` and commit the file. To
+build into another folder, give it an empty one with
+`bun run build --out <dir>`.
 
 A test that needs a real terminal starts its program with `runInPty`
 ([`test/pty.ts`](test/pty.ts)) and compares the rows left on the screen, which

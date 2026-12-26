@@ -22,7 +22,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "publishConfig": {
     "access": "public",
@@ -32,7 +33,9 @@
   "scripts": {
     "lint": "eslint .",
     "check-types": "tsc --build",
-    "test": "bun test"
+    "test": "bun test",
+    "build": "bun scripts/build.ts",
+    "prepack": "bun run build"
   },
   "devDependencies": {
     "@open-tomato/eslint-config": "^0.2.0",

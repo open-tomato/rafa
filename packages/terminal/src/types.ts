@@ -4,7 +4,7 @@
  * draws them on a real terminal or prints them plainly anywhere else.
  *
  * The file holds types alone and names no drawing library, so a program that
- * uses the renderer never meets React in a type. A line says what each of its
+ * uses the renderer never meets one in a type. A line says what each of its
  * words IS (a branch, a file, an issue number), and the renderer decides how
  * that looks.
  */
