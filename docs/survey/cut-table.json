@@ -6175,10 +6175,11 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 629,
+        "test": 630,
         "testSupport": 22
       },
       "files": [
+        "packages/terminal/src/package-rules.test.ts",
         "src/adapter-registry.test.ts",
         "src/adapter-registry.ts",
         "src/adapters/output/json.test.ts",
@@ -7041,8 +7042,8 @@
   ],
   "totals": {
     "clearedByIssue118": 0,
-    "files": 2198,
-    "leftToPlace": 764,
+    "files": 2199,
+    "leftToPlace": 765,
     "nonTestEdges": 4868,
     "unassignedFiles": 28,
     "unrankedEdges": 75,

@@ -107,6 +107,7 @@ export default [
             '@open-tomato/rafa-hub-postgres',
             '@open-tomato/rafa-sync-service',
             '@open-tomato/rafa-effort',
+            '@open-tomato/terminal',
             'src/modules',
             'src/tiers',
             'src/notices',
