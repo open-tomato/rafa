@@ -4,7 +4,27 @@
   "leftToPlace": [
     {
       "kind": "test",
+      "path": "packages/terminal/src/colour.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/create.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/package-rules.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/paint.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/plain.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -6175,11 +6195,15 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 630,
+        "test": 634,
         "testSupport": 22
       },
       "files": [
+        "packages/terminal/src/colour.test.ts",
+        "packages/terminal/src/create.test.ts",
         "packages/terminal/src/package-rules.test.ts",
+        "packages/terminal/src/paint.test.ts",
+        "packages/terminal/src/plain.test.ts",
         "src/adapter-registry.test.ts",
         "src/adapter-registry.ts",
         "src/adapters/output/json.test.ts",
@@ -7042,8 +7066,8 @@
   ],
   "totals": {
     "clearedByIssue118": 0,
-    "files": 2199,
-    "leftToPlace": 765,
+    "files": 2203,
+    "leftToPlace": 769,
     "nonTestEdges": 4868,
     "unassignedFiles": 28,
     "unrankedEdges": 75,

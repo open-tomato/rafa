@@ -2,9 +2,11 @@
  * `@open-tomato/terminal`: draws lines, live lines, questions and full
  * screens on a real terminal, and prints plainly anywhere else.
  *
- * The entry holds the types a program needs to hand lines over and to name
- * what comes back. `./types.ts` documents each one.
+ * The entry holds `createRenderer`, the plain renderer and the colour
+ * functions behind it, and the types a program needs to hand lines over and
+ * to name what comes back, each documented in `./types.ts`.
  */
+export type { PaintOptions } from './paint.js';
 export type {
   Answers,
   AnswerValue,
@@ -23,3 +25,8 @@ export type {
   ScreenKey,
   ScreenView,
 } from './types.js';
+
+export { colourEnabled } from './colour.js';
+export { createRenderer, InkRendererMissingError } from './create.js';
+export { paintLine } from './paint.js';
+export { createPlainRenderer } from './plain.js';

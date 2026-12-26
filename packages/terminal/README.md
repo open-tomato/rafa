@@ -4,9 +4,11 @@ Draws lines, live lines, questions and full screens on a real terminal, and
 prints plainly anywhere else. It has nothing from rafa in it, so any project
 that runs on bun can use it.
 
-**In progress.** Today the package holds its interface alone: the types in
-[`src/types.ts`](src/types.ts), each with its own documentation. The renderers
-behind them are still being written, and nothing is published to npm yet.
+**In progress.** Today the package prints plainly: `createRenderer` answers the
+plain renderer for `kind: 'plain'`, and for `kind: 'auto'` when output is no
+terminal, when `CI` is set and when `TERM` is `dumb`. The renderer that draws is
+still being written, so on a real terminal `auto` and `ink` throw
+`InkRendererMissingError`. Nothing is published to npm yet.
 
 ## The interface
 
@@ -24,7 +26,8 @@ A program makes one `Renderer` and calls it for everything it shows:
 | `close` | settles what is still live and gives the terminal back |
 
 A `Line` is a list of parts. Each part says what its words are, such as a
-branch or a file, and the renderer decides how that looks.
+branch or a file, and the renderer decides how that looks. The types are in
+[`src/types.ts`](src/types.ts), each with its own documentation.
 
 ## Working on it
 
