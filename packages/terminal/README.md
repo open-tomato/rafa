@@ -35,3 +35,10 @@ bun test
 bun run check-types
 bun run lint
 ```
+
+A test that needs a real terminal starts its program with `runInPty`
+([`test/pty.ts`](test/pty.ts)) and compares the rows left on the screen, which
+`ScreenModel` ([`test/screen-model.ts`](test/screen-model.ts)) reads from what
+the program wrote. A program that raises Ctrl+C or Ctrl+Z runs there and never
+through a plain `Bun.spawn`, whose child shares its signals with the test
+runner.
