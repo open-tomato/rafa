@@ -19,6 +19,11 @@
     },
     {
       "kind": "test",
+      "path": "packages/terminal/src/ink/ask-rows.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/ink/foreground.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6250,13 +6255,14 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 645,
+        "test": 646,
         "testSupport": 22
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
         "packages/terminal/src/create.test.ts",
         "packages/terminal/src/echo.test.ts",
+        "packages/terminal/src/ink/ask-rows.test.ts",
         "packages/terminal/src/ink/foreground.test.ts",
         "packages/terminal/src/ink/interrupt.test.ts",
         "packages/terminal/src/ink/keyboard.test.ts",
@@ -7132,8 +7138,8 @@
   ],
   "totals": {
     "clearedByIssue118": 0,
-    "files": 2214,
-    "leftToPlace": 780,
+    "files": 2215,
+    "leftToPlace": 781,
     "nonTestEdges": 4868,
     "unassignedFiles": 28,
     "unrankedEdges": 75,

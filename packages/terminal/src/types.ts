@@ -159,10 +159,10 @@ export interface Renderer {
    */
   settle(id: string, line: Line): void;
   /**
-   * Asks a person the questions, in order.
+   * Asks a person the questions, in order. A Ctrl+C there ends the program with exit code 130.
    *
    * @param questions - What to ask.
-   * @returns How it ended. With nobody to ask it answers `unanswered`, and never waits.
+   * @returns How it ended. With nobody to ask it answers `unanswered`, and never waits. It rejects with what a `when` or a `validate` throws.
    */
   ask(questions: Questionnaire): Promise<AskOutcome>;
   /**
@@ -200,9 +200,10 @@ export interface RendererOptions {
   readonly stdout: NodeJS.WriteStream;
   /**
    * Where keys are read. A renderer that draws holds the keyboard while a
-   * line is live, when what is typed is dropped, and while a screen is open,
-   * which is told of it. Ctrl+C and Ctrl+Z still reach the program and its
-   * children as signals.
+   * line is live, when what is typed is dropped, and while a question or a
+   * screen is open, which is told of it. Ctrl+C and Ctrl+Z still reach the
+   * program and its children as signals, but for a Ctrl+C in a question,
+   * which ends the program.
    */
   readonly stdin: NodeJS.ReadStream;
   /** Where questions are drawn, so output sent to a file holds none of them. */

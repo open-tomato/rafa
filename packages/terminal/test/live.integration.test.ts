@@ -3,11 +3,9 @@
  * scenario of `fixtures/live-lines.ts` in a pseudo-terminal and compares the
  * rows left on the screen, and what scrolled off it.
  */
-import type { PtyRun } from './pty.js';
-
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
-import { FIXTURE, SPINNER, STILL, allRowsOf, rowsOf, start } from './live-program.js';
+import { FIXTURE, SPINNER, STILL, allRowsOf, expectStill, rowsOf, start } from './live-program.js';
 import { runInPty } from './pty.js';
 
 setDefaultTimeout(30_000);
@@ -15,16 +13,6 @@ setDefaultTimeout(30_000);
 const HIDE_CURSOR = '\u001b[?25l';
 /** The longest live line of the fixture, 62 columns wide with its bar. */
 const LONG = 'Packing the libraries and their types █████░░░░░░░░░░░░░░░ 25%';
-
-/**
- * Waits until the screen shows `rows` one below the other, and compares all
- * there is with them. For a program that keeps still, and for rows that are
- * written in more than one piece: a line that stays, and then the live ones.
- */
-async function expectStill(run: PtyRun, rows: readonly string[]): Promise<void> {
-  await run.until(rows.join('\n'));
-  expect(allRowsOf(run)).toEqual([...rows]);
-}
 
 describe('a live line', () => {
   it('is redrawn on one row', async () => {

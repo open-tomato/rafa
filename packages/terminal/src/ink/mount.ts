@@ -1,7 +1,7 @@
 /**
  * Mounts the Ink tree of the live lines, and takes it down again. This is
- * the module the renderer loads at the first live line or screen, and with
- * it Ink, React and {@link openScreen}.
+ * the module the renderer loads at the first live line, question or screen,
+ * and with it Ink, React, {@link openQuestions} and {@link openScreen}.
  */
 import type { TerminalAccess } from './app.js';
 import type { RaiseOptions } from './interrupt.js';
@@ -21,6 +21,7 @@ import { followReflow } from './reflow.js';
 import { liveRows } from './rows.js';
 import { LiveStore } from './store.js';
 
+export { openQuestions } from './ask.js';
 export { openScreen } from './screen.js';
 
 /** How long the spinner shows each of its frames. */

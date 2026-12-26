@@ -3,19 +3,11 @@
  * `echo`, and its own through a terminal that `lend` handed over. Each case
  * runs one scenario of `fixtures/live-lines.ts` in a pseudo-terminal.
  */
-import type { PtyRun } from './pty.js';
-
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
-import { STILL, allRowsOf, start } from './live-program.js';
+import { STILL, allRowsOf, expectStill, start } from './live-program.js';
 
 setDefaultTimeout(30_000);
-
-/** Waits until the screen shows `rows` one below the other, and compares all there is with them. */
-async function expectStill(run: PtyRun, rows: readonly string[]): Promise<void> {
-  await run.until(rows.join('\n'));
-  expect(allRowsOf(run)).toEqual([...rows]);
-}
 
 describe('echo while a line is live', () => {
   it('writes whole lines above it, with their codes untouched and their long rows wrapped', async () => {

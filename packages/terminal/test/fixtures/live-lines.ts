@@ -8,7 +8,7 @@
 import type { Scenarios } from './program.js';
 import type { LiveState } from '../../src/index.js';
 
-import { child, echoReport, hold, line, programRenderer, resized, runScenario, written } from './program.js';
+import { child, echoReport, hold, inkReport, line, programRenderer, resized, runScenario, written } from './program.js';
 
 const { stdin } = process;
 
@@ -19,15 +19,6 @@ async function drawn(id: string, text: string, progress?: LiveState['progress'])
   const seen = written(text);
   renderer.live(id, { line: line(text), ...(progress && { progress }) });
   await seen;
-}
-
-/** Says how many modules under `src/ink/` this program has loaded. */
-function inkReport(): string {
-  const ours = Object.keys(require.cache).filter((path) => path.includes('packages/terminal/src/'));
-  const ink = ours.filter((path) => path.includes('/src/ink/'));
-  return `modules: ${ours.length > 0
-    ? 'some'
-    : 'none'} of src, ${ink.length} of src/ink`;
 }
 
 const scenarios: Scenarios = {

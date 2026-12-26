@@ -1,31 +1,35 @@
 /**
  * The renderer that draws on a real terminal.
  *
- * Ink draws the live lines and the screens, and nothing else. It is loaded
- * at the first one, mounted while a screen is open or any line is live, and
- * taken down after, so in between the terminal, its cursor and its keyboard
- * are the program's. A line that stays is written at once whenever Ink is
- * not mounted, also while it loads: none waits for it, and none is lost by a
+ * Ink draws the live lines, the questions and the screens, and nothing else.
+ * It is loaded at the first one, mounted while there is any, and taken down
+ * after, so in between the terminal, its cursor and its keyboard are the
+ * program's. A line that stays is written at once whenever Ink is not
+ * mounted, also while it loads: none waits for it, and none is lost by a
  * program that ends before it has loaded.
  *
- * There is one tree at a time. The live lines make room for a screen, and
- * whatever is drawn makes room for a child that is lent the terminal.
+ * There is one tree at a time. The live lines make room for a question or a
+ * screen, and whatever is drawn makes room for a child that is lent the
+ * terminal.
  */
 import type { LiveApp } from './ink/mount.js';
-import type { OpenScreen } from './ink/screen.js';
-import type { AskOutcome, Line, LiveState, Renderer, RendererOptions, Screen, ScreenView } from './types.js';
+import type { AskOutcome, Line, LiveState, Questionnaire, Renderer, RendererOptions, Screen, ScreenView } from './types.js';
 
 import { colourEnabled } from './colour.js';
 import { EchoedText } from './echo.js';
 import { paintLine } from './paint.js';
 import { createPlainRenderer } from './plain.js';
+import { openAsk } from './questions.js';
 import { columnsNow, toOwnRow } from './window.js';
 
 type InkModule = typeof import('./ink/mount.js');
 
-/** The error of a member this version of the package only has in its plain renderer. */
-function notDrawnYet(member: keyof Renderer): Error {
-  return new Error(`This version of @open-tomato/terminal has no \`${member}\` on a terminal yet. Pass \`kind: 'plain'\` for one that only prints.`);
+/** What stands in the place of the live lines for a while: a screen, or questions. It comes back as it was when it is mounted again. */
+interface Cover {
+  mount(): void;
+  unmount(): void;
+  /** Ends it from outside, for one that something waits for. */
+  abandon?(): void;
 }
 
 /** Ends when the keyboard is the program's own again, which is a tick after the tree was taken down. */
@@ -33,7 +37,7 @@ async function keyboardReturned(): Promise<void> {
   await new Promise<void>((resolve) => process.nextTick(resolve));
 }
 
-/** Draws on `stdout`, which is a terminal. */
+/** Draws on `stdout`, which is a terminal, and its questions on `stderr`. {@link createSplitRenderer} uses it for the questions alone. */
 class RichRenderer implements Renderer {
   readonly #options: RendererOptions;
   readonly #colour: boolean;
@@ -41,10 +45,10 @@ class RichRenderer implements Renderer {
   readonly #waiting = new Map<string, LiveState>();
   /** The mounted live lines, whose store holds them then. */
   #app: LiveApp | null = null;
-  /** The screens whose body still runs. The last one to open is the one to see. */
-  #screens: readonly OpenScreen[] = [];
-  /** The one that is mounted. While there is one the output is out of sight, and nothing is written to it. */
-  #shown: OpenScreen | null = null;
+  /** The screens whose body still runs and the questions with no answer yet. The last one to open is the one to see. */
+  #covers: readonly Cover[] = [];
+  /** The one that is mounted. While there is one nothing is written to the output. */
+  #shown: Cover | null = null;
   readonly #echoed = new EchoedText();
   /** Each `lend` whose body still runs. While there is any the terminal is the child's: nothing is drawn or written. */
   readonly #lent = new Set<symbol>();
@@ -83,26 +87,25 @@ class RichRenderer implements Renderer {
     this.#write(line);
   }
 
-  async ask(): Promise<AskOutcome> {
-    throw notDrawnYet('ask');
+  async ask({ title, questions }: Questionnaire): Promise<AskOutcome> {
+    const state = openAsk({ questions });
+    if (!state.open) return { outcome: 'answered', answers: {} };
+    const { stdin, stderr } = this.#options;
+    if (!stdin.isTTY || !stderr.isTTY) return { outcome: 'unanswered', question: state.open.question };
+    const { openQuestions } = await this.#load();
+    const asked = openQuestions({ ...this.#options, ...this.#drawing(), title, state });
+    return this.#cover(asked, () => asked.outcome);
   }
 
   async screen<T>(view: ScreenView, body: (screen: Screen) => Promise<{ value: T; leaves: Line }>): Promise<T> {
     const { openScreen } = await this.#load();
     const screen = openScreen({ ...this.#options, ...this.#drawing(), view });
-    this.#takeDown();
-    this.#screens = [...this.#screens, screen];
-    try {
-      this.#draw();
+    return this.#cover(screen, async () => {
       const { value, leaves } = await body(screen.handle);
       // Held like all that is printed over a screen, so it comes after that.
       this.print(leaves);
       return value;
-    } finally {
-      this.#leave(screen);
-      this.#draw();
-      await keyboardReturned();
-    }
+    });
   }
 
   echo(text: string): void {
@@ -129,8 +132,10 @@ class RichRenderer implements Renderer {
   }
 
   async close(): Promise<void> {
-    this.#screens = [];
+    const covers = this.#covers;
+    this.#covers = [];
     this.#takeDown();
+    covers.forEach((cover) => cover.abandon?.());
     if (this.#lent.size > 0) {
       // The program may be about to end, and the child with it.
       this.#lent.clear();
@@ -150,7 +155,7 @@ class RichRenderer implements Renderer {
     this.#writeText(`${this.#paint(line)}\n`);
   }
 
-  /** Writes whole lines, or keeps them for later while the terminal is a child's or a screen's. */
+  /** Writes whole lines, or keeps them for later while the terminal is a child's, a question's or a screen's. */
   #writeText(lines: string): void {
     if (this.#lent.size > 0 || this.#shown) this.#held += lines;
     else if (lines !== '') this.#options.stdout.write(lines);
@@ -163,9 +168,11 @@ class RichRenderer implements Renderer {
     this.#writeText(held);
   }
 
-  /** Does so when the terminal was a child's, from a row of its own on. */
+  /** Does so when the terminal was a child's, from a row of its own on. With `stdout` no terminal, only a question needs one. */
   #writeAfterChild(): void {
-    this.#held = `${toOwnRow(columnsNow(this.#options.stdout))}${this.#held}`;
+    const { stdout, stderr } = this.#options;
+    if (stdout.isTTY) this.#held = `${toOwnRow(columnsNow(stdout))}${this.#held}`;
+    else if (this.#covers.length > 0) stderr.write(toOwnRow(columnsNow(stderr)));
     this.#writeHeld();
   }
 
@@ -188,29 +195,29 @@ class RichRenderer implements Renderer {
   }
 
   /**
-   * Draws what there is to draw, if it is not drawn yet: the last screen to
+   * Draws what there is to draw, if it is not drawn yet: the last cover to
    * open, or else the live lines. While the terminal is a child's, or Ink is
    * not there, they go on waiting.
    */
   #draw(): void {
     if (!this.#ink || this.#lent.size > 0 || this.#shown || this.#app) return;
-    const screen = this.#screens.at(-1);
-    if (screen) {
-      this.#shown = screen;
-      screen.mount();
+    const cover = this.#covers.at(-1);
+    if (cover) {
+      this.#shown = cover;
+      cover.mount();
     } else if (this.#waiting.size > 0) {
       this.#app = this.#ink.mountLive({ ...this.#options, ...this.#drawing(), live: this.#waiting });
       this.#waiting.clear();
     }
   }
 
-  /** Takes Ink off the terminal, if it is there. A screen, too, comes back as it was when it is drawn again. */
+  /** Takes Ink off the terminal, if it is there. A cover, too, comes back as it was when it is drawn again. */
   #takeDown(): void {
     this.#takeDownLines();
     if (!this.#shown) return;
-    const screen = this.#shown;
+    const cover = this.#shown;
     this.#shown = null;
-    screen.unmount();
+    cover.unmount();
     this.#writeHeld();
   }
 
@@ -223,11 +230,44 @@ class RichRenderer implements Renderer {
     app.store.read().live.forEach((state, id) => this.#waiting.set(id, state));
   }
 
-  /** Ends a screen, wherever it is among those that are open. */
-  #leave(screen: OpenScreen): void {
-    this.#screens = this.#screens.filter((other) => other !== screen);
-    if (this.#shown === screen) this.#takeDown();
+  /** Opens a cover for as long as `body` runs. */
+  async #cover<T>(cover: Cover, body: () => Promise<T>): Promise<T> {
+    this.#takeDown();
+    this.#covers = [...this.#covers, cover];
+    try {
+      this.#draw();
+      return await body();
+    } finally {
+      // Wherever it is among those that are open.
+      this.#covers = this.#covers.filter((other) => other !== cover);
+      if (this.#shown === cover) this.#takeDown();
+      this.#draw();
+      await keyboardReturned();
+    }
   }
+}
+
+/**
+ * Prints plainly on a `stdout` that is no terminal, and draws its questions
+ * on `stderr`. They make room for a child that is lent the terminal, and
+ * nothing that is printed waits for them.
+ */
+function createSplitRenderer(options: RendererOptions): Renderer {
+  const plain = createPlainRenderer(options);
+  const asking = new RichRenderer(options);
+  return {
+    print: (line) => plain.print(line),
+    live: (id, state) => plain.live(id, state),
+    settle: (id, line) => plain.settle(id, line),
+    ask: (questions) => asking.ask(questions),
+    screen: (view, body) => plain.screen(view, body),
+    echo: (text) => plain.echo(text),
+    lend: (body) => asking.lend(() => plain.lend(body)),
+    close: async () => {
+      await asking.close();
+      await plain.close();
+    },
+  };
 }
 
 /**
@@ -267,10 +307,23 @@ class RichRenderer implements Renderer {
  *   long as its body runs. `close` ends them all: a body that still runs
  *   shows nothing more. What the program says through `console` while a
  *   screen is open is lost.
- * - `ask` is not written yet, and throws.
+ * - `ask` draws on `stderr`: one question below the output, and two or more
+ *   on a `content` screen. Its last row names the keys. Nothing of it stays
+ *   once it has ended, so a program prints the line it wants kept. Meanwhile
+ *   the live lines are away, the keyboard is held, and what is printed,
+ *   echoed or settled waits, all as for a screen.
+ * - Ctrl+C in a question gives the terminal back and ends the program with
+ *   130. It is no signal there: a handler of the program's own does not run,
+ *   and its `exit` listeners do. Ctrl+Z suspends the program as elsewhere.
+ * - `ask` answers `unanswered` at once with no terminal on `stdin` or on
+ *   `stderr`, and for a program in the background. `close` ends an open
+ *   question so too. When every `when` says no, nothing is drawn and the
+ *   answer is `answered`, with no answers.
  *
  * With `stdout` sent to a file or a pipe there is nothing to draw on, and
- * the answer is the plain renderer.
+ * lines, live lines and screens are those of the plain renderer. A question
+ * is still drawn on `stderr`, so the file holds none of it, and what is
+ * printed meanwhile does not wait.
  *
  * @param options - The streams, the environment and whether a spinner turns.
  * @returns The renderer.
@@ -278,5 +331,5 @@ class RichRenderer implements Renderer {
 export function createRichRenderer(options: RendererOptions): Renderer {
   return options.stdout.isTTY
     ? new RichRenderer(options)
-    : createPlainRenderer(options);
+    : createSplitRenderer(options);
 }

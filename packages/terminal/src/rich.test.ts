@@ -3,7 +3,7 @@
  * first live line, and all that is called while Ink loads. What it draws is
  * in `test/live.integration.test.ts`, on a pseudo-terminal.
  */
-import type { Line, Renderer, RendererOptions } from './types.js';
+import type { Line, Question, Renderer, RendererOptions } from './types.js';
 
 import { describe, expect, it } from 'bun:test';
 
@@ -17,15 +17,24 @@ const COLUMNS = 20;
 const OWN_ROW = toOwnRow(COLUMNS);
 
 interface Setup {
+  /** Whether `stdout` is a terminal, and below it the other two. */
   readonly isTTY?: boolean;
+  readonly stdin?: boolean;
+  readonly stderr?: boolean;
   readonly env?: RendererOptions['env'];
 }
 
 /** A renderer and what it has written so far, on a terminal without colour when nothing else is asked for. */
-function setup({ isTTY = true, env = { NO_COLOR: '1' } }: Setup = {}): { renderer: Renderer; written: () => string } {
+function setup({ isTTY = true, stdin = true, stderr = true, env = { NO_COLOR: '1' } }: Setup = {}): { renderer: Renderer; written: () => string } {
   const chunks: string[] = [];
-  const stdout = { isTTY, columns: COLUMNS, write: (text: string) => chunks.push(text) > 0 } as unknown as NodeJS.WriteStream;
-  const renderer = createRichRenderer({ kind: 'ink', stdout, stdin: process.stdin, stderr: process.stderr, env });
+  const write = (text: string): boolean => chunks.push(text) > 0;
+  const renderer = createRichRenderer({
+    kind: 'ink',
+    stdout: { isTTY, columns: COLUMNS, write } as unknown as NodeJS.WriteStream,
+    stdin: { isTTY: stdin } as unknown as NodeJS.ReadStream,
+    stderr: { isTTY: stderr, columns: COLUMNS, write } as unknown as NodeJS.WriteStream,
+    env,
+  });
   return { renderer, written: () => chunks.join('') };
 }
 
@@ -171,14 +180,34 @@ describe('lend of the rich renderer with nothing drawn', () => {
   });
 });
 
-describe('the members that are not drawn yet', () => {
-  const calls: readonly (readonly [string, (renderer: Renderer) => unknown])[] = [
-    ['ask', (renderer) => renderer.ask({ questions: [] })],
-  ];
+describe('ask of the rich renderer with nobody to ask', () => {
+  const skipped: Question = { id: 'skipped', kind: 'confirm', text: line('Skip?'), when: () => false };
+  const asked: Question = { id: 'asked', kind: 'text', text: line('Name?'), flag: '--name' };
 
-  it.each(calls)('%s says so by its name', async (name, call) => {
+  it.each([
+    ['stdin is no terminal', { stdin: false }],
+    ['stderr is no terminal', { stderr: false }],
+    ['neither is, nor is stdout', { stdin: false, stderr: false, isTTY: false }],
+  ])('answers with the first question that needs an answer when %s', async (_why, terminals) => {
+    const { renderer, written } = setup(terminals);
+
+    expect(await renderer.ask({ questions: [skipped, asked] })).toEqual({ outcome: 'unanswered', question: asked });
+    expect(written()).toBe('');
+  });
+
+  it('answers that all is answered when no question is to be asked, on a terminal too', async () => {
+    const { renderer, written } = setup();
+
+    expect(await renderer.ask({ questions: [skipped] })).toEqual({ outcome: 'answered', answers: {} });
+    expect(written()).toBe('');
+  });
+
+  it('passes on what a when throws', async () => {
     const { renderer } = setup();
+    const when = (): boolean => {
+      throw new Error('no such answer');
+    };
 
-    await expect((async () => call(renderer))()).rejects.toThrow(`has no \`${name}\` on a terminal yet`);
+    await expect(renderer.ask({ questions: [{ ...asked, when }] })).rejects.toThrow('no such answer');
   });
 });

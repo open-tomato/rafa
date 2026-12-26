@@ -58,17 +58,25 @@ export function echoReport(): string {
     : 'echo on';
 }
 
-/** Ends once `text` has been written to `stdout`, which for a live line is when it was drawn. */
-export async function written(text: string): Promise<void> {
-  const { stdout } = process;
-  const write = stdout.write.bind(stdout) as (...given: unknown[]) => boolean;
+/** Says how many modules under `src/ink/` this program has loaded. */
+export function inkReport(): string {
+  const ours = Object.keys(require.cache).filter((path) => path.includes('packages/terminal/src/'));
+  const ink = ours.filter((path) => path.includes('/src/ink/'));
+  return `modules: ${ours.length > 0
+    ? 'some'
+    : 'none'} of src, ${ink.length} of src/ink`;
+}
+
+/** Ends once `text` has been written to `stream`, which for a live line on `stdout` and a question on `stderr` is when it was drawn. */
+export async function written(text: string, stream: NodeJS.WriteStream = process.stdout): Promise<void> {
+  const write = stream.write.bind(stream) as (...given: unknown[]) => boolean;
   const { promise, resolve } = Promise.withResolvers<void>();
-  stdout.write = (...given: unknown[]) => {
+  stream.write = (...given: unknown[]) => {
     if (String(given[0]).includes(text)) resolve();
     return write(...given);
   };
   await promise;
-  stdout.write = write;
+  stream.write = write;
 }
 
 /** Runs `script` in a shell that has the program's streams to itself, and answers its exit code. */

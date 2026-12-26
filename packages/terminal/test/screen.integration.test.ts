@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
-import { STILL, allRowsOf, expectCooked } from './live-program.js';
+import { STILL, allRowsOf, expectCooked, expectLeft, filled, printed } from './live-program.js';
 import { runInPty } from './pty.js';
 
 setDefaultTimeout(30_000);
@@ -24,16 +24,6 @@ const CTRL_Z = '\u001a';
 const OPEN = '\u001b[?1049h';
 const LEAVE = '\u001b[?1049l';
 
-/** The lines a scenario prints before its screen opens. */
-function printed(count: number): string[] {
-  return Array.from({ length: count }, (_none, index) => `printed ${index + 1}`);
-}
-
-/** `rows`, with blank ones below up to the height of the window. */
-function filled(rows: readonly string[], height: number): string[] {
-  return [...rows, ...Array.from({ length: height - rows.length }, () => '')];
-}
-
 function start(scenario: string, options: PtyOptions = {}): PtyRun {
   return runInPty([...FIXTURE, scenario], { ...options, env: { ...STILL, ...options.env } });
 }
@@ -41,13 +31,6 @@ function start(scenario: string, options: PtyOptions = {}): PtyRun {
 /** Runs `script` in a shell, where `"$0" "$@"` is the fixture with `scenario`. */
 function startIn(script: string, scenario: string): PtyRun {
   return runInPty(['sh', '-c', script, ...FIXTURE, scenario], { env: STILL });
-}
-
-/** Expects the program to have ended with `code`, the cursor back, and nothing but `rows` on the main screen. */
-async function expectLeft(run: PtyRun, code: number, rows: readonly string[]): Promise<void> {
-  expect(await run.exited).toBe(code);
-  expect(run.screen()).toMatchObject({ alternate: false, cursorShown: true });
-  expect(allRowsOf(run)).toEqual([...rows]);
 }
 
 /** Types `key` and waits until the screen has gone and come back. Answers what was written meanwhile. */

@@ -1,4 +1,4 @@
-/** Runs the scenarios of `fixtures/live-lines.ts`, and reads the rows and the terminal they leave. */
+/** Runs the scenarios of `fixtures/live-lines.ts`, and reads the rows and the terminal that those of any fixture leave. */
 import type { PtyOptions, PtyRun } from './pty.js';
 
 import { join } from 'node:path';
@@ -33,6 +33,33 @@ export function rowsOf(run: PtyRun): string[] {
 /** Everything the terminal still holds, scrollback first. */
 export function allRowsOf(run: PtyRun): string[] {
   return [...run.screen().scrollback, ...rowsOf(run)];
+}
+
+/** The lines a scenario prints before it draws anything. */
+export function printed(count: number): string[] {
+  return Array.from({ length: count }, (_none, index) => `printed ${index + 1}`);
+}
+
+/** `rows`, with blank ones below up to the height of the window. */
+export function filled(rows: readonly string[], height: number): string[] {
+  return [...rows, ...Array.from({ length: height - rows.length }, () => '')];
+}
+
+/**
+ * Waits until the screen shows `rows` one below the other, and compares all
+ * there is with them. For a program that keeps still, and for rows that are
+ * written in more than one piece: a line that stays, and then the live ones.
+ */
+export async function expectStill(run: PtyRun, rows: readonly string[]): Promise<void> {
+  await run.until(rows.join('\n'));
+  expect(allRowsOf(run)).toEqual([...rows]);
+}
+
+/** Expects the program to have ended with `code`, the cursor back, and nothing but `rows` on the main screen. */
+export async function expectLeft(run: PtyRun, code: number, rows: readonly string[]): Promise<void> {
+  expect(await run.exited).toBe(code);
+  expect(run.screen()).toMatchObject({ alternate: false, cursorShown: true });
+  expect(allRowsOf(run)).toEqual([...rows]);
 }
 
 /** Expects of a `stty -a` on the screen that the terminal shows what is typed, by the line, and turns Ctrl+C into a signal. */
