@@ -85,8 +85,8 @@
  *
  * The exit code is 0 whatever the reading found, unless `--missing` kept
  * a row: then 1, where text mode has printed the rows first and json
- * mode writes each kept row as an `error` log event first, since a failed
- * result carries no data (`src/cli/dispatch.ts`).
+ * mode writes each kept row as an `error` log event first, since the
+ * refusal hands over no answer and its result carries no data.
  *
  * `--missing` takes no value. Typed ahead of the plan, the parser reads
  * the plan as its value, and the line is refused with exit code 1

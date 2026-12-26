@@ -583,6 +583,8 @@ export interface CliEventLog {
 
 /**
  * The command's outcome: its data when it succeeded, its error when not.
+ * A failed command that says what it had finished carries that as `data`
+ * beside `error`.
  *
  * `error.code` is the dispatcher's own code (`command_exit`,
  * `no_project`, …) and `error.message` the failure's words. The four

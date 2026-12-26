@@ -37,10 +37,10 @@
  *
  * The exit code is 0 whatever the reading found. Under `--strict` it is 1
  * when any finding is `high`: text mode has written the whole report
- * first, and the refusal counting the `high` findings goes to stderr. A
- * failed result carries no data (`src/cli/dispatch.ts`), so in json mode
- * each `high` finding is written first as an `error` log event, as
- * {@link riskLine} words it; a script wanting the notes too reads the
+ * first, and the refusal counting the `high` findings goes to stderr.
+ * That refusal hands over no answer, so its result carries no data, and in
+ * json mode each `high` finding is written first as an `error` log event,
+ * as {@link riskLine} words it; a script wanting the notes too reads the
  * report without `--strict` and its `total.high`.
  *
  * `--strict` takes no value. Typed ahead of the plan, the parser reads

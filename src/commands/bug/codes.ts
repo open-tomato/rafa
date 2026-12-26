@@ -24,7 +24,7 @@
  *
  * In json mode the {@link CodesReport} is the data of the terminal
  * result, and no text line is written. When `--check` finds a pair the
- * command refuses, and a refusal's terminal event carries no data, so
+ * command refuses with no answer, so its terminal event carries no data:
  * the report is written first as a `bug-codes-alike` event.
  *
  * `--suggest` and `--check` answer two questions and are refused
@@ -345,7 +345,7 @@ export async function runCodes(context: RafaContext, seams: IssueSeams): Promise
     if (json) context.output.result(report);
     return;
   }
-  // A refusal's terminal event carries no data, so json mode gets the pairs in an event first.
+  // This refusal hands over no answer, so its terminal event carries no data: json mode gets the pairs in an event first.
   if (json) {
     context.output.emit({
       type: 'event',

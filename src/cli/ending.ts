@@ -20,6 +20,11 @@
  * coded when the handler found a `RafaError`, on what was thrown or in
  * its `cause` chain.
  *
+ * A failed ending can carry a payload as a success does: what the
+ * command finished before it refused, from the `answered` of the
+ * `CommandExit` it threw. Its event then holds `data` beside `error`. A
+ * failure with no payload has no `data` key.
+ *
  * What is written, by mode:
  *
  *   - **json**: the terminal event, as NDJSON through the context's
@@ -28,10 +33,12 @@
  *     its stderr line or `exit code <n>` when it carries none, so a
  *     watcher reading only those lines sees how the run ended; a coded
  *     failure's line ends with its cause in brackets, and no hint line
- *     follows. Nothing for a success.
- *   - **text**: the stderr line, when the ending has one, then the
- *     payload a command gave, as the `text` adapter writes a result. A
- *     coded failure's line ends with its cause in brackets,
+ *     follows. Nothing for a success, and no payload for either.
+ *   - **text**: for a success, the payload a command gave, as the `text`
+ *     adapter writes a result. For a failure, the stderr line, when the
+ *     ending has one, and never its payload, which is data for a
+ *     program: a command that wants it read draws it before it refuses.
+ *     A coded failure's line ends with its cause in brackets,
  *     `rafa: x [git:no-identity]`, and its hint follows on a line of its
  *     own, `  hint: <hint>`, when it has one. An ending with no stderr
  *     line writes neither. An uncoded failure's line is written as it
@@ -69,7 +76,7 @@ export interface EndingError {
 /** How a route settled, before its terminal event is built. */
 export interface Ending {
   readonly exitCode: number;
-  /** The payload a command gave, or null. */
+  /** The payload a command gave, or what a refused one had finished, or null. */
   readonly payload: { readonly value: unknown } | null;
   readonly error: EndingError | null;
   /** The line text mode writes to stderr, or null. */
@@ -151,13 +158,15 @@ export function success(payload: { readonly value: unknown } | null): Ending {
   return { exitCode: 0, payload, error: null, stderrLine: null, coded: false };
 }
 
-/** The terminal event an ending is told as. */
+/** The terminal event an ending is told as, its payload as `data` whether it failed or not. */
 export function resultEvent(ending: Ending, now: () => Date): CliEventResult {
   const ts = now().toISOString();
-  if (ending.error !== null) return { type: 'result', ok: false, error: { ...ending.error }, ts };
-  return ending.payload === null
-    ? { type: 'result', ok: true, ts }
-    : { type: 'result', ok: true, data: ending.payload.value, ts };
+  const data = ending.payload === null
+    ? {}
+    : { data: ending.payload.value };
+  return ending.error === null
+    ? { type: 'result', ok: true, ...data, ts }
+    : { type: 'result', ok: false, ...data, error: { ...ending.error }, ts };
 }
 
 /** What a failure's line ends with: ` [<cause>]` for a coded failure, else nothing. */
@@ -173,8 +182,8 @@ function bracketOf(ending: Ending): string {
  * of it. In events mode a failed ending is one `rafa· error` line on
  * stdout, its exit code when it carries no message, so a watcher reading
  * only those lines sees how the run ended. A coded failure's line ends
- * with its cause in brackets, and in text mode its hint follows; see the
- * module note.
+ * with its cause in brackets, and in text mode its hint follows. A failed
+ * ending's payload is written in json mode alone; see the module note.
  */
 export function writeEnding(ending: Ending, event: CliEventResult, base: CliContext, settings: EndingSettings): void {
   if (base.outputMode === 'json') {
@@ -190,7 +199,7 @@ export function writeEnding(ending: Ending, event: CliEventResult, base: CliCont
     const hint = ending.error?.hint;
     if (ending.coded && hint !== undefined) settings.stderr.write(`${HINT_LINE_OPENING}${hint}\n`);
   }
-  if (ending.payload !== null) base.output.result(ending.payload.value);
+  if (ending.error === null && ending.payload !== null) base.output.result(ending.payload.value);
 }
 
 /** Writes the terminal event, falling back to `result_unwritable`, and answers the outcome. */

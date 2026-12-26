@@ -2,7 +2,8 @@
  * The ending's own cases: the endings `failure` and `success` build, the
  * error `endingError` gives from what the handler answered, the event
  * `resultEvent` tells each as, what `writeEnding` writes in each mode,
- * a coded failure's bracket and hint line among it, and `finish`'s
+ * a coded failure's bracket and hint line and a failure's payload among
+ * it, and `finish`'s
  * `result_unwritable` fallback. The dispatcher's
  * cases (`dispatch.test.ts`) read the same through whole invocations;
  * these hold the module apart from routing and running.
@@ -27,6 +28,15 @@ const CODED: Failure = { cause: 'git:no-identity', hint: HINT, module: 'loop', a
 
 /** What the handler answers for a plain error a command threw. */
 const UNCODED: Failure = { cause: 'unknown:new-context', hint: null, module: 'loop', action: 'crash', coded: false };
+
+/** A refusal that carries what the command had finished. */
+const ANSWERED: Ending = {
+  exitCode: 3,
+  payload: { value: { steps: ['branch'] } },
+  error: endingError('command_exit', 'clean-up failed', UNCODED),
+  stderrLine: 'clean-up failed',
+  coded: false,
+};
 
 /** What a fake context and settings recorded. */
 interface Written {
@@ -157,6 +167,24 @@ describe('resultEvent', () => {
     expect(resultEvent(success(null), () => NOW)).toEqual({ type: 'result', ok: true, ts });
     expect(resultEvent(success({ value: 'v' }), () => NOW)).toEqual({ type: 'result', ok: true, data: 'v', ts });
   });
+
+  it('puts the data of a failure that carries a payload beside its error, and gives one with none no data key', () => {
+    const event = resultEvent(ANSWERED, () => NOW);
+    expect(event).toEqual({
+      type: 'result',
+      ok: false,
+      data: { steps: ['branch'] },
+      error: {
+        code: 'command_exit',
+        message: 'clean-up failed',
+        cause: 'cli:command-exit',
+        module: 'loop',
+        action: 'crash',
+      },
+      ts: NOW.toISOString(),
+    });
+    expect(Object.keys(resultEvent({ ...ANSWERED, payload: null }, () => NOW))).toEqual(['type', 'ok', 'error', 'ts']);
+  });
 });
 
 describe('writeEnding', () => {
@@ -186,6 +214,18 @@ describe('writeEnding', () => {
     writeEnding(given, resultEvent(given, () => NOW), fakeContext('text', record), fakeSettings(record));
     expect(record.stderr).toEqual(['rafa: boom\n']);
     expect(record.results).toEqual(['v']);
+  });
+
+  it('writes the payload of a failed ending in json mode alone', () => {
+    const event = resultEvent(ANSWERED, () => NOW);
+    const [text, events, json] = (['text', 'events', 'json'] as const).map((mode) => {
+      const record = written();
+      writeEnding(ANSWERED, event, fakeContext(mode, record), fakeSettings(record));
+      return record;
+    });
+    expect(text).toEqual({ stderr: ['clean-up failed\n'], errors: [], events: [], results: [] });
+    expect(events).toEqual({ stderr: [], errors: ['clean-up failed'], events: [], results: [] });
+    expect(json).toEqual({ stderr: [], errors: [], events: [event], results: [] });
   });
 
   it('ends a coded failure\'s line with its cause in brackets and writes its hint below it in text mode', () => {
