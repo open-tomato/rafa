@@ -11,7 +11,9 @@
  * same text without its `allowList:` line leaves `git` refused, so the
  * lines are what enabled it. The `npm` line is taken out of its comment
  * in place of the `path` line, and loaded from a copy of that module
- * planted in a scratch project's `node_modules`.
+ * planted in a scratch project's `node_modules`. The same keys are also
+ * written as a `rafa.config.ts` and a `rafa.config.mjs`, in a project
+ * holding no `.rafa/config.yaml`, and read through `loadConfig`.
  *
  * Every other root is a path under a temporary directory of this file's own
  * that is never made, and each case that selects holds it absent after,
@@ -52,6 +54,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import { CORE_ADAPTER_REGISTRY, createAdapterRegistry, PORT_VERSIONS } from '@open-tomato/rafa/core/adapters';
 import { parseConfigText, resolveConfig } from '@open-tomato/rafa/core/config';
+import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { loadModules, moduleSettings } from '@open-tomato/rafa/modules/load';
 import {
   createLocalSync,
@@ -99,7 +102,7 @@ function missing(kind: string): string {
   return [
     `effort sync: effort.sync is "${kind}", and no module registers a sync adapter of that kind`
       + ` (registered: local, file). Core ships no ${kind} strategy; load a module that provides`
-      + ' one with these lines in .rafa/config.yaml:',
+      + ' one with these lines in .rafa/config.yaml, or the same keys in rafa.config.ts or rafa.config.mjs:',
     'modules:',
     '  - path: <module directory>',
     '  # for a module the project installed, this line in place of the path one (quote a name that opens with @):',
@@ -333,6 +336,25 @@ describe('the lines a SyncModuleMissing names', () => {
     expect(await sync.push({ to: null })).toEqual({ status: 'pushed', path: null });
     // Control: the same lines in a project that did not install the module leave the kind refused.
     await expect(selectFrom(text)).rejects.toThrow(SyncModuleMissing);
+  });
+
+  it.each(['rafa.config.ts', 'rafa.config.mjs'])('enable the module as the same keys of a %s, with no .rafa/config.yaml', async (file) => {
+    const name = '@rafa-fixture/sync-fixture';
+    const root = plantInstalled(name);
+    const home = join(tempBase, 'home');
+    const keys = Bun.YAML.parse(installedLines(`"${name}"`)) as Record<string, unknown>;
+    const selectWith = async (entry: Record<string, unknown>): Promise<Sync> => {
+      writeFileSync(join(root, file), `export default ${JSON.stringify([{ effort: { sync: 'git' }, ...entry }])};\n`);
+      const resolved = await loadConfig({ root, home });
+      const loaded = await loadModules(moduleSettings(resolved, { root, home }), { manifest: MANIFEST_SEAMS, registerEntries: () => {} });
+      return selectSync(root, resolved.config, loaded.adapters);
+    };
+
+    expect(Object.keys(keys)).toEqual(['modules', 'allowList']);
+    expect(existsSync(join(root, '.rafa'))).toBe(false);
+    expect((await selectWith(keys)).kind).toBe('git');
+    // Control: the same file without its allowList key leaves the kind refused.
+    await expect(selectWith({ modules: keys['modules'] })).rejects.toThrow(SyncModuleMissing);
   });
 
   it('do not parse with a scoped name left bare, which is why they ask for quotes', () => {

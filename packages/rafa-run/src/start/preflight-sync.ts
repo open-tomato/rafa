@@ -25,7 +25,8 @@
  *        effort.sync is "git", and no module registers a sync adapter of
  *        that kind (registered: local, file). Core ships no git strategy;
  *        load a module that provides one with these lines in
- *        .rafa/config.yaml:
+ *        .rafa/config.yaml, or the same keys in rafa.config.ts or
+ *        rafa.config.mjs:
  *        modules:
  *          - path: <module directory>
  *          # for a module the project installed, this line in place of the
