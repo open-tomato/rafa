@@ -11,6 +11,25 @@ interface SizedStream {
   readonly _refreshSize?: (this: Pick<NodeJS.WriteStream, 'columns' | 'rows' | 'emit'> & { readonly fd: number }) => void;
 }
 
+/** The size of a window that says none, which is a terminal's usual one. */
+const FALLBACK_SIZE = { columns: 80, rows: 24 } as const;
+
+/** How big a window is, in characters. */
+export interface WindowSize {
+  readonly columns: number;
+  readonly rows: number;
+}
+
+/**
+ * How big the window is, as its stream last heard.
+ *
+ * @param stdout - The terminal.
+ * @returns The size, never 0: for a side the stream does not know it is a usual terminal's.
+ */
+export function windowSize({ columns, rows }: NodeJS.WriteStream): WindowSize {
+  return { columns: columns || FALLBACK_SIZE.columns, rows: rows || FALLBACK_SIZE.rows };
+}
+
 /**
  * How wide the window is at this moment. `stdout.columns` only follows once
  * the program has handled the signal of a resize, and asking `stdout` itself

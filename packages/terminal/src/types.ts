@@ -108,7 +108,12 @@ export interface ScreenView {
 
 /** One key a person pressed while a screen was open. */
 export interface ScreenKey {
-  /** What was pressed, such as `up`, `enter` or `escape`, or `char` for a typed character. */
+  /**
+   * What was pressed: `up`, `down`, `left`, `right`, `home`, `end`, `pageup`,
+   * `pagedown`, `enter`, `escape`, `tab`, `backspace`, `delete`, `char` for a
+   * typed character, a blank included, or `other`, which only `input` tells
+   * apart.
+   */
   readonly name: string;
   /** The text the key sent, which for `char` is the character. */
   readonly input: string;
@@ -195,8 +200,9 @@ export interface RendererOptions {
   readonly stdout: NodeJS.WriteStream;
   /**
    * Where keys are read. A renderer that draws holds the keyboard while a
-   * line is live: what is typed is dropped, and Ctrl+C and Ctrl+Z still reach
-   * the program and its children as signals.
+   * line is live, when what is typed is dropped, and while a screen is open,
+   * which is told of it. Ctrl+C and Ctrl+Z still reach the program and its
+   * children as signals.
    */
   readonly stdin: NodeJS.ReadStream;
   /** Where questions are drawn, so output sent to a file holds none of them. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { ScreenModel } from '../test/screen-model.js';
 
-import { columnsNow, toOwnRow } from './window.js';
+import { columnsNow, toOwnRow, windowSize } from './window.js';
 
 describe('toOwnRow', () => {
   /** The rows a child that wrote `text` leaves, with a line drawn below it, in a window of 10 columns and 4 rows. */
@@ -31,6 +31,18 @@ describe('toOwnRow', () => {
 
   it('is a newline in a window of no known width', () => {
     expect([toOwnRow(0), toOwnRow(Number.NaN)]).toEqual(['\u001b[0m\n', '\u001b[0m\n']);
+  });
+});
+
+describe('windowSize', () => {
+  function sizeOf(columns: number | undefined, rows: number | undefined): unknown {
+    return windowSize({ columns, rows } as NodeJS.WriteStream);
+  }
+
+  it('is what the stream says, and a usual terminal\'s where it says nothing or 0', () => {
+    expect(sizeOf(120, 50)).toEqual({ columns: 120, rows: 50 });
+    expect(sizeOf(undefined, undefined)).toEqual({ columns: 80, rows: 24 });
+    expect(sizeOf(0, 50)).toEqual({ columns: 80, rows: 50 });
   });
 });
 

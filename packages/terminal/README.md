@@ -6,11 +6,12 @@ that runs on bun can use it.
 
 **In progress.** `createRenderer` prints plainly for `kind: 'plain'`, and for
 `kind: 'auto'` when output is no terminal, when `CI` is set and when `TERM` is
-`dumb`. On a real terminal it draws lines and live lines with Ink, which is
-loaded at the first live line. It holds the keyboard while a line is live, so
-an Enter leaves nothing on the screen, and Ctrl+C and Ctrl+Z still reach the
-program and its children. On a terminal `ask` and `screen` are still being
-written, and throw an error that says so. Nothing is published to npm yet.
+`dumb`. On a real terminal it draws lines, live lines and screens with Ink,
+which is loaded at the first live line or screen. It holds the keyboard while
+a line is live or a screen is open, so an Enter leaves nothing on the screen,
+and Ctrl+C and Ctrl+Z still reach the program and its children. On a terminal
+`ask` is still being written, and throws an error that says so. Nothing is
+published to npm yet.
 
 ## The interface
 

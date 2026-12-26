@@ -174,7 +174,6 @@ describe('lend of the rich renderer with nothing drawn', () => {
 describe('the members that are not drawn yet', () => {
   const calls: readonly (readonly [string, (renderer: Renderer) => unknown])[] = [
     ['ask', (renderer) => renderer.ask({ questions: [] })],
-    ['screen', (renderer) => renderer.screen({ fit: 'window' }, async () => ({ value: 1, leaves: line('left') }))],
   ];
 
   it.each(calls)('%s says so by its name', async (name, call) => {

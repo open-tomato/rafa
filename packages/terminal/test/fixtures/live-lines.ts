@@ -5,59 +5,20 @@
  *
  * `KIND` and `MOTION` set the renderer's options of those names.
  */
-import type { LinePart, LiveState, RendererOptions } from '../../src/index.js';
+import type { Scenarios } from './program.js';
+import type { LiveState } from '../../src/index.js';
 
-import { createRenderer } from '../../src/index.js';
+import { child, echoReport, hold, line, programRenderer, resized, runScenario, written } from './program.js';
 
-import { child, written } from './program.js';
+const { stdin } = process;
 
-/** Far above what a test waits for. */
-const HOLD_MS = 60_000;
-
-const { stdout, stdin, stderr, env } = process;
-
-const renderer = createRenderer({
-  kind: (env.KIND ?? 'auto') as RendererOptions['kind'],
-  motion: (env.MOTION ?? 'full') as RendererOptions['motion'],
-  stdout,
-  stdin,
-  stderr,
-  env,
-});
-
-function line(...parts: readonly (string | LinePart)[]): LiveState['line'] {
-  return {
-    parts: parts.map((part) => typeof part === 'string'
-      ? { text: part }
-      : part),
-  };
-}
+const renderer = programRenderer();
 
 /** Shows `text` under `id` and ends once it was drawn. */
 async function drawn(id: string, text: string, progress?: LiveState['progress']): Promise<void> {
   const seen = written(text);
   renderer.live(id, { line: line(text), ...(progress && { progress }) });
   await seen;
-}
-
-/** Keeps the program running, since a live line does not. */
-async function hold(): Promise<void> {
-  await Bun.sleep(HOLD_MS);
-}
-
-/** Ends when the test gives the terminal another size, which it can do while the keyboard is held. */
-async function resized(): Promise<void> {
-  const { promise, resolve } = Promise.withResolvers<void>();
-  stdout.once('resize', () => resolve());
-  await promise;
-}
-
-/** Says whether the terminal shows what is typed, as it does unless a program holds the keyboard. */
-function echoReport(): string {
-  const settings = Bun.spawnSync(['stty', '-a'], { stdin: 'inherit' }).stdout.toString();
-  return / -echo /.test(settings)
-    ? 'echo off'
-    : 'echo on';
 }
 
 /** Says how many modules under `src/ink/` this program has loaded. */
@@ -69,7 +30,7 @@ function inkReport(): string {
     : 'none'} of src, ${ink.length} of src/ink`;
 }
 
-const scenarios: Readonly<Record<string, () => Promise<void>>> = {
+const scenarios: Scenarios = {
   redraw: async () => {
     await drawn('step', 'Step 1');
     await drawn('step', 'Step 2');
@@ -294,7 +255,4 @@ const scenarios: Readonly<Record<string, () => Promise<void>>> = {
   },
 };
 
-const [name = ''] = process.argv.slice(2);
-const scenario = scenarios[name];
-if (scenario === undefined) throw new Error(`no scenario is called ${JSON.stringify(name)}`);
-await scenario();
+await runScenario(scenarios);

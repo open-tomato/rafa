@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
-import { FIXTURE, STILL, allRowsOf, rowsOf, start } from './live-program.js';
+import { FIXTURE, STILL, allRowsOf, expectCooked, rowsOf, start } from './live-program.js';
 import { runInPty } from './pty.js';
 
 setDefaultTimeout(30_000);
@@ -41,12 +41,6 @@ async function drawnAgain(run: PtyRun, key: string, text: string): Promise<strin
   await run.untilWritten(HIDE_CURSOR, shown);
   await run.untilWritten(text, run.output().indexOf(HIDE_CURSOR, shown));
   return run.output().slice(from);
-}
-
-/** Expects of a `stty -a` on the screen that the terminal shows what is typed, by the line, and turns Ctrl+C into a signal. */
-function expectCooked(run: PtyRun): void {
-  const settings = allRowsOf(run).flatMap((row) => row.split(/[ ;]+/));
-  expect(settings).toEqual(expect.arrayContaining(['echo', 'icanon', 'isig']));
 }
 
 describe('the keyboard', () => {

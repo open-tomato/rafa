@@ -3,6 +3,8 @@
  * notes what is asked of it. What a real terminal does then is in
  * `test/keyboard.integration.test.ts`.
  */
+import type { HoldOptions } from './keyboard.js';
+
 import { PassThrough } from 'node:stream';
 
 import { describe, expect, it } from 'bun:test';
@@ -39,7 +41,7 @@ function stdinOf({ isTTY = true, isRaw = false, gone = false }: Setup = {}): Std
   return { stdin, asked };
 }
 
-const inFront = (): boolean => true;
+const inFront = { foreground: () => true };
 const ignore = (): void => undefined;
 
 /** Lets the stream hand on what was written to it. */
@@ -60,14 +62,34 @@ describe('holdKeyboard', () => {
     expect(asked).toEqual(['raw true', 'unref']);
   });
 
-  const untouched: readonly (readonly [string, Setup, () => boolean])[] = [
+  it('keeps the program running when that is asked for', () => {
+    const { stdin, asked } = stdinOf();
+    holdKeyboard(stdin, ignore, { ...inFront, keepsRunning: true });
+
+    expect(asked).toEqual(['raw true']);
+  });
+
+  it('hands over a character whole that came in two pieces', async () => {
+    const { stdin } = stdinOf();
+    const typed: string[] = [];
+    holdKeyboard(stdin, (text) => typed.push(text), inFront);
+    const [first = 0, ...others] = Buffer.from('\u00e9');
+    stdin.write(Buffer.from([first]));
+    await handedOn();
+    stdin.write(Buffer.from(others));
+    await handedOn();
+
+    expect(typed.join('')).toBe('\u00e9');
+  });
+
+  const untouched: readonly (readonly [string, Setup, HoldOptions])[] = [
     ['stdin is no terminal', { isTTY: false }, inFront],
-    ['the program is in the background', {}, () => false],
+    ['the program is in the background', {}, { foreground: () => false }],
   ];
 
-  it.each(untouched)('leaves the keyboard alone when %s', (_name, setup, foreground) => {
+  it.each(untouched)('leaves the keyboard alone when %s', (_name, setup, options) => {
     const { stdin, asked } = stdinOf(setup);
-    holdKeyboard(stdin, ignore, foreground)();
+    holdKeyboard(stdin, ignore, options)();
 
     expect(asked).toEqual([]);
     expect(stdin.listenerCount('data')).toBe(0);

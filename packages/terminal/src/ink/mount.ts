@@ -1,7 +1,7 @@
 /**
  * Mounts the Ink tree of the live lines, and takes it down again. This is
- * the module the renderer loads at the first live line, and with it Ink and
- * React.
+ * the module the renderer loads at the first live line or screen, and with
+ * it Ink, React and {@link openScreen}.
  */
 import type { TerminalAccess } from './app.js';
 import type { RaiseOptions } from './interrupt.js';
@@ -12,6 +12,8 @@ import type { Instance } from 'ink';
 import { render } from 'ink';
 import { createElement } from 'react';
 
+import { windowSize } from '../window.js';
+
 import { LiveLines } from './app.js';
 import { raiseSignal, signalIn } from './interrupt.js';
 import { holdKeyboard } from './keyboard.js';
@@ -19,11 +21,10 @@ import { followReflow } from './reflow.js';
 import { liveRows } from './rows.js';
 import { LiveStore } from './store.js';
 
+export { openScreen } from './screen.js';
+
 /** How long the spinner shows each of its frames. */
 const TURN_MS = 80;
-
-/** The height of a window that does not say how tall it is. */
-const FALLBACK_ROWS = 24;
 
 const SHOW_CURSOR = '\u001b[?25h';
 
@@ -121,7 +122,7 @@ class MountedLines implements LiveApp {
     const { kept, live } = this.store.read();
     const { paint, stdout } = this.#options;
     // The cursor has the row below the last one.
-    const room = Math.max((stdout.rows || FALLBACK_ROWS) - 1, 1);
+    const room = Math.max(windowSize(stdout).rows - 1, 1);
     this.#rows = liveRows(live, { turn: this.#turn, room });
     return createElement(LiveLines, {
       kept,

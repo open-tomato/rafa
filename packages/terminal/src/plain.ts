@@ -11,9 +11,7 @@ import type { AskOutcome, Line, LiveState, Questionnaire, Renderer, RendererOpti
 
 import { colourEnabled } from './colour.js';
 import { paintLine } from './paint.js';
-
-/** The size a screen is told of when the stream has none, which is a terminal's usual one. */
-const FALLBACK_SIZE = { columns: 80, rows: 24 } as const;
+import { windowSize } from './window.js';
 
 /** Appends lines to `stdout`, one row each. */
 class PlainRenderer implements Renderer {
@@ -56,10 +54,7 @@ class PlainRenderer implements Renderer {
   async screen<T>(_view: ScreenView, body: (screen: Screen) => Promise<{ value: T; leaves: Line }>): Promise<T> {
     const { value, leaves } = await body({
       show: () => undefined,
-      size: () => ({
-        columns: this.#stdout.columns || FALLBACK_SIZE.columns,
-        rows: this.#stdout.rows || FALLBACK_SIZE.rows,
-      }),
+      size: () => windowSize(this.#stdout),
       onKey: () => () => undefined,
     });
     this.print(leaves);
