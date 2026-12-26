@@ -92,6 +92,20 @@ describe('LiveStore', () => {
     expect(wordsOf(store).live).toEqual(['a: one']);
   });
 
+  it('hands echoed text to who listens for it, and changes nothing for the others', () => {
+    const store = new LiveStore([['a', state('one')]]);
+    const before = store.read();
+    const heard: string[] = [];
+    store.subscribe(() => heard.push('changed'));
+    const stop = store.onEcho((text) => heard.push(text));
+    store.echo('\u001b[31mred\u001b[0m\n');
+    stop();
+    store.echo('later\n');
+
+    expect(heard).toEqual(['\u001b[31mred\u001b[0m\n']);
+    expect(store.read()).toBe(before);
+  });
+
   it('tells its listeners once for each change, after it, and none that has stopped', () => {
     const store = new LiveStore();
     const heard: string[][] = [];

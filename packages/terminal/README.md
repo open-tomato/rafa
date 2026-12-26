@@ -9,9 +9,8 @@ that runs on bun can use it.
 `dumb`. On a real terminal it draws lines and live lines with Ink, which is
 loaded at the first live line. It holds the keyboard while a line is live, so
 an Enter leaves nothing on the screen, and Ctrl+C and Ctrl+Z still reach the
-program and its children. On a terminal `ask`, `screen`, `echo` and `lend` are
-still being written, and throw an error that says so. Nothing is published to
-npm yet.
+program and its children. On a terminal `ask` and `screen` are still being
+written, and throw an error that says so. Nothing is published to npm yet.
 
 ## The interface
 

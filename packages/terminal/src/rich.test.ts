@@ -8,6 +8,13 @@ import type { Line, Renderer, RendererOptions } from './types.js';
 import { describe, expect, it } from 'bun:test';
 
 import { createRichRenderer } from './rich.js';
+import { toOwnRow } from './window.js';
+
+/** How wide the terminal says it is. */
+const COLUMNS = 20;
+
+/** What is written when a lent terminal comes back. */
+const OWN_ROW = toOwnRow(COLUMNS);
 
 interface Setup {
   readonly isTTY?: boolean;
@@ -17,7 +24,7 @@ interface Setup {
 /** A renderer and what it has written so far, on a terminal without colour when nothing else is asked for. */
 function setup({ isTTY = true, env = { NO_COLOR: '1' } }: Setup = {}): { renderer: Renderer; written: () => string } {
   const chunks: string[] = [];
-  const stdout = { isTTY, write: (text: string) => chunks.push(text) > 0 } as unknown as NodeJS.WriteStream;
+  const stdout = { isTTY, columns: COLUMNS, write: (text: string) => chunks.push(text) > 0 } as unknown as NodeJS.WriteStream;
   const renderer = createRichRenderer({ kind: 'ink', stdout, stdin: process.stdin, stderr: process.stderr, env });
   return { renderer, written: () => chunks.join('') };
 }
@@ -85,12 +92,89 @@ describe('createRichRenderer', () => {
   });
 });
 
+describe('echo of the rich renderer with nothing drawn', () => {
+  it('writes whole lines at once, and holds the last one until its newline', () => {
+    const { renderer, written } = setup();
+    renderer.echo('one\ntw');
+    renderer.print(line('printed'));
+    expect(written()).toBe('one\nprinted\n');
+
+    renderer.echo('o\n');
+
+    expect(written()).toBe('one\nprinted\ntwo\n');
+  });
+
+  it('has its unfinished line written by close, once and above the lines still live', async () => {
+    const { renderer, written } = setup();
+    renderer.live('a', { line: line('building a') });
+    renderer.echo('half');
+    await renderer.close();
+    await renderer.close();
+
+    expect(written()).toBe('half\nbuilding a\n');
+  });
+});
+
+describe('lend of the rich renderer with nothing drawn', () => {
+  it('answers what its body answers, and passes on what it throws', async () => {
+    const { renderer } = setup();
+
+    expect(await renderer.lend(async () => 7)).toBe(7);
+    await expect(renderer.lend(() => Promise.reject(new Error('child failed')))).rejects.toThrow('child failed');
+    expect(await renderer.lend(async () => 8)).toBe(8);
+  });
+
+  it('writes nothing until the body has ended, also what was called before it began', async () => {
+    const { renderer, written } = setup();
+    const lent = renderer.lend(async () => {
+      renderer.echo('echoed\n');
+      return written();
+    });
+    renderer.print(line('printed'));
+
+    expect(await lent).toBe('');
+    expect(written()).toBe(`${OWN_ROW}printed\nechoed\n`);
+  });
+
+  it('waits for the last of two that overlap', async () => {
+    const { renderer, written } = setup();
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    const lent = [renderer.lend(() => first.promise), renderer.lend(() => second.promise)];
+    renderer.print(line('printed'));
+    first.resolve();
+    await lent[0];
+    expect(written()).toBe('');
+
+    second.resolve();
+    await lent[1];
+
+    expect(written()).toBe(`${OWN_ROW}printed\n`);
+  });
+
+  it('is over with a close, after which nothing is held back', async () => {
+    const { renderer, written } = setup();
+    const child = Promise.withResolvers<void>();
+    const lent = renderer.lend(() => child.promise);
+    renderer.print(line('printed'));
+    renderer.echo('half');
+    renderer.live('a', { line: line('building a') });
+    await renderer.close();
+    renderer.print(line('stopped'));
+    const all = `${OWN_ROW}printed\nhalf\nbuilding a\nstopped\n`;
+    expect(written()).toBe(all);
+
+    child.resolve();
+    await lent;
+
+    expect(written()).toBe(all);
+  });
+});
+
 describe('the members that are not drawn yet', () => {
   const calls: readonly (readonly [string, (renderer: Renderer) => unknown])[] = [
     ['ask', (renderer) => renderer.ask({ questions: [] })],
     ['screen', (renderer) => renderer.screen({ fit: 'window' }, async () => ({ value: 1, leaves: line('left') }))],
-    ['echo', (renderer) => renderer.echo('text')],
-    ['lend', (renderer) => renderer.lend(async () => 1)],
   ];
 
   it.each(calls)('%s says so by its name', async (name, call) => {

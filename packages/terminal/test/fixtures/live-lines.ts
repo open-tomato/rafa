@@ -62,6 +62,11 @@ async function resized(): Promise<void> {
   await promise;
 }
 
+/** Runs `script` in a shell that has the terminal to itself. */
+async function child(script: string): Promise<number> {
+  return Bun.spawn(['sh', '-c', script], { stdio: ['inherit', 'inherit', 'inherit'] }).exited;
+}
+
 /** Says whether the terminal shows what is typed, as it does unless a program holds the keyboard. */
 function echoReport(): string {
   const settings = Bun.spawnSync(['stty', '-a'], { stdin: 'inherit' }).stdout.toString();
@@ -170,7 +175,7 @@ const scenarios: Readonly<Record<string, () => Promise<void>>> = {
     await drawn('work', 'Working');
     await resized();
     renderer.settle('work', line('Worked'));
-    await Bun.spawn(['sh', '-c', 'echo reading; read x; echo "child got:$x"'], { stdio: ['inherit', 'inherit', 'inherit'] }).exited;
+    await child('echo reading; read x; echo "child got:$x"');
     await drawn('work', 'Working again');
     await renderer.close();
     renderer.print(line('your turn'));
@@ -199,6 +204,99 @@ const scenarios: Readonly<Record<string, () => Promise<void>>> = {
     });
     await drawn('work', 'Working');
     await hold();
+  },
+  echo: async () => {
+    await drawn('work', 'Working');
+    renderer.echo('\u001b[31mred');
+    renderer.echo(' and \u001b[1mbold\u001b[0m\n\ttab\n');
+    renderer.echo('longer '.repeat(8));
+    renderer.echo('\nhal');
+    await hold();
+  },
+  echoOpen: async () => {
+    await drawn('work', 'Working');
+    renderer.echo('\u001b[31mred\n');
+    await hold();
+  },
+  echoHalf: async () => {
+    await drawn('work', 'Working');
+    renderer.echo('Fetching');
+    renderer.print(line('printed'));
+    await resized();
+    renderer.echo(' done\ntail');
+    await renderer.close();
+    renderer.print(line('after'));
+  },
+  echoNarrow: async () => {
+    await drawn('pack', 'Packing the libraries and their types', { done: 1, total: 4 });
+    // Blocks, so the program has not heard of the resize when it echoes. A
+    // colour alone says that it does, since any text would move the cursor.
+    Bun.spawnSync(['sh', '-c', 'printf "\\033[95m\\033[0m"; until [ "$(stty size)" = "24 40" ]; do :; done'], { stdio: ['inherit', 'inherit', 'inherit'] });
+    renderer.echo('one\n');
+    renderer.echo('two\n');
+    await hold();
+  },
+  lend: async () => {
+    await drawn('work', 'Working');
+    const code = await renderer.lend(() => child('echo reading; read x; echo "child got:$x"; exit 3'));
+    renderer.print(line(`child ended with ${code}, live: ${echoReport()}`));
+    await hold();
+  },
+  lendCalls: async () => {
+    renderer.live('other', { line: line('Building') });
+    await drawn('work', 'Working');
+    await renderer.lend(async () => {
+      renderer.print(line('printed'));
+      renderer.echo('echoed\nhalf');
+      renderer.settle('other', line('Built'));
+      renderer.live('work', { line: line('Still working') });
+      renderer.echo(' a line\n');
+      renderer.print(line('printed last'));
+      await child('echo child');
+    });
+    await hold();
+  },
+  lendHalf: async () => {
+    await drawn('work', 'Working');
+    await renderer.lend(() => child('printf "\\033[41mno newline"'));
+    await hold();
+  },
+  lendThrows: async () => {
+    await drawn('work', 'Working');
+    try {
+      await renderer.lend(async () => {
+        await child('echo child');
+        throw new Error('boom');
+      });
+    } catch (error) {
+      renderer.print(line(`caught ${String(error)}`));
+    }
+    await hold();
+  },
+  lendEarly: async () => {
+    renderer.live('work', { line: line('Working') });
+    await renderer.lend(async () => {
+      await import('../../src/ink/mount.js');
+      await child('echo child');
+    });
+    await hold();
+  },
+  lendOnly: async () => {
+    renderer.print(line('one'));
+    const code = await renderer.lend(() => child('printf half; exit 7'));
+    renderer.print(line(`child ended with ${code}, ${inkReport()}`));
+  },
+  lendInterrupted: async () => {
+    process.on('SIGINT', async () => {
+      await renderer.close();
+      renderer.print(line('stopped'));
+      process.exit(130);
+    });
+    await drawn('work', 'Working');
+    await renderer.lend(async () => {
+      renderer.print(line('printed'));
+      await child('trap "" INT; echo reading; read x');
+    });
   },
   throws: async () => {
     await drawn('work', 'Working');

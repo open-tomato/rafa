@@ -14,6 +14,11 @@
     },
     {
       "kind": "test",
+      "path": "packages/terminal/src/echo.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/ink/foreground.test.ts",
       "upwardEdgesIn": 0
     },
@@ -60,6 +65,11 @@
     {
       "kind": "test",
       "path": "packages/terminal/src/rich.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/window.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -6230,12 +6240,13 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 641,
+        "test": 643,
         "testSupport": 22
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
         "packages/terminal/src/create.test.ts",
+        "packages/terminal/src/echo.test.ts",
         "packages/terminal/src/ink/foreground.test.ts",
         "packages/terminal/src/ink/interrupt.test.ts",
         "packages/terminal/src/ink/keyboard.test.ts",
@@ -6246,6 +6257,7 @@
         "packages/terminal/src/paint.test.ts",
         "packages/terminal/src/plain.test.ts",
         "packages/terminal/src/rich.test.ts",
+        "packages/terminal/src/window.test.ts",
         "src/adapter-registry.test.ts",
         "src/adapter-registry.ts",
         "src/adapters/output/json.test.ts",
@@ -7108,8 +7120,8 @@
   ],
   "totals": {
     "clearedByIssue118": 0,
-    "files": 2210,
-    "leftToPlace": 776,
+    "files": 2212,
+    "leftToPlace": 778,
     "nonTestEdges": 4868,
     "unassignedFiles": 28,
     "unrankedEdges": 75,

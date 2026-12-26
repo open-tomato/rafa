@@ -3,6 +3,7 @@
  * the module the renderer loads at the first live line, and with it Ink and
  * React.
  */
+import type { TerminalAccess } from './app.js';
 import type { RaiseOptions } from './interrupt.js';
 import type { Reflow } from './reflow.js';
 import type { Line, LiveState, RendererOptions } from '../types.js';
@@ -44,7 +45,7 @@ export interface MountOptions extends
 
 /** The mounted tree. */
 export interface LiveApp {
-  /** What it draws. A line that stays is written by the time the call that adds it returns. */
+  /** What it draws. A line that stays, or is echoed, is written by the time the call that adds it returns. */
   readonly store: LiveStore;
   /** Erases the live lines and gives the terminal and its keyboard back, all by the time it returns. The lines that stay, stay. */
   unmount(): void;
@@ -68,7 +69,9 @@ class MountedLines implements LiveApp {
   #turn: number | null;
   /** The live rows of the tree as it was made last, which Ink may draw a moment later. */
   #rows: readonly Line[] = [];
-  #suspend = (): void => undefined;
+  /** The live rows Ink has drawn last. */
+  #drawn: readonly Line[] = [];
+  #access: TerminalAccess = { suspend: () => undefined, write: () => undefined };
 
   constructor(options: MountOptions) {
     const { stdout, stdin, stderr, motion = 'full', live } = options;
@@ -89,11 +92,15 @@ class MountedLines implements LiveApp {
       stderr,
       exitOnCtrlC: false,
       interactive: true,
-      onRender: () => this.#reflow.drew(this.#rows),
+      onRender: () => {
+        this.#drawn = this.#rows;
+        this.#reflow.drew(this.#drawn);
+      },
     });
     process.once('exit', this.#restore);
     this.#stops = [
       this.store.subscribe(this.#draw),
+      this.store.onEcho(this.#echo),
       ...(this.#turn === null
         ? []
         : [startSpinner(this.#turnSpinner)]),
@@ -105,7 +112,7 @@ class MountedLines implements LiveApp {
     this.#options.stdout.off('resize', this.#draw);
     process.off('exit', this.#restore);
     // Suspended first: only unmounted, Ink leaves its last frame there.
-    this.#suspend();
+    this.#access.suspend();
     // Which also lets go of the keyboard, as wherever the tree goes.
     this.#ink.unmount();
   }
@@ -120,7 +127,7 @@ class MountedLines implements LiveApp {
       kept,
       rows: this.#rows,
       paint,
-      onSuspender: this.#onSuspender,
+      onAccess: this.#onAccess,
       onGone: this.#letGo,
     });
   }
@@ -132,8 +139,14 @@ class MountedLines implements LiveApp {
     this.#draw();
   };
 
-  readonly #onSuspender = (suspend: () => void): void => {
-    this.#suspend = suspend;
+  readonly #onAccess = (access: TerminalAccess): void => {
+    this.#access = access;
+  };
+
+  readonly #echo = (lines: string): void => {
+    this.#access.write(lines);
+    // Ink has written its last frame again below, as wide as it was made.
+    this.#reflow.drew(this.#drawn);
   };
 
   readonly #onTyped = (typed: string): void => {

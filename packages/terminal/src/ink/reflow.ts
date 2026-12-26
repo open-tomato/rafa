@@ -10,6 +10,8 @@
  */
 import type { Line } from '../types.js';
 
+import { columnsNow } from '../window.js';
+
 /** Erases the row the cursor is on and goes up one. */
 const ERASE_AND_UP = '\u001b[2K\u001b[1A';
 
@@ -19,23 +21,6 @@ export interface Reflow {
   readonly stream: NodeJS.WriteStream;
   /** Says which rows Ink has just drawn, one below the other with the cursor under them. */
   readonly drew: (rows: readonly Line[]) => void;
-}
-
-/** What a terminal's stream asks the system for its size with, in bun and in node. It is in neither one's documentation. */
-interface SizedStream {
-  readonly _refreshSize?: (this: Pick<NodeJS.WriteStream, 'columns' | 'rows' | 'emit'> & { readonly fd: number }) => void;
-}
-
-/**
- * How wide the window is at this moment. `stdout.columns` only follows once
- * the program has handled the signal of a resize, and asking `stdout` itself
- * to look would have it tell its listeners in the middle of a write.
- */
-function columnsNow(stdout: NodeJS.WriteStream): number {
-  const { columns, rows, fd } = stdout as NodeJS.WriteStream & { readonly fd: number };
-  const reading = { fd, columns, rows, emit: () => true };
-  (stdout as SizedStream)._refreshSize?.call(reading);
-  return reading.columns;
 }
 
 /** How many rows more than one each of `widths` takes in a window of `columns`, together. */

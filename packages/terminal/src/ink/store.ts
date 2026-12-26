@@ -16,6 +16,7 @@ export interface LiveView {
 export class LiveStore {
   #view: LiveView;
   readonly #listeners = new Set<() => void>();
+  readonly #echoListeners = new Set<(text: string) => void>();
 
   /** @param live - The lines that are live from the start, under their ids. */
   constructor(live: Iterable<readonly [string, LiveState]> = []) {
@@ -37,6 +38,27 @@ export class LiveStore {
     return () => {
       this.#listeners.delete(listener);
     };
+  }
+
+  /**
+   * Calls `listener` with each text that is echoed.
+   *
+   * @returns What stops it.
+   */
+  onEcho(listener: (text: string) => void): () => void {
+    this.#echoListeners.add(listener);
+    return () => {
+      this.#echoListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Hands whole lines of a child's text on, each with its newline. They are
+   * no part of the {@link LiveView}: Ink writes the codes of what it draws
+   * anew, and a child's text stays as it is.
+   */
+  echo(lines: string): void {
+    this.#echoListeners.forEach((listener) => listener(lines));
   }
 
   /** Adds a line that stays. */

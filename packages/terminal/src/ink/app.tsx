@@ -2,8 +2,16 @@
 import type { Line } from '../types.js';
 import type { ReactElement } from 'react';
 
-import { Box, Static, Text, useApp } from 'ink';
+import { Box, Static, Text, useApp, useStdout } from 'ink';
 import { useLayoutEffect } from 'react';
+
+/** What Ink can do with the terminal beside drawing the tree. */
+export interface TerminalAccess {
+  /** Erases the frame and gives the terminal back at once. */
+  readonly suspend: () => void;
+  /** Writes `text` as it is above the frame, at once. It has to end at a newline. */
+  readonly write: (text: string) => void;
+}
 
 /** What {@link LiveLines} draws. */
 export interface LiveLinesProps {
@@ -13,8 +21,8 @@ export interface LiveLinesProps {
   readonly rows: readonly Line[];
   /** Turns a line into the text the terminal shows. */
   readonly paint: (line: Line) => string;
-  /** Is handed, before the first frame, what erases the frame and gives the terminal back at once. */
-  readonly onSuspender: (suspend: () => void) => void;
+  /** Is handed the access to the terminal before the first frame. */
+  readonly onAccess: (access: TerminalAccess) => void;
   /**
    * Is called once the tree is gone, before the call that takes it down
    * returns. Ink takes it down by itself too: at a signal that nobody
@@ -35,11 +43,12 @@ function textOf(line: Line, paint: LiveLinesProps['paint']): string {
  * A box as wide as its line keeps Ink from breaking a long one that stays.
  * The terminal wraps it then, as it does any other text.
  */
-export function LiveLines({ kept, rows, paint, onSuspender, onGone }: LiveLinesProps): ReactElement {
+export function LiveLines({ kept, rows, paint, onAccess, onGone }: LiveLinesProps): ReactElement {
   const { suspendTerminal } = useApp();
+  const { write } = useStdout();
   useLayoutEffect(() => {
-    onSuspender(() => void suspendTerminal());
-  }, [onSuspender, suspendTerminal]);
+    onAccess({ suspend: () => void suspendTerminal(), write });
+  }, [onAccess, suspendTerminal, write]);
   useLayoutEffect(() => onGone, [onGone]);
 
   return (
