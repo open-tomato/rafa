@@ -13,15 +13,24 @@
  *
  * ## Sources
  *
- * A source names its module by what phase 1 can read of it:
+ * A source names its module by what can be read of it:
  *
  *   - `path`: the directory, resolved against the project root, the
  *     checkout and never its state root, when the project's config gives
  *     `modules:`, and against the home when the user scope's does.
  *     Its `package.json` is read, and the module's name is that file's
  *     `name`, its manifest the `rafa` key.
- *   - `npm`: the package name. Refused: installing a package is phase 7's.
- *   - `github`: the `owner/repo` it names. Refused, for the same reason.
+ *   - `npm`: the package name, which is the module's name. The package is
+ *     the one the project installed with its own package manager; rafa
+ *     installs none. `npm-source.ts` finds its folder and says which are
+ *     refused, and the folder's `package.json` is then read as a `path`
+ *     source's is. One holding another `name` is refused naming both.
+ *   - `github`: the `owner/repo` it names. Refused: installing a
+ *     repository is phase 7's.
+ *
+ * An `npm` source the user scope's config gives is refused. The package
+ * sits in one project's `node_modules`, so the project's own config is
+ * the one to name it.
  *
  * `allowList:` is matched against those names, so a scoped package is
  * enabled as `@scope/name`. A name two sources give is refused at the
@@ -29,9 +38,10 @@
  *
  * ## What a module goes through
  *
- * Every `path` source's `package.json` is read and its manifest checked
- * with `validateManifest` (`manifest.ts`), whether or not it is enabled,
- * so `rafa module list` can say why a disabled module would not load.
+ * The `package.json` of every `path` source and of every `npm` package
+ * found is read and its manifest checked with `validateManifest`
+ * (`manifest.ts`), whether or not the module is enabled, so
+ * `rafa module list` can say why a disabled module would not load.
  * Only an enabled module goes further, and only with no problem so far:
  *
  *   1. Each `tracker`, `store`, `planner`, `output`, `sync` and
@@ -52,6 +62,20 @@
  * whose import throws or whose default export is no function. A module is
  * loaded whole or refused whole: its adapters are registered only when
  * every one of them is, and a refused module hands no command entry on.
+ *
+ * ## The running rafa for an `npm` module
+ *
+ * An installed module's own import of `@open-tomato/rafa/store` would
+ * reach the project's copy of rafa, or nothing. So before anything of an
+ * enabled `npm` module is imported, `registerRunningEntries`
+ * (`running-entries.ts`) makes those imports answer with the running
+ * rafa. It is called once a module is about to load, which is ahead of
+ * the dispatcher importing its command entry too. A disabled `npm`
+ * module, one refused before that point, and a config with none leave
+ * the process as it was.
+ *
+ * The registration covers the whole process, not that one module. A
+ * `path` module imported after it gets the running rafa's entries too.
  *
  * `skills`, `agents`, `mcp` and `prerequisites` are validated with the
  * manifest and placed nowhere. Phase 7 installs the files, writes the MCP
@@ -120,6 +144,8 @@ import { resolveScope, ScopeError } from '../project/scope.js';
 
 import { baseAdapterRegistry } from './activate.js';
 import { RUNNING_MANIFEST_SEAMS, validateManifest } from './manifest.js';
+import { findNpmSource } from './npm-source.js';
+import { registerRunningEntries } from './running-entries.js';
 
 /**
  * One module's command entry: the name its commands mount under, and the
@@ -158,7 +184,7 @@ export interface ConfiguredModule {
   readonly name: string | null;
   /** The `version` of its `package.json`, or null. */
   readonly version: string | null;
-  /** The directory a `path` source names, absolute, or null. */
+  /** The directory a `path` source names or an `npm` source's package was found in, absolute, or null. */
   readonly directory: string | null;
   /** The types its manifest lists, or empty when the manifest was not read clean. */
   readonly types: readonly ModuleFeatureType[];
@@ -187,11 +213,20 @@ export interface LoadedModules {
   readonly disabledFeatures: readonly string[];
 }
 
+/** Which scope's config gave `modules:`. A config giving none counts as the project's. */
+export type ModuleScope = 'project' | 'user';
+
 /** What {@link loadModules} reads of a config. */
 export interface ModuleSettings {
   readonly modules: readonly ModuleSource[];
   readonly allowList: readonly string[];
-  /** The absolute directory a relative `path` source resolves against. */
+  /** The scope that gave `modules`. An `npm` source of the `user` one is refused. */
+  readonly scope: ModuleScope;
+  /**
+   * The absolute directory a relative `path` source resolves against: the
+   * home for the `user` scope, else the project root, which is also where
+   * the search for an `npm` source's package starts.
+   */
   readonly base: string;
   /** The bundled features turned off, handed on as `LoadedModules.disabledFeatures`. None when left out. */
   readonly disabledFeatures?: readonly string[];
@@ -207,6 +242,14 @@ export interface ModuleLoadSeams {
   readonly manifest?: ManifestSeams;
   /** The registry adapters are registered on. `baseAdapterRegistry()` (`activate.ts`) when left out. */
   readonly adapters?: AdapterRegistry;
+  /**
+   * Makes a module's imports of `@open-tomato/rafa` answer with the
+   * running rafa, called ahead of loading each enabled `npm` module, so a
+   * second call must do no harm. `registerRunningEntries`
+   * (`running-entries.ts`) when left out, which lasts for the whole
+   * process: a test loading an `npm` module in its own process gives one.
+   */
+  readonly registerEntries?: () => void;
 }
 
 /** Where an invocation runs: the working directory and the home, both absolute. */
@@ -218,7 +261,7 @@ export interface InvocationPlace {
 /** The port types a manifest can provide an adapter for, in the order they are registered. */
 const ADAPTER_TYPES = ['tracker', 'store', 'planner', 'output', 'sync', 'logger'] as const;
 
-/** Why a source kind phase 1 does not read is refused. */
+/** Why a `github` source is refused. */
 const PHASE_7 = 'phase 1 loads path sources alone, and installing a package or a repository is phase 7\'s';
 
 /** What one module came to before `allowList:` is consulted. */
@@ -259,24 +302,34 @@ function unread(name: string | null, directory: string | null, ...problems: stri
   return { name, version: null, directory, manifest: null, problems };
 }
 
-/** Reads a `path` source's `package.json` and validates its manifest. */
-function readPathSource(source: ModuleSource, settings: ModuleSettings, seams: ModuleLoadSeams): Read {
-  const directory = resolve(settings.base, source.location);
+/** The name a `package.json` gives its module, or null for one no module can go by. */
+function packageName(parsed: Record<string, unknown>): string | null {
+  const named = ownString(parsed, 'name');
+  return named !== undefined && /^[^\s-]\S*$/.test(named)
+    ? named
+    : null;
+}
+
+/**
+ * Reads the `package.json` of a module's directory and validates its
+ * manifest. The module goes by `given`, the name an `npm` source gives,
+ * which the file has to hold too; for null, by the name the file holds.
+ */
+function readModuleDirectory(directory: string, given: string | null, seams: ModuleLoadSeams): Read {
   const file = join(directory, 'package.json');
   let parsed: unknown;
   try {
     parsed = JSON.parse((seams.readText ?? ((path) => readFileSync(path, 'utf8')))(file));
   } catch (error) {
-    return unread(null, directory, `${file} cannot be read as JSON: ${firstLine(error)}`);
+    return unread(given, directory, `${file} cannot be read as JSON: ${firstLine(error)}`);
   }
-  if (!isMapping(parsed)) return unread(null, directory, `${file} is ${describeValue(parsed)}, expected a mapping`);
+  if (!isMapping(parsed)) return unread(given, directory, `${file} is ${describeValue(parsed)}, expected a mapping`);
 
   const problems: string[] = [];
-  const named = ownString(parsed, 'name');
-  const name = named !== undefined && /^[^\s-]\S*$/.test(named)
-    ? named
-    : null;
+  const held = packageName(parsed);
+  const name = given ?? held;
   if (name === null) problems.push(`${file}: name is ${describeValue(parsed['name'])}, expected a package name with no space and no leading dash`);
+  else if (held !== name) problems.push(`${file}: name is ${describeValue(parsed['name'])}, expected ${describeValue(name)}, the name the npm source gives`);
   if (!Object.hasOwn(parsed, 'rafa')) {
     return { name, version: ownString(parsed, 'version') ?? null, directory, manifest: null, problems: [...problems, `${file} carries no rafa manifest`] };
   }
@@ -293,9 +346,21 @@ function readPathSource(source: ModuleSource, settings: ModuleSettings, seams: M
   };
 }
 
+/** Reads an `npm` source: the package the project installed under its name, or why it is refused. */
+function readNpmSource(name: string, settings: ModuleSettings, seams: ModuleLoadSeams): Read {
+  if (settings.scope === 'user') {
+    return unread(name, null, `npm source ${describeValue(name)} is refused: the user scope's config gives it, and only a project's own config can name a module installed in that project`);
+  }
+  const found = findNpmSource(name, settings.base);
+  return 'problem' in found
+    ? unread(name, null, found.problem)
+    : readModuleDirectory(found.directory, name, seams);
+}
+
 /** Reads one source; see the module note. */
 function readSource(source: ModuleSource, settings: ModuleSettings, seams: ModuleLoadSeams): Read {
-  if (source.kind === 'path') return readPathSource(source, settings, seams);
+  if (source.kind === 'path') return readModuleDirectory(resolve(settings.base, source.location), null, seams);
+  if (source.kind === 'npm') return readNpmSource(source.location, settings, seams);
   return unread(source.location, null, `${source.kind} source ${describeValue(source.location)} is refused: ${PHASE_7}`);
 }
 
@@ -380,6 +445,7 @@ function repeatedName(name: string | null, at: string, seen: ReadonlyMap<string,
  */
 export async function loadModules(settings: ModuleSettings, seams: ModuleLoadSeams = {}): Promise<LoadedModules> {
   const importModule = seams.importModule ?? importModuleEntry;
+  const registerEntries = seams.registerEntries ?? registerRunningEntries;
   const allowed = new Set(settings.allowList);
   let adapters = seams.adapters ?? baseAdapterRegistry();
   const seen = new Map<string, string>();
@@ -400,6 +466,7 @@ export async function loadModules(settings: ModuleSettings, seams: ModuleLoadSea
     let state: ModuleState = 'disabled';
     let loading: Loading | null = null;
     if (enabled && problems.length === 0 && read.manifest !== null && read.directory !== null) {
+      if (source.kind === 'npm') registerEntries();
       loading = await loadEnabled({ ...read, manifest: read.manifest, directory: read.directory }, adapters, importModule);
       problems.push(...loading.problems);
     }
@@ -465,12 +532,26 @@ export function disabledFeatures(config: RafaConfig): readonly string[] {
     .map((setting) => FEATURES_SETTINGS[setting].key.slice(FEATURE_KEY_PREFIX.length)));
 }
 
-/** What {@link loadModules} reads of a resolved config, relative `path` sources resolving against the layer that gave them. */
+/**
+ * The scope whose file gave `modules:`, read off the setting's origin: a
+ * template's setting names the file that named the template, so a
+ * template the user scope's file names counts as the user scope's.
+ */
+function scopeOfModules(resolved: ResolvedConfig): ModuleScope {
+  const file = resolved.provenance.modules?.file;
+  return file !== undefined && (file === resolved.userPath || file === resolved.userLocalPath)
+    ? 'user'
+    : 'project';
+}
+
+/** What {@link loadModules} reads of a resolved config, relative `path` sources resolving against the scope that gave them. */
 export function moduleSettings(resolved: ResolvedConfig, place: { readonly root: string; readonly home: string }): ModuleSettings {
+  const scope = scopeOfModules(resolved);
   return {
     modules: resolved.config.modules,
     allowList: resolved.config.allowList,
-    base: resolved.sources.modules === 'user'
+    scope,
+    base: scope === 'user'
       ? place.home
       : place.root,
     disabledFeatures: disabledFeatures(resolved.config),
@@ -497,7 +578,8 @@ function noModules(): LoadedModules {
  * a linked worktree with no YAML file of its own loads the modules, and
  * turns off the features, the main checkout's file names. A relative
  * `path` of either file resolves against the checkout, so the worktree
- * loads its own branch's copy of the module.
+ * loads its own branch's copy of the module, and an `npm` package is
+ * searched for from the checkout, so the worktree loads its own install.
  *
  * Outside a project there are none and nothing is warned. A config
  * `loadConfig` refuses, and a working directory or home the walk refuses,

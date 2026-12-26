@@ -3117,9 +3117,27 @@ refused config list no module action and say nothing of why.
   relative `path` resolves against the project root, or the home when the
   user scope's config gave `modules:`. In a linked worktree that is the
   worktree, even for a source the main checkout's `.rafa/config.yaml` names.
-- **`npm` and `github` are refused** by name,
-  `npm source "<name>" is refused: phase 1 loads path sources alone, ...`.
-- **Every `path` source is validated**, enabled or not, with
+- **An `npm` source is a package the project installed itself.** rafa
+  installs and fetches none. `findNpmSource`
+  (`packages/rafa/src/modules/npm-source.ts`) looks for
+  `node_modules/<name>/package.json` under the project root, then under each
+  parent folder, and the first one found is the answer. It is refused,
+  `npm source "<name>" is refused: <reason>`, when the name is no npm package
+  name, when no folder holds the package, when its real path is outside the
+  project, and when the user scope's config gave `modules:`
+  (`ModuleSettings.scope`). A `package.json` holding another `name` is refused
+  naming both.
+- **An `npm` module gets the running rafa.** Before an enabled one is loaded,
+  `registerRunningEntries` (`packages/rafa/src/modules/running-entries.ts`)
+  makes `@open-tomato/rafa` and its runtime subpaths answer with the running
+  rafa and never the project's copy. It lasts for the whole process, so a
+  `path` module imported later gets the same entries, and a test loading an
+  `npm` module in its own process hands `ModuleLoadSeams.registerEntries`. A
+  disabled module, and one refused before its entries are imported, register
+  nothing.
+- **`github` is refused** by name,
+  `github source "<name>" is refused: phase 1 loads path sources alone, ...`.
+- **Every `path` source is validated**, and every `npm` package found, enabled or not, with
   `validateManifest` (`packages/rafa/src/modules/manifest.ts`). An enabled one with no
   problem has each `tracker`, `store`, `planner`, `output`, `sync` and
   `logger` entry imported, its default export the adapter's `create`, registered
@@ -3132,7 +3150,7 @@ refused config list no module action and say nothing of why.
 - **States**: `loaded`, `refused`, or `disabled` off `allowList:`. Each
   problem of an enabled module is one warning,
   `module "<name>": <problem>`, where a problem read off the manifest
-  opens with the absolute `<directory>/package.json` path (`readPathSource`
+  opens with the absolute `<directory>/package.json` path (`readModuleDirectory`
   in `packages/rafa/src/modules/load.ts`), written after the start event ahead of the
   command-entry warnings (`DispatchOptions.warnings`); a disabled module
   warns nothing. A second source giving a name is refused, and an
