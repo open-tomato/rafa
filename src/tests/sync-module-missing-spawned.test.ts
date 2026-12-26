@@ -54,6 +54,8 @@ const MODULE_FIX_LINES = [
   'one with these lines in .rafa/config.yaml:',
   'modules:',
   '  - path: <module directory>',
+  '  # for a module the project installed, this line in place of the path one (quote a name that opens with @):',
+  '  # - npm: <module name>',
   'allowList:',
   '  - <module name>',
 ];

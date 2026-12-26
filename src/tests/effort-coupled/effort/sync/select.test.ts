@@ -9,9 +9,11 @@
  * `loadModules` over the `sync-fixture` module under
  * `packages/rafa/src/modules/testdata/`, which then selects that module's `git`. The
  * same text without its `allowList:` line leaves `git` refused, so the
- * lines are what enabled it.
+ * lines are what enabled it. The `npm` line is taken out of its comment
+ * in place of the `path` line, and loaded from a copy of that module
+ * planted in a scratch project's `node_modules`.
  *
- * Every root is a path under a temporary directory of this file's own
+ * Every other root is a path under a temporary directory of this file's own
  * that is never made, and each case that selects holds it absent after,
  * so selecting and the `local` strategy are read as touching no disk.
  *
@@ -41,7 +43,7 @@ import type { Sync } from '@open-tomato/rafa/ports';
 
 import '../../../../config-registry.js';
 
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,6 +102,8 @@ function missing(kind: string): string {
       + ' one with these lines in .rafa/config.yaml:',
     'modules:',
     '  - path: <module directory>',
+    '  # for a module the project installed, this line in place of the path one (quote a name that opens with @):',
+    '  # - npm: <module name>',
     'allowList:',
     '  - <module name>',
   ].join('\n');
@@ -272,21 +276,40 @@ describe('selectSync', () => {
 
 describe('the lines a SyncModuleMissing names', () => {
   /** The lines the refusal names, below its first, as a project config file's text. */
-  const namedLines = (): string => {
+  const namedLines = (name = 'sync-fixture'): string => {
     const error = thrownBy(() => selectSync(ROOT, naming('git')));
     const [, ...lines] = (error as Error).message.split('\n');
     return lines.join('\n')
       .replace(MODULE_DIRECTORY_PLACEHOLDER, FIXTURE_MODULE)
-      .replace(MODULE_NAME_PLACEHOLDER, 'sync-fixture');
+      .replaceAll(MODULE_NAME_PLACEHOLDER, name);
+  };
+
+  /** The same lines with the `npm` line taken out of its comment and the `path` line gone. */
+  const installedLines = (name: string): string => namedLines(name)
+    .split('\n')
+    .filter((line) => !line.startsWith('  - path: '))
+    .join('\n')
+    .replace('  # - npm: ', '  - npm: ');
+
+  /** A scratch project holding a copy of the fixture module installed as `name`. */
+  const plantInstalled = (name: string): string => {
+    const root = mkdtempSync(join(tempBase, 'installed-'));
+    const directory = join(root, 'node_modules', name);
+    cpSync(FIXTURE_MODULE, directory, { recursive: true });
+    const file = join(directory, 'package.json');
+    const held = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeFileSync(file, JSON.stringify({ ...held, name }));
+    return root;
   };
 
   /** Loads a project config's text, answering the sync its `effort.sync` selects through the modules it loads. */
-  const selectFrom = async (text: string): Promise<Sync> => {
-    const file = parseConfigText(text, join(ROOT, '.rafa', 'config.yaml'));
+  const selectFrom = async (text: string, root = ROOT): Promise<Sync> => {
+    const file = parseConfigText(text, join(root, '.rafa', 'config.yaml'));
     const resolved = resolveConfig({ cli: {}, file, user: null });
-    const settings = moduleSettings(resolved, { root: ROOT, home: join(tempBase, 'home') });
-    const loaded = await loadModules(settings, { manifest: MANIFEST_SEAMS });
-    return selectSync(ROOT, resolved.config, loaded.adapters);
+    const settings = moduleSettings(resolved, { root, home: join(tempBase, 'home') });
+    // The real registration of an npm module lasts for the whole process, so none is made here.
+    const loaded = await loadModules(settings, { manifest: MANIFEST_SEAMS, registerEntries: () => {} });
+    return selectSync(root, resolved.config, loaded.adapters);
   };
 
   it('load a module providing the kind once filled in, and the kind is selected', async () => {
@@ -294,6 +317,26 @@ describe('the lines a SyncModuleMissing names', () => {
 
     expect(sync.kind).toBe('git');
     expect(await sync.push({ to: null })).toEqual({ status: 'pushed', path: null });
+  });
+
+  it.each([
+    ['a plain name', 'sync-fixture', 'sync-fixture'],
+    ['a scoped name in quotes', '@rafa-fixture/sync-fixture', '"@rafa-fixture/sync-fixture"'],
+  ])('load an installed module through the npm line, given %s', async (_label, name, written) => {
+    const text = `effort:\n  sync: git\n${installedLines(written)}\n`;
+    const root = plantInstalled(name);
+
+    expect(text).toContain(`\n  - npm: ${written}\n`);
+    expect(text).not.toContain('- path:');
+    const sync = await selectFrom(text, root);
+    expect(sync.kind).toBe('git');
+    expect(await sync.push({ to: null })).toEqual({ status: 'pushed', path: null });
+    // Control: the same lines in a project that did not install the module leave the kind refused.
+    await expect(selectFrom(text)).rejects.toThrow(SyncModuleMissing);
+  });
+
+  it('do not parse with a scoped name left bare, which is why they ask for quotes', () => {
+    expect(() => parseConfigText(`${installedLines('@rafa-fixture/sync-fixture')}\n`, 'config.yaml')).toThrow('not valid YAML');
   });
 
   it('leave the kind refused without the allowList line', async () => {
