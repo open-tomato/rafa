@@ -251,7 +251,7 @@ describe('create', () => {
 
   it('refuses a context naming no hub', () => {
     expect(() => create({ repoRoot: freshRoot(), store: 'sqlite' }))
-      .toThrow('effort sync (service): no hub was handed to the strategy; set hub.url in .rafa/config.yaml');
+      .toThrow('effort sync (service): no hub was handed to the strategy; set hub.url in ~/.rafa/rafa.config.ts or ~/.rafa/config.yaml');
   });
 
   it('refuses a context naming no store backend, or one no backend opens', () => {
@@ -1073,7 +1073,7 @@ describe('the project', () => {
     expect(rootCommitOf(a.root)).toBe('');
     const refusal = `effort sync (service): the repository at ${a.root} has no root commit and hub.project is not set,`
       + ' so the hub could not tell which project its rows belong to. Nothing was sent.'
-      + ' Next safe step: commit once in the repository, or set hub.project in .rafa/config.yaml';
+      + ' Next safe step: commit once in the repository, or set hub.project in the project\'s rafa.config.ts or .rafa/config.yaml';
     const pushing = await rejectionOf(serviceOf(a, over).push({ to: null }));
     const pulling = await rejectionOf(serviceOf(a, over).pull({ from: null, dryRun: false }));
     expect(pushing).toBeInstanceOf(ServiceSyncRefusal);

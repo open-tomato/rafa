@@ -271,7 +271,7 @@ import {
 import { createHubClient, HubRefused } from './client.js';
 import { withoutConflicted } from './conflicted.js';
 import { clearHeldBack, keepHeldBack, readSyncCursors, syncStatePath, writeSyncCursor } from './state.js';
-import { defaultSecretReader, readHubToken } from './token.js';
+import { defaultSecretReader, PERSON_CONFIG_FILES, readHubToken } from './token.js';
 
 /** The status a hub's migration refusal answers with. */
 const CONFLICT = 409;
@@ -572,7 +572,10 @@ function readOrigin(path: string): string {
   );
 }
 
-/** The project push and pull name: `hub.project`, or else `repoRoot`'s root commit; see the module note. */
+/**
+ * The project push and pull name: `hub.project`, or else `repoRoot`'s root commit; see the module note.
+ * The refusal names the project's own files, as one id in the person's would stand for every project.
+ */
 function resolveProject(repoRoot: string, configured: string | null | undefined): string {
   if (configured !== null && configured !== undefined) return configured;
   const { rootCommit } = readProjectIdentity(repoRoot);
@@ -580,7 +583,7 @@ function resolveProject(repoRoot: string, configured: string | null | undefined)
   throw new ServiceSyncRefusal(
     `${REFUSAL}: the repository at ${repoRoot} has no root commit and hub.project is not set,`
       + ' so the hub could not tell which project its rows belong to. Nothing was sent.'
-      + ' Next safe step: commit once in the repository, or set hub.project in .rafa/config.yaml',
+      + ' Next safe step: commit once in the repository, or set hub.project in the project\'s rafa.config.ts or .rafa/config.yaml',
   );
 }
 
@@ -787,7 +790,7 @@ export function createServiceSync(options: ServiceSyncOptions): ServiceSync {
 export default function create(context: ServiceSyncContext): Sync {
   const { repoRoot, store, hub } = context;
   if (hub === undefined) {
-    throw new ServiceSyncRefusal(`${REFUSAL}: no hub was handed to the strategy; set hub.url in .rafa/config.yaml`);
+    throw new ServiceSyncRefusal(`${REFUSAL}: no hub was handed to the strategy; set hub.url in ${PERSON_CONFIG_FILES}`);
   }
   if (store === undefined || !(STORE_BACKENDS as readonly unknown[]).includes(store)) {
     throw new TypeError(
