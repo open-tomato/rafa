@@ -6247,7 +6247,7 @@
       "edges": [],
       "fileCounts": {
         "source": 4,
-        "test": 7,
+        "test": 8,
         "testSupport": 2
       },
       "files": [
@@ -6256,6 +6256,7 @@
         "packages/rafa-sync-service/src/conflicted.test.ts",
         "packages/rafa-sync-service/src/core-subpaths.test.ts",
         "packages/rafa-sync-service/src/no-sql.test.ts",
+        "packages/rafa-sync-service/src/published-entries.test.ts",
         "packages/rafa-sync-service/src/state.test.ts",
         "packages/rafa-sync-service/src/state.ts",
         "packages/rafa-sync-service/src/sync.test.ts",
@@ -6266,7 +6267,7 @@
         "packages/rafa-sync-service/src/token.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-sync-service/": 13
+        "packages/rafa-sync-service/": 14
       },
       "folders": [
         "packages/rafa-sync-service/"
