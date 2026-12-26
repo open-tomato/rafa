@@ -300,14 +300,17 @@
     "packages/rafa-sync-service": {
       "name": "@open-tomato/rafa-sync-service",
       "version": "0.0.0",
-      "dependencies": {
-        "@open-tomato/rafa-core": "workspace:*",
-      },
       "devDependencies": {
         "@open-tomato/eslint-config": "^0.2.0",
         "eslint": "^9.39.4",
         "typescript": "^5.9.3",
       },
+      "peerDependencies": {
+        "@open-tomato/rafa": ">0.62.0 <1",
+      },
+      "optionalPeers": [
+        "@open-tomato/rafa",
+      ],
     },
     "packages/terminal": {
       "name": "@open-tomato/terminal",

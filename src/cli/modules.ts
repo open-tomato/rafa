@@ -37,7 +37,7 @@
  *
  * Which modules to load is the caller's to say. `src/rafa.ts` passes the
  * command entries of the modules `packages/rafa/src/modules/load.ts` loaded: those
- * `allowList:` names from a `path` source whose manifest checked out.
+ * `allowList:` names from a `path` or `npm` source whose manifest checked out.
  */
 import type { CommandRegistry } from '@open-tomato/rafa/cli/registry';
 import type { RafaCommand } from '@open-tomato/rafa/core/command';

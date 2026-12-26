@@ -11,6 +11,14 @@
  * disabled module is read and validated too, so its problems say why it
  * would not load once enabled.
  *
+ * A `path` source is read from the directory it names, and an `npm`
+ * source from the package the project installed under that name. Both can
+ * load. An `npm` source is refused, with the reason as its problem, when
+ * its name is no package name, when the package is not installed in the
+ * project or was found outside it, when its `package.json` holds another
+ * name, and when the user scope's config gives it. A `github` source is
+ * always refused. Nothing is installed or fetched.
+ *
  * The config is read as `loop start` reads it, and the modules are
  * loaded again from it. `mounted` is read off the registry the line was
  * routed through, so it is what this invocation's dispatcher mounted: a
@@ -125,8 +133,10 @@ export function createModuleListCommand(seams: ModuleLoadSeams = {}): RafaComman
     description: 'Lists every source under `modules:` in the config, in order: the module\'s name,'
       + ' version and types, whether `allowList:` names it, whether it loaded, was refused or is'
       + ' disabled, the adapters it registered, its command entry and whether that is mounted, and'
-      + ' every problem found. Phase 1 loads `path` sources alone and refuses `npm` and `github` ones.'
-      + ' A disabled module is validated too, so its problems say why it would not load. With'
+      + ' every problem found. A `path` source is read from its directory, and an `npm` source from the'
+      + ' package the project installed in `node_modules`; rafa installs none itself. An `npm` source'
+      + ' that is not installed there, or that the user scope\'s config gives, is refused, and so is'
+      + ' every `github` one. A disabled module is validated too, so its problems say why it would not load. With'
       + ' `--output=json` the modules are the data of the terminal result event.',
     args: [],
     flags: [],

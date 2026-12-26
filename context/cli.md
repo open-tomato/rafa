@@ -29,7 +29,9 @@ module's note is the long form.
 | `src/cli/feature-load-probe.ts` | the probe `src/cli/feature-load-cli.test.ts` spawns fresh: with no argument it registers core's sections, adapters and services, builds `createRosterRegistry()`, renders every help level and `describeRegistry`, and prints the modules `require.cache` holds under the repository root as `{ loaded, featureActions }`; `--run=<subject> <action>` runs that command's `run` over no project and no argument and prints the thrown message beside them as `refusal`; `--project=<dir> --home=<dir>` loads that project's modules and prints the adapter kinds before and after activation, building no roster |
 | `src/cli/testdata/help/` | the frozen text of `rafa --help`, `rafa loop --help`, `rafa loop start --help`, `rafa loop wait --help`, `rafa next --help`, `rafa issue ready --help`, `rafa issue edit --help`, `rafa issue unblock --help`, `rafa release tag --help` and `rafa stretch base --help` |
 | `src/cli/prompt/` | the prompt kit: `terminal.ts` the keys read, raw mode and SIGINT handling, and `text.ts`, `select.ts`, `multi-select.ts` and `page.ts` the four prompts for text input, single selection, multi-selection and paged lists in raw mode on standard error; `confirm.ts`, the confirmation prompt, is `packages/rafa/src/core/command/confirm.ts` |
-| `packages/rafa/src/modules/load.ts` | the modules `allowList:` names, loaded from their `modules:` sources: manifests checked, adapters registered, command entries handed on |
+| `packages/rafa/src/modules/load.ts` | the modules `allowList:` names, loaded from their `modules:` sources: a `path` directory, or an `npm` package found by `npm-source.ts` in the project's `node_modules` (a `github` source is refused): manifests checked, adapters registered, command entries handed on |
+| `packages/rafa/src/modules/npm-source.ts` | `findNpmSource`, the folder of a package the project installed itself, searched under the project root and then each parent folder; refused for a name npm would not install, a package found in none of them, or a real path outside the project. rafa installs nothing |
+| `packages/rafa/src/modules/running-entries.ts` | `registerRunningEntries`, which makes `@open-tomato/rafa` and its runtime subpaths answer with the running rafa for an enabled `npm` module, once per process through `Bun.plugin` |
 | `src/commands/module/` | `module list`, what each configured module came to, and `module exec`, the `exec` action mounted modules are reached through |
 | `src/commands/agent/` | `agent vendor`, a rafa-tier or `~/.claude/agents` definition copied into the project with a source header, naming its tier; `agent list`, the agents the inventory holds, with `--source` (aliased `--tier`), `--state` and `--hidden-from-loop` filters and `-i` browse; `agent show`, one definition whole through the show view; and `agent search`, the agents that answer a question through the same runner as skill search |
 | `src/commands/skill/` | `skill check`, the checker over a skills directory, with `--fix` and `--project`; `skill list`, the skills the inventory holds, with `--source` (aliased `--tier`), `--state` and `--hidden-from-loop` filters and `-i` browse; `skill show`, one skill whole through the show view; `skill search`, the skills that answer a question; `skill demote`, the demotion pass of `packages/rafa-inventory/src/demote/` over one directory; and `skill backfill`, the plan, the proposal pass and the apply of `packages/rafa-inventory/src/backfill/` over one directory |
@@ -3117,9 +3119,27 @@ refused config list no module action and say nothing of why.
   relative `path` resolves against the project root, or the home when the
   user scope's config gave `modules:`. In a linked worktree that is the
   worktree, even for a source the main checkout's `.rafa/config.yaml` names.
-- **`npm` and `github` are refused** by name,
-  `npm source "<name>" is refused: phase 1 loads path sources alone, ...`.
-- **Every `path` source is validated**, enabled or not, with
+- **An `npm` source is a package the project installed itself.** rafa
+  installs and fetches none. `findNpmSource`
+  (`packages/rafa/src/modules/npm-source.ts`) looks for
+  `node_modules/<name>/package.json` under the project root, then under each
+  parent folder, and the first one found is the answer. It is refused,
+  `npm source "<name>" is refused: <reason>`, when the name is no npm package
+  name, when no folder holds the package, when its real path is outside the
+  project, and when the user scope's config gave `modules:`
+  (`ModuleSettings.scope`). A `package.json` holding another `name` is refused
+  naming both.
+- **An `npm` module gets the running rafa.** Before an enabled one is loaded,
+  `registerRunningEntries` (`packages/rafa/src/modules/running-entries.ts`)
+  makes `@open-tomato/rafa` and its runtime subpaths answer with the running
+  rafa and never the project's copy. It lasts for the whole process, so a
+  `path` module imported later gets the same entries, and a test loading an
+  `npm` module in its own process hands `ModuleLoadSeams.registerEntries`. A
+  disabled module, and one refused before its entries are imported, register
+  nothing.
+- **`github` is refused** by name,
+  `github source "<name>" is refused: phase 1 loads path sources alone, ...`.
+- **Every `path` source is validated**, and every `npm` package found, enabled or not, with
   `validateManifest` (`packages/rafa/src/modules/manifest.ts`). An enabled one with no
   problem has each `tracker`, `store`, `planner`, `output`, `sync` and
   `logger` entry imported, its default export the adapter's `create`, registered
@@ -3132,7 +3152,7 @@ refused config list no module action and say nothing of why.
 - **States**: `loaded`, `refused`, or `disabled` off `allowList:`. Each
   problem of an enabled module is one warning,
   `module "<name>": <problem>`, where a problem read off the manifest
-  opens with the absolute `<directory>/package.json` path (`readPathSource`
+  opens with the absolute `<directory>/package.json` path (`readModuleDirectory`
   in `packages/rafa/src/modules/load.ts`), written after the start event ahead of the
   command-entry warnings (`DispatchOptions.warnings`); a disabled module
   warns nothing. A second source giving a name is refused, and an

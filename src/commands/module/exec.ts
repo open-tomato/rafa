@@ -38,8 +38,8 @@ const execCommand: RafaCommand = {
   summary: 'run an action of a mounted module',
   description: 'Runs the action a mounted module provides: `rafa module exec <module> <action>`, with'
     + ' the arguments and flags that action declares after it. A module is mounted when `allowList:`'
-    + ' in the config names it and `modules:` gives its `path` source; `rafa module list` shows each'
-    + ' one and what it came to. `--help` after the action prints that action\'s help. Typed with no'
+    + ' in the config names it and `modules:` gives its `path` or `npm` source; `rafa module list` shows'
+    + ' each one and what it came to. `--help` after the action prints that action\'s help. Typed with no'
     + ' module, it refuses with exit code 1 and names every mounted module with its actions.',
   args: [
     { name: 'module', description: 'The name of a mounted module, as `allowList:` names it.', type: 'string' },
@@ -62,7 +62,7 @@ const execCommand: RafaCommand = {
   run: async (context) => {
     const mounts = context.registry.mounts();
     const mounted = mounts.length === 0
-      ? 'none is mounted; a module is mounted when allowList: names it and modules: gives its path source'
+      ? 'none is mounted; a module is mounted when allowList: names it and modules: gives its path or npm source'
       : mounts
         .map((mount) => `${mount.name} (${context.registry.actionsOf(mountKey(mount.name)).map((held) => held.action)
           .join(', ')})`)

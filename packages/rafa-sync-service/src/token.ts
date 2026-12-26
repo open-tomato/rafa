@@ -23,6 +23,13 @@ import { readFileSync } from 'node:fs';
 /** The secret store service every rafa secret lives under. */
 export const SECRET_SERVICE = 'rafa';
 
+/**
+ * The person's own config files, where a refusal sends `hub.url` and
+ * `hub.tokenSecret`: a project's file may be committed, and would name a
+ * private host in a public repository.
+ */
+export const PERSON_CONFIG_FILES = '~/.rafa/rafa.config.ts or ~/.rafa/config.yaml';
+
 /** Reads one secret by service and name; null when none is stored. */
 export type SecretReader = (options: {
   readonly service: string;
@@ -106,7 +113,7 @@ export async function readHubToken(
 ): Promise<string> {
   if (tokenSecret === null) {
     throw new HubTokenError(
-      'hub.tokenSecret is not set: name the secret holding the hub token in .rafa/config.yaml',
+      `hub.tokenSecret is not set: name the secret holding the hub token in ${PERSON_CONFIG_FILES}`,
     );
   }
   const token = await read({ service: SECRET_SERVICE, name: tokenSecret });

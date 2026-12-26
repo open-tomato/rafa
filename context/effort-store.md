@@ -300,6 +300,9 @@ commit of the store's repository, which nobody is expected to set).
 `src/adapter-registry.ts`: `sync/local` (no action) and `sync/file` (copy
 exchange).** The `git`, `service` and `p2p` adapters come from
 modules loaded under `packages/rafa/src/modules/load.ts`; core ships no code for them.
+The `sync/service` module comes from an `npm` source in a project that installed
+`@open-tomato/rafa-sync-service`, or from a `path` source in this repository;
+rafa never installs it.
 When `rafa doctor`, the loop preflight and `describe` read the config,
 a strategy with no adapter and no module to implement it is named with
 the `modules:` and `allowList:` lines that enable the module. A project

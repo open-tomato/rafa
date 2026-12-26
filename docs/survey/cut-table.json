@@ -2404,6 +2404,16 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/core-coupled/modules/npm-source.integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/core-coupled/modules/running-entries.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/core-coupled/next/hop-record.integration.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2755,6 +2765,11 @@
     {
       "kind": "test",
       "path": "src/tests/init-scope.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/installed-sync-service.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -4109,8 +4124,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 223,
-        "test": 164,
+        "source": 225,
+        "test": 166,
         "testSupport": 9
       },
       "files": [
@@ -4420,6 +4435,10 @@
         "packages/rafa/src/modules/load.ts",
         "packages/rafa/src/modules/manifest.test.ts",
         "packages/rafa/src/modules/manifest.ts",
+        "packages/rafa/src/modules/npm-source.test.ts",
+        "packages/rafa/src/modules/npm-source.ts",
+        "packages/rafa/src/modules/running-entries.test.ts",
+        "packages/rafa/src/modules/running-entries.ts",
         "packages/rafa/src/modules/testdata/hub-down-sync/sync.ts",
         "packages/rafa/src/modules/testdata/seam-fixture/commands.ts",
         "packages/rafa/src/modules/testdata/sync-fixture/sync.ts",
@@ -4512,7 +4531,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 396
+        "packages/rafa/": 400
       },
       "folders": [
         "packages/rafa/"
@@ -6233,7 +6252,7 @@
       "edges": [],
       "fileCounts": {
         "source": 4,
-        "test": 7,
+        "test": 8,
         "testSupport": 2
       },
       "files": [
@@ -6242,6 +6261,7 @@
         "packages/rafa-sync-service/src/conflicted.test.ts",
         "packages/rafa-sync-service/src/core-subpaths.test.ts",
         "packages/rafa-sync-service/src/no-sql.test.ts",
+        "packages/rafa-sync-service/src/published-entries.test.ts",
         "packages/rafa-sync-service/src/state.test.ts",
         "packages/rafa-sync-service/src/state.ts",
         "packages/rafa-sync-service/src/sync.test.ts",
@@ -6252,7 +6272,7 @@
         "packages/rafa-sync-service/src/token.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-sync-service/": 13
+        "packages/rafa-sync-service/": 14
       },
       "folders": [
         "packages/rafa-sync-service/"
@@ -6268,8 +6288,8 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 647,
-        "testSupport": 22
+        "test": 649,
+        "testSupport": 23
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
@@ -6799,6 +6819,8 @@
         "src/tests/core-coupled/effort/store/store-sources.sweep.test.ts",
         "src/tests/core-coupled/errors/rafa-codes.test.ts",
         "src/tests/core-coupled/modules/load.test.ts",
+        "src/tests/core-coupled/modules/npm-source.integration.test.ts",
+        "src/tests/core-coupled/modules/running-entries.test.ts",
         "src/tests/core-coupled/next/hop-record.integration.test.ts",
         "src/tests/core-coupled/plan/doc-task.test.ts",
         "src/tests/core-coupled/ports/index.test.ts",
@@ -6871,6 +6893,7 @@
         "src/tests/info-lines.sweep.test.ts",
         "src/tests/init-board-project-spawned.test.ts",
         "src/tests/init-scope.test.ts",
+        "src/tests/installed-sync-service.ts",
         "src/tests/instinct-list-cli.test.ts",
         "src/tests/inventory-browse.test.ts",
         "src/tests/inventory-cli.test.ts",

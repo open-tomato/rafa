@@ -51,9 +51,11 @@ const CONFIG = ['version: 1', 'pr:', '  provider: none', 'effort:', '  sync: git
 const MODULE_FIX_LINES = [
   'effort.sync is "git", and no module registers a sync adapter of that kind',
   'Core ships no git strategy; load a module that provides',
-  'one with these lines in .rafa/config.yaml:',
+  'one with these lines in .rafa/config.yaml, or the same keys in rafa.config.ts or rafa.config.mjs:',
   'modules:',
   '  - path: <module directory>',
+  '  # for a module the project installed, this line in place of the path one (quote a name that opens with @):',
+  '  # - npm: <module name>',
   'allowList:',
   '  - <module name>',
 ];

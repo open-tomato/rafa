@@ -19,11 +19,12 @@
  * holds: the 0.50.0 settle ran from a checkout with it unset and left the
  * lock at 0.49.0. A checkout's YAML can still turn it off.
  *
- * `release.packageFragments: 'refuse'` has `rafa release fragment
- * --package` and the merge guard refuse a package fragment (#1619):
- * `addons/atlas/ui` has no package release yet, so a fragment naming it
- * would have nothing to fold into. It flips to `allow` with Atlas's
- * first package release.
+ * `release.packageFragments: 'allow'` has `rafa release fragment
+ * --package` and the merge guard take a fragment naming a public member
+ * (#1619): `@open-tomato/rafa-sync-service` is the first member to
+ * release on its own (#1615). The key covers every public member, so a
+ * fragment naming `@open-tomato/terminal` or `@open-tomato/atlas-ui` is
+ * taken too, and settle would release what it names.
  *
  * `pr.base`, `release.settle`, `release.enabled`, `board.project.number`
  * and `roadmap.issue` sit here for the same reason. This file makes
@@ -81,7 +82,7 @@ export default [
     loop: { worktreeSetup: 'bun install --frozen-lockfile' },
     release: {
       moveLock: true,
-      packageFragments: 'refuse',
+      packageFragments: 'allow',
       enabled: true,
       settle: 'pr',
     },

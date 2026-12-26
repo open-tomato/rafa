@@ -52,7 +52,9 @@ describe('readHubToken', () => {
   it('refuses an unset hub.tokenSecret without reading the store', async () => {
     const calls: string[] = [];
     const reading = readHubToken(null, fakeReader({}, calls));
-    await expect(reading).rejects.toThrow('hub.tokenSecret is not set');
+    await expect(reading).rejects.toThrow(
+      'hub.tokenSecret is not set: name the secret holding the hub token in ~/.rafa/rafa.config.ts or ~/.rafa/config.yaml',
+    );
     expect(calls).toEqual([]);
   });
 });

@@ -39,8 +39,16 @@
  *     Core has no module install, so its message names the kind and the
  *     `modules:` and `allowList:` lines of `.rafa/config.yaml` that load
  *     a module providing it, written as lines that parse as they stand.
- *     `select.test.ts` fills the two placeholders in, loads the result
- *     through `loadModules`, and selects the fixture module's `git`.
+ *     The `path` line gives the module by its directory. Under it, as a
+ *     YAML comment, stands the `npm` line for a module the project
+ *     installed, which takes the `path` line's place. The comment asks for
+ *     quotes round a name opening with `@`, since YAML refuses it bare.
+ *     The sentence above the lines also names `rafa.config.ts` and
+ *     `rafa.config.mjs`, which take the same keys, for a project that
+ *     commits one of them and has no `.rafa/config.yaml`.
+ *     `select.test.ts` fills the placeholders in for both forms, loads the
+ *     result through `loadModules`, and selects the fixture module's `git`,
+ *     and does the same with the keys written in either module file.
  *   - Any other kind throws a `TypeError`. A name outside
  *     `SYNC_STRATEGIES` is refused by the config already, so reaching
  *     this means a caller built its config by hand, and it is never
@@ -117,9 +125,11 @@ function moduleMissingMessage(kind: SyncStrategy, registered: readonly string[])
   return [
     `${REFUSAL}: effort.sync is "${kind}", and no module registers a sync adapter of that kind`
       + ` (registered: ${listed(registered)}). Core ships no ${kind} strategy; load a module that provides`
-      + ' one with these lines in .rafa/config.yaml:',
+      + ' one with these lines in .rafa/config.yaml, or the same keys in rafa.config.ts or rafa.config.mjs:',
     'modules:',
     `  - path: ${MODULE_DIRECTORY_PLACEHOLDER}`,
+    '  # for a module the project installed, this line in place of the path one (quote a name that opens with @):',
+    `  # - npm: ${MODULE_NAME_PLACEHOLDER}`,
     'allowList:',
     `  - ${MODULE_NAME_PLACEHOLDER}`,
   ].join('\n');
