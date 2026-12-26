@@ -6170,7 +6170,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 628,
+        "test": 629,
         "testSupport": 22
       },
       "files": [
@@ -6751,6 +6751,7 @@
         "src/tests/hint-tool-names.test.ts",
         "src/tests/hub-requirements-page.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
+        "src/tests/info-lines.sweep.test.ts",
         "src/tests/init-board-project-spawned.test.ts",
         "src/tests/init-scope.test.ts",
         "src/tests/instinct-list-cli.test.ts",
