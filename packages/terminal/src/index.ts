@@ -27,6 +27,6 @@ export type {
 } from './types.js';
 
 export { colourEnabled } from './colour.js';
-export { createRenderer, InkRendererMissingError } from './create.js';
+export { createRenderer } from './create.js';
 export { paintLine } from './paint.js';
 export { createPlainRenderer } from './plain.js';

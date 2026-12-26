@@ -1,0 +1,140 @@
+/**
+ * Mounts the Ink tree of the live lines, and takes it down again. This is
+ * the module the renderer loads at the first live line, and with it Ink and
+ * React.
+ */
+import type { Reflow } from './reflow.js';
+import type { Line, LiveState, RendererOptions } from '../types.js';
+import type { Instance } from 'ink';
+
+import { render } from 'ink';
+import { createElement } from 'react';
+
+import { LiveLines } from './app.js';
+import { followReflow } from './reflow.js';
+import { liveRows } from './rows.js';
+import { LiveStore } from './store.js';
+
+/** How long the spinner shows each of its frames. */
+const TURN_MS = 80;
+
+/** The height of a window that does not say how tall it is. */
+const FALLBACK_ROWS = 24;
+
+const SHOW_CURSOR = '\u001b[?25h';
+
+/** What {@link mountLive} draws, and where. */
+export interface MountOptions extends Pick<RendererOptions, 'stdout' | 'stdin' | 'stderr' | 'motion'> {
+  /** The lines that are live from the start, under their ids. */
+  readonly live: Iterable<readonly [string, LiveState]>;
+  /** Turns a line into the text the terminal shows. */
+  readonly paint: (line: Line) => string;
+}
+
+/** The mounted tree. */
+export interface LiveApp {
+  /** What it draws. A line that stays is written by the time the call that adds it returns. */
+  readonly store: LiveStore;
+  /** Erases the live lines and gives the terminal back, both by the time it returns. The lines that stay, stay. */
+  unmount(): void;
+}
+
+/** Runs `turn` every {@link TURN_MS} until the answer is called. The timer never keeps the program running. */
+function startSpinner(turn: () => void): () => void {
+  const timer = setInterval(turn, TURN_MS);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
+class MountedLines implements LiveApp {
+  readonly store: LiveStore;
+  readonly #options: MountOptions;
+  readonly #ink: Instance;
+  readonly #reflow: Reflow;
+  readonly #stops: readonly (() => void)[];
+  /** How many times the spinner has turned, or `null` for lines that keep still. */
+  #turn: number | null;
+  /** The live rows of the tree as it was made last, which Ink may draw a moment later. */
+  #rows: readonly Line[] = [];
+  #suspend = (): void => undefined;
+
+  constructor(options: MountOptions) {
+    const { stdout, stdin, stderr, motion = 'full', live } = options;
+    this.store = new LiveStore(live);
+    this.#options = options;
+    this.#turn = motion === 'full'
+      ? 0
+      : null;
+    this.#reflow = followReflow(stdout);
+    // Before Ink's own listener, which draws the rows it finds: a lower
+    // window has room for fewer.
+    stdout.on('resize', this.#draw);
+    this.#ink = render(this.#tree(), {
+      stdout: this.#reflow.stream,
+      stdin,
+      stderr,
+      exitOnCtrlC: false,
+      interactive: true,
+      onRender: () => this.#reflow.drew(this.#rows),
+    });
+    process.once('exit', this.#showCursor);
+    this.#stops = [
+      this.store.subscribe(this.#draw),
+      ...(this.#turn === null
+        ? []
+        : [startSpinner(this.#turnSpinner)]),
+    ];
+  }
+
+  unmount(): void {
+    this.#stops.forEach((stop) => stop());
+    this.#options.stdout.off('resize', this.#draw);
+    process.off('exit', this.#showCursor);
+    // Suspended first: only unmounted, Ink leaves its last frame there.
+    this.#suspend();
+    this.#ink.unmount();
+  }
+
+  #tree(): ReturnType<typeof createElement> {
+    const { kept, live } = this.store.read();
+    const { paint, stdout } = this.#options;
+    // The cursor has the row below the last one.
+    const room = Math.max((stdout.rows || FALLBACK_ROWS) - 1, 1);
+    this.#rows = liveRows(live, { turn: this.#turn, room });
+    return createElement(LiveLines, { kept, rows: this.#rows, paint, onSuspender: this.#onSuspender });
+  }
+
+  readonly #draw = (): void => this.#ink.rerender(this.#tree());
+
+  readonly #turnSpinner = (): void => {
+    this.#turn = (this.#turn ?? 0) + 1;
+    this.#draw();
+  };
+
+  readonly #onSuspender = (suspend: () => void): void => {
+    this.#suspend = suspend;
+  };
+
+  /**
+   * Ink shows the cursor at `process.exit()` and at a signal, but not when
+   * bun ends a program that threw or has nothing left to do.
+   */
+  readonly #showCursor = (): void => {
+    this.#options.stdout.write(SHOW_CURSOR);
+  };
+}
+
+/**
+ * Draws live lines on `options.stdout` until {@link LiveApp.unmount} is
+ * called. The spinner's timer never keeps the program running.
+ *
+ * What the program says through `console` meanwhile goes above the live
+ * lines too, since Ink takes it over.
+ *
+ * Ink is told that a person looks at the terminal, since it decides
+ * otherwise by itself when `CI` is set. It is kept from ending the program
+ * at Ctrl+C.
+ */
+export function mountLive(options: MountOptions): LiveApp {
+  return new MountedLines(options);
+}

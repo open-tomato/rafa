@@ -4,11 +4,12 @@ Draws lines, live lines, questions and full screens on a real terminal, and
 prints plainly anywhere else. It has nothing from rafa in it, so any project
 that runs on bun can use it.
 
-**In progress.** Today the package prints plainly: `createRenderer` answers the
-plain renderer for `kind: 'plain'`, and for `kind: 'auto'` when output is no
-terminal, when `CI` is set and when `TERM` is `dumb`. The renderer that draws is
-still being written, so on a real terminal `auto` and `ink` throw
-`InkRendererMissingError`. Nothing is published to npm yet.
+**In progress.** `createRenderer` prints plainly for `kind: 'plain'`, and for
+`kind: 'auto'` when output is no terminal, when `CI` is set and when `TERM` is
+`dumb`. On a real terminal it draws lines and live lines with Ink, which is
+loaded at the first live line. There `ask`, `screen`, `echo` and `lend` are
+still being written, and throw an error that says so. Nothing is published to
+npm yet.
 
 ## The interface
 
