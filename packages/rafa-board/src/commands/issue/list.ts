@@ -178,6 +178,9 @@
  *
  * ## What it writes
  *
+ * The rows of text mode are drawn by `../../output/issue-list-rows.ts`,
+ * which this module exports again.
+ *
  * In text mode, `Tracker: <kind>`, then one row per issue: its id, state,
  * type and title, the first three padded to a column, or `No issues.`
  * when none matched. In json mode the terminal result's `data` is an
@@ -230,9 +233,8 @@ import type { RoadmapRefs, RoadmapRow } from '../../board/roadmap-rows.js';
 import type { IssuesConfigSettings } from '@open-tomato/rafa/config-schema-issues';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { BoardRelationshipMode } from '@open-tomato/rafa/core/config/sections';
-import type { Issue, IssueQuery, IssueType, TrackerKind } from '@open-tomato/rafa/ports';
+import type { Issue, IssueQuery, IssueType } from '@open-tomato/rafa/ports';
 
-import { parseTitle } from '@open-tomato/rafa/bugs/title';
 import { expectNoArgument, readSwitch } from '@open-tomato/rafa/commands/plan/plan-files';
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
@@ -249,6 +251,7 @@ import { createGhBoardListing, keepListing } from '../../board/roadmap-board.js'
 import { hasEpicLines, readRoadmapEpicRows } from '../../board/roadmap-epic-rows.js';
 import { createPlanDirNames } from '../../board/roadmap-rows.js';
 import { createGhOpenPullRequests, createGhRoadmapSearch, ROADMAP_REFUSAL_EXIT } from '../../board/roadmap.js';
+import { renderBugList, renderIssueList, renderRoadmapList, renderUpstreamList } from '../../output/issue-list-rows.js';
 import { readDoctorRefs, roadmapRefsCells } from '../doctor-refs.js';
 import { registryRoster } from '../plan/refs-check.js';
 
@@ -268,9 +271,9 @@ import {
 import { carriesEveryLabel, readLabelFlag } from './list-label.js';
 import { listUpstreamIssues } from './list-upstream.js';
 import { EPIC_CHECK_EXIT, epicCheckFailure } from './roadmap-check.js';
-import { renderEpicTable } from './roadmap-epic-table.js';
-import { renderRoadmapTable } from './roadmap-table.js';
 import { UPSTREAM_FLAG } from './upstream.js';
+
+export { EMPTY_CELL, renderBugList, renderIssueList, renderRoadmapList, renderUpstreamList } from '../../output/issue-list-rows.js';
 
 /** The usage line a refusal names. */
 const USAGE = 'rafa issue list [--roadmap [--all] [--full] [--check] [--labels] [--texts] [--refresh]] [--state=<state>]'
@@ -409,68 +412,6 @@ export function readIssueListLine(flags: LineFlags): IssueListLine {
   return { roadmap, all, full, check, labels, texts, refresh };
 }
 
-/** The lines text mode writes for a list; see the module note. */
-export function renderIssueList(kind: TrackerKind, issues: readonly Issue[]): string[] {
-  const head = `Tracker: ${kind}`;
-  if (issues.length === 0) return [head, 'No issues.'];
-
-  const widest = (column: (issue: Issue) => string): number => Math.max(...issues.map((issue) => column(issue).length));
-  const idWidth = widest((issue) => issue.ref.externalId);
-  const stateWidth = widest((issue) => issue.state);
-  const typeWidth = widest((issue) => issue.type);
-  const rows = issues.map((issue) => [
-    issue.ref.externalId.padStart(idWidth),
-    issue.state.padEnd(stateWidth),
-    issue.type.padEnd(typeWidth),
-    issue.title,
-  ].join('  '));
-  return [head, ...rows.map((row) => `  ${row}`)];
-}
-
-/** The cell of a column a bug's title did not fill. */
-export const EMPTY_CELL = '-';
-
-/** The words heading the columns of a list of bugs. */
-const BUG_HEADER = ['#', 'state', 'module', 'action', 'summary'] as const;
-
-/** A bug's row: its id, its state, then its title read back through `template`. */
-function bugCells(issue: Issue, template: string): readonly string[] {
-  const read = parseTitle(template, issue.title);
-  return [
-    issue.ref.externalId,
-    issue.state,
-    read?.module ?? EMPTY_CELL,
-    read?.action ?? EMPTY_CELL,
-    read?.summary ?? issue.title,
-  ];
-}
-
-/**
- * The lines text mode writes for a list of bugs: the tracker, a header,
- * then a row per bug with its id, state, module, action and summary, the
- * last three read back from its title through `template`
- * (`../../bugs/title.ts`). A part a title lacks is {@link EMPTY_CELL},
- * and a title the template cannot hold is printed whole as its summary,
- * so a bug filed before the template still lists. Each column is as wide
- * as its widest cell, the id padded to the right as the plain list pads
- * it and the last column not padded.
- */
-export function renderBugList(kind: TrackerKind, issues: readonly Issue[], template: string): string[] {
-  const head = `Tracker: ${kind}`;
-  if (issues.length === 0) return [head, 'No issues.'];
-
-  const table = [BUG_HEADER, ...issues.map((issue) => bugCells(issue, template))];
-  const widths = BUG_HEADER.map((_, column) => Math.max(...table.map((cells) => (cells[column] ?? '').length)));
-  const last = BUG_HEADER.length - 1;
-  const rows = table.map((cells) => cells.map((cell, column) => {
-    if (column === 0) return cell.padStart(widths[column] ?? 0);
-    return column === last
-      ? cell
-      : cell.padEnd(widths[column] ?? 0);
-  }).join('  '));
-  return [head, ...rows.map((row) => `  ${row}`)];
-}
-
 /** True when `row` passes every narrowing `filter` holds but the limit; see the module note. */
 function matchesFilter(row: RoadmapRow, filter: RoadmapFilter): boolean {
   const { issue } = row;
@@ -490,30 +431,6 @@ export function narrowRoadmapRows(rows: readonly RoadmapRow[], filter: RoadmapFi
   return Object.freeze(filter.limit === undefined
     ? kept
     : kept.slice(0, filter.limit));
-}
-
-/**
- * The lines text mode writes for a roadmap listing, the table fitted to
- * `width`, each epic's members under it when `full` is set; see the
- * module note.
- */
-export function renderRoadmapList(
-  listed: Pick<RoadmapListResult, 'roadmap' | 'rows' | 'epics'>,
-  width?: number,
-  full = false,
-  style?: TableStyle,
-  states?: ReadonlyMap<number, BoardIssueState>,
-  memberBlockers?: MemberBlockers,
-): string[] {
-  if (listed.epics !== undefined) {
-    const rows = { ...listed.epics, roadmap: listed.roadmap, specs: listed.rows, states };
-    return renderEpicTable(memberBlockers === undefined
-      ? rows
-      : { ...rows, memberBlockers }, width, full, style);
-  }
-  const head = `Roadmap: #${String(listed.roadmap)}`;
-  if (listed.rows.length === 0) return [head, 'No issues.'];
-  return [head, ...renderRoadmapTable(listed.rows, width, style)];
 }
 
 /**
@@ -643,15 +560,6 @@ const BUG_TYPE: IssueType = 'bug';
  */
 async function bugTemplate(context: RafaContext): Promise<IssuesConfigSettings['issuesTitleBug']> {
   return (await issueSubjectConfig(issueProject(context), () => undefined)).issuesTitleBug;
-}
-
-/**
- * The lines text mode writes for an upstream listing: the list's, its
- * head naming the upstream, `Tracker: github on <upstream>`.
- */
-export function renderUpstreamList(lines: readonly string[], upstream: string): string[] {
-  const [head = '', ...rows] = lines;
-  return [`${head} on ${upstream}`, ...rows];
 }
 
 /**
