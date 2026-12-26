@@ -5,7 +5,8 @@
  */
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
-import { STILL, allRowsOf, expectStill, start } from './live-program.js';
+import { FIXTURE, STILL, allRowsOf, expectLeft, expectStill, start } from './live-program.js';
+import { runInPty } from './pty.js';
 
 setDefaultTimeout(30_000);
 
@@ -65,6 +66,20 @@ describe('lend while a line is live', () => {
 
     await expectStill(run, ['reading', 'hi', 'child got:hi', 'child ended with 3, live: echo off', 'Working']);
     expect(run.screen()).toMatchObject({ cursorShown: false });
+  });
+
+  it('gives a child on the alternate screen Ctrl+C as a key, and settles the line that came back', async () => {
+    const script = 'printf "\\033[?1049h"; stty raw -echo; echo reading; head -c 1 | od -An -tx1; stty sane; printf "\\033[?1049l"; exit 4';
+    await using run = runInPty([...FIXTURE, 'lendTo', 'sh', '-c', script], { env: STILL });
+    await run.until('reading');
+    expect(run.screen()).toMatchObject({ alternate: true });
+
+    run.write('\u0003');
+    await expectStill(run, ['child ended with 4, live: echo off', 'Working']);
+    expect(run.output()).toContain(' 03');
+    run.resize(80, 20);
+
+    await expectLeft(run, 0, ['child ended with 4, live: echo off', 'Worked', 'closed: echo on']);
   });
 
   it('turns its spinner again after it', async () => {

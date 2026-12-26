@@ -198,6 +198,18 @@ const scenarios: Scenarios = {
     await renderer.lend(() => child('printf "\\033[41mno newline"'));
     await hold();
   },
+  // The command is the rest of the arguments, so a check by hand can lend to
+  // any program. A resize settles the line, once it is back.
+  lendTo: async () => {
+    await drawn('work', 'Working');
+    const command = process.argv.slice(3);
+    const code = await renderer.lend(() => Bun.spawn(command, { stdio: ['inherit', 'inherit', 'inherit'] }).exited);
+    renderer.print(line(`child ended with ${code}, live: ${echoReport()}`));
+    await resized();
+    renderer.settle('work', line('Worked'));
+    await renderer.close();
+    renderer.print(line(`closed: ${echoReport()}`));
+  },
   lendThrows: async () => {
     await drawn('work', 'Working');
     try {

@@ -169,7 +169,7 @@ runner.
 
 ## Checks by hand
 
-Each runs in a `tmux` server of its own, from this folder.
+Each runs in a `tmux` server of its own, from this folder unless it says so.
 
 ### The live fixture in tmux, with a resize
 
@@ -252,3 +252,55 @@ jobs -lng █████░░░░░░░░░░░░░░░ 25%
   it. The line is drawn again below what the shell answers.
 
 ### lend around a real claude session
+
+Passed. Run by an agent on 2026-12-26, on the same machine and versions, with
+`claude` 2.1.358, signed in, in a pane of 100 columns and 40 rows. The `tmux`
+server was started without the `CLAUDECODE` variable (`env -u CLAUDECODE`).
+
+This one runs from the checkout root:
+
+```sh
+bun packages/terminal/test/fixtures/live-lines.ts lendTo claude
+```
+
+In this folder `claude` first asks whether it may import the root's `AGENTS.md`,
+and saves the answer. The agent left that question unanswered.
+
+The lower rows of the pane with `qwerty` typed and no Enter, its rules cut to 80
+columns here, and the last row after a second Ctrl+C:
+
+```text
+────────────────────────────────────────────────────────────────────────────────
+❯ qwerty
+────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)
+```
+
+```text
+  ctrl+c again to exit
+```
+
+The whole pane below the command, once `claude` had ended by a third Ctrl+C, and
+after a resize, which tells the fixture to settle its line and close:
+
+```text
+child ended with 0, live: echo off
+⠸ Working
+```
+
+```text
+child ended with 0, live: echo off
+Worked
+closed: echo on
+```
+
+- `claude` drew on the alternate screen with the cursor shown, and no `Working`
+  was on it.
+- `claude` owned the keyboard: the letters came into its input box, the first
+  Ctrl+C cleared them, and the fixture was not interrupted. No prompt was sent,
+  and `claude` saved no session.
+- The live line came back with its spinner turning, the cursor hidden and the
+  keyboard held: an Enter and two letters changed nothing on the screen.
+- After `close` the cursor and the echo were back, and the shell took the next
+  command.
+- A second run, left with Ctrl+D twice, ended the same, with exit code 0.
