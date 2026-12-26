@@ -1165,8 +1165,9 @@ names come from, and the facade entry is no node.
   `scripts/workspace/publish-rules.ts`. Three members hold no `private` today,
   `packages/rafa-sync-service`, `packages/terminal` and `addons/atlas/ui`, all
   at `0.0.0` and unreleased, so the build passes their three names as
-  externals. No fragment can name any of them while this repository's
-  `release.packageFragments` is `refuse`.
+  externals. This repository's `release.packageFragments` is `allow`, so a
+  fragment can name any of the three; `packages/rafa-sync-service` is the first
+  to release on its own.
 - **The root `build` script keeps every publishable member out of the CLI.**
   The script runs `bun scripts/build/bundle.ts` after `rm -rf dist`. That
   script builds `src/rafa.ts` alone to `dist/cli.js`, then the six library
