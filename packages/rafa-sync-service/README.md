@@ -5,83 +5,112 @@ The `service` sync strategy: a device's effort store synced through
 under the `rafa` module manifest, which core's `loadModules` registers as
 `sync/service` when enabled.
 
-`rafa-sync-service` is one package of two under `packages/`; the other is
-`@open-tomato/rafa-hub`, the server that the service adapter reaches.
+The server the service adapter reaches is `@open-tomato/rafa-hub`, in
+`packages/rafa-hub/`. A project loads this package as an `npm` module it
+installed itself; a contributor in this repository loads it as a `path` module.
 
 ## Enabling the service strategy
 
-The `service` strategy is not loaded by default. To enable it, add the module
-under `modules:` in `.rafa/config.yaml` and allow it under `allowList:`:
+The `service` strategy is not loaded by default. A project uses it in one of
+three ways, from lightest to heaviest:
 
-```yaml
-modules:
-  - name: "@open-tomato/rafa-sync-service"
-    from: npm
+- A project without a hub changes nothing: `effort.sync` stays unset, and the
+  module stays out of its config.
+- A project syncing through a hub installs the sync module with its own
+  package manager, then adds the config lines under Configuration below.
+- A contributor in this repository names the workspace folder as a `path`
+  source, which still works.
 
-allowList:
-  - name: sync
-    kind: service
-```
-
-Once enabled, the module is discovered on startup and registered by
-`packages/rafa/src/modules/load.ts`. Commands that touch the store will refuse to run
-without both lines when the project is set to `service` sync but the module
-is not enabled or not trusted.
+Once the config names the module and allows it, the module is discovered on
+startup and registered by `packages/rafa/src/modules/load.ts`. A command that
+touches the store refuses to run when the project's `effort.sync` is
+`service` and no loaded module serves it; the refusal names the lines to add.
 
 ## Configuration
 
-The `service` strategy is selected in `.rafa/config.yaml` with progressively
-more configuration, from lightest to heaviest:
+A project's config is `rafa.config.ts`, committed with the repository. The
+hub's address is not committed: a committed address would name a private host
+in a public repository, so it goes in the person's own `~/.rafa/rafa.config.ts`.
 
-### Lightest: sync enabled, no hub
+The project's `rafa.config.ts`:
 
-```yaml
-effort:
-  sync: service
+```ts
+import type { Config } from '@open-tomato/rafa/config';
+
+export default [
+  {
+    modules: [{ npm: '@open-tomato/rafa-sync-service' }],
+    allowList: ['@open-tomato/rafa-sync-service'],
+    effort: { sync: 'service' },
+  },
+] satisfies Config as Config;
 ```
 
-With only `service` named and no hub configured, every command prints exactly
-one line saying the hub is unreachable, uses the local store, and exits as it
-would have. Rows sync on the next contact. This configuration allows a
-project to declare intent to sync through a hub without requiring one to be
-running.
+The person's `~/.rafa/rafa.config.ts`:
 
-### With hub URL
+```ts
+import type { Config } from '@open-tomato/rafa/config';
 
-```yaml
-effort:
-  sync: service
-hub:
-  url: https://hub.example.org
+export default [
+  {
+    hub: { url: 'https://hub.example.org' },
+  },
+] satisfies Config as Config;
 ```
 
-The hub's address. The hub is reached at this URL as written, so if it is
-served under a path prefix (for example, `https://host/rafa`), the config
-names it exactly. A network error, timeout, or `5xx` response is treated as
-unreachable and handled as above. Other errors are reported as refusals.
+The hub is reached at `hub.url` as written, so a hub served under a path
+prefix (for example, `https://host/rafa`) is named exactly. A network error,
+timeout, or `5xx` response is treated as unreachable, as described under
+Offline behaviour. Other errors are reported as refusals.
 
-### With token secret
+The `hub` block may also name `tokenSecret`, the secret's name in the secret
+store, never the token itself. The client reads the GitHub token with
+`Bun.secrets.get` under the service name `rafa` and that name, so
+`tokenSecret: 'rafa-hub-token'` reads service `rafa`, name `rafa-hub-token`. A
+missing or empty secret refuses the sync. A test process (`RAFA_TEST=1`) that
+also sets `RAFA_TEST_SECRETS_FILE` reads the token from that JSON file
+instead, shaped `{ "rafa": { "rafa-hub-token": "<token>" } }`, and never from
+`Bun.secrets`.
 
-```yaml
-effort:
-  sync: service
-hub:
-  url: https://hub.example.org
-  tokenSecret: rafa-hub-token
+## Checking the config
+
+After the two blocks are in place, `rafa effort sync --status` is the check.
+It reads the hub's status and sends and merges nothing:
+
+- With the module loaded and the hub answering, it prints
+  `hub: reachable, contract <n>, project <name>; <p> rows waiting to push` and
+  exits 0. The hub line means the module loaded.
+- With the module missing, it prints the refusal that opens with
+  `effort sync: effort.sync is "service"`, then the `modules:` and
+  `allowList:` lines to add, and exits 1.
+
+A hub that does not answer prints the unreachable line in place of the hub
+line, as under Offline behaviour.
+
+## Contributors in this repository
+
+A contributor in this repository loads the workspace folder as a `path`
+source instead of an `npm` one, resolved against the project root. The
+project's `rafa.config.ts` then reads:
+
+```ts
+import type { Config } from '@open-tomato/rafa/config';
+
+export default [
+  {
+    modules: [{ path: 'packages/rafa-sync-service' }],
+    allowList: ['@open-tomato/rafa-sync-service'],
+    effort: { sync: 'service' },
+  },
+] satisfies Config as Config;
 ```
 
-The secret's name in the secret store, never the token itself. The client
-reads the GitHub token from `Bun.secrets` using the service name `rafa` and
-the secret name provided (for example, `hub.tokenSecret: rafa-hub-token` reads
-`Bun.secrets.retrieve("rafa", "rafa-hub-token")`). The secret is read once
-when the first contact is made, on demand when a command syncs. If the secret
-is not found or cannot be read, the sync is refused.
+## What rafa will not do
 
-A test process (`RAFA_TEST=1`) that also sets `RAFA_TEST_SECRETS_FILE` reads
-the token from that JSON file instead, shaped
-`{ "rafa": { "rafa-hub-token": "<token>" } }`, and never from `Bun.secrets`. A
-suite spawning the CLI uses it to hand the child a token without touching the
-system secret store.
+- Install, fetch or update a module. A missing one is refused, and the person
+  installs it with the project's own package manager.
+- Load an `npm` source from the user scope. That source is refused, so each
+  project installs its own module.
 
 ## Offline behaviour
 
