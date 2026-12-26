@@ -613,7 +613,8 @@ const OWN_SUBPATH = '@open-tomato/rafa/';
  * `plans/resolve-ci-test.md`, the pinned plan `ci-test` came to ship. It has
  * `ports/message.d.ts`, the message and line types the ports entry
  * re-exports, and `core/output/line.d.ts` and `say.d.ts`, which the text
- * output draws a message with.
+ * output draws a message with. It has `core/command/define.d.ts`, whose
+ * `Answer` a `CommandExit` carries.
  */
 const DIST_FILES_BEFORE_MOVE = 'fixtures/dist-files-c920603.txt';
 
@@ -1340,7 +1341,7 @@ describe('the build script, run in a copy of the package', () => {
       .map((file) => file.replace(HASHED_CHUNK, '$1-<hash>.js'))
       .sort();
 
-    expect(before).toHaveLength(179);
+    expect(before).toHaveLength(180);
     expect(before.filter((file) => file.endsWith('-<hash>.js')).length).toBeGreaterThan(0);
     expect(now).toEqual(before);
   });

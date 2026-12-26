@@ -4109,8 +4109,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 222,
-        "test": 163,
+        "source": 223,
+        "test": 164,
         "testSupport": 9
       },
       "files": [
@@ -4178,6 +4178,8 @@
         "packages/rafa/src/core/command/command.ts",
         "packages/rafa/src/core/command/confirm.test.ts",
         "packages/rafa/src/core/command/confirm.ts",
+        "packages/rafa/src/core/command/define.test.ts",
+        "packages/rafa/src/core/command/define.ts",
         "packages/rafa/src/core/command/global-flags.test.ts",
         "packages/rafa/src/core/command/global-flags.ts",
         "packages/rafa/src/core/command/index.test.ts",
@@ -4510,7 +4512,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 394
+        "packages/rafa/": 396
       },
       "folders": [
         "packages/rafa/"

@@ -59,6 +59,12 @@
  * command sets is not read, and a command setting one and returning is
  * a success to the dispatcher.
  *
+ * A refusal can carry what the command finished before it: `answered`
+ * holds an {@link ExitAnswer}, the answer the command would have given
+ * and whether its report is drawn ahead of the refusal. `defineCommand`
+ * (`define.ts` beside this file) reads `draw`. A refusal given none has
+ * `answered` null.
+ *
  * ## The shape check
  *
  * {@link commandProblem} answers what keeps a value from being a
@@ -94,6 +100,7 @@
  * The field is declared here rather than on `FlagSpec`, so the copy of
  * `cli-core`'s contracts in `types.ts` keeps the source's shape.
  */
+import type { Answer } from './define.js';
 import type { CommandRegistry } from './registry-types.js';
 import type { CommandSpend } from './spends.js';
 import type { CliCommand, CliContext, FlagSpec } from './types.js';
@@ -214,6 +221,20 @@ export interface RafaCommand extends Omit<CliCommand, 'run'> {
   readonly run: (context: RafaContext) => Promise<void>;
 }
 
+/** What a refused command finished before it refused. */
+export interface ExitAnswer {
+  /** The answer, as the command's `run` would have returned it. */
+  readonly answer: Answer<unknown, unknown>;
+  /** Whether a person reads the answer's report ahead of the refusal; read by `defineCommand` alone. */
+  readonly draw: boolean;
+}
+
+/** What a {@link CommandExit} takes beside its code and message. */
+export interface CommandExitOptions extends ErrorOptions {
+  /** What the command finished before it refused; left out when there is nothing to tell. */
+  readonly answered?: ExitAnswer;
+}
+
 /** The highest exit code a process can report. */
 const MAX_EXIT_CODE = 255;
 
@@ -226,17 +247,21 @@ const MAX_EXIT_CODE = 255;
  *
  * `options` goes to `Error` as it is, so a `cause` given there is kept on
  * the refusal: `new CommandExit(3, 'refused', { cause: error })` reads the
- * error back as `exit.cause`.
+ * error back as `exit.cause`. An `answered` given there is kept the same
+ * way, as `exit.answered`.
  */
 export class CommandExit extends Error {
   /** The exit code the invocation ends with, from 0 to 255. */
   readonly exitCode: number;
 
+  /** What the command finished before it refused, or null when none was given. */
+  readonly answered: ExitAnswer | null;
+
   /**
    * Throws a `TypeError` when `exitCode` is not a whole number from 0 to 255,
    * whatever `options` holds.
    */
-  constructor(exitCode: number, message = '', options?: ErrorOptions) {
+  constructor(exitCode: number, message = '', options?: CommandExitOptions) {
     super(message, options);
     if (!Number.isInteger(exitCode) || exitCode < 0 || exitCode > MAX_EXIT_CODE) {
       throw new TypeError(
@@ -245,6 +270,7 @@ export class CommandExit extends Error {
     }
     this.name = 'CommandExit';
     this.exitCode = exitCode;
+    this.answered = options?.answered ?? null;
   }
 }
 

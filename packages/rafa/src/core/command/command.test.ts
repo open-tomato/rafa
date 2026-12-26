@@ -24,7 +24,7 @@
  * slashed subject. `CommandExit` accepting 256, `exec` left unchecked,
  * and a list read as a command mapping each reddened their own case.
  */
-import type { RafaCommand } from './command.js';
+import type { ExitAnswer, RafaCommand } from './command.js';
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -79,6 +79,25 @@ describe('CommandExit', () => {
     expect(exit.cause).toBe(cause);
     expect(exit.exitCode).toBe(3);
     expect(exit.message).toBe('refused');
+  });
+
+  it.each([
+    ['no options', undefined],
+    ['a cause alone', { cause: new Error('underneath') }],
+  ])('carries no answer when given %s', (_title, options) => {
+    expect(new CommandExit(3, 'refused', options).answered).toBeNull();
+  });
+
+  it.each([true, false])('keeps the answer it is given, its draw as %p', (draw) => {
+    const cause = new Error('underneath');
+    const answered: ExitAnswer = { answer: { result: { steps: ['branch'] } }, draw };
+
+    const exit = new CommandExit(3, 'clean-up failed', { cause, answered });
+
+    expect(exit.answered).toBe(answered);
+    expect(exit.cause).toBe(cause);
+    expect(exit.exitCode).toBe(3);
+    expect(exit.message).toBe('clean-up failed');
   });
 
   it('refuses a bad exit code with a TypeError when a cause is given', () => {
