@@ -6262,7 +6262,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 646,
+        "test": 647,
         "testSupport": 22
       },
       "files": [
@@ -6303,6 +6303,7 @@
         "src/cli/core/assembleContext.test.ts",
         "src/cli/core/assembleContext.ts",
         "src/cli/describe.test.ts",
+        "src/cli/dispatch-answer.test.ts",
         "src/cli/dispatch-hook.test.ts",
         "src/cli/dispatch-logger-scope.test.ts",
         "src/cli/dispatch-logger.test.ts",
@@ -7125,7 +7126,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 31
+        "src/cli/": 32
       },
       "folders": [
         "src/cli/"

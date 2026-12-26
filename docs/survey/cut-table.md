@@ -1,6 +1,6 @@
 # Cut table
 
-Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 41, since the survey JSON lists 14 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2319 files, 149 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2323, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
+Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 41, since the survey JSON lists 14 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2320 files, 150 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2324, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
 
 The counts rank options. They do not certify a cut: `tsc --build` with project references is that gate (#807).
 
@@ -21,7 +21,7 @@ An upward edge leaves a package for one further down this table. A file left to 
 | 9 | `rafa-effort` | 58 | 36 | 22 | 0 | 0 | 0 | 0 |
 | 10 | `rafa-hub` | 70 | 11 | 50 | 9 | 0 | 0 | 0 |
 | 11 | `rafa-sync-service` | 13 | 4 | 7 | 2 | 0 | 0 | 0 |
-| 12 | `@open-tomato/rafa` | 847 | 179 | 646 | 22 | 0 | 0 | 0 |
+| 12 | `@open-tomato/rafa` | 848 | 179 | 647 | 22 | 0 | 0 | 0 |
 
 ## What each package holds by rule
 
@@ -40,7 +40,7 @@ A folder is followed by the files of the graph it placed. A named file is placed
 | `rafa-effort` | `packages/rafa-effort/` (58) | - |
 | `rafa-hub` | `packages/rafa-hub/` (60), `packages/rafa-hub-port/` (1), `packages/rafa-index/` (9) | the 18 test files of `packages/rafa-hub-postgres/` that `cut-table.json` lists, not counted in the row's 70 |
 | `rafa-sync-service` | `packages/rafa-sync-service/` (13) | - |
-| `@open-tomato/rafa` | `src/cli/` (31) | `src/commands/index.ts`, `src/effort/store/index.ts`, `src/inventory/browse.ts`, `src/plan/index.ts`, `src/rafa.ts`, `src/schema/agent.ts` |
+| `@open-tomato/rafa` | `src/cli/` (32) | `src/commands/index.ts`, `src/effort/store/index.ts`, `src/inventory/browse.ts`, `src/plan/index.ts`, `src/rafa.ts`, `src/schema/agent.ts` |
 
 ## Upward edges by pair of packages
 
