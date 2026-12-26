@@ -45,6 +45,12 @@ export interface PtyRun extends AsyncDisposable {
   readonly until: (text: string, timeoutMs?: number) => Promise<void>;
   /** What the terminal shows now, also after the program has ended. */
   readonly screen: () => ScreenReading;
+  /**
+   * Everything the terminal has received so far, escape sequences included,
+   * for a test that asks what was written and not what shows. A newline the
+   * program wrote arrives as `\r\n`.
+   */
+  readonly output: () => string;
   /** The exit code, 128 plus the signal's number for a program ended by one. By then all its output is on the screen. */
   readonly exited: Promise<number>;
 }
@@ -72,15 +78,18 @@ export function runInPty(command: readonly string[], options: PtyOptions = {}): 
   const waiting = new Set<() => void>();
   const drained = Promise.withResolvers<void>();
   let failure: unknown = null;
+  let received = '';
   let ended = false;
 
   const wake = (): void => waiting.forEach((check) => check());
   // An error thrown in bun's callback would reach no test, so it is kept
   // for the next reading of the screen.
   const show = (data: Uint8Array): void => {
+    const text = decoder.decode(data, { stream: true });
+    received += text;
     if (failure !== null) return;
     try {
-      model.write(decoder.decode(data, { stream: true }));
+      model.write(text);
     } catch (error) {
       failure = error;
     }
@@ -151,6 +160,7 @@ export function runInPty(command: readonly string[], options: PtyOptions = {}): 
     },
     until,
     screen,
+    output: () => received,
     exited,
     [Symbol.asyncDispose]: async () => {
       child.kill('SIGKILL');

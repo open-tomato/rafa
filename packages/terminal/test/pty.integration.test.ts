@@ -67,6 +67,13 @@ describe('runInPty', () => {
     expect([...scrollback, ...filled(rows)]).toEqual(expected);
   });
 
+  it('keeps every byte received, the sequences the screen drops and ones it does not know included', async () => {
+    await using run = runInPty(['sh', '-c', 'printf "\\033[31mred\\033[0m\\n\\033[?2004h"; echo after']);
+    await run.exited;
+
+    expect(run.output()).toBe('\u001b[31mred\u001b[0m\r\n\u001b[?2004hafter\r\n');
+  });
+
   it('ends a program that is still running when the test leaves its block', async () => {
     const { exited } = await (async () => {
       await using run = runInPty(['sh', '-c', 'echo ready; exec sleep 30']);
