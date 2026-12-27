@@ -2589,6 +2589,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/effort-calibrate-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/effort-checkout-roots-spawned.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6370,7 +6375,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 654,
+        "test": 655,
         "testSupport": 25
       },
       "files": [
@@ -6938,6 +6943,7 @@
         "src/tests/doctor-deep-env-integration.test.ts",
         "src/tests/doctor-deep-spawned.test.ts",
         "src/tests/doctor-preflight-parity.test.ts",
+        "src/tests/effort-calibrate-spawned.test.ts",
         "src/tests/effort-checkout-roots-spawned.test.ts",
         "src/tests/effort-collect-worktrees-integration.test.ts",
         "src/tests/effort-coupled/effort/classify.test.ts",
