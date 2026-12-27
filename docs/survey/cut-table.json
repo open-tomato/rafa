@@ -628,6 +628,11 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test",
+      "path": "src/commands/effort/collect.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "source",
       "path": "src/commands/effort/collect.ts",
       "upwardEdgesIn": 0
@@ -6307,7 +6312,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 650,
+        "test": 651,
         "testSupport": 23
       },
       "files": [
@@ -6468,6 +6473,7 @@
         "src/commands/doctor-workspace.ts",
         "src/commands/doctor.test.ts",
         "src/commands/doctor.ts",
+        "src/commands/effort/collect.test.ts",
         "src/commands/effort/collect.ts",
         "src/commands/effort/copy.test.ts",
         "src/commands/effort/copy.ts",
