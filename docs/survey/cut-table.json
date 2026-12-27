@@ -4124,8 +4124,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 226,
-        "test": 167,
+        "source": 227,
+        "test": 168,
         "testSupport": 9
       },
       "files": [
@@ -4378,6 +4378,8 @@
         "packages/rafa/src/effort/store/preflight-check.test.ts",
         "packages/rafa/src/effort/store/preflight-check.ts",
         "packages/rafa/src/effort/store/preflight.ts",
+        "packages/rafa/src/effort/store/public-refs.test.ts",
+        "packages/rafa/src/effort/store/public-refs.ts",
         "packages/rafa/src/effort/store/push-scope-migration.test.ts",
         "packages/rafa/src/effort/store/reading-supersedes-migration.test.ts",
         "packages/rafa/src/effort/store/rebuild-aside.test.ts",

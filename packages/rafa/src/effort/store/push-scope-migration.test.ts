@@ -2,9 +2,9 @@
  * The `push-scope` migration over a store an older runtime left, the two
  * tables it creates, and what it leaves alone in both backends.
  *
- * The tables' own refusals come first, read through raw inserts since no
- * writer fills either yet: each CHECK and each primary key is paired with
- * the row that differs in one value and is stored. Both tables are local,
+ * The tables' own refusals come first, read through raw inserts, so no
+ * writer's own checks stand before them: each CHECK and each primary key
+ * is paired with the row that differs in one value and is stored. Both tables are local,
  * so a merge never carries them and a wire export, read from a store
  * holding a row of each, names neither.
  *

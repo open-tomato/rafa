@@ -1016,7 +1016,11 @@ are SQLite-only and stay out of the port's row map. Migration `push-scope`
 creates `public_refs`, one row per branch name and tip seen public (`ref`,
 `tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push
 leaves out, keyed by its table and local `seq`; both are `local` in
-`MERGE_RULES`, and no module writes either yet. Migration
+`MERGE_RULES`. `appendPublicRefs` and `readPublicRefs`
+(`packages/rafa/src/effort/store/public-refs.ts`) write and read `public_refs`:
+a pair already held keeps its first time and source, nothing deletes a row, and
+a blank name, `HEAD` or a malformed oid is refused. No command calls them yet,
+and no module writes `push_held` yet. Migration
 `store-replaced` creates the last one, `store_replaced` (`store_id` as its
 primary key, `replaced_at`): one row per id this store carried before its
 present one, `local` in `MERGE_RULES`, never left the machine. `settleUnderLock`
