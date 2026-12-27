@@ -398,7 +398,7 @@ later push neither sends it nor names it in a held line. `stop: 'status'` ends i
 check with the rows waiting to push (`pendingPush()`, read by shape), and
 `stop: 'dry-run'` pulls and pushes in the same order with `dryRun`, asking
 the dry-run push only of a strategy carrying `pendingPush`, and under
-`ff-only` counting the conflicted rows past the push cursor without
+`ff-only` counting the conflicted rows among those it would send without
 writing. A run stops at the first refusal,
 whose `refusal` names its cause, `skew`, `contract`, `project` (the hub's
 `project <id> is not served here`) or `token` (`HubTokenError`), and its one
@@ -459,8 +459,9 @@ page's answer says (`rows`) it came back full. A hub naming no cap, a
 strategy with no `pendingPush()` and a dry run push and pull once
 (`packages/rafa-effort/src/effort/sync/contact-pages.ts`). The `service`
 strategy answers `maxPayloadRows` on `hubStatus()`, sends at most `limit`
-rows a push past its push cursor, and answers `rows` on every `pulled`
-page (`packages/rafa-sync-service/src/sync.ts`, `A bounded push and a
+rows a push, those an earlier push held back counted
+(`packages/rafa-sync-service/src/push-page.ts`), and answers `rows` on every
+`pulled` page (`packages/rafa-sync-service/src/sync.ts`, `A bounded push and a
 pull's page`).
 `pullBeforeRead` reads the config without writing its warnings and contacts
 nothing when the config is refused, leaving the refusal to the command.
@@ -502,8 +503,8 @@ your mess", not "give me whatever and I'll figure it out".
 
 | Value | Order | What the push sends |
 | --- | --- | --- |
-| `ff-only` (default) | pull, then push | every row past the push cursor except the local rows `merge_conflicts` names, by `(table_name, local_seq)`, whichever merge recorded them |
-| `merge` | push, then pull | every row past the push cursor; nothing is held |
+| `ff-only` (default) | pull, then push | every row `effort.syncRefs` lets go except the local rows `merge_conflicts` names, by `(table_name, local_seq)`, whichever merge recorded them |
+| `merge` | push, then pull | every row `effort.syncRefs` lets go; no conflicted row is held |
 
 The push runs only after a pull that completed. A pull that finds the hub
 unreachable, speaking another contract, or refusing for skew leaves no push
@@ -661,7 +662,8 @@ held line of `effort.syncMerge: ff-only`, which both skew settings write alike.
 
 The push is refused the same way under both settings, so a development build
 ahead of the hub sends none of its new columns to the hub. A refused pull
-never moves the pull cursor, and a refused push never moves the push cursor.
+never moves the pull cursor, and a refused push never moves the push cursor
+or changes `push_held`.
 
 ### Row origins
 
@@ -1035,7 +1037,11 @@ and a row already listed keeps its first `held_since`. `selectPushRows`
 cursor and the rows `push_held` lists in one read transaction, and answers which
 are public, held or released, by `public_refs` and the branches the clone sees on
 `origin`. The `./store` entry exports it and `updatePushHeld`, which takes a
-store file's path too. No push calls them yet.
+store file's path too. The `service` strategy's push calls both: it sends the
+public and released rows and, only once the hub took them, lists the held rows
+its cursor passes, removes the released ones it sent, and then writes the cursor
+(`packages/rafa-sync-service/src/push-page.ts`, `sync.ts`). `pendingPush()` and
+the dry run count the released rows and not the held ones.
 Migration
 `store-replaced` creates the last one, `store_replaced` (`store_id` as its
 primary key, `replaced_at`): one row per id this store carried before its
@@ -1229,8 +1235,8 @@ origin pair, since 27 of the 189 `plan_ci` rows hold none. The table is unique
 over `table_name`, `canonical_key` and `superseded_key`, so a port and the hub
 that write one supersede write one row, and `settleMatches` settles nothing for
 it. `ROW_SCOPE` (`store/row-scope.ts`) gives a `reading_supersedes` row the
-scope of the reading it supersedes. No push reads that registry yet, so the row
-still travels as every merged row does.
+scope of the reading it supersedes, so under `effort.syncRefs: tracked` a push
+holds the row back for as long as it holds that reading.
 
 **When supersedes are written.** `writeSupersedes` runs only for the facts a
 write touched, never as a rescan at read:

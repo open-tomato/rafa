@@ -21,7 +21,7 @@ import { conflictedOf, countOf, memberOf, pageRowsOf } from './contact-facts.js'
  */
 export type PayloadCap = number | null | (() => Promise<number | null>);
 
-/** A push asked to send at most `limit` rows past the strategy's push cursor; see the module note. */
+/** A push asked to send at most `limit` of the rows waiting; see the module note. */
 export interface BoundedPushRequest extends SyncPushRequest {
   /** The most rows the payload carries: the hub's `maxPayloadRows`. */
   readonly limit: number;

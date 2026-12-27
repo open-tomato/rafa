@@ -5,9 +5,10 @@
  *
  * ## The two cursors
  *
- *   - **push**: the highest local `seq` of each merged table already
- *     pushed, the `cursor` core's `exportWirePayload` answered for the
- *     last push the hub took. The next push exports only the rows past it.
+ *   - **push**: the highest local `seq` of each merged table a push has
+ *     passed, the cursor of the last page the hub took (`push-page.ts`).
+ *     The next push reads the rows past it, and the rows below it that
+ *     the store's `push_held` lists as held back.
  *   - **pull**: the hub cursor the last pull answered and this store
  *     merged. The next pull asks the hub only for the rows past it.
  *

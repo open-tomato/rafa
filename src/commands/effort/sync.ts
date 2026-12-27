@@ -14,7 +14,7 @@
  *      migrations);
  *   2. the skew check, the hub's contract and migrations against this
  *      rafa's, where `--status` stops, sending and merging nothing;
- *   3. and 4. the push of the rows past the push cursor and the pull
+ *   3. and 4. the push of the rows waiting to go and the pull
  *      with its merge, in the order `effort.syncMerge` names: the pull
  *      first under `ff-only`, the default, its push leaving out the rows
  *      `merge_conflicts` names and run only once the pull completed, and
@@ -383,12 +383,12 @@ export function createSyncCommand(seams: SyncCommandSeams = {}): RafaCommand {
     summary: 'sync the effort store with the hub: read its status, check skew, then pull and push in the order effort.syncMerge names',
     description: 'Makes one contact with the hub the `service` sync strategy names, in five steps: reads the'
       + ' hub\'s status (its contract, this project and its migrations), checks it against this rafa, pulls and'
-      + ' merges the other devices\' rows and pushes the rows past the push cursor in the order `effort.syncMerge`'
+      + ' merges the other devices\' rows and pushes the rows waiting to go in the order `effort.syncMerge`'
       + ' names, then prints the hub line, `hub: reachable, contract <n>, project <name>; pulled <n> rows`, ending'
       + ' `; <m> rows held back` when the pull held rows back. Under `ff-only`, the default, the pull comes first,'
       + ' the push runs only once it completed and leaves out the rows `merge_conflicts` names, and a push that'
       + ' left rows out prints `effort sync: <n> rows held: they differ from the hub\'s copy (merge_conflicts); the'
-      + ' rest was pushed` before the hub line; under `merge` the push comes first and nothing is left out. A'
+      + ' rest was pushed` before the hub line; under `merge` the push comes first and no conflicted row is left out. A'
       + ' pull\'s own line, for rows projected to this rafa\'s schema or refilled, comes first. `--status` stops'
       + ' after the check and prints the rows waiting to push; `--dry-run` pulls and pushes without writing the'
       + ' store or the state file and prints what would be pushed, pulled and recorded as conflicts, adding'

@@ -26,10 +26,11 @@
  *
  * ## Push
  *
- * Exports the rows past the push cursor with core's `exportWirePayload`
- * and sends them to the hub under the store's origin. Once the hub has
- * taken them, the push cursor becomes the export's. Every push but a
- * dry run reaches the hub, one with no rows included, so the hub
+ * Reads the rows past the push cursor and the rows an earlier push held
+ * back with core's `selectPushRows`, and sends the public ones to the hub
+ * under the store's origin (`Held rows` below). Once the hub has taken
+ * them, the push cursor becomes the page's (`push-page.ts`). Every push but
+ * a dry run reaches the hub, one with no rows included, so the hub
  * records the device's last push and refuses a store newer than it at
  * once. It answers `pushed` with no path: the rows were delivered. A
  * hub whose store lacks a migration this one applied refuses the push
@@ -40,26 +41,38 @@
  * no `missing`, from an older hub, passes on as `HubRefused` with its
  * message as it stands. Neither moves the push cursor.
  *
+ * ## Held rows
+ *
+ * Under `effort.syncRefs: tracked` (core's key, handed on as
+ * `hub.syncRefs`; `tracked` when left out) a row goes only once the ref
+ * it was recorded on was seen on `origin`. A push lists every other row
+ * its cursor passes in the store's `push_held`, and looks at each listed
+ * row again: one that is public by now is released, sent from below the
+ * cursor without moving it, and taken off the list. A git that fails
+ * holds rows and fails no push. Under `all` every row is public, so the
+ * listed ones go with the next push. A pull reads neither.
+ *
+ * The list is changed only once the hub has taken the push, in one
+ * transaction (core's `updatePushHeld`), and the cursor is written after
+ * it: a push that stops between the two resends rows and loses none. A
+ * push refused or failed, and a dry run, change neither.
+ *
  * ## A bounded push and a pull's page
  *
  * A push asked with a `limit` ({@link ServicePushRequest}), as the
  * contact asks one under the hub's `maxPayloadRows`, sends at most
- * `limit` rows past the push cursor: the export is cut as the hub cuts
- * a pull page, its tables taken in the order the export answers them,
- * each in `seq` order, until `limit` rows are kept. The cursor of a
- * table sent whole is the export's, that of the table the cut falls in
- * the `seq` of its last row sent, and that of a table past the cut the
- * push cursor's, so the next push sends the rest. A dry run asked a
- * `limit` counts the cut. A `limit` that is not a whole number above
- * zero is refused with a `TypeError` before anything is read.
+ * `limit` rows, the released ones counted, and leaves the rest to the
+ * next push; `push-page.ts` says which rows and which cursor. A dry run
+ * asked a `limit` counts the cut. A `limit` that is not a whole number
+ * above zero is refused with a `TypeError` before anything is read.
  *
  * A push asked `leaveOutConflicted: true` (false when left out) passes
- * that cut through `withoutConflicted` (`conflicted.ts`) with core's
+ * that page through `withoutConflicted` (`conflicted.ts`) with core's
  * `readConflictedRows`, so no row `merge_conflicts` names is sent. It
- * still writes the cut's cursor, past each row it left out, which is
- * then never resent, and answers `conflicted`, the rows left out; its
- * dry run counts them too, writing nothing. Under false no answer
- * carries `conflicted`.
+ * still writes the page's cursor, past each row it left out, and takes a
+ * released one off the list, so neither is ever resent. It answers
+ * `conflicted`, the rows left out; its dry run counts them too, writing
+ * nothing. Under false no answer carries `conflicted`.
  *
  * Every `pulled` answer carries `rows`, the rows the hub's page held
  * across its tables: the hub cuts every page at its cap, so a page
@@ -71,18 +84,18 @@
  * A push asked with `dryRun: true` ({@link ServicePushRequest}) does
  * everything a push does up to the send: it refuses what a push refuses,
  * reads the hub's status and refuses another contract version, and
- * exports the rows past the push cursor. Then it sends nothing and
- * leaves the state file as it was, answering `pushed` with `dryRun:
- * true` and `rows`, the rows the export holds, which a push would send
- * ({@link ServicePushResult}). It cannot see the hub's `409`, which
- * only a sent push is answered with. A store not there yet answers
+ * works out its page. Then it sends nothing and leaves `push_held` and
+ * the state file as they were, answering `pushed` with `dryRun: true`
+ * and `rows`, the rows a push would send: released ones counted, held
+ * ones not ({@link ServicePushResult}). It cannot see the hub's `409`,
+ * which only a sent push is answered with. A store not there yet answers
  * `nothing-to-sync` with no contact, as a push does.
  *
  * {@link ServiceSync.pendingPush} counts the same rows with no contact
  * at all: no token, no status read and no project. It refuses an
  * NDJSON project and a store with no origin as a push does, since the
  * push cursor is kept under the store's origin, and answers 0 for a
- * store not there yet. Neither writes the state file.
+ * store not there yet. Neither writes anything.
  *
  * ## Pull
  *
@@ -194,12 +207,12 @@
  *
  * ## The contract version
  *
- * Each push and pull reads the hub's status before it exports or asks
+ * Each push and pull reads the hub's status before it reads rows or asks
  * for anything; the hub client reads it once and keeps it, so a
  * strategy reads it once. A hub whose `contractVersion` is not this
  * rafa's, core's `WIRE_CONTRACT_VERSION`, is refused with
- * {@link HubContractMismatch} before `exportWirePayload` runs and
- * before any push or pull request: nothing is exported, sent or
+ * {@link HubContractMismatch} before the store's rows are read and
+ * before any push or pull request: nothing is sent or
  * merged, and no cursor moves. Its next step is {@link SELF_UPDATE}
  * when the hub is ahead, and upgrading the hub at `hub.url` when this
  * rafa is. A hub one release behind names no version and reads as
@@ -246,9 +259,10 @@
  */
 import type { HubClient, HubPullOptions } from './client.js';
 import type { WithoutConflicted } from './conflicted.js';
+import type { PushPage } from './push-page.js';
 import type { SecretReader } from './token.js';
 import type { Sync, SyncPullRequest, SyncPullResult, SyncPushRequest, SyncPushResult } from '@open-tomato/rafa/ports';
-import type { MergeOptions, StoreBackend, StoreMergeResult, WireCursor, WirePayload, WireRow } from '@open-tomato/rafa/store';
+import type { MergeOptions, StoreBackend, StoreMergeResult, WireCursor, WirePayload } from '@open-tomato/rafa/store';
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
@@ -262,7 +276,9 @@ import {
   readHeldMigrations,
   readProjectIdentity,
   readStoreOrigin,
+  selectPushRows,
   STORE_BACKENDS,
+  updatePushHeld,
   WIRE_CONTRACT_VERSION,
   WIRE_FORMAT,
   WIRE_VERSION,
@@ -270,6 +286,7 @@ import {
 
 import { createHubClient, HubRefused } from './client.js';
 import { withoutConflicted } from './conflicted.js';
+import { pushPage, rowsIn } from './push-page.js';
 import { clearHeldBack, keepHeldBack, readSyncCursors, syncStatePath, writeSyncCursor } from './state.js';
 import { defaultSecretReader, PERSON_CONFIG_FILES, readHubToken } from './token.js';
 
@@ -395,7 +412,7 @@ export function upgradeHubStep(url: string): string {
   return `upgrade the hub at ${url} to a rafa-hub that speaks this rafa's contract`;
 }
 
-/** A hub whose wire contract version is not this rafa's: refused before anything is exported or sent. */
+/** A hub whose wire contract version is not this rafa's: refused before any row is read or sent. */
 export class HubContractMismatch extends Error {
   override readonly name = 'HubContractMismatch';
   /** The contract version the hub speaks. */
@@ -459,7 +476,7 @@ export interface ServiceHubStatus {
 export interface ServicePushRequest extends SyncPushRequest {
   /** Counts the rows the push would send, sending nothing and moving no cursor; see the module note. */
   readonly dryRun?: boolean;
-  /** The most rows the push sends past the push cursor, a whole number above zero; every row when left out. */
+  /** The most rows the push sends, a whole number above zero; every row it may send when left out. */
   readonly limit?: number;
   /** Leaves out every row `merge_conflicts` names, false when left out; see the module note. */
   readonly leaveOutConflicted?: boolean;
@@ -475,7 +492,7 @@ export type ServicePushResult =
   | (ServicePushed & {
     /** Always true: nothing was sent. */
     readonly dryRun: true;
-    /** The rows past the push cursor, across tables, which a push would send. */
+    /** The rows a push would send, across tables: released ones counted, held ones not. */
     readonly rows: number;
   });
 
@@ -484,7 +501,7 @@ export interface ServiceSync extends Sync {
   readonly kind: 'service';
   push: (request: ServicePushRequest) => Promise<ServicePushResult>;
   pull: (request: SyncPullRequest) => Promise<ServicePullResult>;
-  /** The rows past the push cursor, counted with no contact; see the module note. */
+  /** The rows a push would send, counted with no contact; see the module note. */
   pendingPush: () => Promise<number>;
   /** The hub's status, from the same kept answer push and pull read; see the module note. */
   hubStatus: () => Promise<ServiceHubStatus>;
@@ -500,7 +517,7 @@ export interface ServiceHub {
   readonly timeoutMs: number;
   /** The resolved `effort.syncSkew`; `refuse` when left out. See the module note. */
   readonly syncSkew?: ServiceSyncSkew;
-  /** The resolved `effort.syncRefs`; not read yet. */
+  /** The resolved `effort.syncRefs`; `tracked` when left out. See the module note. */
   readonly syncRefs?: 'tracked' | 'all';
   /** The resolved `hub.project`; null or left out reads the repository's root commit. */
   readonly project?: string | null;
@@ -589,36 +606,10 @@ function resolveProject(repoRoot: string, configured: string | null | undefined)
   );
 }
 
-/** The rows `payload` carries, across its tables. */
-function rowsIn(payload: WirePayload): number {
-  return Object.values(payload.tables).reduce((total, rows) => total + rows.length, 0);
-}
-
 /** Refuses a push `limit` that is not a whole number above zero; see the module note. */
 function checkLimit(limit: number | undefined): void {
   if (limit === undefined || (Number.isInteger(limit) && limit > 0)) return;
   throw new TypeError(`${REFUSAL}: a push limit of ${String(limit)} cannot be sent; expected a whole number above zero`);
-}
-
-/** `payload`, exported past `since`, cut to its first `limit` rows with the cursor past them; see the module note. */
-function cutPayload(payload: WirePayload, since: WireCursor, limit: number | undefined): WirePayload {
-  if (limit === undefined || rowsIn(payload) <= limit) return payload;
-  const tables: Record<string, readonly WireRow[]> = {};
-  const cursor: Record<string, number> = { ...payload.cursor };
-  let room = limit;
-  for (const [table, rows] of Object.entries(payload.tables)) {
-    const kept = rows.length <= room
-      ? rows
-      : Object.freeze(rows.slice(0, room));
-    tables[table] = kept;
-    room -= kept.length;
-    if (kept === rows) continue;
-    const last = kept.at(-1);
-    cursor[table] = last === undefined
-      ? since[table] ?? 0
-      : Number(last.seq);
-  }
-  return Object.freeze({ ...payload, tables: Object.freeze(tables), cursor: Object.freeze(cursor) });
 }
 
 /** `payload` without the rows `merge_conflicts` names in the store at `path` when `leaveOut`; see the module note. */
@@ -705,10 +696,10 @@ export function createServiceSync(options: ServiceSyncOptions): ServiceSync {
       : undefined;
   };
 
-  /** The rows of the store under `origin` past its push cursor, at most `limit` of them; reads only. */
-  const pastPushCursor = (origin: string, limit?: number): WirePayload => {
-    const since = readSyncCursors(statePath, origin, hub.url).push;
-    return cutPayload(exportWirePayload({ path: storePath, cursor: since }), since, limit);
+  /** What a push of the store under `origin` would send, at most `limit` rows, and change; reads only. */
+  const nextPage = (origin: string, limit?: number): PushPage => {
+    const cursor = readSyncCursors(statePath, origin, hub.url).push;
+    return pushPage(selectPushRows({ path: storePath, cursor, refs: hub.syncRefs ?? 'tracked', cwd: options.repoRoot }), cursor, limit);
   };
 
   const push = async ({ to, dryRun = false, limit, leaveOutConflicted = false }: ServicePushRequest): Promise<ServicePushResult> => {
@@ -717,12 +708,15 @@ export function createServiceSync(options: ServiceSyncOptions): ServiceSync {
     const origin = originOf();
     if (origin === undefined) return NOTHING_TO_SYNC;
     const reached = await agreedClient();
-    const { payload, dropped } = leftOut(pastPushCursor(origin, limit), storePath, leaveOutConflicted);
+    const { payload: page, hold, release } = nextPage(origin, limit);
+    const { payload, dropped } = leftOut(page, storePath, leaveOutConflicted);
     const counted = leaveOutConflicted
       ? { conflicted: dropped }
       : {};
     if (dryRun) return Object.freeze({ status: 'pushed', path: null, dryRun: true, rows: rowsIn(payload), ...counted });
     await pushOrRefuse(reached, origin, payload);
+    // The list before the cursor: stopped between the two, the next push resends rows and loses none.
+    updatePushHeld(storePath, { hold, release, heldAt: now() });
     writeSyncCursor(statePath, origin, hub.url, 'push', payload.cursor);
     return Object.freeze({ ...PUSHED, ...counted });
   };
@@ -731,7 +725,7 @@ export function createServiceSync(options: ServiceSyncOptions): ServiceSync {
     const origin = originOf();
     return origin === undefined
       ? 0
-      : rowsIn(pastPushCursor(origin));
+      : rowsIn(nextPage(origin).payload);
   };
 
   const pull = async (request: SyncPullRequest): Promise<ServicePullResult> => {

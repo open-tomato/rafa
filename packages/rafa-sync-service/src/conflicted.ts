@@ -8,7 +8,7 @@
  * They are not the rows `held_rows` lists, which a projected pull
  * brought in cut short; nothing here reads those.
  *
- * {@link withoutConflicted} takes a payload past the push cursor and
+ * {@link withoutConflicted} takes a push's page (`push-page.ts`) and
  * answers it without each row whose `(table, seq)` the map names, with
  * the count it dropped. Everything else the payload holds stays as it
  * was: its `format`, `version` and `migrations`, its `cursor`, so a

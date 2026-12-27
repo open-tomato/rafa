@@ -32,7 +32,7 @@
  *     These are no `held_rows`: those are the rows a projected pull held
  *     back.
  *   - **`push-then-pull`** pushes first, asking nothing more, then pulls;
- *     nothing is left out of its push.
+ *     no conflicted row is left out of its push.
  *
  * ## Which strategies are contacted
  *
@@ -133,8 +133,8 @@
  *     `pendingPush()` is asked how many rows wait first, with no
  *     contact; only when some do is the cap asked. Then each push is
  *     asked as `{ to: null, limit: <cap> }` ({@link BoundedPushRequest}),
- *     which a strategy honours by sending at most `limit` rows past its
- *     push cursor and moving the cursor past them, and is followed by a
+ *     which a strategy honours by sending at most `limit` of the rows it
+ *     counts as waiting and counting them no more, and is followed by a
  *     second count, until none wait: a push of exactly the cap lands in
  *     one payload, and the cap plus one in two. A strategy with no
  *     `pendingPush()`, nothing waiting, a hub naming no cap, and a
@@ -244,8 +244,8 @@
  *        for any other, since a strategy ignoring the flag would send.
  *        Under `ff-only` it asks `leaveOutConflicted: true`, a dry run
  *        too, and the rows it left out, or a dry run would have, are the
- *        reading's `conflicted` ({@link conflictedOf}): the rows past
- *        the push cursor that `merge_conflicts` names before the run,
+ *        reading's `conflicted` ({@link conflictedOf}): the rows it
+ *        would send that `merge_conflicts` names before the run,
  *        since a dry pull records no conflict. Under `merge` the push
  *        asks nothing more and `conflicted` is 0; it is null when no
  *        push answered. `sync()` writes no held line: the count is on
