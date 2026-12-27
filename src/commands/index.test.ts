@@ -11,7 +11,7 @@
  * the nine `issue` actions, `module list`, `module exec`, `agent vendor`, `agent list`, `agent show`, `agent search`,
  * `skill check`, `skill list`, `skill show`, `skill search`, `skill demote`, `skill backfill`, `instinct check`, `instinct list`, `instinct show`, `instinct flag`, `instinct promote`, `instinct groups`, `instinct pairs`,
  * `release status`, `release settle`, `release tag`, `release publish`, `release workflows`, `release fragment`, `release list`, `board list`, `board sync`,
- * `effort dashboard`, `effort fix-schema`, `effort copy`, `effort schema`, `effort migrate`, `effort merge`, `effort import`, `effort move`, `effort sync`,
+ * `effort dashboard`, `effort fix-schema`, `effort copy`, `effort schema`, `effort migrate`, `effort merge`, `effort import`, `effort move`, `effort sync`, `effort calibrate`,
  * the four `claim` actions, the eight `update` actions, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan` and the ten `pr` actions
  * wrap none, and each is held to the
  * arguments and flags spelled for it here. Every command is held to
@@ -157,6 +157,7 @@ const OUTPUTS: Readonly<Record<string, RafaCommand['outputs']>> = {
   'effort import': ['text', 'json'],
   'effort move': ['text', 'json'],
   'effort sync': ['text', 'json'],
+  'effort calibrate': ['text', 'json'],
   'module list': ['text', 'json'],
   'module exec': ['text', 'json'],
   'agent vendor': ['text', 'json'],
@@ -312,6 +313,7 @@ const OWN_DECLARATIONS: Readonly<Record<string, [string[], string[]]>> = {
   'effort import': [['file'], ['dry-run']],
   'effort move': [[], ['to']],
   'effort sync': [[], ['status', 'dry-run']],
+  'effort calibrate': [['method'], ['epoch', 'regime', 'record']],
   'claim release': [['n'], []],
   'claim hand': [['n'], ['to', 'withdraw']],
   'claim accept': [['n'], []],
@@ -602,6 +604,7 @@ describe('the core roster', () => {
       'effort import',
       'effort move',
       'effort sync',
+      'effort calibrate',
       'module list',
       'module exec',
       'agent vendor',
@@ -739,7 +742,7 @@ describe('the module note\'s count word', () => {
 
   it('reads a planted wrong word as a count the roster does not match, the control', () => {
     expect(numberWord('forty-two')).not.toBe(ROSTER_COMMANDS.length);
-    expect(numberWord('seventy-one')).toBe(CORE_COMMANDS.length);
+    expect(numberWord('seventy-two')).toBe(CORE_COMMANDS.length);
     expect(numberWord('seventy')).not.toBe(ROSTER_COMMANDS.length);
   });
 });
@@ -756,13 +759,13 @@ describe('createRosterRegistry', () => {
       .toEqual([0, 1, 2, 3]);
   });
 
-  it('holds the 110 commands and the nineteen subjects of CORE_REGISTRY with no feature off', () => {
+  it('holds the 111 commands and the nineteen subjects of CORE_REGISTRY with no feature off', () => {
     const registry = createRosterRegistry();
 
-    expect(registry.commands({ includeHidden: true })).toHaveLength(110);
+    expect(registry.commands({ includeHidden: true })).toHaveLength(111);
     expect(rosterPlaces(registry.commands({ includeHidden: true }))).toEqual(ROSTER_COMMANDS.map((_command, index) => index));
     expect(registry.subjects()).toEqual([...ROSTER_SUBJECTS]);
-    expect(createRosterRegistry({ off: [] }).commands({ includeHidden: true })).toHaveLength(110);
+    expect(createRosterRegistry({ off: [] }).commands({ includeHidden: true })).toHaveLength(111);
   });
 
   it('drops the pr subject and its ten commands under off: [\'pr\'], keeping the rest in order', () => {
@@ -771,7 +774,7 @@ describe('createRosterRegistry', () => {
 
     expect(ROSTER_COMMANDS.filter((command) => command.subject === 'pr')).toHaveLength(PR_FEATURE.commands.length);
     expect(PR_FEATURE.commands).toHaveLength(10);
-    expect(registry.commands({ includeHidden: true })).toHaveLength(100);
+    expect(registry.commands({ includeHidden: true })).toHaveLength(101);
     expect(rosterPlaces(registry.commands({ includeHidden: true }))).toEqual(rosterPlaces(kept));
     expect(registry.subjects().map((subject) => subject.name))
       .toEqual(ROSTER_SUBJECTS.map((subject) => subject.name).filter((name) => name !== 'pr'));
@@ -880,7 +883,7 @@ describe('how the command tree routes', () => {
     const issue = await dispatchRecorded('issue');
     const unknown = await dispatchRecorded('stop');
 
-    expect(bare.stderr).toBe('rafa: "effort" needs an action; one of: collect, report, dashboard, fix-schema, copy, schema, migrate, merge, import, move, sync\n');
+    expect(bare.stderr).toBe('rafa: "effort" needs an action; one of: collect, report, dashboard, fix-schema, copy, schema, migrate, merge, import, move, sync, calibrate\n');
     expect(issue.stderr).toBe('rafa: "issue" needs an action; one of: list, show, create, comment, move, ready, unblock, check, edit\n');
     expect(unknown.stderr).toBe('rafa: unknown subject or command "stop"\n');
     expect([bare.outcome.exitCode, issue.outcome.exitCode, unknown.outcome.exitCode]).toEqual([1, 1, 1]);

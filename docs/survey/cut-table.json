@@ -629,6 +629,16 @@
     },
     {
       "kind": "test",
+      "path": "src/commands/effort/calibrate-report.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/effort/calibrate.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/commands/effort/collect.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6345,7 +6355,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 651,
+        "test": 653,
         "testSupport": 23
       },
       "files": [
@@ -6506,6 +6516,8 @@
         "src/commands/doctor-workspace.ts",
         "src/commands/doctor.test.ts",
         "src/commands/doctor.ts",
+        "src/commands/effort/calibrate-report.test.ts",
+        "src/commands/effort/calibrate.test.ts",
         "src/commands/effort/collect.test.ts",
         "src/commands/effort/collect.ts",
         "src/commands/effort/copy.test.ts",
