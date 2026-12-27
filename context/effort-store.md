@@ -967,7 +967,9 @@ and the next write open to the live store mints once to synchronize them.
 ### The schema history
 
 **SQLITE_MIGRATIONS is defined in `packages/rafa/src/effort/store/migrations.ts`
-and re-exported from `store/sqlite.ts`.** Every entry takes a store from one
+and re-exported from `store/sqlite.ts`.** Its thirteen legacy entries sit in
+`migrations-legacy.ts` beside it, spread in at the front of the array; that list
+is closed, and a new entry goes at the end of `SQLITE_MIGRATIONS`. Every entry takes a store from one
 version to the next. The entry at index `i` takes version `i` to version `i +
 1`; the last version is the array's length, so appending a migration is what
 raises it. Two things differ from earlier Ralph: the version lives in `PRAGMA

@@ -4144,7 +4144,7 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 232,
+        "source": 233,
         "test": 172,
         "testSupport": 9
       },
@@ -4385,6 +4385,7 @@
         "packages/rafa/src/effort/store/migrate.ts",
         "packages/rafa/src/effort/store/migration-lock.ts",
         "packages/rafa/src/effort/store/migration-shapes.ts",
+        "packages/rafa/src/effort/store/migrations-legacy.ts",
         "packages/rafa/src/effort/store/migrations.ts",
         "packages/rafa/src/effort/store/move.ts",
         "packages/rafa/src/effort/store/ndjson-files.test.ts",
