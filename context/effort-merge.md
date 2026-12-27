@@ -10,7 +10,9 @@ migrates from NDJSON storage to SQLite.
 change, and what happens when they cannot.** The rules are in
 `packages/rafa/src/effort/store/merge-rules.ts` in a `MERGE_RULES` registry,
 keyed by table name. A new table must declare its rule in the same commit as its
-migration entry, or `merge-rules.sweep.test.ts` will fail.
+migration entry, or `merge-rules.sweep.test.ts` will fail. A `merged` one also
+declares its `ROW_SCOPE` entry (`row-scope.ts` beside it), or
+`row-scope.sweep.test.ts` will fail.
 
 **A table's scope is either `merged` or `local`.** Merged tables travel
 between stores and their rows combine; local tables stay on their

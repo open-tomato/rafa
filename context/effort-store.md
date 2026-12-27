@@ -1152,6 +1152,11 @@ commit:**
   index, and an `UPDATE <table> SET <column>` in a production module
   under `src/` or `packages/rafa/src/` whose column has no rule; a new
   edit of an existing table's column needs its rule the same way;
+- for a merged table, **its entry in `ROW_SCOPE`** (`store/row-scope.ts`):
+  how the ref a row was recorded on is found, by its session's row for a
+  table with a `session_id`. `row-scope.sweep.test.ts` fails on a merged
+  table with no entry, an entry naming no merged table and an entry naming
+  a column its table lacks;
 - for a merged table, **one fixture row in each builder that plants
   every merged table**: `FIXTURES` in `merge-union.test.ts` and in
   `fixture-extract.test.ts`, and `taskRows` in
@@ -1207,9 +1212,9 @@ table's identity: `readingKey` answers the JSON array of those values in
 origin pair, since 27 of the 189 `plan_ci` rows hold none. The table is unique
 over `table_name`, `canonical_key` and `superseded_key`, so a port and the hub
 that write one supersede write one row, and `settleMatches` settles nothing for
-it. A `reading_supersedes` row carries no scope of its own yet: it travels as
-every merged row does until a `ROW_SCOPE` entry gives it the scope of the
-reading it supersedes.
+it. `ROW_SCOPE` (`store/row-scope.ts`) gives a `reading_supersedes` row the
+scope of the reading it supersedes. No push reads that registry yet, so the row
+still travels as every merged row does.
 
 **When supersedes are written.** `writeSupersedes` runs only for the facts a
 write touched, never as a rescan at read:
