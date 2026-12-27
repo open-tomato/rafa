@@ -3994,6 +3994,21 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/testdata/calibration-store.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/testdata/calibration-store.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/testdata/calibration-table.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/tracker-declarations.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6355,8 +6370,8 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 653,
-        "testSupport": 23
+        "test": 654,
+        "testSupport": 25
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
@@ -7205,6 +7220,9 @@
         "src/tests/sync-service-package-integration.test.ts",
         "src/tests/task-gate-spawned.test.ts",
         "src/tests/task-report.test.ts",
+        "src/tests/testdata/calibration-store.test.ts",
+        "src/tests/testdata/calibration-store.ts",
+        "src/tests/testdata/calibration-table.ts",
         "src/tests/tracker-declarations.test.ts",
         "src/tests/triage-local.test.ts",
         "src/tests/turbo-config.sweep.test.ts",
