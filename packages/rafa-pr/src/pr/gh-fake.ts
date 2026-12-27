@@ -24,8 +24,8 @@
  *
  * | Command | For |
  * |---|---|
- * | `pr list --json <fields> [--state --limit --head --repo]` | `list`, `listMerged` through `--state merged`, `listHeads` through `--state all`, and `findOpen` through `--head` |
- * | `pr view <n> --json <fields> [--repo]` | `get` |
+ * | `pr list --json <fields> [--state --limit --head --repo]` | `list`, `listMerged` and `listMergedWithCloses` through `--state merged`, `listHeads` through `--state all`, and `findOpen` through `--head` |
+ * | `pr view <n> --json <fields> [--repo]` | `get`, `commitOids` |
  * | `pr view <n> --web [--repo]` | `browse` |
  * | `pr checks <n> --json <fields> [--repo]` | `checks` |
  * | `pr merge <n> --squash or --merge or --rebase [--repo]` | `merge` |
@@ -81,6 +81,10 @@
  * commit. So a planted pull request has an OLD head, the fake's instants
  * being fixed ones in the past, and a case about a head pushed a moment
  * ago plants the instant it means, or null for a head `gh` does not list.
+ * A case about what a pull request brought in plants its whole list as
+ * `commits`, oldest first, and `--json commits` writes the first 100 of
+ * it. The commit it was merged as is `mergeCommitOid`, which a merge
+ * stamps and a `MERGED` seed is given when it names none.
  *
  * `gh pr create` is modelled from its help text alone, which says the
  * new pull request's URL is printed: the fake opens the pull request
@@ -118,6 +122,7 @@ import {
   CHECK_FIELDS,
   DEFAULT_LIST_LIMIT,
   failed,
+  fakeMergeOid,
   fillSeed,
   isResult,
   LIST_STATES,
@@ -431,7 +436,14 @@ export function createFakePrGh(options: FakePrGhOptions = {}): FakePrGh {
     }
     // A merged pull request answers UNKNOWN for both merge fields, as recorded,
     // and is merged at the fake's clock, which a comment is stamped with too.
-    store({ ...pull, state: 'MERGED', mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN', mergedAt: now() });
+    store({
+      ...pull,
+      state: 'MERGED',
+      mergeable: 'UNKNOWN',
+      mergeStateStatus: 'UNKNOWN',
+      mergedAt: now(),
+      mergeCommitOid: fakeMergeOid(pull.number),
+    });
     return ok();
   };
 

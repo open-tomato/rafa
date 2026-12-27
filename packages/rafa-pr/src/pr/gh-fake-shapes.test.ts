@@ -112,6 +112,23 @@ describe('the pull request a --json read answers', () => {
     expect(renderPull(pull({ headCommittedAt: null }), ['commits'], REPO)).toEqual({ commits: [] });
   });
 
+  it('writes the first hundred of the commits a case planted, in order, and no head past them', () => {
+    const oids = Array.from({ length: 101 }, (_, index) => `c${index}`);
+    const listed = (commits: readonly string[]): unknown[] => {
+      const rendered = renderPull(pull({ commits, headRefOid: 'c100' }), ['commits'], REPO);
+      return (rendered['commits'] as Record<string, unknown>[]).map((commit) => commit['oid']);
+    };
+
+    expect(listed(['c99', 'c100'])).toEqual(['c99', 'c100']);
+    expect(listed(oids)).toEqual(oids.slice(0, 100));
+  });
+
+  it('writes the merge commit as its oid, and null for a pull request not merged', () => {
+    expect(renderPull(pull({ state: 'MERGED', mergeCommitOid: 'abc' }), ['mergeCommit'], REPO))
+      .toEqual({ mergeCommit: { oid: 'abc' } });
+    expect(renderPull(pull(), ['mergeCommit'], REPO)).toEqual({ mergeCommit: null });
+  });
+
   it('writes a person as id, is_bot, login and name, and a bot as is_bot and login alone', () => {
     const person = renderPull(pull(), ['author'], REPO)['author'];
     const bot = renderPull(
@@ -411,6 +428,7 @@ describe('the pull request a seed fills out', () => {
       headRefName: 'feat/pr-21',
       headRefOid: '0000000000000000000000000000000000000021',
       headCommittedAt: '2026-09-18T11:00:00Z',
+      commits: null,
       baseRefName: 'main',
       isCrossRepository: false,
       state: 'MERGED',
@@ -420,6 +438,7 @@ describe('the pull request a seed fills out', () => {
       closes: [],
       updatedAt: '2026-09-18T11:00:00Z',
       mergedAt: '2026-09-18T11:00:00Z',
+      mergeCommitOid: 'ffffffffffffffffffffffffffffffffffffff21',
       checks: [],
       comments: [],
     });

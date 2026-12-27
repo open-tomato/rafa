@@ -283,6 +283,8 @@ describe('gh pr merge', () => {
 
     expect(await fake.run(['pr', 'merge', '7', '--squash'])).toEqual({ ok: true, stdout: '', stderr: '' });
     expect(fake.pull(7)).toMatchObject({ state: 'MERGED', mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' });
+    expect(await json(fake, ['pr', 'view', '7', '--json', 'mergeCommit']))
+      .toEqual({ mergeCommit: { oid: 'fffffffffffffffffffffffffffffffffffffff7' } });
     expect(await fake.run(['pr', 'merge', '7', '--squash']))
       .toEqual(failure('fake gh: pull request 7 is MERGED, and a merge is modelled for an open one alone\n'));
   });

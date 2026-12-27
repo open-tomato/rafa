@@ -100,6 +100,8 @@ const MEMBERS: readonly Member[] = [
   { name: 'findOpen', lines: ['  findOpen: async (branch: string) => (branch === "" ? null : summary),'] },
   { name: 'list', lines: ['  list: async () => [summary],'] },
   { name: 'listMerged', lines: ['  listMerged: async () => [merged],'] },
+  { name: 'listMergedWithCloses', lines: ['  listMergedWithCloses: async () => [mergedWithCloses],'] },
+  { name: 'commitOids', lines: ['  commitOids: async (_n: number) => ["deadbeef"],'] },
   { name: 'listHeads', lines: ['  listHeads: async () => [head],'] },
   { name: 'get', lines: ['  get: async (n: number) => (n === 0 ? null : detail),'] },
   {
@@ -153,6 +155,11 @@ const RECORDS = [
   'export const merged: T.MergedPullRequest = {',
   '  number: 33, headRefName: "feat/rafa-20-pr-commands", headRefOid: "deadbeef",',
   '  mergedAt: "2026-09-18T10:00:00Z",',
+  '};',
+  // Exported for the reason `merged` is, `listMergedWithCloses` being its one reader.
+  'export const mergedWithCloses: T.MergedPullRequestWithCloses = {',
+  '  number: 33, headRefName: "feat/rafa-20-pr-commands", isCrossRepository: false,',
+  '  repository: "open-tomato/rafa", body: "Closes #20", mergeCommitOid: "cafebabe", closes: detail.closes,',
   '};',
   // Exported for the reason `merged` is, `listHeads` being its one reader.
   'export const head: T.PullRequestHead = {',
@@ -347,6 +354,33 @@ const REFUSALS: readonly Refusal[] = [
     source: probeSource(...adapterSource({ omit: 'listHeads' })),
     code: 2741,
     names: '\'listHeads\'',
+  },
+  {
+    title: 'an adapter with no listMergedWithCloses',
+    file: 'omits-list-merged-with-closes.ts',
+    source: probeSource(...adapterSource({ omit: 'listMergedWithCloses' })),
+    code: 2741,
+    names: '\'listMergedWithCloses\'',
+  },
+  {
+    title: 'an adapter with no commitOids',
+    file: 'omits-commit-oids.ts',
+    source: probeSource(...adapterSource({ omit: 'commitOids' })),
+    code: 2741,
+    names: '\'commitOids\'',
+  },
+  {
+    title: 'an adapter whose listMergedWithCloses answers a row with no merge commit',
+    file: 'list-merged-with-closes-null-oid.ts',
+    source: probeSource(...adapterSource({
+      rewrite: {
+        name: 'listMergedWithCloses',
+        lines: ['  listMergedWithCloses: async () => [{ ...mergedWithCloses, mergeCommitOid: null }],'],
+      },
+    })),
+    code: 2322,
+    // A merged row always has its commit, as it has its instant.
+    names: 'Type \'null\' is not assignable to type \'string\'',
   },
   {
     title: 'an adapter whose listMerged answers a row merged at null',

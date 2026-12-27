@@ -27,6 +27,7 @@
  *     their caller, the owner gate, was handed the number it reads, and
  *     an empty list would read as "touches nothing" or "nobody has
  *     reviewed" where the truth is "could not be read".
+ *     {@link PullRequests.commitOids} throws on one for the same reason.
  *     {@link PullRequests.workflowCount} is the one read
  *     that answers null on ANY failure rather than throwing: its null is
  *     not an empty answer but the riskier one, read by the caller the
@@ -212,6 +213,38 @@ export interface MergedPullRequest {
 }
 
 /**
+ * One merged pull request, as {@link PullRequests.listMergedWithCloses}
+ * answers it: the commit it was merged as, and what says which issues it
+ * closed.
+ *
+ * {@link MergedPullRequestWithCloses.closes} is the provider's link and
+ * {@link MergedPullRequestWithCloses.body} the words, two readings for the
+ * reason {@link ClosingIssue} gives, so a caller has both to join.
+ */
+export interface MergedPullRequestWithCloses {
+  readonly number: number;
+  /** The branch the PR was FROM. Still answered after the branch is deleted. */
+  readonly headRefName: string;
+  /** True when the head was on a fork. */
+  readonly isCrossRepository: boolean;
+  /**
+   * The repository the PR was merged into, `owner/name`, which a caller
+   * compares {@link ClosingIssue.repository} with.
+   */
+  readonly repository: string;
+  /** The PR body. Empty string when it has none, never null. */
+  readonly body: string;
+  /**
+   * The commit the merge made on the base: the squash commit of a squash
+   * merge, the commit with two parents of a merge. Never null: the PR is
+   * merged.
+   */
+  readonly mergeCommitOid: string;
+  /** The issues the PR closed, in the provider's order. Empty when it closed none. */
+  readonly closes: readonly ClosingIssue[];
+}
+
+/**
  * The head of one pull request, as {@link PullRequests.listHeads} answers
  * it: a branch this repository has held, and a commit it held there.
  */
@@ -337,6 +370,27 @@ export interface PullRequests {
    * "not among the recent merges" and never "never merged".
    */
   listMerged: () => Promise<readonly MergedPullRequest[]>;
+  /**
+   * Every merged PR with its merge commit, its body and the issues it
+   * closed, newest CREATED first, up to a fixed limit the provider names.
+   * A PR from a fork is answered, flagged. A PR past the limit is not
+   * answered, so a commit no row names is "not among those answered".
+   *
+   * Throws when the provider could not be asked or answered a row it
+   * could not read, so a failed read never passes for "nothing merged".
+   * The commits a PR brought in are {@link PullRequests.commitOids}'s.
+   */
+  listMergedWithCloses: () => Promise<readonly MergedPullRequestWithCloses[]>;
+  /**
+   * The ids of the PR's own commits, as they were on its head branch: a
+   * squash merge's commit is not among them.
+   *
+   * The WHOLE list or a throw, never a part of it, as for
+   * {@link PullRequests.changedFiles}: a list that does not hold the PR's
+   * head is short, and throws. An absent PR throws too; see the module
+   * note.
+   */
+  commitOids: (number: number) => Promise<readonly string[]>;
   /**
    * The head of every PR, open, closed and merged alike, newest first,
    * up to a fixed limit the provider names. A PR from a fork is left

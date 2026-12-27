@@ -5297,8 +5297,8 @@
         }
       ],
       "fileCounts": {
-        "source": 82,
-        "test": 82,
+        "source": 83,
+        "test": 83,
         "testSupport": 2
       },
       "files": [
@@ -5383,6 +5383,8 @@
         "packages/rafa-pr/src/pr/gh-files-reviews.test.ts",
         "packages/rafa-pr/src/pr/gh-heads.test.ts",
         "packages/rafa-pr/src/pr/gh-heads.ts",
+        "packages/rafa-pr/src/pr/gh-merged.test.ts",
+        "packages/rafa-pr/src/pr/gh-merged.ts",
         "packages/rafa-pr/src/pr/gh.test.ts",
         "packages/rafa-pr/src/pr/gh.ts",
         "packages/rafa-pr/src/pr/index.test.ts",

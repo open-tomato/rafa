@@ -187,6 +187,7 @@ import { parseChecks, verdictOf } from './checks.js';
 import { closePullRequest } from './gh-close.js';
 import { CLOSING_ISSUES_FIELD, readClosingIssues } from './gh-closing-issues.js';
 import { listPullRequestHeads } from './gh-heads.js';
+import { listMergedPullRequestsWithCloses, pullRequestCommitOids } from './gh-merged.js';
 
 /** What every refusal opens with. */
 const PREFIX = 'gh pull requests';
@@ -595,6 +596,10 @@ export function createGhPullRequests(options: GhPullRequestsOptions): PullReques
       const rows = readList(parseJson(stdout, command), command, 'its output');
       return rows.map((row, index) => readMerged(row, command, `row ${index}`));
     },
+
+    // Both built and read in `./gh-merged.ts`.
+    listMergedWithCloses: () => listMergedPullRequestsWithCloses(gh),
+    commitOids: (number) => pullRequestCommitOids(gh, number),
 
     // One `gh pr list --state all`, built and read in `./gh-heads.ts`.
     listHeads: () => listPullRequestHeads(gh),
