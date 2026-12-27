@@ -61,7 +61,7 @@ export function isSkewRefusal(error: unknown): boolean {
 }
 
 /** The first line of `text` holding anything, trimmed, or the whole text described when none does. */
-function firstLine(text: string): string {
+export function firstLine(text: string): string {
   return text.split('\n').map((line) => line.trim())
     .find((line) => line !== '') ?? describeValue(text);
 }

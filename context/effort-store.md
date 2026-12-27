@@ -1019,8 +1019,12 @@ leaves out, keyed by its table and local `seq`; both are `local` in
 `MERGE_RULES`. `appendPublicRefs` and `readPublicRefs`
 (`packages/rafa/src/effort/store/public-refs.ts`) write and read `public_refs`:
 a pair already held keeps its first time and source, nothing deletes a row, and
-a blank name, `HEAD` or a malformed oid is refused. No command calls them yet,
-and no module writes `push_held` yet. Migration
+a blank name, `HEAD` or a malformed oid is refused. `recordPublicRefs`
+(`packages/rafa-effort/src/effort/sync/record-public-refs.ts`) calls both: it
+records `origin`'s branches, and the heads of the pull requests only under
+`effort.sync: service` with `effort.syncRefs: tracked` when a stored session
+names a branch the table lacks. No command calls it yet, and no module writes
+`push_held` yet. Migration
 `store-replaced` creates the last one, `store_replaced` (`store_id` as its
 primary key, `replaced_at`): one row per id this store carried before its
 present one, `local` in `MERGE_RULES`, never left the machine. `settleUnderLock`
