@@ -3659,6 +3659,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/row-scope-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/run-coupled/claims/device.test.ts",
       "upwardEdgesIn": 0
     },
@@ -7107,6 +7112,7 @@
         "src/tests/roadmap-epics-cli.test.ts",
         "src/tests/roadmap-rows-integration.test.ts",
         "src/tests/routing-table-agents.sweep.test.ts",
+        "src/tests/row-scope-spawned.test.ts",
         "src/tests/run-coupled/claims/device.test.ts",
         "src/tests/run-coupled/cleanup/index.test.ts",
         "src/tests/run-coupled/commands/claim/accept.test.ts",
