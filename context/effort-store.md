@@ -1324,7 +1324,9 @@ two version-7 filters of `changes.test.ts`, the two version-10 filters of
 `skill-invocations.test.ts`, and the two version-12 filters of
 `plan-ci.test.ts`. Those lists hold `schema_migrations`, which the first
 open through the module creates, and each filter over a store planted
-by raw SQL takes it out as well, since no open has made it there yet.
+by raw SQL takes it out as well, since no open has made it there yet. The
+projected pull in `packages/rafa-hub/src/store/sqlite.test.ts` pins the list of
+tables a device behind lacks, so a new table joins that list too.
 
 ### Repository facts
 

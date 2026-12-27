@@ -85,8 +85,8 @@
  * and `plan-ci.ts` the tenth. `tracker-refs.ts` writes the first as
  * well, setting a filed issue's reference on a row and inserting the
  * row when there is none. `findings.ts`, `triage.ts`, `changes.ts`,
- * `stale-docs.ts`, `preflight.ts`, `skill-invocations.ts` and
- * `calibrations.ts` write through {@link writeSqliteStore}, as an append does, so a write left with
+ * `bug-routes.ts`, `stale-docs.ts`, `preflight.ts`, `skill-invocations.ts`
+ * and `calibrations.ts` write through {@link writeSqliteStore}, as an append does, so a write left with
  * nothing to insert still meets the schema check. `absences.ts` always
  * has its one row and opens {@link withSqliteStore} directly, as
  * `tracker-refs.ts` does with the one row it places. `reports.ts`

@@ -10,9 +10,10 @@
  * table read afterwards cannot have been there already, and every other
  * table is compared row for row across the open.
  *
- * The table's own refusals are read through raw inserts, since the
- * table has no writer yet: each CHECK and each unique index is paired
- * with the row that differs in one value and is stored. The CHECKs are
+ * The table's own refusals are read through raw inserts, not through
+ * `bug-routes.ts`, which writes the table: each CHECK and each unique
+ * index is paired with the row that differs in one value and is stored.
+ * The CHECKs are
  * read against `BUG_KINDS` and `BUG_ROUTES` word by word, so a word the
  * constants and the SQL spell differently fails here.
  *
