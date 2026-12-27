@@ -676,10 +676,12 @@ Both hand over the same reading, the provider's `listHeads` when
 `pendingPush()` and the dry run count the released rows and not the held
 ones.
 
-**Loop rows wait for `rafa effort collect`.** A row a loop run writes reaches
-the store through `rafa effort collect`, so no push sees it before the collect
-that stores it. A preflight row is never public, and a session row whose
-session has no `sessions` row stays held until that row arrives.
+**Loop rows wait for `rafa effort collect`.** A loop run writes its reports,
+dispatches and findings straight to the store, before collect stores the
+`sessions` row they name. Until that row arrives they lead to no ref, so a
+push holds them; the first push after the collect looks at them again and
+sends them if the session's branches are public. A row whose session is never
+collected stays held, and so does every `preflight` row.
 
 **`effort.sync: file` carries everything.** The row scope filters the service
 push only. The file strategy copies the whole store with `VACUUM INTO`
