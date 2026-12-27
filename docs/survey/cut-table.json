@@ -3364,6 +3364,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/public-refs-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/rafa-block-strip.test.ts",
       "upwardEdgesIn": 0
     },
