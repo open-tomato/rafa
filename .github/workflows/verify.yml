@@ -200,6 +200,7 @@ jobs:
             packages/rafa/src/core/
             packages/rafa/src/effort/session-log-path.ts
             packages/rafa/src/effort/store/
+            packages/rafa/src/report/parse.ts
             packages/rafa/src/schema/
             packages/rafa/src/utils/
         run: |
