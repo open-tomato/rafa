@@ -107,6 +107,7 @@ import type {
   SkillResolverName,
   StoreBackend,
   SyncMergeMode,
+  SyncRefsMode,
   SyncSkewMode,
   SyncStrategy,
   TierPin,
@@ -239,6 +240,7 @@ export interface ConfigShape extends
     readonly sync: SyncStrategy;
     readonly syncSkew: SyncSkewMode;
     readonly syncMerge: SyncMergeMode;
+    readonly syncRefs: SyncRefsMode;
   };
   /** The `plan` keys. */
   readonly plan: {

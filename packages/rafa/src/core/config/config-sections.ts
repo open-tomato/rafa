@@ -287,6 +287,16 @@ export const SYNC_MERGE_MODES = ['ff-only', 'merge'] as const;
 /** One of the two sync-merge modes. */
 export type SyncMergeMode = (typeof SYNC_MERGE_MODES)[number];
 
+/**
+ * Which rows a service sync pushes, as `effort.syncRefs` names it:
+ * `tracked` holds back every row whose ref was never seen on `origin`,
+ * `all` pushes every row. Read only under `effort.sync: service`.
+ */
+export const SYNC_REFS_MODES = ['tracked', 'all'] as const;
+
+/** One of the two sync-refs modes. */
+export type SyncRefsMode = (typeof SYNC_REFS_MODES)[number];
+
 /** How the board records epics and blockers: labels, or GitHub's own links. */
 export const BOARD_RELATIONSHIP_MODES = ['labels', 'native'] as const;
 

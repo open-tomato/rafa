@@ -133,6 +133,7 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `#   sync: ${CONFIG_DEFAULTS.effortSync}                  # local | file | git | service | p2p; how the store travels between devices`,
   `#   syncSkew: ${CONFIG_DEFAULTS.effortSyncSkew}             # refuse | pull-projected; what effort.sync: service does when this rafa and its hub hold different migrations`,
   `#   syncMerge: ${CONFIG_DEFAULTS.effortSyncMerge}           # ff-only | merge; whether effort.sync: service pulls first and holds back rows that differ from the hub's copy`,
+  `#   syncRefs: ${CONFIG_DEFAULTS.effortSyncRefs}            # tracked | all; whether effort.sync: service holds back rows whose branch or commit was never seen on origin`,
   '# hub:',
   '#   url:                         # the hub effort.sync: service reaches, required with it',
   '#   tokenSecret:                 # the secret store name the hub token is kept under, never the token',

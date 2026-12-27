@@ -140,6 +140,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'effortSync',
   'effortSyncSkew',
   'effortSyncMerge',
+  'effortSyncRefs',
   'hubUrl',
   'hubTokenSecret',
   'hubTimeout',
@@ -268,6 +269,7 @@ const DEFAULTS: RafaConfig = {
   effortSync: 'local',
   effortSyncSkew: 'refuse',
   effortSyncMerge: 'ff-only',
+  effortSyncRefs: 'tracked',
   hubUrl: null,
   hubTokenSecret: null,
   hubTimeout: '3s',
@@ -412,6 +414,7 @@ const FULL = [
   '  sync: file',
   '  syncSkew: pull-projected',
   '  syncMerge: merge',
+  '  syncRefs: all',
   'hub:',
   '  url: https://hub.example.org',
   '  tokenSecret: rafa-hub-token',
@@ -605,6 +608,7 @@ const FULL_VALUES: RafaConfig = {
   effortSync: 'file',
   effortSyncSkew: 'pull-projected',
   effortSyncMerge: 'merge',
+  effortSyncRefs: 'all',
   hubUrl: 'https://hub.example.org',
   hubTokenSecret: 'rafa-hub-token',
   hubTimeout: '10s',
@@ -1027,6 +1031,11 @@ describe('parseConfigText', () => {
         'effort.syncMerge', 'effort:\n  syncMerge: rebase',
         'effort.syncMerge is "rebase", expected one of: ff-only, merge',
         'effort:\n  syncMerge: merge', 'effortSyncMerge', 'merge',
+      ],
+      [
+        'effort.syncRefs', 'effort:\n  syncRefs: origin',
+        'effort.syncRefs is "origin", expected one of: tracked, all',
+        'effort:\n  syncRefs: all', 'effortSyncRefs', 'all',
       ],
       [
         'hub.url', 'hub:\n  url: hub.example.org',
@@ -2162,6 +2171,41 @@ describe('effort.syncSkew', () => {
     expect([unnamed.config.effortSyncSkew, unnamed.sources.effortSyncSkew]).toEqual(['refuse', 'default']);
     expect([named.config.effortSync, named.config.effortSyncSkew, named.sources.effortSyncSkew])
       .toEqual(['file', 'pull-projected', 'file']);
+  });
+});
+
+describe('effort.syncRefs', () => {
+  it('refuses 0, false and any other word, and accepts tracked and all by the same reader', () => {
+    expect(refusal(() => fileOf('effort:\n  syncRefs: 0\n')).problems).toEqual([
+      `${PATH}: effort.syncRefs is 0, expected one of: tracked, all`,
+    ]);
+    expect(refusal(() => fileOf('effort:\n  syncRefs: false\n')).problems).toEqual([
+      `${PATH}: effort.syncRefs is false, expected one of: tracked, all`,
+    ]);
+    expect(refusal(() => fileOf('effort:\n  syncRefs: none\n')).problems).toEqual([
+      `${PATH}: effort.syncRefs is "none", expected one of: tracked, all`,
+    ]);
+
+    const accepted = ['tracked', 'all'].map(
+      (mode) => fileOf(`effort:\n  syncRefs: ${mode}\n`).values.effortSyncRefs,
+    );
+    expect(accepted).toEqual(['tracked', 'all']);
+  });
+
+  it('is not a setting the command line can name', () => {
+    const cli = { effortSyncRefs: 'all' } as unknown as ConfigOverrides;
+    const resolved = resolveConfig({ cli });
+
+    expect([resolved.config.effortSyncRefs, resolved.sources.effortSyncRefs]).toEqual(['tracked', 'default']);
+  });
+
+  it('answers tracked when no layer names it, and is kept beside an effort.sync other than service', () => {
+    const unnamed = resolveConfig({ file: fileOf('effort:\n  sync: service\nhub:\n  url: https://hub.example.org\n') });
+    const named = resolveConfig({ file: fileOf('effort:\n  sync: file\n  syncRefs: all\n') });
+
+    expect([unnamed.config.effortSyncRefs, unnamed.sources.effortSyncRefs]).toEqual(['tracked', 'default']);
+    expect([named.config.effortSync, named.config.effortSyncRefs, named.sources.effortSyncRefs])
+      .toEqual(['file', 'all', 'file']);
   });
 });
 
