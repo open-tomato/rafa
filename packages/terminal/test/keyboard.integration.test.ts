@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
-import { FIXTURE, STILL, allRowsOf, expectCooked, rowsOf, start } from './live-program.js';
+import { FIXTURE, STILL, allRowsOf, expectCooked, expectStill, rowsOf, start } from './live-program.js';
 import { runInPty } from './pty.js';
 
 setDefaultTimeout(30_000);
@@ -134,10 +134,10 @@ describe('Ctrl+C while a line is live', () => {
     await run.until('Working');
 
     const written = await drawnAgain(run, CTRL_C, 'Working');
-    await run.until('sleep ended by SIGINT');
 
     expect(written).toContain('caught 1');
-    expect(allRowsOf(run)).toEqual(['caught 1', 'sleep ended by SIGINT', 'Working']);
+    // The child's message and the live line below it come in two writes (#1857).
+    await expectStill(run, ['caught 1', 'sleep ended by SIGINT', 'Working']);
     expect(run.screen()).toMatchObject({ cursorShown: false });
   });
 
