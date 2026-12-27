@@ -299,6 +299,107 @@ describe('exportWirePayload', () => {
   });
 });
 
+describe('the include option of exportWirePayload', () => {
+  /** The `seq`s the payload carries for `table`, in the order it carries them. */
+  const seqsOf = (payload: WirePayload, table: string): readonly unknown[] => rowsOf(payload, table).map((row) => row.seq);
+
+  /** A store of five findings and one commit. */
+  const plantFive = (name: string): string => plantStore(name, (db) => {
+    plantSender(db);
+    plantFinding(db, SENDER, 'a4');
+    plantFinding(db, SENDER, 'a5');
+  });
+
+  it('answers a named row beside those past the cursor, whole and in seq order, whatever order names it', () => {
+    const path = plantFive('include');
+    const whole = rowsOf(exportWirePayload({ path }), 'findings');
+
+    const payload = exportWirePayload({ path, cursor: { findings: 3, commits: 1 }, include: { findings: [3, 1] } });
+
+    expect(rowsOf(payload, 'findings')).toEqual(whole.filter((row) => row.seq !== 2));
+    expect(seqsOf(payload, 'findings')).toEqual([1, 3, 4, 5]);
+    expect(seqsOf(payload, 'commits')).toEqual([]);
+  });
+
+  it('answers once a row named twice and a row both named and past the cursor', () => {
+    const path = plantFive('include-once');
+
+    const payload = exportWirePayload({ path, cursor: { findings: 3 }, include: { findings: [1, 1, 4] } });
+
+    expect(seqsOf(payload, 'findings')).toEqual([1, 4, 5]);
+  });
+
+  it.each([
+    ['rows past it', { findings: 3, commits: 0 }],
+    ['no row past it', { findings: 5, commits: 1 }],
+    ['a cursor past the last row', { findings: 9, commits: 9 }],
+  ])('answers the cursor the same export gives without it, with %s', (_label, cursor) => {
+    const path = plantFive('include-cursor');
+
+    const payload = exportWirePayload({ path, cursor, include: { findings: [1], commits: [1] } });
+
+    expect(seqsOf(payload, 'findings')).toContain(1);
+    expect(payload.cursor).toEqual(exportWirePayload({ path, cursor }).cursor);
+  });
+
+  it('leaves out a seq no row has', () => {
+    const path = plantFive('include-absent');
+    withStore(path, (db) => db.run('DELETE FROM findings WHERE seq = 2'));
+
+    const payload = exportWirePayload({ path, cursor: { findings: 5 }, include: { findings: [0, 1, 2, 99], sessions: [1] } });
+
+    expect(seqsOf(payload, 'findings')).toEqual([1]);
+    expect(seqsOf(payload, 'sessions')).toEqual([]);
+    expect(payload.cursor.findings).toBe(5);
+  });
+
+  it('answers nothing for a merged table the store does not hold', () => {
+    const beforeStaleDocs = SQLITE_MIGRATIONS.slice(0, ALL_IDS.indexOf('row-origins') + 1);
+    const path = plantStore('include-older', plantSender, beforeStaleDocs);
+
+    const payload = exportWirePayload({ path, include: { stale_docs: [1] } });
+
+    expect(payload).toEqual(exportWirePayload({ path }));
+    expect('stale_docs' in payload.tables).toBe(false);
+  });
+
+  it('names more rows than a statement takes bound parameters', () => {
+    const path = plantFive('include-many');
+    const seqs = Array.from({ length: 300_000 }, (_, index) => index + 1);
+
+    expect(seqsOf(exportWirePayload({ path, cursor: { findings: 5 }, include: { findings: seqs } }), 'findings')).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('answers without the option only the rows past the cursor, as an include naming no row does', () => {
+    const path = plantFive('include-none');
+    const cursor = { findings: 3 };
+
+    const without = exportWirePayload({ path, cursor });
+
+    expect(seqsOf(without, 'findings')).toEqual([4, 5]);
+    expect(seqsOf(without, 'commits')).toEqual([1]);
+    expect(Object.keys(without)).toEqual(['format', 'version', 'migrations', 'tables', 'cursor']);
+    expect(without.cursor).toEqual({ ...Object.fromEntries(MERGED.map((table) => [table, 0])), findings: 5, commits: 1 });
+    expect(exportWirePayload({ path, cursor, include: {} })).toEqual(without);
+    expect(exportWirePayload({ path, cursor, include: { findings: [] } })).toEqual(without);
+  });
+
+  it.each([
+    ['an unknown table', { no_such_table: [1] }, 'include names "no_such_table", which is no merged table'],
+    ['a table that is not merged', { push_held: [1] }, 'include names "push_held", which is no merged table'],
+    ['a list in place of the tables', [1], 'include is not an object'],
+    ['seqs that are not a list', { findings: 1 }, 'include.findings is not a list'],
+    ['a negative seq', { findings: [1, -1] }, 'include.findings holds -1, expected a whole number of 0 or more'],
+    ['a string seq', { findings: ['1'] }, 'include.findings holds "1", expected a whole number of 0 or more'],
+  ])('refuses %s', (_label, include, message) => {
+    const path = plantStore('bad-include', plantSender);
+    const error = thrownBy(() => exportWirePayload({ path, include: include as unknown as Record<string, number[]> }));
+
+    expect(error).toBeInstanceOf(WireFormatError);
+    expect((error as Error).message).toContain(message);
+  });
+});
+
 describe('the payload as JSON text', () => {
   it('decodes what it encodes to an equal payload', () => {
     const payload = exportWirePayload({ path: plantStore('round-trip', plantSender) });

@@ -14,7 +14,7 @@
  *     the order it applied them;
  *   - `tables`, for each `merged` table of `MERGE_RULES`
  *     (`merge-rules.ts`) the sending store holds, its rows past the
- *     cursor in `seq` order, each row every column the table has by name,
+ *     cursor, and any the export named, in `seq` order, each row every column the table has by name,
  *     `seq` and the origin pair (`origin_store`, `origin_seq`) included;
  *   - `cursor`, the highest `seq` each table has now sent;
  *   - `projected`, only on a payload a hub projected to an older
@@ -50,6 +50,16 @@
  * relay them, and a receiver already holding them skips them by their
  * origin pair. Every table is read in one read transaction, so the
  * cursor answered is one snapshot of the store.
+ *
+ * An export may also name single rows to answer again, `include`: per
+ * merged table, local `seq`s. A named row at or below the cursor is
+ * answered beside those past it, in the same `seq` order; one past the
+ * cursor is answered once, as it would be unnamed. The cursor answered
+ * is the one the same export gives without `include`, so sending a row
+ * late never moves it. A `seq` no row has, and a merged table the store
+ * does not hold, answer nothing; a table that is no merged table, and a
+ * `seq` that is no whole number of 0 or more, are each a
+ * {@link WireFormatError}.
  *
  * ## Values
  *
@@ -122,13 +132,16 @@ export type WireRow = Readonly<Record<string, WireValue>>;
 /** The highest local `seq` sent, per merged table; a table left out has sent nothing. */
 export type WireCursor = Readonly<Record<string, number>>;
 
-/** A store's rows past a cursor; see the module note. */
+/** Local `seq`s of single rows, per merged table; a table left out names none. */
+type WireInclusion = Readonly<Record<string, readonly number[]>>;
+
+/** A store's rows past a cursor, and any its export named; see the module note. */
 export interface WirePayload {
   readonly format: typeof WIRE_FORMAT;
   readonly version: typeof WIRE_VERSION;
   /** The sending store's migration log, in apply order. */
   readonly migrations: readonly string[];
-  /** Each merged table the sending store holds, with its rows past the cursor in `seq` order. */
+  /** Each merged table the sending store holds, with its rows past the cursor, and any the export named, in `seq` order. */
   readonly tables: Readonly<Record<string, readonly WireRow[]>>;
   /** The cursor the next export starts from. */
   readonly cursor: WireCursor;
@@ -160,6 +173,8 @@ export interface WireExportOptions {
   readonly path: string;
   /** Where the last export stopped; every row is sent when absent. */
   readonly cursor?: WireCursor;
+  /** Rows to answer beside those past the cursor, which they never move; none when absent. See the module note. */
+  readonly include?: WireInclusion;
 }
 
 /** What {@link materialiseWirePayload} may vary; each field has the running build's default. */
@@ -217,6 +232,21 @@ function checkCursor(value: unknown): WireCursor {
     if (!isMergedTable(table)) throw new WireFormatError(`wire: cursor names ${JSON.stringify(table)}, which is no merged table`);
     if (!isCount(seq)) throw new WireFormatError(`wire: cursor for ${table} is ${JSON.stringify(seq)}, expected a whole number of 0 or more`);
     return [table, seq];
+  });
+  return Object.freeze(Object.fromEntries(entries));
+}
+
+/** The rows an export names, checked: merged tables only, each a list of non-negative whole numbers. */
+function checkInclusion(value: unknown): WireInclusion {
+  if (!isRecord(value)) throw new WireFormatError('wire: include is not an object');
+  const entries = Object.entries(value).map(([table, seqs]): [string, readonly number[]] => {
+    if (!isMergedTable(table)) throw new WireFormatError(`wire: include names ${JSON.stringify(table)}, which is no merged table`);
+    if (!Array.isArray(seqs)) throw new WireFormatError(`wire: include.${table} is not a list`);
+    const checked = seqs.map((seq: unknown) => {
+      if (!isCount(seq)) throw new WireFormatError(`wire: include.${table} holds ${JSON.stringify(seq) ?? 'undefined'}, expected a whole number of 0 or more`);
+      return seq;
+    });
+    return [table, Object.freeze(checked)];
   });
   return Object.freeze(Object.fromEntries(entries));
 }
@@ -371,12 +401,31 @@ function wireValue(value: ReadValue, where: string): WireValue {
   return value;
 }
 
-/** The rows of `table` past `after`, every one of `columns` by name, in `seq` order, as the wire carries them. */
-function readRows(db: Database, table: string, columns: readonly string[], after: number, path: string): readonly WireRow[] {
-  const named = columns.map(quoted).join(', ');
-  return db
-    .query<Record<string, ReadValue>, [number]>(`SELECT ${named} FROM ${quoted(table)} WHERE seq > ? ORDER BY seq`)
-    .all(after)
+/** Which rows of one table an export reads: those past `after`, and those `named` by `seq`. */
+interface RowRange {
+  readonly after: number;
+  readonly named: readonly number[];
+}
+
+/**
+ * The rows of `table` in `range`, every one of `columns` by name, in
+ * `seq` order, once each, as the wire carries them. The named rows are
+ * read apart, only those at or below `after`, so an export naming none
+ * runs the one search past the cursor. Their `seq`s are bound as one
+ * JSON list, so their count meets no bound-parameter limit.
+ */
+function readRows(db: Database, table: string, columns: readonly string[], range: RowRange, path: string): readonly WireRow[] {
+  const { after, named } = range;
+  const select = `SELECT ${columns.map(quoted).join(', ')} FROM ${quoted(table)}`;
+  const included = named.length === 0
+    ? []
+    : db
+      .query<Record<string, ReadValue>, [number, string]>(`${select} WHERE seq <= ? AND seq IN (SELECT value FROM json_each(?)) ORDER BY seq`)
+      .all(after, JSON.stringify(named));
+  const past = db
+    .query<Record<string, ReadValue>, [number]>(`${select} WHERE seq > ? ORDER BY seq`)
+    .all(after);
+  return [...included, ...past]
     .map((row) => Object.freeze(Object.fromEntries(Object.entries(row).map(([column, value]) => [
       column,
       wireValue(value, `${path} ${table}.${column} at seq ${String(row.seq)}`),
@@ -384,7 +433,7 @@ function readRows(db: Database, table: string, columns: readonly string[], after
 }
 
 /** The payload of one read transaction on `db`. */
-function readPayload(db: Database, path: string, cursor: WireCursor): WirePayload {
+function readPayload(db: Database, path: string, cursor: WireCursor, include: WireInclusion): WirePayload {
   const migrations = readLoggedIds(db);
   if (migrations === null) {
     throw new WireExportRefusal(`wire: ${path} has no migration log; any rafa command that writes the store brings it forward`);
@@ -398,12 +447,13 @@ function readPayload(db: Database, path: string, cursor: WireCursor): WirePayloa
     if (missing.length > 0) {
       throw new WireExportRefusal(`wire: ${path} holds no ${missing.map((column) => `${table}.${column}`).join(', ')}, so its rows carry no origin pair`);
     }
-    const rows = readRows(db, table, columns, cursor[table] ?? 0, path);
+    const after = cursor[table] ?? 0;
+    const rows = readRows(db, table, columns, { after, named: include[table] ?? [] }, path);
     tables[table] = Object.freeze(rows);
     const last = rows[rows.length - 1];
     next[table] = last === undefined
-      ? cursor[table] ?? 0
-      : Number(last.seq);
+      ? after
+      : Math.max(after, Number(last.seq));
   }
   return Object.freeze({
     format: WIRE_FORMAT,
@@ -415,20 +465,23 @@ function readPayload(db: Database, path: string, cursor: WireCursor): WirePayloa
 }
 
 /**
- * The rows of the store at `options.path` past `options.cursor`, with
- * its migration ids and the cursor to send next. Only reads. Throws
+ * The rows of the store at `options.path` past `options.cursor`, and
+ * those `options.include` names, with its migration ids and the cursor
+ * to send next, which the named rows never move. Only reads. Throws
  * {@link WireExportRefusal} for a store it will not read and
- * {@link WireFormatError} for a cursor it cannot; see the module note.
+ * {@link WireFormatError} for a cursor or an `include` it cannot; see
+ * the module note.
  */
 export function exportWirePayload(options: WireExportOptions): WirePayload {
   const { path } = options;
   const cursor = checkCursor(options.cursor ?? {});
+  const include = checkInclusion(options.include ?? {});
   guardTestProcess(path);
   if (!existsSync(path)) throw new WireExportRefusal(`wire: ${path} is not there`);
   const db = new Database(path, { readonly: true, safeIntegers: true });
   try {
     db.run(`PRAGMA busy_timeout = ${String(activeStoreSettings().busyTimeoutMs)}`);
-    return db.transaction(() => readPayload(db, path, cursor))();
+    return db.transaction(() => readPayload(db, path, cursor, include))();
   } finally {
     db.close();
   }
