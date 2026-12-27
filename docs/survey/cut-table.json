@@ -4139,8 +4139,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 231,
-        "test": 171,
+        "source": 232,
+        "test": 172,
         "testSupport": 9
       },
       "files": [
@@ -4400,6 +4400,8 @@
         "packages/rafa/src/effort/store/push-held.test.ts",
         "packages/rafa/src/effort/store/push-held.ts",
         "packages/rafa/src/effort/store/push-scope-migration.test.ts",
+        "packages/rafa/src/effort/store/push-selection.test.ts",
+        "packages/rafa/src/effort/store/push-selection.ts",
         "packages/rafa/src/effort/store/reading-supersedes-migration.test.ts",
         "packages/rafa/src/effort/store/rebuild-aside.test.ts",
         "packages/rafa/src/effort/store/rebuild-aside.ts",

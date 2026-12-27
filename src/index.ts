@@ -129,8 +129,9 @@
  *     them only through a command, and an entry is a public surface: a
  *     name added later breaks nobody, and a name removed breaks every
  *     caller that imported it. `mergeStore`, behind `rafa effort merge`,
- *     its `readHeldMigrations`, `readConflictedRows`, `readStoreOrigin`
- *     and `readProjectIdentity` are the one exception, and only because
+ *     its `readHeldMigrations`, `readConflictedRows`, `readStoreOrigin`,
+ *     `readProjectIdentity`, `selectPushRows` and `updatePushHeld` are
+ *     the one exception, and only because
  *     `./store` exports them for the workspace packages and every
  *     subpath's names are on the root.
  *   - The rest of `src/project/` and `src/modules/`: the root candidates,
@@ -214,11 +215,18 @@ export type {
   EffortRowByKind,
   EffortRowKind,
   EffortStore,
+  HeldRow,
   MaterialisedWire,
   MaterialiseOptions,
   MergeOptions,
   NdjsonAppendResult,
   NdjsonEffortStore,
+  PushHeldOrigin,
+  PushHeldWrite,
+  PushRows,
+  PushSelection,
+  PushSelectionOptions,
+  RowAddress,
   SelectedEffortStore,
   SessionEffortRow,
   SessionMode,
@@ -388,7 +396,9 @@ export {
   readProjectIdentity,
   readStoreOrigin,
   selectEffortStore,
+  selectPushRows,
   TRUSTED_PERMISSIONS,
+  updatePushHeld,
   WIRE_CONTRACT_VERSION,
   WIRE_FORMAT,
   WIRE_VERSION,

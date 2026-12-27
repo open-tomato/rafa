@@ -63,11 +63,19 @@
  *
  * ## Values
  *
- * A value is a string, a finite number or null. The store is read with
+ * A value is a string, a finite number or null. Every row is read with
  * `safeIntegers`, so an integer past `Number.MAX_SAFE_INTEGER` is
  * refused rather than rounded, and so is a BLOB, which JSON has no
  * spelling for. A REAL holding a whole number crosses as a JSON integer
  * and is stored back as one; SQLite compares the two equal.
+ *
+ * ## Reading more beside the rows
+ *
+ * {@link readWireStore} is the open an export makes, and
+ * {@link readWirePayload} the export's reading over a handle it gave. A
+ * caller that must read other tables of the same snapshot, as
+ * `push-selection.ts` does, runs both itself. The handle answers
+ * integers as numbers; only the rows' own queries ask for `safeIntegers`.
  *
  * ## Materialising
  *
@@ -412,7 +420,8 @@ interface RowRange {
  * `seq` order, once each, as the wire carries them. The named rows are
  * read apart, only those at or below `after`, so an export naming none
  * runs the one search past the cursor. Their `seq`s are bound as one
- * JSON list, so their count meets no bound-parameter limit.
+ * JSON list, so their count meets no bound-parameter limit. The queries
+ * ask for `safeIntegers` themselves, since the handle does not.
  */
 function readRows(db: Database, table: string, columns: readonly string[], range: RowRange, path: string): readonly WireRow[] {
   const { after, named } = range;
@@ -421,9 +430,11 @@ function readRows(db: Database, table: string, columns: readonly string[], range
     ? []
     : db
       .query<Record<string, ReadValue>, [number, string]>(`${select} WHERE seq <= ? AND seq IN (SELECT value FROM json_each(?)) ORDER BY seq`)
+      .safeIntegers(true)
       .all(after, JSON.stringify(named));
   const past = db
     .query<Record<string, ReadValue>, [number]>(`${select} WHERE seq > ? ORDER BY seq`)
+    .safeIntegers(true)
     .all(after);
   return [...included, ...past]
     .map((row) => Object.freeze(Object.fromEntries(Object.entries(row).map(([column, value]) => [
@@ -465,6 +476,33 @@ function readPayload(db: Database, path: string, cursor: WireCursor, include: Wi
 }
 
 /**
+ * Opens the store at `path` read-only, runs `read` over it in one read
+ * transaction and closes it whatever `read` did. Throws
+ * {@link WireExportRefusal} for a path with no file. No migration runs,
+ * so a store an older runtime left is read as it stands.
+ */
+export function readWireStore<T>(path: string, read: (db: Database) => T): T {
+  guardTestProcess(path);
+  if (!existsSync(path)) throw new WireExportRefusal(`wire: ${path} is not there`);
+  const db = new Database(path, { readonly: true });
+  try {
+    db.run(`PRAGMA busy_timeout = ${String(activeStoreSettings().busyTimeoutMs)}`);
+    return db.transaction(() => read(db))();
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * What {@link exportWirePayload} answers for `options`, read over `db`,
+ * the open store at `options.path`, in the transaction of the caller.
+ * Throws as it does.
+ */
+export function readWirePayload(db: Database, options: WireExportOptions): WirePayload {
+  return readPayload(db, options.path, checkCursor(options.cursor ?? {}), checkInclusion(options.include ?? {}));
+}
+
+/**
  * The rows of the store at `options.path` past `options.cursor`, and
  * those `options.include` names, with its migration ids and the cursor
  * to send next, which the named rows never move. Only reads. Throws
@@ -476,15 +514,7 @@ export function exportWirePayload(options: WireExportOptions): WirePayload {
   const { path } = options;
   const cursor = checkCursor(options.cursor ?? {});
   const include = checkInclusion(options.include ?? {});
-  guardTestProcess(path);
-  if (!existsSync(path)) throw new WireExportRefusal(`wire: ${path} is not there`);
-  const db = new Database(path, { readonly: true, safeIntegers: true });
-  try {
-    db.run(`PRAGMA busy_timeout = ${String(activeStoreSettings().busyTimeoutMs)}`);
-    return db.transaction(() => readPayload(db, path, cursor, include))();
-  } finally {
-    db.close();
-  }
+  return readWireStore(path, (db) => readPayload(db, path, cursor, include));
 }
 
 /** The catalogue entries the payload names, in catalogue order; refuses an id this rafa does not know. */

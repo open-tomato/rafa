@@ -81,6 +81,11 @@
  *   - {@link readConflictedRows} (`merge-conflicts.ts`), the local rows
  *     `merge_conflicts` names, by table, which a pull-first sync leaves
  *     out of its push;
+ *   - {@link selectPushRows} (`push-selection.ts`), a store's rows past a
+ *     push cursor and those an earlier push held back, sorted into
+ *     public, held and released, and {@link updatePushHeld}
+ *     (`push-held.ts`), the one writer of the list of rows held back,
+ *     by a store file's path, so a sync strategy holds no SQL;
  *   - {@link readStoreOrigin} (`store-meta.ts`), the origin a store file
  *     records, by which a sync strategy names its device;
  *   - {@link readProjectIdentity} (`store-identity.ts`), the root commit
@@ -124,6 +129,9 @@ export type {
   NdjsonEffortStore,
   StoreReadResult,
 } from './ndjson.js';
+export type { HeldRow, PushHeldOrigin, PushHeldWrite } from './push-held.js';
+export type { PushRows, PushSelection, PushSelectionOptions } from './push-selection.js';
+export type { RowAddress } from './row-scope-resolve.js';
 export type { SqliteEffortStore } from './sqlite.js';
 export type {
   AppendResult,
@@ -153,6 +161,8 @@ export {
 export { readConflictedRows } from './merge-conflicts.js';
 export { mergeStore, readHeldMigrations } from './merge-store.js';
 export { openNdjsonStore } from './ndjson.js';
+export { updatePushHeld } from './push-held.js';
+export { selectPushRows } from './push-selection.js';
 export { openSqliteStore } from './sqlite.js';
 export { readProjectIdentity } from './store-identity.js';
 export { readStoreOrigin } from './store-meta.js';

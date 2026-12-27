@@ -1,6 +1,6 @@
 /**
  * `push-held.ts`: the writes that change nothing, then what one write
- * lists and removes, and the read back. Every store is a real file under
+ * lists and removes, over a handle and by path, and the read back. Every store is a real file under
  * `tmpdir()`, opened through `withSqliteStore`, so its table is the one
  * the migration `push-scope` creates; a store without the table is a
  * bare database file. Rows are read back with this file's own query,
@@ -9,7 +9,7 @@
 import type { HeldRow, PushHeldWrite } from './push-held.js';
 import type { StoreIdentitySeams } from './store-meta.js';
 
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -199,6 +199,34 @@ describe('what updatePushHeld lists and removes', () => {
 
       expect(rawRows(db)).toEqual([['findings', 1, 'store-a', 1, 'rafa/one', FIRST]]);
     });
+  });
+});
+
+describe('updatePushHeld over a path', () => {
+  it('makes no store at a path with no file, nor opens one for a write naming no row', () => {
+    const path = freshPath();
+
+    expect(() => updatePushHeld(path, writeOf({ hold: [held(1)] }))).toThrow('unable to open database file');
+    expect(() => updatePushHeld(path, writeOf({}))).not.toThrow();
+
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('refuses a time no row can carry before it opens the store', () => {
+    expect(() => updatePushHeld(freshPath(), writeOf({ hold: [held(1)], heldAt: new Date(Number.NaN) })))
+      .toThrow('heldAt is not a valid date; nothing written');
+  });
+
+  it('lists and removes rows of the store there', () => {
+    const path = freshPath();
+    withSqliteStore(path, 'write', true, (db) => updatePushHeld(db, writeOf({ hold: [held(1), held(2)] })), SEAMS);
+
+    updatePushHeld(path, writeOf({ hold: [held(3)], release: [held(1)], heldAt: HELD_AGAIN }));
+
+    expect(withSqliteStore(path, 'read', false, rawRows)).toEqual([
+      ['findings', 2, 'store-a', 2, 'rafa/one', FIRST],
+      ['findings', 3, 'store-a', 3, 'rafa/one', AGAIN],
+    ]);
   });
 });
 

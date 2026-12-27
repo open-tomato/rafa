@@ -47,6 +47,8 @@ import {
   encodeWirePayload,
   exportWirePayload,
   materialiseWirePayload,
+  readWirePayload,
+  readWireStore,
   WIRE_CONTRACT_VERSION,
   WIRE_FORMAT,
   WIRE_VERSION,
@@ -353,6 +355,17 @@ describe('the include option of exportWirePayload', () => {
     expect(payload.cursor.findings).toBe(5);
   });
 
+  it('refuses an integer past what JSON carries exactly in a named row', () => {
+    const path = plantStore('include-unsafe', (db) => {
+      db.query('INSERT INTO blockers (seq, origin_store, origin_seq, id, session_id, task_line, what, outcome, collected_at) VALUES (1, \'o\', ?, \'x\', \'s\', \'t\', \'w\', \'done\', ?)')
+        .run(2n ** 53n + 1n, COLLECTED_AT);
+    });
+    const cursor = { blockers: 1 };
+
+    expect(() => exportWirePayload({ path, cursor, include: { blockers: [1] } })).toThrow('past the whole numbers JSON carries exactly');
+    expect(() => exportWirePayload({ path, cursor })).not.toThrow();
+  });
+
   it('answers nothing for a merged table the store does not hold', () => {
     const beforeStaleDocs = SQLITE_MIGRATIONS.slice(0, ALL_IDS.indexOf('row-origins') + 1);
     const path = plantStore('include-older', plantSender, beforeStaleDocs);
@@ -397,6 +410,64 @@ describe('the include option of exportWirePayload', () => {
 
     expect(error).toBeInstanceOf(WireFormatError);
     expect((error as Error).message).toContain(message);
+  });
+});
+
+describe('readWireStore and readWirePayload', () => {
+  it('refuses a path with no file before it reads, and makes none', () => {
+    const path = join(freshDir('reader-absent'), 'effort.sqlite');
+
+    expect(() => readWireStore(path, () => {
+      throw new Error('read ran');
+    })).toThrow(WireExportRefusal);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('refuses a write over the handle', () => {
+    const path = plantStore('reader-write', plantSender);
+
+    expect(() => readWireStore(path, (db) => db.run('DELETE FROM findings'))).toThrow('readonly');
+    expect(readRows(path, 'SELECT seq FROM findings')).toHaveLength(3);
+  });
+
+  it('shuts out another writer from the first reading to the last, and closes the store after', () => {
+    const path = plantStore('reader-snapshot', plantSender);
+    const other = new Database(path, { readwrite: true });
+    try {
+      const attempt = readWireStore(path, (db) => {
+        db.query('SELECT count(*) FROM findings').get();
+        return thrownBy(() => other.run('DELETE FROM findings'));
+      });
+
+      expect(String(attempt)).toContain('database is locked');
+      // Control: the same write lands once the reading is over.
+      other.run('DELETE FROM findings');
+      expect(readRows(path, 'SELECT seq FROM findings')).toEqual([]);
+    } finally {
+      other.close();
+    }
+  });
+
+  it('answers the export\'s payload over a handle whose other readings are plain numbers', () => {
+    const path = plantStore('reader-payload', plantSender);
+    const options = { path, cursor: { findings: 2 }, include: { findings: [1] } };
+
+    const [count, payload] = readWireStore(path, (db) => [
+      db.query<{ n: number }, []>('SELECT count(*) AS n FROM findings').get()?.n,
+      readWirePayload(db, options),
+    ] as const);
+
+    expect(count).toBe(3);
+    expect(payload).toEqual(exportWirePayload(options));
+  });
+
+  it('refuses a cursor and an include an export refuses', () => {
+    const path = plantStore('reader-refused', plantSender);
+    const reading = (options: Record<string, unknown>): unknown => thrownBy(() => readWireStore(path, (db) => readWirePayload(db, { path, ...options })));
+
+    expect(reading({ cursor: { push_held: 1 } })).toBeInstanceOf(WireFormatError);
+    expect(reading({ include: { push_held: [1] } })).toBeInstanceOf(WireFormatError);
+    expect(reading({})).toBeNull();
   });
 });
 

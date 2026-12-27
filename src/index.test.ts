@@ -223,6 +223,8 @@ import {
 import * as storeEntry from '@open-tomato/rafa/store';
 import { readConflictedRows } from '@open-tomato/rafa/store/merge-conflicts';
 import { mergeStore, readHeldMigrations } from '@open-tomato/rafa/store/merge-store';
+import { updatePushHeld } from '@open-tomato/rafa/store/push-held';
+import { selectPushRows } from '@open-tomato/rafa/store/push-selection';
 import { readProjectIdentity } from '@open-tomato/rafa/store/store-identity';
 import { readStoreOrigin } from '@open-tomato/rafa/store/store-meta';
 import {
@@ -353,9 +355,11 @@ const RUNTIME_EXPORTS = [
   'runShellProbe',
   'scopeAt',
   'selectEffortStore',
+  'selectPushRows',
   'selfAndAncestors',
   'setModuleConfigKeys',
   'startCommand',
+  'updatePushHeld',
   'validateManifest',
 ];
 
@@ -450,9 +454,11 @@ const REEXPORTS: readonly (readonly [string, unknown, unknown])[] = [
   ['runShellProbe', entry.runShellProbe, runShellProbe],
   ['scopeAt', entry.scopeAt, scopeAt],
   ['selectEffortStore', entry.selectEffortStore, selectEffortStore],
+  ['selectPushRows', entry.selectPushRows, selectPushRows],
   ['selfAndAncestors', entry.selfAndAncestors, selfAndAncestors],
   ['setModuleConfigKeys', entry.setModuleConfigKeys, setModuleConfigKeys],
   ['startCommand', entry.startCommand, start],
+  ['updatePushHeld', entry.updatePushHeld, updatePushHeld],
   ['validateManifest', entry.validateManifest, validateManifest],
 ];
 

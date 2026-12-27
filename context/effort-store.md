@@ -1030,7 +1030,12 @@ preflight that refused nothing, through `recordRunPublicRefs`
 (`packages/rafa-run/src/start/preflight-sync.ts`), with the same provider.
 `updatePushHeld` and `readPushHeld` (`packages/rafa/src/effort/store/push-held.ts`)
 write and read `push_held`: one write lists and removes rows in one transaction,
-and a row already listed keeps its first `held_since`. No push calls them yet.
+and a row already listed keeps its first `held_since`. `selectPushRows`
+(`packages/rafa/src/effort/store/push-selection.ts`) reads the rows past a push
+cursor and the rows `push_held` lists in one read transaction, and answers which
+are public, held or released, by `public_refs` and the branches the clone sees on
+`origin`. The `./store` entry exports it and `updatePushHeld`, which takes a
+store file's path too. No push calls them yet.
 Migration
 `store-replaced` creates the last one, `store_replaced` (`store_id` as its
 primary key, `replaced_at`): one row per id this store carried before its

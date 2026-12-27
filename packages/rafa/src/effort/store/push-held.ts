@@ -41,14 +41,23 @@
  *
  * A store an older runtime left has no `push_held`.
  * {@link readPushHeld} answers none for it and creates nothing.
- * {@link updatePushHeld} throws there, with SQLite's own `no such table:
- * push_held`, once it has a row to list or to remove.
+ * {@link updatePushHeld} over a handle throws there, with SQLite's own `no
+ * such table: push_held`, once it has a row to list or to remove.
  *
- * Both functions take the open handle and open no store: a caller passes
- * the one `withSqliteStore` (`sqlite.ts`) gave it.
+ * ## The handle
+ *
+ * Both functions take an open handle, the one `withSqliteStore`
+ * (`sqlite.ts`) gave the caller. {@link updatePushHeld} also takes the
+ * path of a store file, for a package that holds no SQL and no handle. It
+ * then opens the store through `withSqliteStore` as any write does, so a
+ * store an older runtime left is brought forward first and gains the
+ * table. A write naming no row opens nothing, and a path with no file is
+ * refused, never made.
  */
 import type { RowAddress } from './row-scope-resolve.js';
 import type { Database } from 'bun:sqlite';
+
+import { withSqliteStore } from './sqlite.js';
 
 /** The pair a row carries from the store that first wrote it. */
 export interface PushHeldOrigin {
@@ -121,21 +130,8 @@ function addressKey({ table, seq }: RowAddress): string {
   return JSON.stringify([table, seq]);
 }
 
-/**
- * Lists the rows of `hold` in the store `db` holds and removes those of
- * `release`, all of it or none. A row already listed keeps the time it
- * was first held.
- *
- * Throws, changing nothing, for a `heldAt` that is no valid date, for a
- * row the table refuses, and for a store without the table; a write
- * naming no row does nothing. See the module note.
- */
-export function updatePushHeld(db: Database, { hold, release, heldAt }: PushHeldWrite): void {
-  if (Number.isNaN(heldAt.getTime())) {
-    throw new Error('effort store: push held write\'s heldAt is not a valid date; nothing written');
-  }
-  if (hold.length === 0 && release.length === 0) return;
-
+/** Runs a checked write over `db`, in one transaction. */
+function writeRows(db: Database, { hold, release, heldAt }: PushHeldWrite): void {
   const heldSince = heldAt.toISOString();
   const staying = new Set(hold.map(addressKey));
   const list = db.query<unknown, [string, number, string | null, number | null, string | null, string]>(LIST_ROW);
@@ -152,6 +148,31 @@ export function updatePushHeld(db: Database, { hold, release, heldAt }: PushHeld
       if (added === 0) relist.run(store, originSeq, ref, table, seq);
     }
   }).immediate();
+}
+
+/**
+ * Lists the rows of `hold` in `store`, an open handle or the path of a
+ * store file, and removes those of `release`, all of it or none. A row
+ * already listed keeps the time it was first held.
+ *
+ * Throws, changing nothing, for a `heldAt` that is no valid date, for a
+ * row the table refuses, for a handle on a store without the table, and
+ * for a path no store can be opened at; a write naming no row does
+ * nothing. See the module note.
+ */
+export function updatePushHeld(store: Database | string, write: PushHeldWrite): void {
+  if (Number.isNaN(write.heldAt.getTime())) {
+    throw new Error('effort store: push held write\'s heldAt is not a valid date; nothing written');
+  }
+  if (write.hold.length === 0 && write.release.length === 0) return;
+
+  if (typeof store !== 'string') {
+    writeRows(store, write);
+    return;
+  }
+  withSqliteStore(store, 'write', false, (db) => {
+    writeRows(db, write);
+  });
 }
 
 /** Whether `db` holds the table `push_held`. */
