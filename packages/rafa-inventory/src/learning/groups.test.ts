@@ -1,7 +1,7 @@
 /**
  * Tests for `sameActionGroups`: one action read across triggers, its
- * sources and confidence, the flagged exclusion, the cap, and the order
- * of members and groups.
+ * sources and confidence, the flagged, hypothesis and retracted
+ * exclusions, the cap, and the order of members and groups.
  *
  * Each exclusion case carries a control the rule must keep, so an empty
  * answer cannot pass it, and the cap case sits beside one the cap does
@@ -137,6 +137,27 @@ describe('a flagged member', () => {
     const groups = sameActionGroups(held);
 
     expect(groups.map((group) => group.action_hash)).toEqual([actionHash('a kept action')]);
+  });
+});
+
+describe('a set-aside member', () => {
+  // Each check is met by one row alone, so dropping either check fails its row.
+  const setAside: ReadonlyArray<[string, Partial<InstinctRecord>]> = [
+    ['a hypothesis', { hypothesis: { run: 'run-1' } }],
+    ['a retracted record', { status: 'retracted' }],
+    ['a retracted hypothesis', { status: 'retracted', hypothesis: { run: 'run-1' } }],
+  ];
+
+  test.each(setAside)('%s adds no member, source or confidence to a live group', (_, extra) => {
+    const live = [record('a', 0.5), record('b', 0.5)];
+    const aside = record('c', 0.9, { sources: ['run-1'], ...extra });
+
+    expect(sameActionGroups([...live, aside])).toEqual(sameActionGroups(live));
+    expect(sameActionGroups(live)[0]!.sources).toEqual(['session-a', 'session-b']);
+  });
+
+  test.each(setAside)('%s held alone answers no group', (_, extra) => {
+    expect(sameActionGroups([record('c', 0.9, extra)])).toEqual([]);
   });
 });
 

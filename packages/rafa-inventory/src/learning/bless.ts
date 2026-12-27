@@ -3,9 +3,9 @@
  * promote.
  *
  * {@link bless} answers the records a pull injects: `active`, not
- * promoted, and at or above the confidence floor, ordered so the most
- * trusted lesson comes first. {@link promotable} narrows that list to
- * the lessons the wrap-up session is asked to write into a page: it
+ * promoted, no hypothesis, and at or above the confidence floor, ordered
+ * so the most trusted lesson comes first. {@link promotable} narrows that
+ * list to the lessons the wrap-up session is asked to write into a page: it
  * reads the records as same-action groups (`groups.ts`), so a lesson
  * learned under several triggers counts its sources once, and names one
  * record for each group enough distinct sources confirmed, at a higher
@@ -19,6 +19,10 @@
  *   - **Promoted means `promoted_to` is set.** A record carrying the
  *     field, whatever path it names, is left out: the page it names
  *     carries the lesson now.
+ *   - **A hypothesis is never usable.** A record carrying `hypothesis`
+ *     is left out at any confidence, by both functions: a backfill run
+ *     made it up and no live finding has confirmed it. A `retracted` one
+ *     is out twice over, since it is not `active` either.
  *   - **Ties.** Equal confidences in hundredths are ordered by
  *     `usage_count`, highest first, then by `id` in code-unit order, the
  *     order every machine agrees on.
@@ -27,8 +31,8 @@
  *     machines holding one set answer one version. An adapter that wants
  *     a time stamps its own.
  *   - **`promotable` floors the group, not its members.** It reads
- *     the records {@link bless} would keep at any floor (`active` and not
- *     promoted), groups them by `action_hash` with
+ *     the records {@link bless} would keep at any floor (`active`, not
+ *     promoted and no hypothesis), groups them by `action_hash` with
  *     {@link sameActionGroups}, and compares each group's source union
  *     with `after` and its pooled confidence with `minConfidence`: three
  *     wordings from three sources at 0.5 pool to 0.6, so they pass a
@@ -95,9 +99,11 @@ function byTrust(left: InstinctRecord, right: InstinctRecord): number {
     || compareText(left.id, right.id);
 }
 
-/** Whether a record is `active` and not promoted: bless's exclusions. */
+/** Whether a record is `active`, not promoted and no hypothesis: bless's exclusions. */
 function isUsable(record: InstinctRecord): boolean {
-  return record.status === 'active' && record.promoted_to === undefined;
+  return record.status === 'active'
+    && record.promoted_to === undefined
+    && record.hypothesis === undefined;
 }
 
 /** The records a task may use at `minConfidence`, most trusted first. */
@@ -116,8 +122,9 @@ function versionOf(instincts: readonly InstinctRecord[]): string {
 
 /**
  * The held records a task may use: `active` (so never `flagged`), not
- * promoted, and with a confidence of at least `minConfidence`. Ordered
- * by confidence, then `usage_count`, both highest first, then `id`.
+ * promoted, no hypothesis, and with a confidence of at least
+ * `minConfidence`. Ordered by confidence, then `usage_count`, both
+ * highest first, then `id`.
  */
 export function bless(held: readonly InstinctRecord[], options: BlessOptions): BlessedBundle {
   const instincts = blessedRecords(held, options.minConfidence);
@@ -126,8 +133,8 @@ export function bless(held: readonly InstinctRecord[], options: BlessOptions): B
 
 /**
  * The lessons that recurred enough to promote: the `active`, unpromoted
- * records read as same-action groups, each group whose source union
- * holds at least `after` sources and whose pooled confidence is at least
+ * records that are no hypothesis, read as same-action groups, each group
+ * whose source union holds at least `after` sources and whose pooled confidence is at least
  * `minConfidence` answering its named record once, in the groups' order.
  * See the module note for the readings.
  */

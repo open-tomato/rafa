@@ -134,14 +134,14 @@ export interface MergeResult {
 /**
  * Every unflagged held record taking one action, across triggers: what
  * the library's `sameActionGroups` answers, derived from the held set and
- * never stored.
+ * never stored. A hypothesis and a `retracted` record are no member.
  */
 export interface SameActionGroup {
   /** The `action_hash` every member shares. */
   action_hash: string;
   /**
-   * The group's records, `flagged` ones left out, by confidence, then
-   * `usage_count`, both highest first, then `id`.
+   * The group's records, `flagged` and set-aside ones left out, by
+   * confidence, then `usage_count`, both highest first, then `id`.
    */
   members: InstinctRecord[];
   /**

@@ -17,14 +17,17 @@ adapter, so types are declared once.
 - `merge(held, payload, now) → MergeResult` — Settles what one source
   pushes against the instincts already held, trigger by trigger.
 - `bless(held, { minConfidence }) → BlessedBundle` — The active records
-  not flagged and above the confidence floor, ordered by trust.
+  not flagged, promoted or a hypothesis, at or above the confidence floor,
+  ordered by trust.
 - `promotable(held, { after, minConfidence }) → InstinctRecord[]` — The
   named record of each same-action group of the active, unpromoted
-  records whose source union reaches `after` and whose pooled confidence
-  reaches `minConfidence`, once per group, in the groups' order.
-- `sameActionGroups(held) → SameActionGroup[]` — The unflagged records
-  sharing one `action_hash` across triggers, one group per action, its
-  sources the union and its confidence by the same-action arithmetic.
+  records that are no hypothesis, whose source union reaches `after` and
+  whose pooled confidence reaches `minConfidence`, once per group, in the
+  groups' order.
+- `sameActionGroups(held) → SameActionGroup[]` — The records
+  sharing one `action_hash` across triggers, `flagged`, hypothesis and
+  `retracted` ones left out, one group per action, its sources the union
+  and its confidence by the same-action arithmetic.
 - `actionHash(action)` — `sha256(trim(lower(action)))`, the key two
   records are merged by.
 - `triggerKey(trigger)` — Text trimmed, lower-cased, and each whitespace
@@ -149,7 +152,7 @@ Three files under `.rafa/instincts/`:
    - `source_id` — The pushing session.
    - `rule` — Which merge rule applied, or `same-action-group` when a
      `new-trigger` or `same-action` decision left its record `active`
-     beside an unflagged record taking its action on another trigger
+     beside a record its group counts, taking its action on another trigger
      (`group-rule.ts`, read over the held set after the push), or
      `bug-fix-pair` for every decision of a bug-fix pair's push
      (`bug-fix-push.ts`).
@@ -274,7 +277,7 @@ once per `action_hash`, across triggers. It is computed, never stored,
 and `merge` is unchanged:
 
 - Its members are the held records sharing one `action_hash`, on any
-  trigger, with `flagged` records left out.
+  trigger, with `flagged`, hypothesis and `retracted` records left out.
 - Its sources are the union of the members' `sources`. A record that
   names none counts as its own `id`.
 - Its confidence is the usage-weighted mean of the members' confidences,
@@ -292,12 +295,13 @@ A flagged member is the edge case the group leaves out entirely. It adds
 no source and no weight to its group's confidence, and it is never
 promoted with the group, so a wrong lesson cannot lift a right one. A
 lesson held only by flagged records answers no group. `bless` is
-unchanged: a flagged record stays out of every blessed bundle.
+unchanged: a flagged record stays out of every blessed bundle. A
+hypothesis, `retracted` or not, is left out of both the same way.
 
 The push log names a decision `same-action-group` when a `new-trigger` or
-`same-action` decision leaves its record `active` beside an unflagged
-record taking its action on another trigger. The merge rule itself is
-not changed; see "Held set and logs" above.
+`same-action` decision leaves its record `active` beside a record
+its group counts, taking its action on another trigger. The merge rule
+itself is not changed; see "Held set and logs" above.
 
 Illustration: a lesson pushed under three wordings by three plans is one
 group with three sources, named once by its record. Lessons are loose

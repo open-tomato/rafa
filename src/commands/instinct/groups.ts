@@ -21,8 +21,8 @@
  *
  * The held records are grouped by `sameActionGroups`
  * (`learning/groups.ts`): one group per `action_hash` across triggers,
- * `flagged` members left out, its sources the union of its members',
- * its confidence `merge`'s same-action arithmetic. Only groups of two or
+ * `flagged`, hypothesis and `retracted` members left out, its sources
+ * the union of its members', its confidence `merge`'s same-action arithmetic. Only groups of two or
  * more members are listed, so an action held under one record is not an
  * entry. Groups keep the library's order: confidence, then source
  * count, both highest first, then the named record's `id`.

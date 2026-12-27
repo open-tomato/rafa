@@ -2172,8 +2172,9 @@ here only as the later reader of the calibration row.
   more than one action is `flagged`, and no blessed set, so a promoted
   lesson stays in. The library's `sameActionGroups`
   (`packages/rafa-inventory/src/learning/groups.ts`) groups them by
-  `action_hash` across triggers, `flagged` members left out, and only a
-  group of two or more members is listed, in the library's order. Each
+  `action_hash` across triggers, `flagged`, hypothesis and `retracted`
+  members left out, and only a group of two or more members is listed, in
+  the library's order. Each
   group prints its action hash, its pooled confidence and how many
   distinct sources its members hold, with each distinct trigger (by
   `triggerKey`, in member order) beneath; a scope with none prints one

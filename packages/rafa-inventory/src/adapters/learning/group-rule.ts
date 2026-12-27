@@ -21,13 +21,13 @@
  *   - the record it produced, the one taking the incoming record's
  *     action, is held and `active`;
  *   - its same-action group, as the library's `sameActionGroups` reads
- *     it, `flagged` members left out, holds a member on another trigger
- *     (by `triggerKey`).
+ *     it, `flagged` and set-aside members left out, holds a member on
+ *     another trigger (by `triggerKey`).
  *
  * Any other decision keeps its rule: `higher-confidence` and `flagged`
  * always, and a `new-trigger` or `same-action` one whose action no
- * unflagged record holds under another trigger, such as one whose only
- * other wording is flagged.
+ * record that counts in the group holds under another trigger, such as
+ * one whose only other wording is flagged or a hypothesis.
  *
  * The held set after the push takes each produced record in place of
  * the held records on its trigger, as the adapter writes them, and reads
@@ -91,7 +91,7 @@ export function heldAfterPush(before: readonly InstinctRecord[], result: MergeRe
 /**
  * The rule the push log writes for `decision`: `same-action-group` when
  * its record is `active` in `after` and shares its action with an
- * unflagged record there on another trigger, and its merge rule
+ * record its group counts there on another trigger, and its merge rule
  * otherwise. See the module note.
  *
  * @param decision - one decision of the push's merge.

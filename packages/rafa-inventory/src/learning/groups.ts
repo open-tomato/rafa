@@ -15,6 +15,10 @@
  *     of its group's members, sources and confidence, so a wrong lesson
  *     cannot lift a right one. An action held only by flagged records
  *     answers no group.
+ *   - **A set-aside member never counts.** A record carrying
+ *     `hypothesis`, or whose status is `retracted`, is left out the same
+ *     way: no live finding confirmed it, so the run that made it up is no
+ *     source. An action held only by such records answers no group.
  *   - **Every action answers a group,** one held under a single trigger
  *     included, so a caller counting sources reads one shape whatever the
  *     wording count; a caller after groups of two or more filters on
@@ -57,6 +61,16 @@ function compareText(left: string, right: string): number {
   return 0;
 }
 
+/**
+ * Whether a record counts in its action's group: not `flagged`, and not
+ * set aside as a hypothesis or as `retracted`.
+ */
+function isCounted(record: InstinctRecord): boolean {
+  return record.status !== 'flagged'
+    && record.status !== 'retracted'
+    && record.hypothesis === undefined;
+}
+
 /** Oldest first: by `created_at`, then `id`. */
 function byAge(left: InstinctRecord, right: InstinctRecord): number {
   return compareText(left.created_at, right.created_at) || compareText(left.id, right.id);
@@ -76,7 +90,7 @@ function byGroupTrust(left: SameActionGroup, right: SameActionGroup): number {
     || compareText(left.named.id, right.named.id);
 }
 
-/** One action's unflagged records as its group. */
+/** One action's counted records as its group. */
 function groupOf(hash: string, records: readonly InstinctRecord[]): SameActionGroup {
   const { sources, confidence } = pooledConfidence([...records].sort(byAge));
   const members = [...records].sort(byTrust);
@@ -85,16 +99,17 @@ function groupOf(hash: string, records: readonly InstinctRecord[]): SameActionGr
 
 /**
  * The held records as one group per `action_hash`, across triggers,
- * `flagged` records left out. See the module note for the readings.
+ * `flagged`, hypothesis and `retracted` records left out. See the module
+ * note for the readings.
  *
  * @param held - the records held, on any trigger.
- * @returns one group per action at least one unflagged record takes,
+ * @returns one group per action at least one counted record takes,
  *   ordered by confidence, then source count, then the named `id`.
  */
 export function sameActionGroups(held: readonly InstinctRecord[]): SameActionGroup[] {
   const byAction = new Map<string, InstinctRecord[]>();
   for (const record of held) {
-    if (record.status === 'flagged') {
+    if (!isCounted(record)) {
       continue;
     }
     const found = byAction.get(record.action_hash);
