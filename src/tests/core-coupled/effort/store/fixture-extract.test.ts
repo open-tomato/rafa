@@ -152,6 +152,12 @@ const FIXTURES: Readonly<Record<OriginTable, (key: string) => FixtureRow>> = {
     table_name: 'plan_ci', canonical_key: `[9,"SRC-head-${key}","${timeOf(key)}"]`,
     superseded_key: `[9,"SRC-head-${key}","${timeOf(key).replace('T10:', 'T11:')}"]`, rule: 'same-fact@1',
   }),
+  calibrations: (key) => ({
+    id: `SRC-id-${key}`, method: 'SRC-commit-issue', method_version: 1, fact_kind: 'SRC-commit-issue', regime: 'hand',
+    epoch_from: '2026-09-01T00:00:00.000Z', epoch_to: '2026-09-28T00:00:00.000Z', measured_at: timeOf(key),
+    true_positives: 9, false_positives: 1, false_negatives: 3, sample_size: 12, precision: 0.9, recall: 0.75,
+    worst_mismatches: JSON.stringify([{ sha: `SRCsha${key}`, found: [9], expected: [] }]),
+  }),
 };
 
 let base = '';
@@ -342,7 +348,10 @@ describe('extractStores over a copy then divergence', () => {
     expect(new Set(columnOf(b, 'plan_ci', 'verdict'))).toEqual(new Set(['red']));
     expect(new Set(columnOf(a, 'bug_routes', 'said'))).toEqual(new Set(['own-gap']));
     expect(new Set(columnOf(b, 'bug_routes', 'route'))).toEqual(new Set(['follow-up']));
+    expect(new Set(columnOf(b, 'calibrations', 'regime'))).toEqual(new Set(['hand']));
     expect(parsed(valueAt(a, 'plan_ci', 1, 'failing'))).toHaveLength(1);
+    expect(Object.values(parsed(valueAt(a, 'calibrations', 1, 'worst_mismatches'))))
+      .toEqual([{ sha: expect.stringMatching(/^anon:/), found: [9], expected: [] }]);
     expect(columnOf(a, 'store_meta', 'file_ino')).toEqual([0]);
     expect(columnOf(a, 'schema_migrations', 'id')).toEqual(SQLITE_MIGRATIONS.map(({ id }) => id));
     expect(a.userVersion).toBe(sourceVersion ?? -1);

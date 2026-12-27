@@ -221,7 +221,7 @@ describe('reading-supersedes over a store an older runtime left', () => {
     expect(before.sessions).toHaveLength(1);
     expect(before.plan_ci).toHaveLength(1);
     expect(rowsOf(path, tables)).toEqual(before);
-    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['held_rows', 'public_refs', 'push_held', 'reading_supersedes', 'schema_migrations']);
+    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['calibrations', 'held_rows', 'public_refs', 'push_held', 'reading_supersedes', 'schema_migrations']);
     expect(sessions).toEqual([JSON.parse(OLD_ROW_JSON) as SessionEffortRow]);
   });
 

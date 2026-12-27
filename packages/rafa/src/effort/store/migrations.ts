@@ -470,6 +470,49 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
   );
   `,
   },
+  // One row per regime of one measurement of a backfill method against an
+  // epoch rafa observed, never edited after the insert and naming no
+  // project. `id` is the hash the writer takes over the method, its
+  // version, the fact kind, the regime, the epoch and the measuring
+  // store's origin, so a repeated measurement is one row. `regime` says
+  // who made the epoch's commits, the loop or a hand. The three counts
+  // and `sample_size` are what was measured; `precision` and `recall`
+  // follow from the counts, NULL when there is nothing to divide by.
+  // `worst_mismatches` is a JSON array of `{ sha, found, expected }`: a
+  // commit, the issue numbers the method found and those its gold names.
+  // The times are ISO 8601 in UTC, checked for shape and for naming a
+  // time that exists. The counts and the version are checked by type too,
+  // since SQLite sorts any text above every number.
+  {
+    id: 'calibrations',
+    breaks: [],
+    sql: `
+  CREATE TABLE calibrations (
+    seq              INTEGER PRIMARY KEY,
+    id               TEXT NOT NULL UNIQUE CHECK (id <> ''),
+    method           TEXT NOT NULL CHECK (method <> ''),
+    method_version   INTEGER NOT NULL CHECK (typeof(method_version) = 'integer'),
+    fact_kind        TEXT NOT NULL CHECK (fact_kind <> ''),
+    regime           TEXT NOT NULL CHECK (regime IN ('loop', 'hand')),
+    epoch_from       TEXT NOT NULL CHECK (epoch_from GLOB '????-??-??T*Z' AND julianday(epoch_from) IS NOT NULL),
+    epoch_to         TEXT NOT NULL CHECK (epoch_to GLOB '????-??-??T*Z' AND julianday(epoch_to) IS NOT NULL),
+    measured_at      TEXT NOT NULL CHECK (measured_at GLOB '????-??-??T*Z' AND julianday(measured_at) IS NOT NULL),
+    true_positives   INTEGER NOT NULL CHECK (typeof(true_positives) = 'integer' AND true_positives >= 0),
+    false_positives  INTEGER NOT NULL CHECK (typeof(false_positives) = 'integer' AND false_positives >= 0),
+    false_negatives  INTEGER NOT NULL CHECK (typeof(false_negatives) = 'integer' AND false_negatives >= 0),
+    sample_size      INTEGER NOT NULL CHECK (typeof(sample_size) = 'integer' AND sample_size >= 0),
+    precision        REAL CHECK (precision BETWEEN 0 AND 1),
+    recall           REAL CHECK (recall BETWEEN 0 AND 1),
+    worst_mismatches TEXT NOT NULL CHECK (json_valid(worst_mismatches) AND json_type(worst_mismatches) = 'array'),
+    origin_store     TEXT CHECK (origin_store <> ''),
+    origin_seq       INTEGER
+  );
+
+  CREATE UNIQUE INDEX calibrations_by_origin
+    ON calibrations (origin_store, origin_seq)
+    WHERE origin_store IS NOT NULL;
+  `,
+  },
 ];
 
 /**

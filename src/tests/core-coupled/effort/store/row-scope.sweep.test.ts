@@ -173,8 +173,8 @@ describe('what ROW_SCOPE declares', () => {
     .map(([name]) => name)
     .sort();
 
-  it('never shares a preflight row, and always shares a plan_ci row alone', () => {
-    expect(tablesBy('never')).toEqual(['preflight']);
+  it('never shares a preflight or calibrations row, and always shares a plan_ci row alone', () => {
+    expect(tablesBy('never')).toEqual(['calibrations', 'preflight']);
     expect(tablesBy('always')).toEqual(['plan_ci']);
   });
 

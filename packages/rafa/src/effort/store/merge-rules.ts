@@ -136,6 +136,7 @@ export const MERGE_RULES: Readonly<Record<string, MergeRule>> = {
   stale_docs: appendOnly('id'),
   bug_routes: appendOnly('id'),
   reading_supersedes: appendOnly('table_name', 'canonical_key', 'superseded_key'),
+  calibrations: appendOnly('id'),
   schema_migrations: { scope: 'local' },
   store_meta: { scope: 'local' },
   store_replaced: { scope: 'local' },

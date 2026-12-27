@@ -15,11 +15,13 @@
  * | {@link CommitScope} | `commits` | the sha is a public tip or reachable from one |
  * | {@link SessionScope} | the ten a session's report or log fills | their session's row is; held when the store has no such row |
  * | {@link ReadingScope} | `reading_supersedes` | the superseded reading is; held when it is not found |
- * | {@link FixedScope} | `plan_ci`, `preflight` | `always` or `never`, whatever the row holds |
+ * | {@link FixedScope} | `plan_ci`, `preflight`, `calibrations` | `always` or `never`, whatever the row holds |
  *
  * `plan_ci` is always public: a row is a reading of a pull request's
  * checks, which the provider already shows. `preflight` never is: a row
- * names a run, and no table ties a run to a ref.
+ * names a run, and no table ties a run to a ref. `calibrations` never is
+ * either: a row names commits inside a JSON column, which no way here
+ * reads.
  *
  * The rule is the same for a row another store wrote.
  *
@@ -97,4 +99,5 @@ export const ROW_SCOPE: Readonly<Record<string, RowScope>> = {
   plan_ci: { by: 'always' },
   preflight: { by: 'never' },
   reading_supersedes: { by: 'reading', tableColumn: 'table_name', keyColumn: 'superseded_key' },
+  calibrations: { by: 'never' },
 };

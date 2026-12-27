@@ -623,7 +623,7 @@ no merged table, or one naming a column its table lacks. The five ways:
 | `commit` | `commits` | the sha is a public tip or reachable from one |
 | `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes` | the `sessions` row the session id names is public; held when the store has no such row |
 | `reading` | `reading_supersedes` | the superseded reading is public; held when it is not found |
-| `always`, `never` | `plan_ci`, `preflight` | `plan_ci` always; `preflight` never |
+| `always`, `never` | `plan_ci`, `preflight`, `calibrations` | `plan_ci` always; `preflight` and `calibrations` never |
 
 **The check reads the ref and never a row's content.** Each entry names only
 the column that leads to the ref: `row_json` for `sessions`, `sha` for
@@ -631,6 +631,8 @@ the column that leads to the ref: `row_json` for `sessions`, `sha` for
 `superseded_key` for `reading_supersedes`. A table with no entry is held
 whole, and so is a row whose declared column leads to nothing. `preflight`
 rows carry a `run_id` and no session, plan or branch, so none is ever public.
+A `calibrations` row names its commits inside a JSON column, which none of the
+five ways reads, so its entry is `never` and it stays held.
 A session naming `HEAD` is held, since `HEAD` is no branch name.
 
 **`public_refs` holds what `origin` and the provider have shown, and nothing
@@ -681,7 +683,7 @@ dispatches and findings straight to the store, before collect stores the
 `sessions` row they name. Until that row arrives they lead to no ref, so a
 push holds them; the first push after the collect looks at them again and
 sends them if the session's branches are public. A row whose session is never
-collected stays held, and so does every `preflight` row.
+collected stays held, and so does every `preflight` and `calibrations` row.
 
 **`effort.sync: file` carries everything.** The row scope filters the service
 push only. The file strategy copies the whole store with `VACUUM INTO`
@@ -1123,9 +1125,9 @@ busy timeout.
 
 `findings`, `blockers`, `out_of_scope_bugs`, `changes`, `report_absences`,
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
-`stale_docs`, `bug_routes`, `reading_supersedes`, `store_meta`, `merges`,
-`merge_conflicts`, `held_rows`, `public_refs`, `push_held` and `store_replaced`
-are SQLite-only and stay out of the port's row map. Migration `push-scope`
+`stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`, `store_meta`,
+`merges`, `merge_conflicts`, `held_rows`, `public_refs`, `push_held` and
+`store_replaced` are SQLite-only and stay out of the port's row map. Migration `push-scope`
 creates `public_refs`, one row per branch name and tip seen public (`ref`,
 `tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push
 leaves out, keyed by its table and local `seq`; both are `local` in
@@ -1214,7 +1216,7 @@ hash and a store travels. The path is the real path, so a symlinked spelling
 does not mint; the device and inode are bigints. A `.bak` renamed over the store
 has a new inode and mints, but one restored with `cp` over the existing file
 keeps the old inode and does not (measured on tmpfs); the merge's collision
-check is what catches it. Every production insert into the fifteen tables a
+check is what catches it. Every production insert into the sixteen tables a
 merge unions stamps `origin_store` from that row and `origin_seq` as the row's
 own `seq`, which the insert names itself as `COALESCE(MAX(seq), 0) + 1` so the
 two cannot differ: `STAMPED_COLUMNS` and `stampedValues` (`store/origins.ts`)
@@ -1312,8 +1314,8 @@ A new table moves every full table-list expectation with it: two in
 `changes.test.ts`, `skill-invocations.test.ts` and `plan-ci.test.ts`,
 the tables an open adds to an older store in
 `stale-docs-migration.test.ts`, `bug-routes-migration.test.ts`,
-`reading-supersedes-migration.test.ts`, `held-rows-migration.test.ts`
-and `push-scope-migration.test.ts`,
+`reading-supersedes-migration.test.ts`, `held-rows-migration.test.ts`,
+`push-scope-migration.test.ts` and `calibrations-migration.test.ts`,
 and the filter the version-5 case of `preflight.test.ts` takes the later
 tables out with, beside the version-6 filter of `dispatches.test.ts`, the
 two version-7 filters of `changes.test.ts`, the two version-10 filters of
@@ -1741,6 +1743,19 @@ counts the rows it writes as rows added to `reading_supersedes`.
 `reading-supersedes-migration.test.ts` holds the entry to a store an older
 runtime left and the table to each CHECK and index; `repository-facts.test.ts`
 holds the writer and the reader.
+
+**`calibrations` holds how often a backfill method was right over an epoch rafa
+observed, one row per regime of a measurement.** Migration `calibrations`
+creates it. A row names the method and its version, the fact kind, the regime
+(`loop` or `hand`), the epoch and when it was measured, then the three counts,
+the sample size, `precision` and `recall` (each NULL when there is nothing to
+divide by), and `worst_mismatches`, a JSON array of `{ sha, found, expected }`.
+Its times are ISO 8601 in UTC, and the table refuses any other. It is matched by
+`id`, is never edited after the insert and has no `project` column. No module
+writes it yet, so `UNWRITTEN_TABLES` in `origins.test.ts` lists it.
+`calibrations-migration.test.ts` holds the table to each CHECK and index and the
+entry to a store an older runtime left. The hub mirrors it in
+`packages/rafa-hub-postgres/src/schema.ts`.
 
 **`changes` is the one report table with no `outcome` column.** A
 change note is about the diff, not about how the session ended, so
