@@ -116,6 +116,7 @@ function writeDeviceConfig(device: Device, hubUrl: string, secretName: string): 
     '  provider: none',
     'effort:',
     '  sync: service',
+    '  syncRefs: all',
     'hub:',
     `  url: ${hubUrl}`,
     `  tokenSecret: ${secretName}`,

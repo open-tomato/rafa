@@ -500,6 +500,8 @@ export interface ServiceHub {
   readonly timeoutMs: number;
   /** The resolved `effort.syncSkew`; `refuse` when left out. See the module note. */
   readonly syncSkew?: ServiceSyncSkew;
+  /** The resolved `effort.syncRefs`; not read yet. */
+  readonly syncRefs?: 'tracked' | 'all';
   /** The resolved `hub.project`; null or left out reads the repository's root commit. */
   readonly project?: string | null;
 }

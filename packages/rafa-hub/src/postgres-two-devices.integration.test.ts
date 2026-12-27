@@ -115,6 +115,7 @@ function deviceConfig(hubUrl: string, secretName: string): string {
     '  provider: none',
     'effort:',
     '  sync: service',
+    '  syncRefs: all',
     'hub:',
     `  url: ${hubUrl}`,
     `  tokenSecret: ${secretName}`,

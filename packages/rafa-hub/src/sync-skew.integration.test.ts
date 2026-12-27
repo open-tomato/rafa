@@ -346,6 +346,7 @@ describe('a device behind its hub, and a hub behind its device, over the service
       '  provider: none',
       'effort:',
       '  sync: service',
+      '  syncRefs: all',
       ...skew === 'refuse'
         ? []
         : [`  syncSkew: ${skew}`],
