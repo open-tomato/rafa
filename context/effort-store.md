@@ -1011,7 +1011,12 @@ busy timeout.
 `findings`, `blockers`, `out_of_scope_bugs`, `changes`, `report_absences`,
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
 `stale_docs`, `bug_routes`, `reading_supersedes`, `store_meta`, `merges`,
-`merge_conflicts`, `held_rows` and `store_replaced` are SQLite-only and stay out of the port's row map. Migration
+`merge_conflicts`, `held_rows`, `public_refs`, `push_held` and `store_replaced`
+are SQLite-only and stay out of the port's row map. Migration `push-scope`
+creates `public_refs`, one row per branch name and tip seen public (`ref`,
+`tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push
+leaves out, keyed by its table and local `seq`; both are `local` in
+`MERGE_RULES`, and no module writes either yet. Migration
 `store-replaced` creates the last one, `store_replaced` (`store_id` as its
 primary key, `replaced_at`): one row per id this store carried before its
 present one, `local` in `MERGE_RULES`, never left the machine. `settleUnderLock`
@@ -1164,7 +1169,9 @@ A new table moves every full table-list expectation with it: two in
 `reports.test.ts`, `preflight.test.ts`, `dispatches.test.ts`,
 `changes.test.ts`, `skill-invocations.test.ts` and `plan-ci.test.ts`,
 the tables an open adds to an older store in
-`stale-docs-migration.test.ts` and `bug-routes-migration.test.ts`,
+`stale-docs-migration.test.ts`, `bug-routes-migration.test.ts`,
+`reading-supersedes-migration.test.ts`, `held-rows-migration.test.ts`
+and `push-scope-migration.test.ts`,
 and the filter the version-5 case of `preflight.test.ts` takes the later
 tables out with, beside the version-6 filter of `dispatches.test.ts`, the
 two version-7 filters of `changes.test.ts`, the two version-10 filters of

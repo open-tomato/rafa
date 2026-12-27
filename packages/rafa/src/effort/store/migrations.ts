@@ -27,8 +27,9 @@
  * runs it again, so an edit would give new stores a schema the old ones
  * never received. A change to the schema is a new entry at the end.
  * `migrations.lock.json`, beside this module, holds each entry's sha256
- * by id, and {@link lockMismatches} names every entry the lock disagrees
- * with. The array's order is the order a fresh store applies them in.
+ * by id, and `lockMismatches` (`migration-lock.ts`, re-exported here)
+ * names every entry the lock disagrees with. The array's order is the
+ * order a fresh store applies them in.
  *
  * ## The thirteen legacy entries
  *
@@ -67,7 +68,8 @@
  * stores with it, and no open or command goes through it. No module
  * outside this one and its test reads the lock.
  */
-import { createHash } from 'node:crypto';
+export { lockMismatches, migrationChecksum } from './migration-lock.js';
+export type { LockMismatch, MigrationLock } from './migration-lock.js';
 
 /** What an older runtime can no longer do once a migration has run. */
 export type MigrationBreak = 'readers' | 'writers';
@@ -719,6 +721,40 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
   );
   `,
   },
+  // Which refs a push may carry rows of, two tables local as `held_rows`
+  // is. `public_refs` holds one row per branch name seen public, without
+  // its `origin/`, and tip it was seen at: the tip is part of the primary
+  // key, so a force-pushed branch keeps its old tips. `source` says who
+  // saw it and takes any non-blank word, since a later writer adds its
+  // own. `push_held` holds one row per row the push leaves out, keyed by
+  // its table and local `seq` as `merge_conflicts` names one, because a
+  // row an older runtime wrote has no origin pair; the pair is NULL whole
+  // or set whole. `ref` is the ref that holds the row, NULL when none was
+  // found, and `held_since` when it was first held.
+  {
+    id: 'push-scope',
+    breaks: [],
+    sql: `
+  CREATE TABLE public_refs (
+    ref           TEXT NOT NULL CHECK (ref <> ''),
+    tip_oid       TEXT NOT NULL CHECK (tip_oid <> ''),
+    first_seen_at TEXT NOT NULL CHECK (first_seen_at <> ''),
+    source        TEXT NOT NULL CHECK (source <> ''),
+    PRIMARY KEY (ref, tip_oid)
+  );
+
+  CREATE TABLE push_held (
+    table_name   TEXT NOT NULL CHECK (table_name <> ''),
+    local_seq    INTEGER NOT NULL CHECK (typeof(local_seq) = 'integer'),
+    origin_store TEXT CHECK (origin_store <> ''),
+    origin_seq   INTEGER CHECK (origin_seq IS NULL OR typeof(origin_seq) = 'integer'),
+    ref          TEXT CHECK (ref <> ''),
+    held_since   TEXT NOT NULL CHECK (held_since <> ''),
+    PRIMARY KEY (table_name, local_seq),
+    CHECK ((origin_store IS NULL) = (origin_seq IS NULL))
+  );
+  `,
+  },
 ];
 
 /**
@@ -741,50 +777,4 @@ export function legacyGate(
   return applied.every(({ breaks }) => breaks.length === 0)
     ? LEGACY_GATE_OPEN
     : LEGACY_GATE_CLOSED;
-}
-
-/** The sha256 of a migration's SQL, as lowercase hex over its UTF-8 bytes. */
-export function migrationChecksum(migration: Pick<SqliteMigration, 'sql'>): string {
-  return createHash('sha256')
-    .update(migration.sql, 'utf8')
-    .digest('hex');
-}
-
-/** The lock file's shape: each migration's sha256, keyed by its id. */
-export type MigrationLock = Readonly<Record<string, string>>;
-
-/** One way the migrations and their lock disagree. */
-export type LockMismatch =
-  /** The entry's SQL hashes to something other than its lock line. */
-  | { readonly kind: 'edited'; readonly id: string; readonly locked: string; readonly computed: string }
-  /** The entry has no lock line. */
-  | { readonly kind: 'unlocked'; readonly id: string; readonly computed: string }
-  /** The lock line has no entry, so a migration was removed or renamed. */
-  | { readonly kind: 'missing'; readonly id: string; readonly locked: string };
-
-/**
- * Every way `migrations` and `lock` disagree. Entries come first, in
- * array order, followed by the lock lines that no entry matches, in
- * lock order. An empty answer means the lock holds exactly these
- * entries, each with the checksum of its SQL.
- */
-export function lockMismatches(
-  migrations: readonly SqliteMigration[],
-  lock: MigrationLock,
-): readonly LockMismatch[] {
-  const fromEntries = migrations.flatMap((migration): LockMismatch[] => {
-    const { id } = migration;
-    const computed = migrationChecksum(migration);
-    if (!Object.hasOwn(lock, id)) return [{ kind: 'unlocked', id, computed }];
-
-    const locked = lock[id] ?? '';
-    return locked === computed
-      ? []
-      : [{ kind: 'edited', id, locked, computed }];
-  });
-  const ids = new Set(migrations.map(({ id }) => id));
-  const fromLock = Object.entries(lock)
-    .filter(([id]) => !ids.has(id))
-    .map(([id, locked]): LockMismatch => ({ kind: 'missing', id, locked }));
-  return [...fromEntries, ...fromLock];
 }

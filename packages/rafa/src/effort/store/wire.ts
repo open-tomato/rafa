@@ -33,11 +33,12 @@
  *     naming no `projectedColumns` names no cut column.
  *
  * A `local` table (the migration log, `store_meta`, `store_replaced`,
- * the merge trail, `held_rows`) never travels, as a merge never reads it. So the
- * payload names no store and no project: a materialised file holds no
- * `store_meta` row, its merge records no other store in `merges`, and
- * the merge's other-project refusal has nothing to compare. Keeping a hub's
- * projects apart is the hub's, not the payload's.
+ * the merge trail, `held_rows`, `public_refs`, `push_held`) never
+ * travels, as a merge never reads it. So the payload names no store and
+ * no project: a materialised file holds no `store_meta` row, its merge
+ * records no other store in `merges`, and the merge's other-project
+ * refusal has nothing to compare. Keeping a hub's projects apart is the
+ * hub's, not the payload's.
  *
  * ## The cursor
  *

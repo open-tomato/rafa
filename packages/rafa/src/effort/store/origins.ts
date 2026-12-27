@@ -75,8 +75,9 @@
  * `fixture-extract.ts`, which builds a store from an extract's rows.
  * `origins.test.ts` reads every insert from source and spells both
  * lists. `schema_migrations`, `store_meta`, `store_replaced`, `merges`,
- * `merge_conflicts` and `held_rows` are the store's own bookkeeping and
- * carry no origin of their own.
+ * `merge_conflicts`, `held_rows`, `public_refs` and `push_held` are the
+ * store's own bookkeeping and carry no origin of their own; the pair a
+ * `push_held` row holds is that of the row it names.
  */
 export const ORIGIN_TABLES = [
   'sessions',
