@@ -26,6 +26,7 @@
  * | `lessons_offered` | the ids of the lessons its prompt offered, a JSON array, or NULL when not recorded |
  * | `collected_at` | the write's time, ISO 8601 |
  * | `origin_store`, `origin_seq` | the store's origin and the row's own `seq`, NULL in both when unminted (`origins.ts`) |
+ * | `run_id` | NULL: the column is for the loop run the session ran under, and this writer names none |
  *
  * `seq` comes first, the append order, as in every table of the store. The
  * five value columns follow `DECLARATION_KEYS`, whose sixth key, `skills`,
@@ -43,8 +44,10 @@
  *
  * The table sits in the SQLite store's file, created by the seventh entry
  * of `SQLITE_MIGRATIONS`, whichever backend the `store` setting selects;
- * the tenth added the last three columns. A write always has its one row,
- * and passes `writeSqliteStore` a count of one, as `reports.ts` does.
+ * the tenth added `resolver` and the two offered lists, `row-origins` the
+ * origin pair and `dispatches-run-id` the run id. A write always has its
+ * one row, and passes `writeSqliteStore` a count of one, as `reports.ts`
+ * does.
  *
  * ## What was offered
  *

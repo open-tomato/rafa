@@ -290,8 +290,8 @@ describe('the SQLite hub store', () => {
       const projected = await store.pull({ device: B, since: {}, migrations: [...behind(), FUTURE_MIGRATION] });
 
       expect(projected.migrations).toEqual(behind());
-      expect(projected.projected).toEqual({ sessions: [BEHIND_FROM] });
-      expect(projected.projectedColumns).toEqual({ sessions: ['worktree'] });
+      expect(projected.projected).toEqual({ dispatches: ['dispatches-run-id'], sessions: [BEHIND_FROM] });
+      expect(projected.projectedColumns).toEqual({ dispatches: ['run_id'], sessions: ['worktree'] });
       const left = Object.keys(whole.tables).filter((table) => !(table in projected.tables));
       expect(left.sort()).toEqual(['bug_routes', 'calibrations', 'reading_supersedes', 'stale_docs']);
       expect(Object.keys(projected.cursor).sort()).toEqual(Object.keys(projected.tables).sort());
@@ -336,7 +336,7 @@ describe('the SQLite hub store', () => {
       const first = await store.pull({ device: B, since: {}, migrations: behind() });
       const again = await store.pull({ device: B, since: {}, migrations: behind() });
 
-      expect(first.projected).toEqual({ sessions: [BEHIND_FROM] });
+      expect(first.projected).toEqual({ dispatches: ['dispatches-run-id'], sessions: [BEHIND_FROM] });
       expect(again).toEqual(first);
     });
   });

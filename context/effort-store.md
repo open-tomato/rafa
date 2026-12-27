@@ -1545,6 +1545,18 @@ six fields of the parser's `TaskDeclaration` it stores (`raw`, `agent`, `model`,
 `EffortLevel`, which `store/effort-levels.ts` holds with `EFFORT_LEVELS`, both
 re-exported by `packages/rafa/src/core/plan/declaration.ts`.
 
+**`dispatches.run_id` names the loop run a session was dispatched under.**
+Migration `dispatches-run-id` adds it, nullable, and its CHECK refuses an empty
+string. A row written before it, or by a runtime that does not know it, reads
+NULL and counts as no run. `writeDispatch` names no run yet, so its rows read
+NULL as well. `dispatches-run-id-migration.test.ts` holds the column to a store
+an older runtime left. The hub mirrors it in
+`packages/rafa-hub-postgres/src/schema.ts`. Adding it moved the same three
+expectations of `store/dispatches.test.ts` the paragraph below names,
+`SHIPPED_SHAPES` in `src/tests/core-coupled/effort/store/migrations.test.ts`,
+and the columns the projected pull cuts for a device behind, pinned in
+`packages/rafa-hub/src/store/sqlite.test.ts`.
+
 **`dispatches.resolver`, `skills_offered` and `lessons_offered` arrived
 at schema version 10**, a second `ADD COLUMN` migration, so a row a
 version-9 store held reads NULL in all three: not recorded. The

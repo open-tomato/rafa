@@ -52,6 +52,7 @@ interface StoredDispatch {
   lessons_offered: string | null;
   origin_store: string | null;
   origin_seq: number | null;
+  run_id: string | null;
 }
 
 /** The table's columns, in order. */
@@ -73,6 +74,7 @@ const COLUMNS = [
   'lessons_offered',
   'origin_store',
   'origin_seq',
+  'run_id',
 ];
 
 /** Every table a store at the last version holds, by name. */
@@ -286,6 +288,7 @@ describe('writeDispatch', () => {
       lessons_offered: null,
       origin_store: null,
       origin_seq: null,
+      run_id: null,
     }]);
   });
 
@@ -331,6 +334,7 @@ describe('writeDispatch', () => {
       lessons_offered: null,
       origin_store: null,
       origin_seq: null,
+      run_id: null,
     }]);
   });
 
