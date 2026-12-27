@@ -6095,13 +6095,15 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 37,
-        "test": 23,
+        "source": 38,
+        "test": 24,
         "testSupport": 0
       },
       "files": [
         "packages/rafa-effort/src/effort/attribution.test.ts",
         "packages/rafa-effort/src/effort/attribution.ts",
+        "packages/rafa-effort/src/effort/backfill/commit-issue.test.ts",
+        "packages/rafa-effort/src/effort/backfill/commit-issue.ts",
         "packages/rafa-effort/src/effort/classify.ts",
         "packages/rafa-effort/src/effort/collect-args.ts",
         "packages/rafa-effort/src/effort/collect-skills.test.ts",
@@ -6162,7 +6164,7 @@
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 60
+        "packages/rafa-effort/": 62
       },
       "folders": [
         "packages/rafa-effort/"
