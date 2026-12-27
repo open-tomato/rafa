@@ -37,6 +37,11 @@
  * A conflicted row is left out of the payload after the page is cut
  * (`conflicted.ts`), so a listed one still leaves the list: like one past
  * the cursor, it is never resent.
+ *
+ * ## The problem
+ *
+ * `problem` is git's failure, for the push to answer, and null when the
+ * selection holds no row: a git that failed then kept nothing back.
  */
 import type { HeldRow, PushSelection, RowAddress, WireCursor, WirePayload, WireRow } from '@open-tomato/rafa/store';
 
@@ -50,6 +55,8 @@ export interface PushPage {
   readonly hold: readonly HeldRow[];
   /** The listed rows to take off the list. */
   readonly release: readonly RowAddress[];
+  /** Why git could not say what is on `origin`, with rows held; null otherwise. */
+  readonly problem: string | null;
 }
 
 /** One table's part of a page. */
@@ -99,5 +106,8 @@ export function pushPage(selection: PushSelection, since: WireCursor, limit: num
       ...sent.filter(({ table, seq }) => selection.listed.get(table)?.has(seq) === true),
       ...selection.gone,
     ]),
+    problem: selection.held.length === 0
+      ? null
+      : selection.problem,
   });
 }

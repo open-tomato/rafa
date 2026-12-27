@@ -49,8 +49,10 @@
  * its cursor passes in the store's `push_held`, and looks at each listed
  * row again: one that is public by now is released, sent from below the
  * cursor without moving it, and taken off the list. A git that fails
- * holds rows and fails no push. Under `all` every row is public, so the
- * listed ones go with the next push. A pull reads neither.
+ * holds rows and fails no push: with any row held, the answer, a dry
+ * run's too, carries git's reason as `problem`, which the contact writes.
+ * Under `all` every row is public, so the listed ones go with the next
+ * push. A pull reads neither.
  *
  * The list is changed only once the hub has taken the push, in one
  * transaction (core's `updatePushHeld`), and the cursor is written after
@@ -258,7 +260,6 @@
  * contact, never when it is made.
  */
 import type { HubClient, HubPullOptions } from './client.js';
-import type { WithoutConflicted } from './conflicted.js';
 import type { PushPage } from './push-page.js';
 import type { SecretReader } from './token.js';
 import type { Sync, SyncPullRequest, SyncPullResult, SyncPushRequest, SyncPushResult } from '@open-tomato/rafa/ports';
@@ -272,7 +273,6 @@ import {
   materialiseWirePayload,
   mergeStore,
   openSqliteStore,
-  readConflictedRows,
   readHeldMigrations,
   readProjectIdentity,
   readStoreOrigin,
@@ -285,7 +285,7 @@ import {
 } from '@open-tomato/rafa/store';
 
 import { createHubClient, HubRefused } from './client.js';
-import { withoutConflicted } from './conflicted.js';
+import { leftOut } from './conflicted.js';
 import { pushPage, rowsIn } from './push-page.js';
 import { clearHeldBack, keepHeldBack, readSyncCursors, syncStatePath, writeSyncCursor } from './state.js';
 import { defaultSecretReader, PERSON_CONFIG_FILES, readHubToken } from './token.js';
@@ -482,8 +482,13 @@ export interface ServicePushRequest extends SyncPushRequest {
   readonly leaveOutConflicted?: boolean;
 }
 
-/** A push the hub took, with the rows it left out under `leaveOutConflicted` alone; see the module note. */
-export type ServicePushed = Extract<SyncPushResult, { readonly status: 'pushed' }> & { readonly conflicted?: number };
+/** A push the hub took; see the module note. */
+export type ServicePushed = Extract<SyncPushResult, { readonly status: 'pushed' }> & {
+  /** The rows left out, under `leaveOutConflicted` alone. */
+  readonly conflicted?: number;
+  /** Why git could not say what is on `origin`, when that left rows held; absent otherwise. */
+  readonly problem?: string;
+};
 
 /** A push's answer: core's `SyncPushResult`, a dry run's also carrying the rows it would have sent. */
 export type ServicePushResult =
@@ -612,13 +617,6 @@ function checkLimit(limit: number | undefined): void {
   throw new TypeError(`${REFUSAL}: a push limit of ${String(limit)} cannot be sent; expected a whole number above zero`);
 }
 
-/** `payload` without the rows `merge_conflicts` names in the store at `path` when `leaveOut`; see the module note. */
-function leftOut(payload: WirePayload, path: string, leaveOut: boolean): WithoutConflicted {
-  return leaveOut
-    ? withoutConflicted(payload, readConflictedRows(path))
-    : { payload, dropped: 0 };
-}
-
 /** Refuses a payload naming a migration outside `known`. */
 function refuseUnknownMigrations(payload: WirePayload, known: readonly string[]): void {
   const missing = payload.migrations.filter((id) => !known.includes(id));
@@ -708,17 +706,18 @@ export function createServiceSync(options: ServiceSyncOptions): ServiceSync {
     const origin = originOf();
     if (origin === undefined) return NOTHING_TO_SYNC;
     const reached = await agreedClient();
-    const { payload: page, hold, release } = nextPage(origin, limit);
+    const { payload: page, hold, release, problem } = nextPage(origin, limit);
     const { payload, dropped } = leftOut(page, storePath, leaveOutConflicted);
-    const counted = leaveOutConflicted
-      ? { conflicted: dropped }
-      : {};
-    if (dryRun) return Object.freeze({ status: 'pushed', path: null, dryRun: true, rows: rowsIn(payload), ...counted });
+    const noted = {
+      ...(leaveOutConflicted && { conflicted: dropped }),
+      ...(problem !== null && { problem }),
+    };
+    if (dryRun) return Object.freeze({ status: 'pushed', path: null, dryRun: true, rows: rowsIn(payload), ...noted });
     await pushOrRefuse(reached, origin, payload);
     // The list before the cursor: stopped between the two, the next push resends rows and loses none.
     updatePushHeld(storePath, { hold, release, heldAt: now() });
     writeSyncCursor(statePath, origin, hub.url, 'push', payload.cursor);
-    return Object.freeze({ ...PUSHED, ...counted });
+    return Object.freeze({ ...PUSHED, ...noted });
   };
 
   const pendingPush = async (): Promise<number> => {

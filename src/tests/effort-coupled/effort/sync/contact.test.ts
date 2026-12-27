@@ -272,7 +272,7 @@ function heldLine(count: number): string {
 }
 
 /** Registers a `service` whose pull answers and whose push answers it left out `conflicted` rows, recording each request. */
-function conflicting(conflicted: number): { readonly calls: string[]; readonly seams: HubContactSeams } {
+function conflicting(conflicted: number, extra: Readonly<Record<string, unknown>> = {}): { readonly calls: string[]; readonly seams: HubContactSeams } {
   const calls: string[] = [];
   const adapters = CORE_ADAPTER_REGISTRY.register({
     port: 'sync',
@@ -282,7 +282,7 @@ function conflicting(conflicted: number): { readonly calls: string[]; readonly s
       kind: 'service',
       push: (request: SyncPushRequest) => {
         calls.push(`push ${JSON.stringify(request)}`);
-        return Promise.resolve({ status: 'pushed', path: null, conflicted } as SyncPushResult);
+        return Promise.resolve({ status: 'pushed', path: null, conflicted, ...extra } as SyncPushResult);
       },
       pull: (request: SyncPullRequest) => {
         calls.push(`pull ${JSON.stringify(request)}`);
@@ -292,6 +292,10 @@ function conflicting(conflicted: number): { readonly calls: string[]; readonly s
   });
   return { calls, seams: { modules: { adapters, manifest: MANIFEST_SEAMS } } };
 }
+
+/** The line a push writes when git failed with rows held, spelled out. */
+const GIT_FAILED_LINE = 'effort sync: git could not say what is on origin (git for-each-ref failed: fatal: broken);'
+  + ' the rows it could not check stay on this device, and the next push checks them again';
 
 /** The push a pull-first run asks, leaving out the conflicted rows. */
 const PUSH_LEAVING_OUT = 'push {"to":null,"leaveOutConflicted":true}';
@@ -386,6 +390,41 @@ describe('the order under effort.syncMerge', () => {
     await contact.pushThenPull();
 
     expect(lines).toEqual([PROJECTED_LINE, heldLine(1)]);
+  });
+});
+
+describe('a push that held rows since git failed', () => {
+  const failed = { problem: 'git for-each-ref failed: fatal: broken\nsecond line' };
+
+  it.each([
+    ['nothing', {}],
+    ['a blank reason', { problem: ' ' }],
+    ['a reason that is no text', { problem: 7 }],
+  ])('writes no line for an answer naming %s', async (_label, extra) => {
+    const { lines, contact } = contacting(resolving(SERVICE), conflicting(0, extra).seams);
+    await contact.pushThenPull();
+    expect(lines).toEqual([]);
+  });
+
+  it.each([
+    ['ff-only', SERVICE_FF_ONLY],
+    ['merge', SERVICE],
+  ])('writes one line with git\'s first line under %s, once for the runs of a contact, and still answers done', async (_label, text) => {
+    const { lines, contact } = contacting(resolving(text), conflicting(0, failed).seams);
+
+    expect(await contact.pushThenPull()).toMatchObject({ push: { outcome: 'done' }, pull: { outcome: 'done' } });
+    await contact.pushThenPull();
+    expect(lines).toEqual([GIT_FAILED_LINE]);
+  });
+
+  it('writes it before the held line, and in a whole sync()', async () => {
+    const pushed = contacting(resolving(SERVICE_DEFAULT), conflicting(1, failed).seams);
+    await pushed.contact.pushThenPull();
+    expect(pushed.lines).toEqual([GIT_FAILED_LINE, heldLine(1)]);
+
+    const synced = contacting(resolving(SERVICE_DEFAULT), conflicting(1, failed).seams);
+    expect(await synced.contact.sync()).toMatchObject({ refusal: null, push: { outcome: 'done' } });
+    expect(synced.lines).toEqual([GIT_FAILED_LINE]);
   });
 });
 

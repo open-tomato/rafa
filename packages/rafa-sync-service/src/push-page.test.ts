@@ -165,6 +165,22 @@ describe('the list after a page', () => {
   });
 });
 
+describe('the problem of a page', () => {
+  const problem = 'git for-each-ref failed: broken';
+
+  it('is null for a git that failed while no row was held', () => {
+    expect(pushPage(selection({ publicRows: rowsOf({ sessions: [1] }), problem }), {}).problem).toBeNull();
+  });
+
+  it('is null for rows held by a git that answered', () => {
+    expect(pushPage(selection({ held: [heldSession(1)] }), {}).problem).toBeNull();
+  });
+
+  it('is git\'s reason once a row is held, one listed already included', () => {
+    expect(pushPage(selection({ held: [heldSession(1)], problem }), { sessions: 7 }).problem).toBe(problem);
+  });
+});
+
 describe('a page of a real store', () => {
   const scope = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-push-page-')));
   afterAll(() => {

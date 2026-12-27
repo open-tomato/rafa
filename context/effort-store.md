@@ -522,7 +522,15 @@ nor counts them again. `rafa effort sync --dry-run` counts the same rows
 without writing: its dry-run line gains `; <n> rows would be held` after the
 conflict count.
 
-These are not `held_rows`. Those are the rows a projected pull cut, marked
+A git that fails during a push, a dry run too, holds the rows it could not
+check and fails nothing. If any row is held, the push's answer carries git's
+reason as `problem`, and the contact writes one line, once per contact for
+each reason: `effort sync: git could not say what is on origin (<reason>);
+the rows it could not check stay on this device, and the next push checks
+them again`. `rafa effort sync --status` only counts rows and writes no such
+line.
+
+The conflicted rows are not `held_rows`. Those are the rows a projected pull cut, marked
 by `heldBack` and reported as `rows held back`, as the paragraph above says.
 The rows here are local rows a push leaves out, and the code calls them
 conflicted rows (`readConflictedRows`, `withoutConflicted`). No code reads

@@ -8,10 +8,11 @@
  * authority for what each line means and when it is written.
  */
 import type { HubContactStep, HubRefusal, HubRefusalCause } from './contact-readings.js';
+import type { SyncPushResult } from '@open-tomato/rafa/ports';
 
 import { describeValue, messageOf } from '@open-tomato/rafa/core/config/sections';
 
-import { OPENING } from './contact-facts.js';
+import { gitProblemOf, OPENING } from './contact-facts.js';
 
 /** The `name` an error carries when a push or pull found the hub unreachable. */
 export const HUB_UNREACHABLE = 'HubUnreachable';
@@ -79,6 +80,12 @@ export function hubUnreachableLine(hubUrl: string | null, error: unknown): strin
     + ' this command used the local store, and its rows sync on the next contact';
 }
 
+/** The line a push writes when git could not say which rows are on `origin`, for the first line of `problem`. */
+export function gitProblemLine(problem: string): string {
+  return `${OPENING}: git could not say what is on origin (${firstLine(problem)});`
+    + ' the rows it could not check stay on this device, and the next push checks them again';
+}
+
 /**
  * Why a thrown value refuses a `sync()` run, or null when it is no
  * refusal: a contract mismatch, a skew refusal, the token reader's
@@ -126,6 +133,8 @@ export interface AttemptsInput {
 export interface Attempts {
   /** Writes a refusal's line once per contact: a contract mismatch's once whatever it says, any other once per line. */
   readonly tell: (refusal: HubRefusal) => void;
+  /** Writes the line of a push whose git failed with rows held, once per contact for each line, and answers `result` itself. */
+  readonly checked: (result: SyncPushResult) => SyncPushResult;
   /**
    * Runs one direction, answering its step and the refusal it came to,
    * writing its line when it threw: the unreachable, mismatch and skew
@@ -144,6 +153,7 @@ export function createAttempts(input: AttemptsInput): Attempts {
   let toldUnreachable = false;
   let toldMismatch = false;
   const toldRefusals = new Set<string>();
+  const toldGit = new Set<string>();
 
   const tell = (refusal: HubRefusal): void => {
     if (refusal.cause === 'contract') {
@@ -153,6 +163,15 @@ export function createAttempts(input: AttemptsInput): Attempts {
     }
     if (!toldRefusals.has(refusal.line)) warn(refusal.line);
     toldRefusals.add(refusal.line);
+  };
+
+  const checked = (result: SyncPushResult): SyncPushResult => {
+    const problem = gitProblemOf(result);
+    if (problem === null) return result;
+    const line = gitProblemLine(problem);
+    if (!toldGit.has(line)) warn(line);
+    toldGit.add(line);
+    return result;
   };
 
   /** The step a direction that threw came to, writing its line; see {@link Attempts.attempted}. */
@@ -190,5 +209,5 @@ export function createAttempts(input: AttemptsInput): Attempts {
     await attempted(direction, run, false)
   ).step;
 
-  return Object.freeze({ tell, attempted, attempt });
+  return Object.freeze({ tell, checked, attempted, attempt });
 }

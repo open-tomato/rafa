@@ -469,6 +469,47 @@ describe('effort.syncRefs: all', () => {
   });
 });
 
+describe('a push whose git fails', () => {
+  /** A device with one session on each of `branches`, whose repository git can no longer read. */
+  function broken(branches: readonly string[]): Device {
+    const at = device();
+    for (const branch of branches) record(at, `on-${branch}`, branch);
+    renameSync(join(at.root, '.git'), join(at.root, 'git-away'));
+    return at;
+  }
+
+  /** The strategy over `at`, its project named by the config since no git can answer a root commit. */
+  const named = (at: Device, to: StandInHub, over: Partial<ServiceHub> = {}): ServiceSync => serviceOf(at, to, { project: 'scratch', ...over });
+
+  it('holds the rows and answers git\'s reason, in a dry run too, until git answers again', async () => {
+    const to = hub();
+    const at = broken(['main']);
+    const problem = expect.stringContaining('git for-each-ref failed: ');
+
+    expect(await named(at, to).push({ to: null, dryRun: true })).toEqual({ ...PUSHED, dryRun: true, rows: 0, problem });
+    expect(await named(at, to).push({ to: null, leaveOutConflicted: true })).toEqual({ ...PUSHED, conflicted: 0, problem });
+    expect(taken(to)).toEqual([]);
+    expect(listed(at)).toHaveLength(1);
+
+    renameSync(join(at.root, 'git-away'), join(at.root, '.git'));
+    expect(await named(at, to).push({ to: null })).toEqual(PUSHED);
+    expect(taken(to)).toEqual(['on-main']);
+  });
+
+  it('answers no reason when it held no row: every branch recorded as public, or all', async () => {
+    const to = hub();
+    const known = broken(['main']);
+    over(known.path, (db) => db.run(
+      'INSERT INTO public_refs (ref, tip_oid, first_seen_at, source) VALUES (?, ?, ?, ?)',
+      ['main', 'a'.repeat(40), FIRST, 'origin'],
+    ));
+
+    expect(await named(known, to).push({ to: null })).toEqual(PUSHED);
+    expect(await named(broken(['main']), to, { syncRefs: 'all' }).push({ to: null })).toEqual(PUSHED);
+    expect(taken(to)).toEqual(['on-main', 'on-main']);
+  });
+});
+
 describe('the order the list and the cursor are written in', () => {
   /** The strategy over `at` for `to`, running `after` once the hub answered a push. */
   function interrupted(at: Device, to: StandInHub, after: () => void): ServiceSync {

@@ -19,6 +19,8 @@
  */
 import type { WirePayload, WireRow } from '@open-tomato/rafa/store';
 
+import { readConflictedRows } from '@open-tomato/rafa/store';
+
 /**
  * The conflicted rows by table: each table name with the set of the
  * `local_seq` values `merge_conflicts` names under it, the shape core's
@@ -56,4 +58,11 @@ export function withoutConflicted(payload: WirePayload, conflicted: ConflictedRo
     payload: Object.freeze({ ...payload, tables: Object.freeze(Object.fromEntries(tables)) }),
     dropped,
   });
+}
+
+/** `payload` without the rows `merge_conflicts` names in the store at `path` when `leaveOut`, else `payload` itself. */
+export function leftOut(payload: WirePayload, path: string, leaveOut: boolean): WithoutConflicted {
+  return leaveOut
+    ? withoutConflicted(payload, readConflictedRows(path))
+    : { payload, dropped: 0 };
 }

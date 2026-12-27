@@ -141,7 +141,8 @@ format core's `packages/rafa/src/effort/store/wire.ts` defines.
   with its origin pair. Under `effort.syncRefs: tracked`, the default, every
   other row is held back: the push lists it in the local table `push_held`, and
   the first push after its branch reached `origin` sends it. `effort.syncRefs:
-  all` sends every row. Once the hub has taken a push, the list and the push
+  all` sends every row. When git fails and rows are held, the push still goes
+  and the command prints one line with git's reason. Once the hub has taken a push, the list and the push
   cursor change and the hub records the device's last push time.
 - **Pull**: Asks the hub for rows other origins created past the pull cursor,
   builds them into a scratch store, and merges them into the local store with
