@@ -1749,24 +1749,54 @@ holds the writer and the reader.
 **`calibrations` holds how often a backfill method was right over an epoch rafa
 observed, one row per regime of a measurement.** Migration `calibrations`
 creates it. A row names the method and its version, the fact kind, the regime
-(`loop` or `hand`), the epoch and when it was measured, then the three counts,
-the sample size, `precision` and `recall` (each NULL when there is nothing to
-divide by), and `worst_mismatches`, a JSON array of `{ sha, found, expected }`.
-Its times are ISO 8601 in UTC, and the table refuses any other. It is matched by
-`id`, is never edited after the insert and has no `project` column.
-`store/calibrations.ts` holds the row type (`CalibrationRow`, its keys pinned as
-`calibrations` in `row-fields.lock.json`), the id's hash (`calibrationId`), the
-writer and the readers. `writeCalibrations` takes the counts and never a
-precision: `calibrationMeasures` computes both measures from them, and a scorer
-calls the same function. It refuses the whole write, before the store is opened,
-for a measurement the table cannot hold, absorbs only a repeated `id`, and
-answers the rows `written` and those already `held`, the held ones as stored
-first. `readCalibrations` answers every row, and `liveCalibration` the newest of
-one method, version, fact kind and regime whose precision is not null and whose
-epoch lies inside none of the recalled windows its caller names.
-`calibrations-migration.test.ts` holds the table to each CHECK and index and the
-entry to a store an older runtime left; `calibrations.test.ts` holds the writer
-and the readers. The hub mirrors it in
+(`loop` or `hand`), the epoch and when it was measured, then the three counts
+(`true_positives`, `false_positives`, `false_negatives`), the sample size,
+`precision` and `recall` (each NULL when there is nothing to divide by), and
+`worst_mismatches`, a JSON array of `{ sha, found, expected }`. Its times are
+ISO 8601 in UTC, and the table refuses any other. It has no `project` column.
+
+**The `id` is the sha256 of the subject, the epoch and the store's origin, so
+it never changes.** `calibrationId` (`store/calibrations.ts`) hashes, as a JSON
+array, the method, its version, the fact kind, the regime, the two ends of the
+epoch and the `origin_store` of the store that measured it. `measured_at` and
+the numbers are left out, so the same epoch measured again in the same store
+names the same row. Nothing in the code edits a row after its insert, and a
+store with no origin hashes null. The same epoch measured in two stores is two
+rows, since the origin is hashed, and a merge keeps both side by side.
+
+**A second `--record` keeps the first row.** The insert is `ON CONFLICT (id)
+DO NOTHING`, so a repeated id adds nothing, whatever numbers it brings. The
+write answers the rows it `written` and those it found `held`, the held ones as
+the store holds them, so the caller can print the numbers that stand. Any other
+constraint failure throws and rolls the whole write back.
+
+**A record is live when it is the newest of its subject with a precision, and
+no recalled window holds its epoch.** `liveCalibration` takes the method, its
+version, the fact kind and the regime, and the windows of backfill runs taken
+back, which the store does not keep and the caller names. The newest by
+`measured_at` wins. A record whose precision is NULL is never live, so an older
+one with a precision answers in its place. An epoch is inside a window only
+when both its ends are, and a window that names no span throws.
+
+**Its `ROW_SCOPE` entry is `commits`, reading the `sha` of each mismatch in
+`worst_mismatches`.** A row is public when every commit its mismatches name is
+a public tip or reachable from one, and a row naming none is public too. It is
+held when git fails or the JSON does not parse.
+
+**It is a merged table.** `MERGE_RULES` (`store/merge-rules.ts`) holds it
+`merged` and append-only by `id`, and it is one of the sixteen `ORIGIN_TABLES`
+(`store/origins.ts`), so each insert stamps `origin_store` and `origin_seq`.
+`effort-merge.md` names it among the merged tables.
+
+`writeCalibrations` takes the counts and never a precision:
+`calibrationMeasures` computes both measures from them, and a scorer calls the
+same function. It refuses the whole write, before the store is opened, for a
+measurement the table cannot hold. `readCalibrations` answers every row, oldest
+first. `store/calibrations.ts` holds the row type (`CalibrationRow`, its keys
+pinned as `calibrations` in `row-fields.lock.json`), the id's hash, the writer
+and the readers. `calibrations-migration.test.ts` holds the table to each CHECK
+and index and the entry to a store an older runtime left; `calibrations.test.ts`
+holds the writer and the readers. The hub mirrors it in
 `packages/rafa-hub-postgres/src/schema.ts`.
 
 **`changes` is the one report table with no `outcome` column.** A
