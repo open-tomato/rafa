@@ -1753,10 +1753,20 @@ creates it. A row names the method and its version, the fact kind, the regime
 the sample size, `precision` and `recall` (each NULL when there is nothing to
 divide by), and `worst_mismatches`, a JSON array of `{ sha, found, expected }`.
 Its times are ISO 8601 in UTC, and the table refuses any other. It is matched by
-`id`, is never edited after the insert and has no `project` column. No module
-writes it yet, so `UNWRITTEN_TABLES` in `origins.test.ts` lists it.
+`id`, is never edited after the insert and has no `project` column.
+`store/calibrations.ts` holds the row type (`CalibrationRow`, its keys pinned as
+`calibrations` in `row-fields.lock.json`), the id's hash (`calibrationId`), the
+writer and the readers. `writeCalibrations` takes the counts and never a
+precision: `calibrationMeasures` computes both measures from them, and a scorer
+calls the same function. It refuses the whole write, before the store is opened,
+for a measurement the table cannot hold, absorbs only a repeated `id`, and
+answers the rows `written` and those already `held`, the held ones as stored
+first. `readCalibrations` answers every row, and `liveCalibration` the newest of
+one method, version, fact kind and regime whose precision is not null and whose
+epoch lies inside none of the recalled windows its caller names.
 `calibrations-migration.test.ts` holds the table to each CHECK and index and the
-entry to a store an older runtime left. The hub mirrors it in
+entry to a store an older runtime left; `calibrations.test.ts` holds the writer
+and the readers. The hub mirrors it in
 `packages/rafa-hub-postgres/src/schema.ts`.
 
 **`changes` is the one report table with no `outcome` column.** A

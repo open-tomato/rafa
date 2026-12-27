@@ -70,7 +70,7 @@
  * shared source that another reading of the same fact supersedes;
  * `repository-facts.ts` writes and reads it. A fourteenth,
  * `calibrations`, holds one row per regime of a backfill method's
- * measurement; nothing writes it yet. The fifteenth is
+ * measurement; `calibrations.ts` writes and reads it. The fifteenth is
  * `schema_migrations`, the migration log, which only `bring-forward.ts`
  * writes; the section on bringing a store forward says what it holds. Four are the store's own identity and
  * merge trail: `store_meta`, `store_replaced`, `merges` and
@@ -85,8 +85,8 @@
  * and `plan-ci.ts` the tenth. `tracker-refs.ts` writes the first as
  * well, setting a filed issue's reference on a row and inserting the
  * row when there is none. `findings.ts`, `triage.ts`, `changes.ts`,
- * `stale-docs.ts`, `preflight.ts` and `skill-invocations.ts` write through
- * {@link writeSqliteStore}, as an append does, so a write left with
+ * `stale-docs.ts`, `preflight.ts`, `skill-invocations.ts` and
+ * `calibrations.ts` write through {@link writeSqliteStore}, as an append does, so a write left with
  * nothing to insert still meets the schema check. `absences.ts` always
  * has its one row and opens {@link withSqliteStore} directly, as
  * `tracker-refs.ts` does with the one row it places. `reports.ts`

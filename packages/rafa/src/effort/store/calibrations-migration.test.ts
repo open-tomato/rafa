@@ -3,8 +3,9 @@
  * table it creates, and the rules the registries give that table.
  *
  * The table's own refusals come first, read through raw inserts, since
- * the table has no writer yet: each CHECK and each unique index is
- * paired with the row that differs in one value and is stored.
+ * the writer refuses such a row before the table sees it
+ * (`calibrations.test.ts`): each CHECK and each unique index is paired
+ * with the row that differs in one value and is stored.
  *
  * The older store is planted the way that runtime leaves one: brought
  * through `bringForward` with the catalogue up to the entry before
