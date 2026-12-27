@@ -54,6 +54,8 @@
  * goes red. A module taking a default and facade bindings both, as
  * `plan create` takes `plan`, two of the board's values and `endingWith`
  * of run's, runs its default, and its facade bindings are values it reads.
+ * A module taking no default may read facade values beside its command, as
+ * `effort collect` takes the provider's two; `FACADE_VALUES` spells them.
  * The command modules wrapping none are held too: the case that reaches the
  * phase 0 commands spells them path by path, every module of `COMMAND_MODULES`
  * whose import list lacks `wrapPhaseZeroCommand`, and that list of paths is
@@ -551,6 +553,14 @@ const CLI_IMPORTS: ImportList = [
 ];
 
 /**
+ * The facade bindings a module with no default import reads as values,
+ * by module: they are not the phase 0 command it runs.
+ */
+const FACADE_VALUES: Readonly<Record<string, readonly string[]>> = {
+  './commands/effort/collect.js': ['ghPullRequestsIn', 'resolvePrProvider'],
+};
+
+/**
  * Each core command module, from `src/`, in the roster's order, and what
  * it imports, spelled here as {@link CLI_IMPORTS} is. A bundled
  * feature's command modules are not here: the registry holds a lazy
@@ -668,6 +678,9 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
   ]],
   ['./commands/effort/collect.js', [
     ['@open-tomato/rafa-effort', ['collect']],
+    ['@open-tomato/rafa-pr', ['ghPullRequestsIn', 'resolvePrProvider']],
+    ['@open-tomato/rafa/core/config', ['ConfigError']],
+    ['@open-tomato/rafa/core/config/load', ['loadConfig']],
     ['@open-tomato/rafa/core/output', ['activeOutput']],
     ['../../learning/bug-fix-pass.js', ['runBugFixPass']],
     ['../wrap.js', ['onStateRoot', 'wrapPhaseZeroCommand']],
@@ -1354,7 +1367,8 @@ describe('what the CLI reaches, through the entry', () => {
         ? defaults
         : imports
           .filter(([from]) => FACADE_PATTERN.test(from))
-          .flatMap(([from, names]) => names.map((name) => [from, name] as const));
+          .flatMap(([from, names]) => names.map((name) => [from, name] as const))
+          .filter(([, name]) => !FACADE_VALUES[path]?.includes(name));
       runImports.push(runs.length);
       for (const [from, name] of runs) {
         const specifier = FACADE_PATTERN.test(from)
