@@ -12,23 +12,28 @@
  * Each refusal sits beside its control: the module it breaks, loaded
  * with that one thing put back.
  *
+ * An `npm` source's package is planted in the `node_modules` of a scratch
+ * project. The registration of the running rafa's entries lasts for the
+ * whole process, so every such case hands the loader one that only notes
+ * the call.
+ *
  * The linked worktree cases run the real git over a scratch repository
  * under the same directory, its global and system config switched off.
  */
 import type { ModuleSource } from '@open-tomato/rafa/core/config';
-import type { ModuleSettings } from '@open-tomato/rafa/modules/load';
+import type { ModuleLoadSeams, ModuleScope, ModuleSettings } from '@open-tomato/rafa/modules/load';
 
 import '../../../config-registry.js';
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
 import { CORE_ADAPTER_REGISTRY, PORT_VERSIONS } from '@open-tomato/rafa/core/adapters';
-import { parseConfigText, resolveConfig } from '@open-tomato/rafa/core/config';
+import { layTemplatesUnder, parseConfigText, resolveConfig } from '@open-tomato/rafa/core/config';
 import { disabledFeatures, importModuleEntry, loadInvocationModules, loadModules, moduleSettings } from '@open-tomato/rafa/modules/load';
 import { gitIdentityEnv } from '@open-tomato/rafa/tests/git-identity';
 
@@ -85,7 +90,7 @@ function pathSource(location: string): ModuleSource {
 
 /** Loads `sources` with `allowList`, against the temporary base. */
 function load(sources: readonly ModuleSource[], allowList: readonly string[]) {
-  const settings: ModuleSettings = { modules: sources, allowList, base: tempBase };
+  const settings: ModuleSettings = { modules: sources, allowList, scope: 'project', base: tempBase };
   return loadModules(settings, { manifest: MANIFEST_SEAMS });
 }
 
@@ -240,7 +245,7 @@ describe('a module\'s sync adapter', () => {
       requires: { rafa: '>=0.1', ports: { sync: 1 } },
     });
 
-    const settings: ModuleSettings = { modules: [pathSource(dir)], allowList: ['demo'], base: tempBase };
+    const settings: ModuleSettings = { modules: [pathSource(dir)], allowList: ['demo'], scope: 'project', base: tempBase };
     const loaded = await loadModules(settings, { manifest: MANIFEST_SEAMS });
 
     expect(CORE_ADAPTER_REGISTRY.kinds('sync')).toContain('local');
@@ -284,29 +289,232 @@ describe('a module allowList does not name', () => {
   });
 });
 
-describe('sources phase 1 does not read', () => {
-  const npm: ModuleSource = { kind: 'npm', location: '@open-tomato/rafa-linear', ref: null };
+describe('a github source', () => {
   const github: ModuleSource = { kind: 'github', location: 'someone/rafa-obsidian', ref: 'v0.3.0' };
+  const problem = 'github source "someone/rafa-obsidian" is refused: phase 1 loads path sources alone, and installing a package or a repository is phase 7\'s';
 
-  it('refuses an npm and a github source by name, warning when allowList names them', async () => {
-    const loaded = await load([npm, github], ['@open-tomato/rafa-linear', 'someone/rafa-obsidian']);
+  it('is refused by name, warning when allowList names it', async () => {
+    const loaded = await load([github], ['someone/rafa-obsidian']);
 
-    expect(loaded.modules.map((module) => [module.name, module.state, module.problems])).toEqual([
-      ['@open-tomato/rafa-linear', 'refused', ['npm source "@open-tomato/rafa-linear" is refused: phase 1 loads path sources alone, and installing a package or a repository is phase 7\'s']],
-      ['someone/rafa-obsidian', 'refused', ['github source "someone/rafa-obsidian" is refused: phase 1 loads path sources alone, and installing a package or a repository is phase 7\'s']],
-    ]);
-    expect(loaded.warnings).toEqual([
-      'module "@open-tomato/rafa-linear": npm source "@open-tomato/rafa-linear" is refused: phase 1 loads path sources alone, and installing a package or a repository is phase 7\'s',
-      'module "someone/rafa-obsidian": github source "someone/rafa-obsidian" is refused: phase 1 loads path sources alone, and installing a package or a repository is phase 7\'s',
-    ]);
+    expect(loaded.modules.map((module) => [module.name, module.state, module.problems])).toEqual([['someone/rafa-obsidian', 'refused', [problem]]]);
+    expect(loaded.warnings).toEqual([`module "someone/rafa-obsidian": ${problem}`]);
     expect(loaded.commands).toEqual([]);
   });
 
-  it('lists them disabled with the same problem and no warning when allowList names neither', async () => {
-    const loaded = await load([npm, github], []);
+  it('is listed disabled with the same problem and no warning when allowList does not name it', async () => {
+    const loaded = await load([github], []);
 
-    expect(loaded.modules.map((module) => [module.state, module.problems.length])).toEqual([['disabled', 1], ['disabled', 1]]);
+    expect(loaded.modules.map((module) => [module.state, module.problems])).toEqual([['disabled', [problem]]]);
     expect(loaded.warnings).toEqual([]);
+  });
+});
+
+describe('an npm source', () => {
+  const NAME = '@rafa-fixture/npm-demo';
+  const demoPackage = { name: NAME, version: '0.3.0', rafa: manifest() };
+
+  /** An `npm` source naming `location`. */
+  function npmSource(location: string = NAME): ModuleSource {
+    return { kind: 'npm', location, ref: null };
+  }
+
+  /** A scratch project of its own: `<scratch>/work/project`. */
+  function plantProject(): string {
+    const root = join(mkdtempSync(join(tempBase, 'npm-')), 'work', 'project');
+    mkdirSync(root, { recursive: true });
+    return root;
+  }
+
+  /** Writes a package under `<folder>/node_modules/<NAME>`, answering its directory. */
+  function plantPackage(folder: string, packageJson: unknown = demoPackage): string {
+    const directory = join(folder, 'node_modules', NAME);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(directory, 'package.json'), JSON.stringify(packageJson));
+    writeFileSync(join(directory, 'tracker.ts'), ADAPTER_SOURCE);
+    writeFileSync(join(directory, 'commands.ts'), 'export default [];\n');
+    return directory;
+  }
+
+  /** What a load of `sources` in the project at `base` came to, and what it did in order: `register`, then each path imported. */
+  async function loadNoting(
+    base: string,
+    { sources = [npmSource()], allowList = [NAME], scope = 'project' }: {
+      readonly sources?: readonly ModuleSource[];
+      readonly allowList?: readonly string[];
+      readonly scope?: ModuleScope;
+    } = {},
+  ) {
+    const did: string[] = [];
+    const seams: ModuleLoadSeams = {
+      manifest: MANIFEST_SEAMS,
+      registerEntries: () => {
+        did.push('register');
+      },
+      importModule: (entry) => {
+        did.push(entry);
+        return importModuleEntry(entry);
+      },
+    };
+    const loaded = await loadModules({ modules: sources, allowList, scope, base }, seams);
+    return { loaded, did };
+  }
+
+  it('loads the package the project installed, registering the running entries before its entry is imported', async () => {
+    const root = plantProject();
+    const directory = plantPackage(root);
+
+    const { loaded, did } = await loadNoting(root);
+
+    expect(loaded.warnings).toEqual([]);
+    expect(loaded.modules).toEqual([{
+      at: 'modules[0]',
+      source: npmSource(),
+      name: NAME,
+      version: '0.3.0',
+      directory,
+      types: ['tracker', 'commands'],
+      enabled: true,
+      state: 'loaded',
+      adapters: ['tracker/demo'],
+      commands: join(directory, 'commands.ts'),
+      problems: [],
+    }]);
+    expect(loaded.commands).toEqual([{ name: NAME, entry: join(directory, 'commands.ts') }]);
+    expect(loaded.adapters.find('tracker', 'demo')?.create({ repoRoot: '/repo' })).toEqual({ context: { repoRoot: '/repo' } } as never);
+    expect(did).toEqual(['register', join(directory, 'tracker.ts')]);
+  });
+
+  it('registers them for a module of commands alone, whose entry the dispatcher imports later', async () => {
+    const root = plantProject();
+    plantPackage(root, {
+      name: NAME,
+      rafa: manifest({ types: ['commands'], provides: { commands: { entry: './commands.ts' } }, requires: { rafa: '>=0.1' } }),
+    });
+
+    const { loaded, did } = await loadNoting(root);
+
+    expect(loaded.modules.map((module) => module.state)).toEqual(['loaded']);
+    expect(did).toEqual(['register']);
+  });
+
+  it('registers nothing for a path module, nor before one listed ahead of the npm module is imported', async () => {
+    const root = plantProject();
+    const directory = plantPackage(root);
+    const beside = demoModule('beside', {
+      provides: { tracker: { kind: 'beside', entry: './tracker.ts' }, commands: { entry: './commands.ts' } },
+    });
+    const sources = [pathSource(beside), npmSource()];
+
+    const alone = await loadNoting(root, { sources: [pathSource(beside)], allowList: ['beside'] });
+    const both = await loadNoting(root, { sources, allowList: ['beside', NAME] });
+
+    expect(alone.did).toEqual([join(beside, 'tracker.ts')]);
+    expect(both.did).toEqual([join(beside, 'tracker.ts'), 'register', join(directory, 'tracker.ts')]);
+  });
+
+  it('reads and validates a disabled one, importing and registering nothing', async () => {
+    const root = plantProject();
+    const directory = plantPackage(root);
+
+    const { loaded, did } = await loadNoting(root, { allowList: [] });
+
+    expect(loaded.modules.map((module) => [module.state, module.directory, module.types, module.problems]))
+      .toEqual([['disabled', directory, ['tracker', 'commands'], []]]);
+    expect(loaded.warnings).toEqual([]);
+    expect(did).toEqual([]);
+  });
+
+  /** Loads the source in the project and holds it refused for `problem`, with nothing imported or registered. */
+  async function expectRefused(root: string, problem: string, { name = NAME, scope = 'project' }: { readonly name?: string; readonly scope?: ModuleScope } = {}) {
+    const enabled = await loadNoting(root, { sources: [npmSource(name)], allowList: [name], scope });
+    const disabled = await loadNoting(root, { sources: [npmSource(name)], allowList: [], scope });
+
+    expect(enabled.loaded.modules.map((module) => [module.name, module.state, module.problems])).toEqual([[name, 'refused', [problem]]]);
+    expect(enabled.loaded.warnings).toEqual([`module "${name}": ${problem}`]);
+    expect(enabled.loaded.commands).toEqual([]);
+    expect(enabled.loaded.adapters).toBe(CORE_ADAPTER_REGISTRY);
+    expect(disabled.loaded.modules.map((module) => [module.name, module.state, module.problems])).toEqual([[name, 'disabled', [problem]]]);
+    expect(disabled.loaded.warnings).toEqual([]);
+    expect([...enabled.did, ...disabled.did]).toEqual([]);
+  }
+
+  it.each(['../x', '/etc/x'])('is refused for %p, which is no package name', async (name) => {
+    await expectRefused(plantProject(), `npm source "${name}" is refused: it is not a valid npm package name`, { name });
+  });
+
+  it('is refused when the project has not installed the package', async () => {
+    const root = plantProject();
+
+    await expectRefused(root, `npm source "${NAME}" is refused: it is not installed in the project ${root}, and rafa installs no module itself`);
+  });
+
+  it('is refused when the package found is outside the project, naming the path', async () => {
+    const root = plantProject();
+    const above = plantPackage(dirname(root));
+
+    await expectRefused(root, `npm source "${NAME}" is refused: it was found at ${above}, outside the project ${root}`);
+    expect((await loadNoting(dirname(root))).loaded.modules[0]?.state).toBe('loaded');
+  });
+
+  it('is refused when the user scope gave it, where the same source of the project loads', async () => {
+    const root = plantProject();
+    plantPackage(root);
+
+    await expectRefused(
+      root,
+      `npm source "${NAME}" is refused: the user scope's config gives it, and only a project's own config can name a module installed in that project`,
+      { scope: 'user' },
+    );
+    expect((await loadNoting(root)).loaded.modules[0]?.state).toBe('loaded');
+  });
+
+  it('is refused when its package.json holds another name, naming both, or none', async () => {
+    const other = plantProject();
+    const unnamed = plantProject();
+    const otherFile = join(plantPackage(other, { ...demoPackage, name: '@rafa-fixture/other' }), 'package.json');
+    const unnamedFile = join(plantPackage(unnamed, { rafa: manifest() }), 'package.json');
+
+    await expectRefused(other, `${otherFile}: name is "@rafa-fixture/other", expected "${NAME}", the name the npm source gives`);
+    await expectRefused(unnamed, `${unnamedFile}: name is undefined, expected "${NAME}", the name the npm source gives`);
+  });
+
+  it('is refused when the running rafa does not meet its requires.rafa, naming both versions', async () => {
+    const root = plantProject();
+    const file = join(plantPackage(root, { ...demoPackage, rafa: manifest({ requires: { rafa: '>=0.2 <1', ports: { tracker: 1 } } }) }), 'package.json');
+
+    await expectRefused(root, `${file}: rafa.requires.rafa is ">=0.2 <1", which the running rafa 0.1.0 does not satisfy`);
+  });
+
+  it('keeps the name the source gives when its package.json is no JSON object or carries no manifest', async () => {
+    const list = plantProject();
+    const bare = plantProject();
+    const listFile = join(plantPackage(list, []), 'package.json');
+    const bareFile = join(plantPackage(bare, { name: NAME }), 'package.json');
+
+    await expectRefused(list, `${listFile} is a list, expected a mapping`);
+    await expectRefused(bare, `${bareFile} carries no rafa manifest`);
+  });
+
+  it('loads through a link to a folder inside the project, as pnpm installs one', async () => {
+    const root = plantProject();
+    const installed = plantPackage(join(root, 'node_modules', '.pnpm', 'npm-demo@0.3.0'));
+    const link = join(root, 'node_modules', NAME);
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(installed, link);
+
+    const { loaded } = await loadNoting(root);
+
+    expect(loaded.modules.map((module) => [module.state, module.directory])).toEqual([['loaded', link]]);
+  });
+
+  it('is refused as the second source giving a name a path source gave', async () => {
+    const root = plantProject();
+    const directory = plantPackage(root);
+
+    const { loaded } = await loadNoting(root, { sources: [pathSource(directory), npmSource()] });
+
+    expect(loaded.modules.map((module) => module.state)).toEqual(['loaded', 'refused']);
+    expect(loaded.warnings).toEqual([`module "${NAME}": modules[1] gives the module "${NAME}", which modules[0] gives already`]);
   });
 });
 
@@ -432,8 +640,33 @@ describe('moduleSettings', () => {
     const fromFile = resolveConfig({ cli: {}, file: parseConfigText('modules:\n  - path: ../x\n', '/project/.rafa/config.yaml'), user: null });
     const fromUser = resolveConfig({ cli: {}, file: null, user: parseConfigText('modules:\n  - path: ../x\nallowList: [x]\n', '/home/someone/.rafa/config.yaml') });
 
-    expect(moduleSettings(fromFile, place)).toEqual({ modules: [pathSource('../x')], allowList: [], base: '/project', disabledFeatures: [] });
-    expect(moduleSettings(fromUser, place)).toEqual({ modules: [pathSource('../x')], allowList: ['x'], base: '/home/someone', disabledFeatures: [] });
+    expect(moduleSettings(fromFile, place)).toEqual({ modules: [pathSource('../x')], allowList: [], scope: 'project', base: '/project', disabledFeatures: [] });
+    expect(moduleSettings(fromUser, place)).toEqual({ modules: [pathSource('../x')], allowList: ['x'], scope: 'user', base: '/home/someone', disabledFeatures: [] });
+  });
+
+  it('answers the project scope for a config giving no modules, and the user scope for either of its files', () => {
+    const place = { root: '/project', home: '/home/someone' };
+    const text = 'modules:\n  - npm: x\n';
+    const scopes = [
+      resolveConfig({ cli: {}, file: null, user: null }),
+      resolveConfig({ local: parseConfigText(text, '/project/.rafa/config.yaml') }),
+      resolveConfig({ userLocal: parseConfigText(text, '/home/someone/.rafa/config.yaml') }),
+      resolveConfig({ user: parseConfigText(text, '/home/someone/.rafa/rafa.config.ts') }),
+    ].map((resolved) => moduleSettings(resolved, place).scope);
+
+    expect(scopes).toEqual(['project', 'project', 'user', 'user']);
+  });
+
+  it('counts modules a template gave as the scope\'s whose file names the template', () => {
+    const place = { root: '/project', home: '/home/someone' };
+    const template = { name: 'hub', values: parseConfigText('modules:\n  - npm: x\n', 'template hub').values };
+    const naming = (path: string) => layTemplatesUnder(parseConfigText('version: 1\n', path), [template]);
+    const fromFile = resolveConfig({ file: naming('/project/rafa.config.ts'), user: null });
+    const fromUser = resolveConfig({ file: null, user: naming('/home/someone/.rafa/rafa.config.ts') });
+
+    expect([fromFile.sources.modules, fromUser.sources.modules]).toEqual(['template', 'template']);
+    expect(moduleSettings(fromFile, place)).toMatchObject({ scope: 'project', base: '/project' });
+    expect(moduleSettings(fromUser, place)).toMatchObject({ scope: 'user', base: '/home/someone' });
   });
 });
 
@@ -449,8 +682,8 @@ describe('disabledFeatures', () => {
 
 describe('loadModules and disabledFeatures', () => {
   it('hands on the features its settings carry, and answers none when they carry none', async () => {
-    const carried = await loadModules({ modules: [], allowList: [], base: tempBase, disabledFeatures: ['pr'] });
-    const left = await loadModules({ modules: [], allowList: [], base: tempBase });
+    const carried = await loadModules({ modules: [], allowList: [], scope: 'project', base: tempBase, disabledFeatures: ['pr'] });
+    const left = await loadModules({ modules: [], allowList: [], scope: 'project', base: tempBase });
 
     expect(carried.disabledFeatures).toEqual(['pr']);
     expect(left.disabledFeatures).toEqual([]);
@@ -630,6 +863,26 @@ describe('loadInvocationModules in a linked worktree', () => {
     expect(fromWorktree.warnings).toEqual([]);
     expect(fromWorktree.commands).toEqual([entryIn(beside, 'two')]);
     expect(fromMain.commands).toEqual([]);
+  });
+
+  it('loads the worktree\'s own install of an npm module, and never the main checkout\'s', async () => {
+    const { main, beside, home } = plantRepository({ modules: [{ npm: 'npm-demo' }], allowList: ['npm-demo'] });
+    const plantInstall = (dir: string) => {
+      plantFile(dir, 'node_modules/npm-demo/package.json', JSON.stringify({ name: 'npm-demo', rafa: manifest() }));
+      plantFile(dir, 'node_modules/npm-demo/tracker.ts', ADAPTER_SOURCE);
+      plantFile(dir, 'node_modules/npm-demo/commands.ts', 'export default [];\n');
+    };
+    const seams: ModuleLoadSeams = { manifest: MANIFEST_SEAMS, registerEntries: () => {} };
+    plantInstall(main);
+
+    const without = await loadInvocationModules({ cwd: beside, home }, seams);
+    plantInstall(beside);
+    const installed = await loadInvocationModules({ cwd: beside, home }, seams);
+
+    expect(without.modules.map((module) => module.problems)).toEqual([
+      [`npm source "npm-demo" is refused: it is not installed in the project ${beside}, and rafa installs no module itself`],
+    ]);
+    expect(installed.commands).toEqual([{ name: 'npm-demo', entry: join(beside, 'node_modules', 'npm-demo', 'commands.ts') }]);
   });
 
   it('loads in an island what its own .rafa/config.yaml names, and nothing the main checkout\'s does', async () => {

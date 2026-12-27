@@ -25,14 +25,18 @@
  *        effort.sync is "git", and no module registers a sync adapter of
  *        that kind (registered: local, file). Core ships no git strategy;
  *        load a module that provides one with these lines in
- *        .rafa/config.yaml:
+ *        .rafa/config.yaml, or the same keys in rafa.config.ts or
+ *        rafa.config.mjs:
  *        modules:
  *          - path: <module directory>
+ *          # for a module the project installed, this line in place of the
+ *          path one (quote a name that opens with @):
+ *          # - npm: <module name>
  *        allowList:
  *          - <module name>
  *        Nothing was checked and nothing was dispatched.
  *
- * That is `preflight-sync.test.ts`'s reading, its long line wrapped here.
+ * That is `preflight-sync.test.ts`'s reading, its two long lines wrapped here.
  */
 import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { DoctorEffortSyncReading, DoctorEffortSyncSeams } from '@open-tomato/rafa-effort';

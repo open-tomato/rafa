@@ -101,7 +101,7 @@ describe('rafa module exec', () => {
     expect(result).toEqual({
       exitCode: 1,
       stdout: '',
-      stderr: '❌ Expected a module and one of its actions; mounted: none is mounted; a module is mounted when allowList: names it and modules: gives its path source\n'
+      stderr: '❌ Expected a module and one of its actions; mounted: none is mounted; a module is mounted when allowList: names it and modules: gives its path or npm source\n'
         + 'Usage: rafa module exec <module> <action> [args] [flags]\n',
     });
   });

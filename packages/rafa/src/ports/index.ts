@@ -6,7 +6,7 @@
  * The spec's `exports` map names this module's build as the `./ports`
  * subpath, declared in phase 0 and filled in phase 1. Phase 1 puts one
  * adapter per port under `src/adapters/` and lets an add-on register
- * more by name; core imports an add-on only from a `path` source the
+ * more by name; core imports an add-on only from a `path` or `npm` source the
  * config's `allowList:` names (`packages/rafa/src/modules/load.ts`). What those adapters
  * implement is declared here first, so a service (the orchestrator's
  * worker pool, a Drizzle-backed store) can type an implementation

@@ -2,8 +2,15 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    // The manifest names core in no field, since core never publishes, so
+    // "^check-types" reaches nothing here. tsc --build reads core's
+    // declarations through the tsconfig reference, so core is named by task.
     "check-types": {
+      "dependsOn": ["^check-types", "@open-tomato/rafa-core#check-types"],
       "outputs": [".tsbuild/**"]
+    },
+    "test": {
+      "dependsOn": ["^check-types", "@open-tomato/rafa-core#check-types"]
     }
   }
 }

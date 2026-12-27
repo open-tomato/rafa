@@ -143,7 +143,7 @@ const RAFA_BEHIND_LINE = 'effort sync: this rafa is behind the hub (migration wi
 const NOT_SERVED = `the hub refused push: HTTP 404: rafa-hub: project ${PROJECT_ID} is not served here; add it under hub.projects`;
 
 /** The token reader's line when `hub.tokenSecret` is unset. */
-const TOKEN_UNSET = 'hub.tokenSecret is not set: name the secret holding the hub token in .rafa/config.yaml';
+const TOKEN_UNSET = 'hub.tokenSecret is not set: name the secret holding the hub token in ~/.rafa/rafa.config.ts or ~/.rafa/config.yaml';
 
 /** A config as it resolves from a project file holding `text`. */
 function resolving(text: string): ResolvedConfig {

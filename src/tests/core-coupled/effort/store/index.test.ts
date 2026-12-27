@@ -82,6 +82,7 @@ import { readConflictedRows } from '@open-tomato/rafa/store/merge-conflicts';
 import { mergeStore, readHeldMigrations } from '@open-tomato/rafa/store/merge-store';
 import { openNdjsonStore } from '@open-tomato/rafa/store/ndjson';
 import { openSqliteStore } from '@open-tomato/rafa/store/sqlite';
+import { readProjectIdentity } from '@open-tomato/rafa/store/store-identity';
 import { readStoreOrigin } from '@open-tomato/rafa/store/store-meta';
 import { TRUSTED_PERMISSIONS } from '@open-tomato/rafa/store/trusted-permissions';
 import { EFFORT_KEY_PROJECTIONS } from '@open-tomato/rafa/store/types';
@@ -172,6 +173,7 @@ const RUNTIME_EXPORTS = [
   'openSqliteStore',
   'readConflictedRows',
   'readHeldMigrations',
+  'readProjectIdentity',
   'readStoreOrigin',
   'selectEffortStore',
 ];
@@ -338,6 +340,7 @@ describe('the ./store entry', () => {
     expect(entry.readHeldMigrations).toBe(readHeldMigrations);
     expect(entry.readConflictedRows).toBe(readConflictedRows);
     expect(entry.readStoreOrigin).toBe(readStoreOrigin);
+    expect(entry.readProjectIdentity).toBe(readProjectIdentity);
     expect(entry.TRUSTED_PERMISSIONS).toBe(TRUSTED_PERMISSIONS);
     expect(entry.exportWirePayload).toBe(wire.exportWirePayload);
     expect(entry.materialiseWirePayload).toBe(wire.materialiseWirePayload);

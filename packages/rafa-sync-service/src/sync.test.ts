@@ -217,7 +217,7 @@ describe('the package\'s rafa manifest', () => {
       manifestVersion: 1,
       types: ['sync'],
       provides: { sync: { kind: 'service', entry: './src/sync.ts' } },
-      requires: { rafa: '>=0.31 <1', ports: { sync: port } },
+      requires: { rafa: '>=0.62 <1', ports: { sync: port } },
     });
   });
 
@@ -228,8 +228,18 @@ describe('the package\'s rafa manifest', () => {
 
   it('names a rafa range the root package\'s version satisfies, and one it would not', async () => {
     const { version } = await Bun.file(new URL('package.json', ROOT)).json() as { version: string };
-    expect(Bun.semver.satisfies(version, '>=0.31 <1')).toBe(true);
-    expect(Bun.semver.satisfies('0.30.9', '>=0.31 <1')).toBe(false);
+    expect(Bun.semver.satisfies(version, '>=0.62 <1')).toBe(true);
+    expect(Bun.semver.satisfies('0.61.9', '>=0.62 <1')).toBe(false);
+  });
+
+  it('publishes: not private, no installed dependency, and rafa as an optional peer', async () => {
+    const manifest = await Bun.file(new URL('package.json', PACKAGE_DIR)).json() as Record<string, unknown>;
+    expect(manifest.private).toBeUndefined();
+    expect(manifest.dependencies).toBeUndefined();
+    expect(manifest.optionalDependencies).toBeUndefined();
+    expect(manifest.peerDependencies).toEqual({ '@open-tomato/rafa': '>0.62.0 <1' });
+    expect(manifest.peerDependenciesMeta).toEqual({ '@open-tomato/rafa': { optional: true } });
+    expect(manifest.files).toEqual(['src', '!src/**/*.test.ts', '!src/testdata', 'README.md']);
   });
 });
 
@@ -241,7 +251,7 @@ describe('create', () => {
 
   it('refuses a context naming no hub', () => {
     expect(() => create({ repoRoot: freshRoot(), store: 'sqlite' }))
-      .toThrow('effort sync (service): no hub was handed to the strategy; set hub.url in .rafa/config.yaml');
+      .toThrow('effort sync (service): no hub was handed to the strategy; set hub.url in ~/.rafa/rafa.config.ts or ~/.rafa/config.yaml');
   });
 
   it('refuses a context naming no store backend, or one no backend opens', () => {
@@ -1063,7 +1073,7 @@ describe('the project', () => {
     expect(rootCommitOf(a.root)).toBe('');
     const refusal = `effort sync (service): the repository at ${a.root} has no root commit and hub.project is not set,`
       + ' so the hub could not tell which project its rows belong to. Nothing was sent.'
-      + ' Next safe step: commit once in the repository, or set hub.project in .rafa/config.yaml';
+      + ' Next safe step: commit once in the repository, or set hub.project in the project\'s rafa.config.ts or .rafa/config.yaml';
     const pushing = await rejectionOf(serviceOf(a, over).push({ to: null }));
     const pulling = await rejectionOf(serviceOf(a, over).pull({ from: null, dryRun: false }));
     expect(pushing).toBeInstanceOf(ServiceSyncRefusal);

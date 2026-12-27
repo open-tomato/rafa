@@ -18,10 +18,12 @@ module it is built from. The build passes each publishable member to
 `context/source.md`'s "Packages under `packages/`" section names the
 externals and the guard that holds them.
 
-One workspace member under `packages/*` may publish: `packages/terminal`,
-`@open-tomato/terminal`, the terminal renderer. It sits at `0.0.0` with no
-changelog and no tag, the state `rafa release tag` passes over, so nothing
-of it is released until its first version is set. The other twelve are
+Two workspace members under `packages/*` may publish: `packages/terminal`,
+`@open-tomato/terminal`, the terminal renderer, and
+`packages/rafa-sync-service`, `@open-tomato/rafa-sync-service`, the module
+holding the `service` sync strategy. Each sits at `0.0.0` with no changelog
+and no tag, the state `rafa release tag` passes over, so nothing of either is
+released until its first version is set. The other eleven are
 `"private": true`, so none of them publishes:
 
 - `packages/rafa`, `@open-tomato/rafa-core`
@@ -35,7 +37,13 @@ of it is released until its first version is set. The other twelve are
 - `packages/rafa-pr`, `@open-tomato/rafa-pr`
 - `packages/rafa-release`, `@open-tomato/rafa-release`
 - `packages/rafa-run`, `@open-tomato/rafa-run`
-- `packages/rafa-sync-service`, `@open-tomato/rafa-sync-service`
+
+`packages/rafa-sync-service` is the first member with rafa as a peer:
+`@open-tomato/rafa` at `>0.62.0 <1`, marked optional in
+`peerDependenciesMeta`. The mark keeps `bun install` finishing in this
+workspace, and keeps a project that runs the installed rafa from getting a
+second copy of it. `context/source.md`, under "Packages under `packages/`",
+holds the measurements.
 
 A member that publishes has its own changelog, tag and publish line,
 settled by `rafa release settle` beside the root's. Its `version` then
