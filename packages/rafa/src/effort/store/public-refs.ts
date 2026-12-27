@@ -68,7 +68,7 @@ import { describeValue, textProblem } from './findings.js';
 const HEAD_REF = 'HEAD';
 
 /** A full object id, SHA-1 or SHA-256, as git prints one. */
-const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+export const OBJECT_ID: RegExp = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /** One ref at one tip. */
 export interface PublicRef {
