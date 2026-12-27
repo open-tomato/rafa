@@ -32,6 +32,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import { writeReportAbsence } from '@open-tomato/rafa/store/absences';
 import { readBugRoutesForPlan, writeBugRoutes } from '@open-tomato/rafa/store/bug-routes';
+import { liveCalibration, readCalibrations, writeCalibrations } from '@open-tomato/rafa/store/calibrations';
 import { readPlanChanges, writeChanges } from '@open-tomato/rafa/store/changes';
 import { readSessionBudgets, writeDispatch } from '@open-tomato/rafa/store/dispatches';
 import { writeFindings } from '@open-tomato/rafa/store/findings';
@@ -67,6 +68,9 @@ const SINCE = '2026-01-01T00:00:00.000Z';
 
 /** The two later readings of one CI fact the supersede writer's case writes, after {@link WRITTEN_AT}. */
 const SIGHTED_AT = ['2026-09-29T11:00:00.000Z', '2026-09-29T12:00:00.000Z'] as const;
+
+/** What every calibration here measures; its fact kind names the session that wrote it. */
+const CALIBRATED = { method: 'commit-issue', methodVersion: 1, regime: 'loop' } as const;
 
 let planted = 0;
 
@@ -170,12 +174,12 @@ function appendSession(root: string, session: string): void {
 
 /**
  * The merged tables no module under `packages/rafa/src/effort/store/` inserts into:
- * none today. A table whose migration lands ahead of its writer is
+ * none now. A table whose migration lands ahead of its writer is
  * listed here. The last group below reads the modules' source and fails
  * once one of them inserts into a table listed here, so a table leaves
  * this list for {@link WRITERS} and {@link PLANTED} in the commit that
- * adds its writer, as `stale_docs`, `bug_routes` and
- * `reading_supersedes` did.
+ * adds its writer, as `stale_docs`, `bug_routes`, `reading_supersedes`
+ * and `calibrations` did.
  */
 const UNWRITTEN_TABLES: readonly OriginTable[] = [];
 
@@ -337,6 +341,23 @@ const WRITERS: readonly WriterCase[] = [
     },
   },
   {
+    name: 'writeCalibrations',
+    tables: ['calibrations'],
+    write: (root, session) => {
+      writeCalibrations(root, [{
+        ...CALIBRATED,
+        factKind: `fact-${session}`,
+        epochFrom: SINCE,
+        epochTo: WRITTEN_AT.toISOString(),
+        truePositives: 1,
+        falsePositives: 1,
+        falseNegatives: 0,
+        sampleSize: 2,
+        worstMismatches: [],
+      }], CLOCK);
+    },
+  },
+  {
     name: 'writeTrackerRef, inserting the row it sets the reference on',
     tables: ['findings'],
     write: (root, session) => {
@@ -351,11 +372,11 @@ const WRITERS: readonly WriterCase[] = [
 ];
 
 describe('every production insert stamps the store\'s origin', () => {
-  it('covers each of the fifteen merged tables, a writer filling every one', () => {
+  it('covers each of the sixteen merged tables, and names none without a writer', () => {
     const covered = new Set(WRITERS.flatMap(({ tables }) => tables));
 
     expect([...covered].sort()).toEqual([...WRITTEN_TABLES].sort());
-    expect(WRITTEN_TABLES).toHaveLength(15);
+    expect(WRITTEN_TABLES).toHaveLength(16);
     expect(UNWRITTEN_TABLES).toEqual([]);
     expect([...WRITTEN_TABLES, ...UNWRITTEN_TABLES].sort()).toEqual([...ORIGIN_TABLES].sort());
   });
@@ -432,12 +453,12 @@ describe('seq across a new mint', () => {
 });
 
 /**
- * One row for each of the fifteen {@link WRITTEN_TABLES} with the
+ * One row for each of the sixteen {@link WRITTEN_TABLES} with the
  * origin columns left out of its insert: for the twelve tables older
  * than `row-origins`, as a runtime before that migration inserts it,
- * every column it knew named; for `stale_docs`, `bug_routes` and
- * `reading_supersedes`, which no such runtime holds, the same shape of
- * insert. All under task session `old` (its absence under
+ * every column it knew named; for `stale_docs`, `bug_routes`,
+ * `reading_supersedes` and `calibrations`, which no such runtime holds,
+ * the same shape of insert. All under task session `old` (its absence under
  * `old-absent`) and {@link PLAN}, each shaped for the reader of its
  * table to answer it. The supersede is the one row of session `new`: it
  * supersedes the first of the two readings {@link SIGHTED_AT} by the
@@ -473,6 +494,10 @@ const PLANTED: readonly (readonly [OriginTable, string])[] = [
     + ' VALUES (\'g-old\', \'old\', \'phase-1\', \'Add the module\', 0, \'the old entry\', NULL, \'bug\', \'filed\', \'2026-09-28T10:00:00.000Z\')'],
   ['reading_supersedes', 'INSERT INTO reading_supersedes (table_name, canonical_key, superseded_key, rule)'
     + ' VALUES (\'plan_ci\', \'[7,"sha-new","2026-09-29T10:00:00.000Z"]\', \'[7,"sha-new","2026-09-29T11:00:00.000Z"]\', \'same-fact@1\')'],
+  ['calibrations', 'INSERT INTO calibrations (id, method, method_version, fact_kind, regime, epoch_from, epoch_to, measured_at,'
+    + ' true_positives, false_positives, false_negatives, sample_size, precision, recall, worst_mismatches)'
+    + ' VALUES (\'k-old\', \'commit-issue\', 1, \'fact-old\', \'loop\', \'2026-01-01T00:00:00.000Z\', \'2026-09-28T10:00:00.000Z\', \'2026-09-28T10:00:00.000Z\','
+    + ' 3, 1, 0, 4, 0.75, 1, \'[]\')'],
 ];
 
 describe('a row planted with NULL origins', () => {
@@ -578,6 +603,11 @@ describe('a row planted with NULL origins', () => {
     ]);
   });
 
+  it('is read by readCalibrations, and by liveCalibration for its own fact kind', () => {
+    expect(readCalibrations(root).map(({ factKind, precision }) => [factKind, precision])).toEqual([['fact-old', 0.75], ['fact-new', 0.5]]);
+    expect(liveCalibration(root, { ...CALIBRATED, factKind: 'fact-old' })?.id).toBe('k-old');
+  });
+
   it('is read by readSkillFacts, from dispatches, findings, blockers and bugs alike', () => {
     const facts = readSkillFacts(root).map((fact) => ({
       sessionId: fact.sessionId,
@@ -644,7 +674,7 @@ describe('the production inserts, read from source', () => {
     const stamped = found.filter((insert) => insert.stamped).map(({ file }) => file);
 
     expect([...stamped].sort()).toEqual([
-      'absences.ts', 'bug-routes.ts', 'changes.ts', 'dispatches.ts', 'findings.ts', 'plan-ci.ts', 'preflight.ts',
+      'absences.ts', 'bug-routes.ts', 'calibrations.ts', 'changes.ts', 'dispatches.ts', 'findings.ts', 'plan-ci.ts', 'preflight.ts',
       'reports.ts', 'repository-facts.ts', 'skill-invocations.ts', 'sqlite.ts', 'stale-docs.ts', 'tracker-refs.ts', 'triage.ts', 'triage.ts',
     ]);
     expect(unstamped.sort()).toEqual([

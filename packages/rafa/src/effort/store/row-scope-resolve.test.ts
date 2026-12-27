@@ -115,6 +115,32 @@ function plantPreflight(db: Database): RowAddress {
   });
 }
 
+/** The columns of a calibration past its mismatches; `id` is the caller's. */
+const MEASURED: Readonly<Record<string, SQLQueryBindings>> = {
+  method: 'commit-issue', method_version: 1, fact_kind: 'commit-issue', regime: 'loop',
+  epoch_from: AT, epoch_to: AT, measured_at: AT,
+  true_positives: 1, false_positives: 1, false_negatives: 1, sample_size: 2,
+};
+
+/**
+ * Plants a calibration holding `mismatches` as its JSON text. The table's
+ * CHECKs are off for the insert, since a text that is no JSON array is
+ * among the cases and the table refuses one.
+ */
+function plantMismatches(db: Database, mismatches: string): RowAddress {
+  db.run('PRAGMA ignore_check_constraints = ON');
+  try {
+    return plant(db, 'calibrations', { ...MEASURED, id: mismatches, worst_mismatches: mismatches });
+  } finally {
+    db.run('PRAGMA ignore_check_constraints = OFF');
+  }
+}
+
+/** Plants a calibration whose mismatches are the commits `shas`. */
+function plantCalibration(db: Database, shas: readonly string[]): RowAddress {
+  return plantMismatches(db, JSON.stringify(shas.map((sha) => ({ sha, found: [7], expected: [8] }))));
+}
+
 /** Plants a reading of pull request 7's checks at `readAt`. */
 function plantReading(db: Database, readAt: string): RowAddress {
   return plant(db, 'plan_ci', { plan_stub: 'phase-1', pr: 7, head_sha: 'sha-a', verdict: 'green', failing: '[]', read_at: readAt });
@@ -275,6 +301,55 @@ describe('the rows held', () => {
     });
   });
 
+  it('holds a calibration naming a commit no public tip reaches or the clone lacks, wherever it stands in the list', () => {
+    withStore((db) => {
+      const rows = [
+        [repo.local], [repo.local, repo.tip], [repo.tip, repo.local], [repo.root, 'd'.repeat(40)],
+      ].map((shas) => plantCalibration(db, shas));
+
+      expect(resolve(db, rows)).toEqual({ rows: rows.map((row) => held(row)), problem: null });
+    });
+  });
+
+  it('holds a calibration naming a commit when no ref is public', () => {
+    withStore((db) => {
+      const row = plantCalibration(db, [repo.tip]);
+
+      expect(resolve(db, [row], [])).toEqual({ rows: [held(row)], problem: null });
+    });
+  });
+
+  it('holds every calibration when git fails, one naming no commit too, and says why', () => {
+    withStore((db) => {
+      const rows = [plantCalibration(db, [repo.tip]), plantCalibration(db, [])];
+      const cwd = realpathSync(mkdtempSync(join(scope, 'no-repo-')));
+
+      const { rows: answered, problem } = resolveRowScopes(db, rows, { refs: REFS, cwd });
+
+      expect(answered).toEqual(rows.map((row) => held(row)));
+      expect(problem).toContain('not a git repository');
+      expect(resolve(db, rows).rows).toEqual(rows.map(shared));
+    });
+  });
+
+  it.each([
+    ['that do not parse', `[{"sha":"${repo.tip}"}`],
+    ['that are blank', ''],
+    ['that are null', 'null'],
+    ['that are an object', `{"sha":"${repo.tip}"}`],
+    ['with an entry that is null', `[{"sha":"${repo.tip}"},null]`],
+    ['with an entry that is a bare sha', `["${repo.tip}"]`],
+    ['with an entry naming no sha', `[{"sha":"${repo.tip}"},{"found":[7]}]`],
+    ['with an entry whose sha is a list', `[{"sha":["${repo.tip}"]}]`],
+    ['with an entry whose sha is short', `[{"sha":"${repo.tip.slice(0, 12)}"}]`],
+  ])('holds a calibration with mismatches %s', (_name, mismatches) => {
+    withStore((db) => {
+      const row = plantMismatches(db, mismatches);
+
+      expect(resolve(db, [row])).toEqual({ rows: [held(row)], problem: null });
+    });
+  });
+
   it.each([
     ['a reading the store lacks', `[7,"sha-a","${AT}"]`, 'plan_ci'],
     ['a key that is no key', 'sha-a', 'plan_ci'],
@@ -293,7 +368,7 @@ describe('the rows held', () => {
   it('holds a row the store does not hold and a row of a table with no entry', () => {
     withStore((db) => {
       plantSession(db, 's-1', ['main']);
-      const rows = ['sessions', 'commits', 'findings', 'reading_supersedes', 'store_meta', 'toString'].map((table) => ({ table, seq: 99 }));
+      const rows = ['sessions', 'commits', 'calibrations', 'findings', 'reading_supersedes', 'store_meta', 'toString'].map((table) => ({ table, seq: 99 }));
 
       expect(resolve(db, rows).rows).toEqual(rows.map((row) => held(row)));
     });
@@ -353,6 +428,22 @@ describe('the rows public', () => {
       const forced = [{ ref: 'feat/forced', tipOid: repo.local }, { ref: 'feat/forced', tipOid: repo.root }];
 
       expect(resolve(db, [row], forced).rows).toEqual([shared(row)]);
+    });
+  });
+
+  it('answers a calibration whose every commit is a public tip or reached from one', () => {
+    withStore((db) => {
+      const rows = [[repo.tip], [repo.root], [repo.root, repo.tip]].map((shas) => plantCalibration(db, shas));
+
+      expect(resolve(db, rows)).toEqual({ rows: rows.map(shared), problem: null });
+    });
+  });
+
+  it('answers a calibration naming no commit, with no ref public', () => {
+    withStore((db) => {
+      const row = plantCalibration(db, []);
+
+      expect(resolve(db, [row], [])).toEqual({ rows: [shared(row)], problem: null });
     });
   });
 
@@ -465,7 +556,23 @@ describe('what a call reads', () => {
     });
   });
 
-  it('does not ask git when no commit is among the rows', () => {
+  it('asks git once for calibrations, alone and beside commits', () => {
+    withStore((db) => {
+      const calibrations = [plantCalibration(db, [repo.root, repo.tip]), plantCalibration(db, [repo.local])];
+      const commit = plantCommit(db, repo.local);
+      const { read, asked } = loggedReader();
+      const main = { refs: [{ ref: 'main', tipOid: repo.tip }], cwd: repo.cwd };
+
+      const alone = resolveRowScopes(db, calibrations, main, read);
+      const beside = resolveRowScopes(db, [commit, ...calibrations], main, read);
+
+      expect(asked).toEqual([[repo.tip], [repo.tip]]);
+      expect(alone.rows.map((row) => row.held)).toEqual([false, true]);
+      expect(beside.rows.map((row) => row.held)).toEqual([true, false, true]);
+    });
+  });
+
+  it('does not ask git when no row is a commit or names one', () => {
     withStore((db) => {
       plantCommit(db, repo.tip);
       const rows = [

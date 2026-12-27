@@ -187,6 +187,20 @@ is deleted. The answer is the whole list or a throw: a failed command throws,
 and so does one row with a missing field, a fork's row included. The rows come
 newest first, so past the limit the oldest are the ones not answered.
 
+`listMergedWithCloses` and `commitOids` are rafa-1434's, for scoring links
+from commits to issues. Both are built and read in
+`packages/rafa-pr/src/pr/gh-merged.ts`. The first answers `MergedPullRequestWithCloses` rows — `number`, `headRefName`,
+`isCrossRepository`, `repository`, `body`, `mergeCommitOid`, `closes` — from one
+`gh pr list --state merged --limit 5000` (`MERGED_WITH_CLOSES_LIMIT`). A fork's
+pull request is answered, flagged. `repository` is read from the pull request's
+own `url`, `gh` having no field for it. A failed command throws, and so does one
+row with a missing field or a null merge commit. The commits are not in the
+list, because GitHub refuses a list of 500 with them for its node count.
+`commitOids(number)` reads one pull request's through `gh pr view <n> --json
+commits,headRefOid`. `gh` writes the first 100 commits and no more, so a list
+that does not hold the head throws rather than passing for the whole. In the
+fake, a case plants `mergeCommitOid` and `commits` on the seed.
+
 **For a test whose subject is the CALLER, build the provider with
 `createPullRequestsDouble()`** — imported from
 `@open-tomato/rafa/pr/pull-requests-double`, never from the barrel, which keeps

@@ -295,11 +295,10 @@ describe('the push_held table', () => {
 });
 
 describe('the push-scope entry', () => {
-  it('is in the catalogue under its id, additive, as the last entry', () => {
+  it('is in the catalogue under its id, additive', () => {
     expect(ENTRY?.id).toBe(ENTRY_ID);
     expect(ENTRY?.breaks).toEqual([]);
     expect(ENTRY?.contract).toBeUndefined();
-    expect(SQLITE_MIGRATIONS.at(-1)?.id).toBe(ENTRY_ID);
   });
 
   it('makes two local tables, outside the tables whose inserts stamp their origin', () => {
@@ -351,7 +350,7 @@ describe('push-scope over a store an older runtime left', () => {
     expect(before.sessions).toHaveLength(1);
     expect(before.out_of_scope_bugs).toHaveLength(1);
     expect(rowsOf(path, tables)).toEqual(before);
-    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['public_refs', 'push_held', 'schema_migrations']);
+    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['calibrations', 'public_refs', 'push_held', 'schema_migrations']);
     expect(sessions).toEqual([JSON.parse(OLD_ROW_JSON) as SessionEffortRow]);
   });
 

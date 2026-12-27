@@ -252,6 +252,7 @@ describe('the document over the core registry', () => {
     expect(document.subjects.find((subject) => subject.name === 'effort')?.actions.map((action) => action.name)).toContain('merge');
     expect(document.subjects.find((subject) => subject.name === 'effort')?.actions.map((action) => action.name)).toContain('import');
     expect(document.subjects.find((subject) => subject.name === 'effort')?.actions.map((action) => action.name)).toContain('move');
+    expect(document.subjects.find((subject) => subject.name === 'effort')?.actions.map((action) => action.name)).toContain('calibrate');
     expect(document.subjects.find((subject) => subject.name === 'update')?.actions.map((action) => action.name)).toContain('current');
     expect(document.subjects.find((subject) => subject.name === 'update')?.actions.find((action) => action.name === 'current')?.spends).toBeNull();
     expect(document.subjects.find((subject) => subject.name === 'epic')?.actions.map((action) => action.name)).toEqual(['show', 'new', 'defer', 'promote', 'move', 'close', 'cancel']);
@@ -309,6 +310,7 @@ describe('the document over the core registry', () => {
     expect(spendsOf('effort', 'merge')).toBeNull();
     expect(spendsOf('effort', 'import')).toBeNull();
     expect(spendsOf('effort', 'move')).toBeNull();
+    expect(spendsOf('effort', 'calibrate')).toBeNull();
     expect(spendsOf('claim', 'release')).toBeNull();
     expect(spendsOf('claim', 'hand')).toBeNull();
     expect(spendsOf('claim', 'accept')).toBeNull();

@@ -37,8 +37,8 @@
  *     set, as the device's own `<table>_by_origin` is.
  *
  * A table or column a later device migration adds (the backfill spec's
- * `prov_*` columns, `backfill_runs`, `ref_links`, `calibrations`,
- * `source_windows`) joins here by a schema change, a new generated
+ * `prov_*` columns, `backfill_runs`, `ref_links`, `source_windows`)
+ * joins here by a schema change, a new generated
  * Drizzle migration and its entry in `wire-migrations.ts`, in one commit.
  *
  * ## The store metadata
@@ -316,6 +316,25 @@ export const readingSupersedes: WireTable = wireTable('reading_supersedes', {
   rule: text('rule').notNull(),
 });
 
+/** How often a backfill method was right over an epoch, one row per regime of a measurement. */
+export const calibrations: WireTable = wireTable('calibrations', {
+  id: text('id').notNull(),
+  method: text('method').notNull(),
+  method_version: wholeNumber('method_version').notNull(),
+  fact_kind: text('fact_kind').notNull(),
+  regime: text('regime').notNull(),
+  epoch_from: text('epoch_from').notNull(),
+  epoch_to: text('epoch_to').notNull(),
+  measured_at: text('measured_at').notNull(),
+  true_positives: wholeNumber('true_positives').notNull(),
+  false_positives: wholeNumber('false_positives').notNull(),
+  false_negatives: wholeNumber('false_negatives').notNull(),
+  sample_size: wholeNumber('sample_size').notNull(),
+  precision: doublePrecision('precision'),
+  recall: doublePrecision('recall'),
+  worst_mismatches: text('worst_mismatches').notNull(),
+});
+
 /** A `text` column of the metadata, by its name. */
 type MetaText<TName extends string> = PgTextBuilderInitial<TName, [string, ...string[]]>;
 
@@ -451,4 +470,5 @@ export const WIRE_TABLES: Readonly<Record<string, WireTable>> = {
   stale_docs: staleDocs,
   bug_routes: bugRoutes,
   reading_supersedes: readingSupersedes,
+  calibrations,
 } as const;

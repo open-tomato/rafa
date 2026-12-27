@@ -7,12 +7,13 @@
  * column, so an entry declares what of a row leads to its ref, and never
  * whether that ref is public. This module reads no store and asks no git.
  *
- * ## The five ways
+ * ## The six ways
  *
  * | `by` | Tables | Public when |
  * | --- | --- | --- |
  * | {@link BranchesScope} | `sessions` | every branch the row's map names is public; an empty map is held |
  * | {@link CommitScope} | `commits` | the sha is a public tip or reachable from one |
+ * | {@link CommitsScope} | `calibrations` | every sha the row names is; so is a row naming none |
  * | {@link SessionScope} | the ten a session's report or log fills | their session's row is; held when the store has no such row |
  * | {@link ReadingScope} | `reading_supersedes` | the superseded reading is; held when it is not found |
  * | {@link FixedScope} | `plan_ci`, `preflight` | `always` or `never`, whatever the row holds |
@@ -20,6 +21,11 @@
  * `plan_ci` is always public: a row is a reading of a pull request's
  * checks, which the provider already shows. `preflight` never is: a row
  * names a run, and no table ties a run to a ref.
+ *
+ * A `calibrations` row names the commits its method got wrong, in the
+ * JSON of `worst_mismatches`. One with no mismatch names no commit, so
+ * nothing in it can point at a private one. That is the opposite of an
+ * empty branch map, which leaves unknown where a session ran.
  *
  * The rule is the same for a row another store wrote.
  *
@@ -53,6 +59,15 @@ export interface CommitScope {
   readonly column: string;
 }
 
+/** The row names commits in a JSON column, and is public once each of them is. */
+export interface CommitsScope {
+  readonly by: 'commits';
+  /** The column holding a JSON array with one object per commit. */
+  readonly column: string;
+  /** The field of each object that holds the commit's full sha. */
+  readonly field: string;
+}
+
 /** The row belongs to a session and has the scope of its `sessions` row. */
 export interface SessionScope {
   readonly by: 'session';
@@ -75,7 +90,7 @@ export interface FixedScope {
 }
 
 /** One table's entry in {@link ROW_SCOPE}. */
-export type RowScope = BranchesScope | CommitScope | SessionScope | ReadingScope | FixedScope;
+export type RowScope = BranchesScope | CommitScope | CommitsScope | SessionScope | ReadingScope | FixedScope;
 
 /** The entry of a table whose rows follow the session they name. */
 const OF_SESSION: SessionScope = { by: 'session', column: 'session_id' };
@@ -97,4 +112,5 @@ export const ROW_SCOPE: Readonly<Record<string, RowScope>> = {
   plan_ci: { by: 'always' },
   preflight: { by: 'never' },
   reading_supersedes: { by: 'reading', tableColumn: 'table_name', keyColumn: 'superseded_key' },
+  calibrations: { by: 'commits', column: 'worst_mismatches', field: 'sha' },
 };

@@ -293,7 +293,7 @@ describe('the SQLite hub store', () => {
       expect(projected.projected).toEqual({ sessions: [BEHIND_FROM] });
       expect(projected.projectedColumns).toEqual({ sessions: ['worktree'] });
       const left = Object.keys(whole.tables).filter((table) => !(table in projected.tables));
-      expect(left.sort()).toEqual(['bug_routes', 'reading_supersedes', 'stale_docs']);
+      expect(left.sort()).toEqual(['bug_routes', 'calibrations', 'reading_supersedes', 'stale_docs']);
       expect(Object.keys(projected.cursor).sort()).toEqual(Object.keys(projected.tables).sort());
       expect(projected.tables['commits']).toEqual(whole.tables['commits']);
       expect(projected.cursor['commits']).toBe(whole.cursor['commits']);

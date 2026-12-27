@@ -402,7 +402,7 @@ function writablePlan(path: string, migrations: readonly SqliteMigration[]): Sch
 }
 
 /** The `store_meta` row of the store at `path`, read-only, or null when it has none or no such table. */
-function recordedMeta(path: string): ReturnType<typeof readStoreMeta> {
+export function recordedMeta(path: string): ReturnType<typeof readStoreMeta> {
   const db = new Database(path, { readonly: true });
   try {
     const hasTable = db

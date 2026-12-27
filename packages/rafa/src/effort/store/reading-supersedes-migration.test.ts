@@ -10,9 +10,10 @@
  * table, so the table read afterwards cannot have been there already,
  * and every other table is compared row for row across the open.
  *
- * The table's own refusals are read through raw inserts, since the
- * table has no writer yet: each CHECK and each unique index is paired
- * with the row that differs in one value and is stored.
+ * The table's own refusals are read through raw inserts, not through
+ * `repository-facts.ts`, which writes the table: each CHECK and each
+ * unique index is paired with the row that differs in one value and is
+ * stored.
  *
  * Every store is planted under this file's own temporary directory.
  */
@@ -221,7 +222,7 @@ describe('reading-supersedes over a store an older runtime left', () => {
     expect(before.sessions).toHaveLength(1);
     expect(before.plan_ci).toHaveLength(1);
     expect(rowsOf(path, tables)).toEqual(before);
-    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['held_rows', 'public_refs', 'push_held', 'reading_supersedes', 'schema_migrations']);
+    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['calibrations', 'held_rows', 'public_refs', 'push_held', 'reading_supersedes', 'schema_migrations']);
     expect(sessions).toEqual([JSON.parse(OLD_ROW_JSON) as SessionEffortRow]);
   });
 

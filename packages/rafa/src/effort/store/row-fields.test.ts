@@ -1,7 +1,7 @@
 /**
  * Pins the keys of a session row, a commit row, a `stale_docs` row, a
- * `bug_routes` row and {@link EFFORT_KEY_PROJECTIONS} against
- * `row-fields.lock.json`.
+ * `bug_routes` row, a `calibrations` row and
+ * {@link EFFORT_KEY_PROJECTIONS} against `row-fields.lock.json`.
  *
  * A store row is read back by an older installed runtime long after this
  * checkout is gone, so a field it once wrote has to keep meaning what it
@@ -15,8 +15,9 @@
  * `SESSION_SAMPLE` and `COMMIT_SAMPLE` are typed with no cast against
  * {@link SessionEffortRow} and {@link CommitEffortRow}, one field per
  * property the interfaces declare, `STALE_DOC_SAMPLE` against
- * {@link StaleDocRow} and `BUG_ROUTE_SAMPLE` against {@link BugRouteRow}.
- * Those last two rows are no kind of the port: each table holds a column
+ * {@link StaleDocRow}, `BUG_ROUTE_SAMPLE` against {@link BugRouteRow} and
+ * `CALIBRATION_SAMPLE` against {@link CalibrationRow}.
+ * Those last three rows are no kind of the port: each table holds a column
  * per field, which `migrations.lock.json` freezes with the entry that
  * creates it, and the lock here holds the names a reader answers those
  * columns under. `tsconfig.json` excludes `*.test.ts`
@@ -29,6 +30,7 @@
  * checked-in lock or either sample.
  */
 import type { BugRouteRow } from './bug-routes.js';
+import type { CalibrationRow } from './calibrations.js';
 import type { StaleDocRow } from './stale-docs.js';
 import type { CommitEffortRow, SessionEffortRow } from './types.js';
 
@@ -44,6 +46,7 @@ interface RowFieldsLock {
   readonly keyProjections: readonly string[];
   readonly staleDocs: readonly string[];
   readonly bugRoutes: readonly string[];
+  readonly calibrations: readonly string[];
 }
 
 const LOCK: RowFieldsLock = ROW_FIELDS_LOCK;
@@ -149,6 +152,28 @@ const BUG_ROUTE_SAMPLE: BugRouteRow = {
   collectedAt: '2026-10-14T10:00:00.000Z',
 };
 
+/**
+ * A `calibrations` row with every field {@link CalibrationRow} declares,
+ * as a reader of the table would answer one.
+ */
+const CALIBRATION_SAMPLE: CalibrationRow = {
+  id: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+  method: 'commit-issue',
+  methodVersion: 1,
+  factKind: 'commit-issue-link',
+  regime: 'loop',
+  epochFrom: '2026-09-11T00:00:00.000Z',
+  epochTo: '2026-12-27T23:59:59.999Z',
+  measuredAt: '2026-12-28T10:00:00.000Z',
+  truePositives: 3,
+  falsePositives: 1,
+  falseNegatives: 2,
+  sampleSize: 6,
+  precision: 0.75,
+  recall: 0.6,
+  worstMismatches: [{ sha: '0123456789abcdef0123456789abcdef01234567', found: [1852], expected: [1792] }],
+};
+
 /** A sample's own keys, sorted — what the lock is checked against. */
 function sortedKeys(sample: object): readonly string[] {
   return Object.keys(sample).sort();
@@ -192,6 +217,12 @@ describe('the row fields lock', () => {
     expect(() => refuseRemovedKeys(LOCK.bugRoutes, actual)).not.toThrow();
   });
 
+  it('holds exactly the calibrations row\'s keys, sorted', () => {
+    const actual = sortedKeys(CALIBRATION_SAMPLE);
+    expect(actual).toEqual([...LOCK.calibrations].sort());
+    expect(() => refuseRemovedKeys(LOCK.calibrations, actual)).not.toThrow();
+  });
+
   it('holds exactly EFFORT_KEY_PROJECTIONS\'s keys, sorted', () => {
     const actual = sortedKeys(EFFORT_KEY_PROJECTIONS);
     expect(actual).toEqual([...LOCK.keyProjections].sort());
@@ -225,6 +256,13 @@ describe('a stored row field removed or renamed (control)', () => {
     const withoutRoute = LOCK.bugRoutes.filter((key) => key !== 'route');
 
     expect(() => refuseRemovedKeys(LOCK.bugRoutes, withoutRoute))
+      .toThrow(REMOVED_FIELD_REFUSAL);
+  });
+
+  it('refuses with the spec\'s text when a calibrations key drops out', () => {
+    const withoutPrecision = LOCK.calibrations.filter((key) => key !== 'precision');
+
+    expect(() => refuseRemovedKeys(LOCK.calibrations, withoutPrecision))
       .toThrow(REMOVED_FIELD_REFUSAL);
   });
 

@@ -9,6 +9,30 @@ export {
   resolvePlanStub,
 } from './src/effort/attribution.js';
 
+export {
+  COMMIT_ISSUE_FACT_KIND,
+  COMMIT_ISSUE_METHOD,
+  COMMIT_ISSUE_METHOD_VERSION,
+  commitIssues,
+} from './src/effort/backfill/commit-issue.js';
+
+export type {
+  EpochGold,
+  GoldProvider,
+} from './src/effort/backfill/gold.js';
+export {
+  loopPlanStubs,
+  readGold,
+} from './src/effort/backfill/gold.js';
+
+export type {
+  CommitLinker,
+  MeasuredRegime,
+  RegimeScore,
+  UncalibratedRegime,
+} from './src/effort/backfill/score.js';
+export { scoreRegimes } from './src/effort/backfill/score.js';
+
 export { readBugFixRows } from './src/effort/bug-fix-rows.js';
 
 export {

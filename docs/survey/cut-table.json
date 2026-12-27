@@ -629,6 +629,16 @@
     },
     {
       "kind": "test",
+      "path": "src/commands/effort/calibrate-report.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/effort/calibrate.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/commands/effort/collect.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2579,6 +2589,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/effort-calibrate-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/effort-checkout-roots-spawned.test.ts",
       "upwardEdgesIn": 0
     },
@@ -3984,6 +3999,21 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/testdata/calibration-store.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/testdata/calibration-store.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/testdata/calibration-table.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/tracker-declarations.test.ts",
       "upwardEdgesIn": 0
     },
@@ -4144,8 +4174,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 232,
-        "test": 172,
+        "source": 234,
+        "test": 174,
         "testSupport": 9
       },
       "files": [
@@ -4347,6 +4377,10 @@
         "packages/rafa/src/effort/store/bug-routes-migration.test.ts",
         "packages/rafa/src/effort/store/bug-routes.test.ts",
         "packages/rafa/src/effort/store/bug-routes.ts",
+        "packages/rafa/src/effort/store/calibrations-migration.test.ts",
+        "packages/rafa/src/effort/store/calibrations-travel.test.ts",
+        "packages/rafa/src/effort/store/calibrations.test.ts",
+        "packages/rafa/src/effort/store/calibrations.ts",
         "packages/rafa/src/effort/store/changes.ts",
         "packages/rafa/src/effort/store/check-rows.test.ts",
         "packages/rafa/src/effort/store/check-rows.ts",
@@ -4385,6 +4419,7 @@
         "packages/rafa/src/effort/store/migrate.ts",
         "packages/rafa/src/effort/store/migration-lock.ts",
         "packages/rafa/src/effort/store/migration-shapes.ts",
+        "packages/rafa/src/effort/store/migrations-legacy.ts",
         "packages/rafa/src/effort/store/migrations.ts",
         "packages/rafa/src/effort/store/move.ts",
         "packages/rafa/src/effort/store/ndjson-files.test.ts",
@@ -4565,7 +4600,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 400
+        "packages/rafa/": 419
       },
       "folders": [
         "packages/rafa/"
@@ -5292,8 +5327,8 @@
         }
       ],
       "fileCounts": {
-        "source": 82,
-        "test": 82,
+        "source": 83,
+        "test": 83,
         "testSupport": 2
       },
       "files": [
@@ -5378,6 +5413,8 @@
         "packages/rafa-pr/src/pr/gh-files-reviews.test.ts",
         "packages/rafa-pr/src/pr/gh-heads.test.ts",
         "packages/rafa-pr/src/pr/gh-heads.ts",
+        "packages/rafa-pr/src/pr/gh-merged.test.ts",
+        "packages/rafa-pr/src/pr/gh-merged.ts",
         "packages/rafa-pr/src/pr/gh.test.ts",
         "packages/rafa-pr/src/pr/gh.ts",
         "packages/rafa-pr/src/pr/index.test.ts",
@@ -6088,13 +6125,20 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 37,
-        "test": 23,
+        "source": 40,
+        "test": 27,
         "testSupport": 0
       },
       "files": [
         "packages/rafa-effort/src/effort/attribution.test.ts",
         "packages/rafa-effort/src/effort/attribution.ts",
+        "packages/rafa-effort/src/effort/backfill/commit-issue.test.ts",
+        "packages/rafa-effort/src/effort/backfill/commit-issue.ts",
+        "packages/rafa-effort/src/effort/backfill/gold.test.ts",
+        "packages/rafa-effort/src/effort/backfill/gold.ts",
+        "packages/rafa-effort/src/effort/backfill/independence.test.ts",
+        "packages/rafa-effort/src/effort/backfill/score.test.ts",
+        "packages/rafa-effort/src/effort/backfill/score.ts",
         "packages/rafa-effort/src/effort/classify.ts",
         "packages/rafa-effort/src/effort/collect-args.ts",
         "packages/rafa-effort/src/effort/collect-skills.test.ts",
@@ -6155,7 +6199,7 @@
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 60
+        "packages/rafa-effort/": 66
       },
       "folders": [
         "packages/rafa-effort/"
@@ -6331,8 +6375,8 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 651,
-        "testSupport": 23
+        "test": 655,
+        "testSupport": 25
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
@@ -6492,6 +6536,8 @@
         "src/commands/doctor-workspace.ts",
         "src/commands/doctor.test.ts",
         "src/commands/doctor.ts",
+        "src/commands/effort/calibrate-report.test.ts",
+        "src/commands/effort/calibrate.test.ts",
         "src/commands/effort/collect.test.ts",
         "src/commands/effort/collect.ts",
         "src/commands/effort/copy.test.ts",
@@ -6897,6 +6943,7 @@
         "src/tests/doctor-deep-env-integration.test.ts",
         "src/tests/doctor-deep-spawned.test.ts",
         "src/tests/doctor-preflight-parity.test.ts",
+        "src/tests/effort-calibrate-spawned.test.ts",
         "src/tests/effort-checkout-roots-spawned.test.ts",
         "src/tests/effort-collect-worktrees-integration.test.ts",
         "src/tests/effort-coupled/effort/classify.test.ts",
@@ -7179,6 +7226,9 @@
         "src/tests/sync-service-package-integration.test.ts",
         "src/tests/task-gate-spawned.test.ts",
         "src/tests/task-report.test.ts",
+        "src/tests/testdata/calibration-store.test.ts",
+        "src/tests/testdata/calibration-store.ts",
+        "src/tests/testdata/calibration-table.ts",
         "src/tests/tracker-declarations.test.ts",
         "src/tests/triage-local.test.ts",
         "src/tests/turbo-config.sweep.test.ts",

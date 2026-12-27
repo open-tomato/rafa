@@ -69,5 +69,22 @@
     "sessionId",
     "taskLine",
     "what"
+  ],
+  "calibrations": [
+    "epochFrom",
+    "epochTo",
+    "factKind",
+    "falseNegatives",
+    "falsePositives",
+    "id",
+    "measuredAt",
+    "method",
+    "methodVersion",
+    "precision",
+    "recall",
+    "regime",
+    "sampleSize",
+    "truePositives",
+    "worstMismatches"
   ]
 }

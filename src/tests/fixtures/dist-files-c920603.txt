@@ -124,6 +124,7 @@ effort/store/merge-store.d.ts
 effort/store/merge-union.d.ts
 effort/store/migrate.d.ts
 effort/store/migration-lock.d.ts
+effort/store/migrations-legacy.d.ts
 effort/store/migrations.d.ts
 effort/store/ndjson-files.d.ts
 effort/store/origins.d.ts

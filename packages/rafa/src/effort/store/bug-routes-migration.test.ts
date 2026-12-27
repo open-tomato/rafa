@@ -10,9 +10,10 @@
  * table read afterwards cannot have been there already, and every other
  * table is compared row for row across the open.
  *
- * The table's own refusals are read through raw inserts, since the
- * table has no writer yet: each CHECK and each unique index is paired
- * with the row that differs in one value and is stored. The CHECKs are
+ * The table's own refusals are read through raw inserts, not through
+ * `bug-routes.ts`, which writes the table: each CHECK and each unique
+ * index is paired with the row that differs in one value and is stored.
+ * The CHECKs are
  * read against `BUG_KINDS` and `BUG_ROUTES` word by word, so a word the
  * constants and the SQL spell differently fails here.
  *
@@ -241,7 +242,7 @@ describe('bug-routes over a store an older runtime left', () => {
     expect(before.sessions).toHaveLength(1);
     expect(before.out_of_scope_bugs).toHaveLength(1);
     expect(rowsOf(path, tables)).toEqual(before);
-    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['bug_routes', 'held_rows', 'public_refs', 'push_held', 'reading_supersedes', 'schema_migrations']);
+    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['bug_routes', 'calibrations', 'held_rows', 'public_refs', 'push_held', 'reading_supersedes', 'schema_migrations']);
     expect(sessions).toEqual([JSON.parse(OLD_ROW_JSON) as SessionEffortRow]);
   });
 
