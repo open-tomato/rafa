@@ -14,8 +14,10 @@ adapter, so types are declared once.
 
 ### Core functions
 
-- `merge(held, payload, now) → MergeResult` — Settles what one source
-  pushes against the instincts already held, trigger by trigger.
+- `merge(held, payload, now, options?) → MergeResult` — Settles what one
+  source pushes against the instincts already held, trigger by trigger.
+  `MergeOptions` names the records that convert a hypothesis, and the
+  counts and limit that retract one; left out, neither happens.
 - `bless(held, { minConfidence }) → BlessedBundle` — The active records
   not flagged, promoted or a hypothesis, at or above the confidence floor,
   ordered by trust.
@@ -69,6 +71,11 @@ All comparisons work in whole hundredths (0.55 − 0.45 = 0.10, not 0.1000000000
 4. **`new-trigger`** — A trigger nothing held before:
    - Kept as it is.
    - The payload's `source_id` is joined to its `sources`.
+
+These settle live lessons. A hypothesis and a `retracted` record are set
+aside first and added back after, so neither changes a live lesson until a
+fifth rule, `hypothesis-converted`, takes it in; `learning/hypothesis.ts`
+holds those steps.
 
 All triggers are settled over their whole set of actions at once, not
 pair by pair, and that makes the held set independent of push order only

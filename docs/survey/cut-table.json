@@ -4615,8 +4615,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 56,
-        "test": 49,
+        "source": 57,
+        "test": 50,
         "testSupport": 0
       },
       "files": [
@@ -4680,6 +4680,8 @@
         "packages/rafa-inventory/src/inventory/trees.ts",
         "packages/rafa-inventory/src/learning/bless.test.ts",
         "packages/rafa-inventory/src/learning/bless.ts",
+        "packages/rafa-inventory/src/learning/hypothesis.test.ts",
+        "packages/rafa-inventory/src/learning/hypothesis.ts",
         "packages/rafa-inventory/src/learning/identity.test.ts",
         "packages/rafa-inventory/src/learning/identity.ts",
         "packages/rafa-inventory/src/learning/index.test.ts",
@@ -4727,7 +4729,7 @@
         "src/tiers/resolve.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-inventory/": 104,
+        "packages/rafa-inventory/": 106,
         "src/bundled/": 0,
         "src/inventory/": 0,
         "src/schema/": 0,

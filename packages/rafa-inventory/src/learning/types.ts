@@ -81,9 +81,11 @@ export interface BlessedBundle {
  * spec's merge table plus the record whose trigger nothing shares and
  * the one that converts a hypothesis:
  *
- *   - `new-trigger`: no held record shares the trigger, so it is kept.
+ *   - `new-trigger`: no held record shares the trigger, so it is kept. A
+ *     hypothesis its run had not pushed reads it on any trigger.
  *   - `same-action`: the same `action_hash`, so the confidences are
- *     weighted by usage and the sources joined.
+ *     weighted by usage and the sources joined. A hypothesis its run
+ *     already pushed reads it too, and changes nothing.
  *   - `higher-confidence`: a different action, confidences more than
  *     0.10 apart, so the higher one wins.
  *   - `flagged`: a different action, confidences within 0.10, so both

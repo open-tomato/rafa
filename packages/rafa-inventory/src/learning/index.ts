@@ -3,7 +3,8 @@
  * caller, published as the package's `./learning` subpath.
  *
  * The library settles lessons pushed from task reports: {@link merge}
- * folds one source's payload into the held set by fixed rules,
+ * folds one source's payload into the held set by fixed rules, with
+ * {@link MergeOptions} saying what converts or retracts a hypothesis,
  * {@link bless} picks the records a task may use,
  * {@link promotable} names the ones that recurred enough to promote, and
  * {@link sameActionGroups} reads the records taking one action across
@@ -27,6 +28,7 @@
  * importing it runs nothing.
  */
 export type { BlessOptions, PromoteOptions } from './bless.js';
+export type { MergeOptions } from './hypothesis.js';
 export type {
   BlessedBundle,
   InstinctRecord,

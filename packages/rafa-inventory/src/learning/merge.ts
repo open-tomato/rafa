@@ -19,9 +19,15 @@
  *   4. `new-trigger`: a lone record on a trigger nothing held is kept as
  *      it is, the payload's `source_id` joined to its `sources`.
  *
- * Triggers the payload does not touch are not read, and no record
- * passed in is changed: every record the result names that differs from
- * its input is a new object.
+ * A hypothesis and a `retracted` record are set aside before the rules
+ * run and added back after them, so neither ever changes a live lesson.
+ * The one way in is a fifth rule, `hypothesis-converted`: a live finding
+ * with a hypothesis's trigger and action takes it in as a same-action
+ * member. `hypothesis.ts` holds those steps and their readings.
+ *
+ * A trigger the payload does not touch is read only to retract a
+ * hypothesis whose time is up, and no record passed in is changed: every
+ * record the result names that differs from its input is a new object.
  *
  * ## Readings the rules leave open
  *
@@ -54,7 +60,9 @@
  *   - **Status is settled, not carried.** A trigger left with one action
  *     is `active`, and one left with several is `flagged`, whatever the
  *     records said before; a flag written against an `id` is the
- *     adapter's to apply. A `new-trigger` record keeps its own status.
+ *     adapter's to apply. A `new-trigger` record keeps its own status,
+ *     and a push that brings a trigger nothing but hypotheses settles
+ *     none of its live lessons, so they stay as they were held.
  *   - **`now`** becomes the `updated_at` of each record the settle
  *     changed. A record it left as the held set had it keeps its own.
  *
@@ -71,6 +79,7 @@
  * the rest of `src/`, reads no clock and uses no randomness.
  */
 
+import type { MergeOptions, TakenAside } from './hypothesis.js';
 import type {
   InstinctRecord,
   MergeDecision,
@@ -79,6 +88,7 @@ import type {
   SyncPayload,
 } from './types.js';
 
+import { pinHypothesis, retractDue, takeAside } from './hypothesis.js';
 import { GAP, triggerKey } from './identity.js';
 import { pooledConfidence } from './pool.js';
 
@@ -131,8 +141,14 @@ function byConfidence(left: InstinctRecord, right: InstinctRecord): number {
     || compareText(left.id, right.id);
 }
 
-/** The pushed record with the payload's source joined to its own. */
+/**
+ * The pushed record with the payload's source joined to its own, or a
+ * hypothesis pinned to its run. Always a new object.
+ */
 function withSource(record: InstinctRecord, sourceId: string): InstinctRecord {
+  if (record.hypothesis !== undefined) {
+    return pinHypothesis(record);
+  }
   const sources = [...new Set([...record.sources ?? [], sourceId])].sort();
   return { ...record, sources, usage_count: sources.length };
 }
@@ -305,42 +321,64 @@ function settleTrigger(
   return settleMany(collapsed, held, now);
 }
 
+/** Settles one trigger's live records, or leaves them when the push brings none. */
+function settleLive(aside: TakenAside, now: string): TriggerOutcome {
+  return aside.incoming.length === 0
+    ? { produced: [...aside.held].sort(byConfidence), discarded: [], rules: new Map() }
+    : settleTrigger(aside.held, aside.incoming, now);
+}
+
 /**
- * Settles `payload` against `held`, trigger by trigger, by the four
- * rules in the module note.
+ * Settles `payload` against `held`, trigger by trigger, by the rules in
+ * the module note.
  *
  * @param held - the records already held, on any trigger.
- * @param payload - one source's records; `source_id` joins each
- *   record's `sources`.
+ * @param payload - one source's records; `source_id` joins the `sources`
+ *   of each one that is no hypothesis.
  * @param now - the ISO 8601 time each changed record's `updated_at`
  *   takes.
+ * @param options - which pushed records convert a hypothesis, and when an
+ *   unmatched one is retracted; left out, neither happens.
  * @returns one decision per pushed record, in the payload's order,
- *   whose `produced` is what that record's trigger is now held as, and
- *   the records a higher-confidence action displaced. A trigger the
- *   payload does not touch is held as before.
+ *   whose `produced` is what that record's trigger is now held as, live
+ *   lessons first, then the set-aside records; the records a
+ *   higher-confidence action displaced; and, when there are any, the
+ *   hypotheses retracted on any trigger. A trigger the payload does not
+ *   touch is otherwise held as before.
  */
 export function merge(
   held: readonly InstinctRecord[],
   payload: SyncPayload,
   now: string,
+  options: MergeOptions = {},
 ): MergeResult {
   const incoming = payload.instincts.map((record) => withSource(record, payload.source_id));
   const keys = [...new Set(incoming.map((record) => triggerKey(record.trigger)))];
-  const outcomes = new Map<string, TriggerOutcome>();
-  for (const key of keys) {
+  const asides = new Map(keys.map((key) => {
     const onKey = (record: InstinctRecord): boolean => triggerKey(record.trigger) === key;
-    outcomes.set(key, settleTrigger(held.filter(onKey), incoming.filter(onKey), now));
-  }
-  const decisions = payload.instincts.map((record): MergeDecision => {
-    const outcome = outcomes.get(triggerKey(record.trigger))!;
+    return [key, takeAside(held.filter(onKey), incoming.filter(onKey), options.taskReports)] as const;
+  }));
+  const converted = new Set([...asides.values()].flatMap((aside) => aside.converted));
+  const retracted = retractDue(held, converted, options, now);
+  const outcomes = new Map([...asides].map(([key, aside]) => {
+    const live = settleLive(aside, now);
+    const waiting = aside.waiting.map((record) => retracted.get(record) ?? record).sort(byConfidence);
+    return [key, { ...live, produced: [...live.produced, ...waiting] }] as const;
+  }));
+  const decisions = payload.instincts.map((record, index): MergeDecision => {
+    const key = triggerKey(record.trigger);
+    const outcome = outcomes.get(key)!;
     return {
       incoming: record,
-      rule: outcome.rules.get(record.action_hash)!,
+      rule: asides.get(key)!.rules.get(incoming[index]!) ?? outcome.rules.get(record.action_hash)!,
       produced: [...outcome.produced],
     };
   });
-  return {
+  const result: MergeResult = {
     decisions,
     discarded: keys.flatMap((key) => outcomes.get(key)!.discarded),
   };
+  return retracted.size === 0
+    ? result
+    : { ...result, retracted: [...retracted.values()] };
 }
