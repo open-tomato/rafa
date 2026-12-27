@@ -43,13 +43,23 @@ export interface InstinctRecord {
   /** The recurrence key; phase 2's field. */
   artifact?: string;
   signal: 'loud' | 'silent';
-  /** A `flagged` record is excluded from every blessed bundle. */
-  status: 'active' | 'flagged';
+  /**
+   * A `flagged` record is excluded from every blessed bundle. A
+   * `retracted` one is a hypothesis no live finding matched in time: it
+   * is kept, with its {@link InstinctRecord.hypothesis}, never deleted.
+   */
+  status: 'active' | 'flagged' | 'retracted';
   /**
    * The path of the page the wrap-up wrote the record into. A promoted
    * record leaves every blessed bundle, because the page now carries it.
    */
   promoted_to?: string;
+  /**
+   * Marks a lesson a backfill run made up rather than one a live finding
+   * confirmed, `run` naming that run and never blank. Left out by every
+   * ordinary lesson.
+   */
+  hypothesis?: { run: string };
   created_at: string;
   updated_at: string;
 }
@@ -71,7 +81,8 @@ export interface BlessedBundle {
 
 /**
  * The rule a merge applied to one incoming record, one per row of the
- * spec's merge table plus the record whose trigger nothing shares:
+ * spec's merge table plus the record whose trigger nothing shares and
+ * the one that converts a hypothesis:
  *
  *   - `new-trigger`: no held record shares the trigger, so it is kept.
  *   - `same-action`: the same `action_hash`, so the confidences are
@@ -80,8 +91,16 @@ export interface BlessedBundle {
  *     0.10 apart, so the higher one wins.
  *   - `flagged`: a different action, confidences within 0.10, so both
  *     are kept and flagged.
+ *   - `hypothesis-converted`: a live finding with the trigger and
+ *     `action_hash` of a hypothesis, which becomes an ordinary lesson.
+ *     It names the decision whatever rule then settled the trigger.
  */
-export type MergeRule = 'new-trigger' | 'same-action' | 'higher-confidence' | 'flagged';
+export type MergeRule =
+  | 'new-trigger'
+  | 'same-action'
+  | 'higher-confidence'
+  | 'flagged'
+  | 'hypothesis-converted';
 
 /** Which rule applied to one incoming record, and what it produced. */
 export interface MergeDecision {
@@ -105,6 +124,11 @@ export interface MergeResult {
   decisions: MergeDecision[];
   /** The records a higher-confidence action displaced; none is deleted. */
   discarded: InstinctRecord[];
+  /**
+   * The hypotheses this merge set `retracted`, as they are now held, on
+   * any trigger. Left out by a merge that retracts nothing.
+   */
+  retracted?: InstinctRecord[];
 }
 
 /**

@@ -209,7 +209,7 @@ const MAX_CONFIDENCE = 0.9;
 const SIGNALS: readonly InstinctRecord['signal'][] = ['loud', 'silent'];
 
 /** The statuses a record can carry. */
-const STATUSES: readonly InstinctRecord['status'][] = ['active', 'flagged'];
+const STATUSES: readonly InstinctRecord['status'][] = ['active', 'flagged', 'retracted'];
 
 /**
  * A payload record as this adapter reads it: the port's record, and the
@@ -287,6 +287,11 @@ function isNonEmptyString(value: unknown): boolean {
   return typeof value === 'string' && value !== '';
 }
 
+/** True for a mapping whose `run` holds more than whitespace. */
+function isHypothesis(value: unknown): boolean {
+  return isMapping(value) && typeof value.run === 'string' && value.run.trim() !== '';
+}
+
 /** Accepts one of `members`. */
 function oneOf(members: readonly string[]): (value: unknown) => boolean {
   return (value) => typeof value === 'string' && members.includes(value);
@@ -318,6 +323,10 @@ const INSTINCT_CHECKS = {
   signal: [oneOf(SIGNALS), `one of: ${SIGNALS.join(', ')}`],
   status: [oneOf(STATUSES), `one of: ${STATUSES.join(', ')}`],
   promoted_to: [(value) => value === undefined || typeof value === 'string', 'a string when present'],
+  hypothesis: [
+    (value) => value === undefined || isHypothesis(value),
+    'a mapping with a non-blank run when present',
+  ],
   created_at: [isString, 'a string'],
   updated_at: [isString, 'a string'],
 } satisfies Record<keyof InstinctRecord, FieldCheck>;
@@ -390,7 +399,7 @@ function flagProblem(value: unknown): string | null {
 
 /** A record with the port's fields alone, in the port's order. */
 function copyInstinct(record: InstinctRecord): InstinctRecord {
-  const { sources, artifact, promoted_to: promotedTo } = record;
+  const { sources, artifact, promoted_to: promotedTo, hypothesis } = record;
   return {
     id: record.id,
     trigger: record.trigger,
@@ -409,6 +418,9 @@ function copyInstinct(record: InstinctRecord): InstinctRecord {
     ...(promotedTo === undefined
       ? {}
       : { promoted_to: promotedTo }),
+    ...(hypothesis === undefined
+      ? {}
+      : { hypothesis: { run: hypothesis.run } }),
     created_at: record.created_at,
     updated_at: record.updated_at,
   };
