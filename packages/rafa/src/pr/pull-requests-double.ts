@@ -159,6 +159,7 @@ export function createPullRequestsDouble(
     findOpen: bind('findOpen'),
     list: bind('list'),
     listMerged: bind('listMerged'),
+    listHeads: bind('listHeads'),
     get: bind('get'),
     checks: bind('checks'),
     changedFiles: bind('changedFiles'),

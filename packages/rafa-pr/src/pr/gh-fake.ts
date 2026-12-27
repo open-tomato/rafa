@@ -24,7 +24,7 @@
  *
  * | Command | For |
  * |---|---|
- * | `pr list --json <fields> [--state --limit --head --repo]` | `list`, `listMerged` through `--state merged`, and `findOpen` through `--head` |
+ * | `pr list --json <fields> [--state --limit --head --repo]` | `list`, `listMerged` through `--state merged`, `listHeads` through `--state all`, and `findOpen` through `--head` |
  * | `pr view <n> --json <fields> [--repo]` | `get` |
  * | `pr view <n> --web [--repo]` | `browse` |
  * | `pr checks <n> --json <fields> [--repo]` | `checks` |

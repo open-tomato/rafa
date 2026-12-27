@@ -5273,8 +5273,8 @@
         }
       ],
       "fileCounts": {
-        "source": 81,
-        "test": 81,
+        "source": 82,
+        "test": 82,
         "testSupport": 2
       },
       "files": [
@@ -5357,6 +5357,8 @@
         "packages/rafa-pr/src/pr/gh-fake.test.ts",
         "packages/rafa-pr/src/pr/gh-fake.ts",
         "packages/rafa-pr/src/pr/gh-files-reviews.test.ts",
+        "packages/rafa-pr/src/pr/gh-heads.test.ts",
+        "packages/rafa-pr/src/pr/gh-heads.ts",
         "packages/rafa-pr/src/pr/gh.test.ts",
         "packages/rafa-pr/src/pr/gh.ts",
         "packages/rafa-pr/src/pr/index.test.ts",

@@ -100,6 +100,7 @@ const MEMBERS: readonly Member[] = [
   { name: 'findOpen', lines: ['  findOpen: async (branch: string) => (branch === "" ? null : summary),'] },
   { name: 'list', lines: ['  list: async () => [summary],'] },
   { name: 'listMerged', lines: ['  listMerged: async () => [merged],'] },
+  { name: 'listHeads', lines: ['  listHeads: async () => [head],'] },
   { name: 'get', lines: ['  get: async (n: number) => (n === 0 ? null : detail),'] },
   {
     name: 'checks',
@@ -152,6 +153,10 @@ const RECORDS = [
   'export const merged: T.MergedPullRequest = {',
   '  number: 33, headRefName: "feat/rafa-20-pr-commands", headRefOid: "deadbeef",',
   '  mergedAt: "2026-09-18T10:00:00Z",',
+  '};',
+  // Exported for the reason `merged` is, `listHeads` being its one reader.
+  'export const head: T.PullRequestHead = {',
+  '  number: 33, headRefName: "feat/rafa-20-pr-commands", headRefOid: "deadbeef",',
   '};',
   // Exported for the reason `merged` is: the probe omitting `reviews`
   // and the method-signature control both leave it unread.
@@ -335,6 +340,13 @@ const REFUSALS: readonly Refusal[] = [
     source: probeSource(...adapterSource({ omit: 'listMerged' })),
     code: 2741,
     names: '\'listMerged\'',
+  },
+  {
+    title: 'an adapter with no listHeads',
+    file: 'omits-list-heads.ts',
+    source: probeSource(...adapterSource({ omit: 'listHeads' })),
+    code: 2741,
+    names: '\'listHeads\'',
   },
   {
     title: 'an adapter whose listMerged answers a row merged at null',
