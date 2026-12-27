@@ -65,7 +65,7 @@ import type { Database } from 'bun:sqlite';
 import { describeValue, textProblem } from './findings.js';
 
 /** The name git gives a checkout's own position, which is no branch. */
-const HEAD_REF = 'HEAD';
+export const HEAD_REF = 'HEAD';
 
 /** A full object id, SHA-1 or SHA-256, as git prints one. */
 export const OBJECT_ID: RegExp = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;

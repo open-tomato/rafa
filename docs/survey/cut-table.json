@@ -4129,8 +4129,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 229,
-        "test": 169,
+        "source": 230,
+        "test": 170,
         "testSupport": 9
       },
       "files": [
@@ -4399,6 +4399,8 @@
         "packages/rafa/src/effort/store/repository-facts.test.ts",
         "packages/rafa/src/effort/store/repository-facts.ts",
         "packages/rafa/src/effort/store/row-fields.test.ts",
+        "packages/rafa/src/effort/store/row-scope-resolve.test.ts",
+        "packages/rafa/src/effort/store/row-scope-resolve.ts",
         "packages/rafa/src/effort/store/row-scope.ts",
         "packages/rafa/src/effort/store/schema-plan.test.ts",
         "packages/rafa/src/effort/store/schema-plan.ts",
