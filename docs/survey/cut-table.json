@@ -6285,7 +6285,7 @@
       "edges": [],
       "fileCounts": {
         "source": 5,
-        "test": 10,
+        "test": 11,
         "testSupport": 2
       },
       "files": [
@@ -6297,6 +6297,7 @@
         "packages/rafa-sync-service/src/published-entries.test.ts",
         "packages/rafa-sync-service/src/push-page.test.ts",
         "packages/rafa-sync-service/src/push-page.ts",
+        "packages/rafa-sync-service/src/row-scope.integration.test.ts",
         "packages/rafa-sync-service/src/state.test.ts",
         "packages/rafa-sync-service/src/state.ts",
         "packages/rafa-sync-service/src/sync-held.test.ts",
@@ -6308,7 +6309,7 @@
         "packages/rafa-sync-service/src/token.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-sync-service/": 17
+        "packages/rafa-sync-service/": 18
       },
       "folders": [
         "packages/rafa-sync-service/"
