@@ -6095,8 +6095,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 39,
-        "test": 25,
+        "source": 40,
+        "test": 26,
         "testSupport": 0
       },
       "files": [
@@ -6106,6 +6106,8 @@
         "packages/rafa-effort/src/effort/backfill/commit-issue.ts",
         "packages/rafa-effort/src/effort/backfill/gold.test.ts",
         "packages/rafa-effort/src/effort/backfill/gold.ts",
+        "packages/rafa-effort/src/effort/backfill/score.test.ts",
+        "packages/rafa-effort/src/effort/backfill/score.ts",
         "packages/rafa-effort/src/effort/classify.ts",
         "packages/rafa-effort/src/effort/collect-args.ts",
         "packages/rafa-effort/src/effort/collect-skills.test.ts",
@@ -6166,7 +6168,7 @@
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 64
+        "packages/rafa-effort/": 66
       },
       "folders": [
         "packages/rafa-effort/"
