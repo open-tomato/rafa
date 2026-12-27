@@ -1,7 +1,9 @@
 /**
- * The sync-strategy check of the preflight `loop start` runs
- * (`start/preflight.ts`): a run whose `effort.sync` names a kind no
- * adapter serves is refused before any probe and any session.
+ * What the preflight `loop start` runs (`start/preflight.ts`) does for
+ * the effort store's sync. {@link refuseUnservedSync} opens it: a run
+ * whose `effort.sync` names a kind no adapter serves is refused before
+ * any probe and any session. {@link recordRunPublicRefs} closes it: a
+ * run nothing refused records the refs seen public.
  *
  * ## What it reads
  *
@@ -37,12 +39,36 @@
  *        Nothing was checked and nothing was dispatched.
  *
  * That is `preflight-sync.test.ts`'s reading, its two long lines wrapped here.
+ *
+ * ## The refs seen public
+ *
+ * `recordPublicRefs` (`effort/sync/record-public-refs.ts`) decides what is
+ * recorded and whether the pull requests are asked for. This module hands
+ * it their heads, since `rafa-effort` cannot import `rafa-pr`. The
+ * provider is resolved only once the heads are asked for, so a run that
+ * needs none reads no remote and calls no `gh`. A provider of `none`
+ * answers no head, which records nothing and warns about nothing.
+ *
+ * A failure is one warning and never stops the run: the rows it leaves
+ * unshared are held on this machine.
  */
 import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
+import type { PullRequestHead, PullRequests } from '@open-tomato/rafa/pr/types';
 import type { DoctorEffortSyncReading, DoctorEffortSyncSeams } from '@open-tomato/rafa-effort';
+import type { ResolvePrProviderOptions } from '@open-tomato/rafa-pr';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { readDoctorEffortSync } from '@open-tomato/rafa-effort';
+import { activeOutput } from '@open-tomato/rafa/core/output';
+import { readDoctorEffortSync, recordPublicRefs } from '@open-tomato/rafa-effort';
+import { ghPullRequestsIn, resolvePrProvider } from '@open-tomato/rafa-pr';
+
+/** What a test puts in place of the provider the pull requests' heads are read through. */
+export interface PublicRefsSeams {
+  /** The `origin` probe `resolvePrProvider` takes. `gitRemoteUrl` when left out. */
+  readonly readRemote?: ResolvePrProviderOptions['readRemote'];
+  /** The provider for a checkout that resolves to `gh`. `ghPullRequestsIn` when left out. */
+  readonly pullRequests?: (dir: string) => Pick<PullRequests, 'listHeads'>;
+}
 
 /** What the sync-strategy check reads, and the seams it loads modules through. */
 export interface StartPreflightSync {
@@ -52,6 +78,8 @@ export interface StartPreflightSync {
   readonly home: string;
   /** How modules are loaded for a kind core does not serve. Each left out is the loader's own. */
   readonly seams?: DoctorEffortSyncSeams;
+  /** How the pull requests' heads are read. Each left out is the real provider's own. */
+  readonly refs?: PublicRefsSeams;
 }
 
 /** The refusal for a failing reading; see the module note. */
@@ -81,4 +109,34 @@ export async function refuseUnservedSync(
   const reading = await readDoctorEffortSync({ root: repoRoot, stateRoot, home: sync.home, resolved: sync.resolved }, sync.seams);
   if (reading.outcome === 'fail') throw new CommandExit(1, syncRefusal(reading));
   return reading;
+}
+
+/** The heads of the pull requests of the repository at `repoRoot`; none when its provider is `none`. */
+async function readHeads(repoRoot: string, sync: StartPreflightSync): Promise<readonly PullRequestHead[]> {
+  const { readRemote, pullRequests = ghPullRequestsIn } = sync.refs ?? {};
+  const configured = sync.resolved.config.prProvider;
+  const { provider } = resolvePrProvider({ configured, dir: repoRoot, readRemote });
+  return provider === 'gh'
+    ? pullRequests(repoRoot).listHeads()
+    : [];
+}
+
+/**
+ * Records the refs seen public for a run whose preflight refused
+ * nothing. Git and the provider run in `repoRoot`, and the store is the
+ * one under `stateRoot`, `repoRoot` when left out. It never rejects: a
+ * failure is one warning on the active output. See the module note.
+ */
+export async function recordRunPublicRefs(
+  repoRoot: string,
+  sync: StartPreflightSync,
+  stateRoot: string = repoRoot,
+): Promise<void> {
+  await recordPublicRefs({
+    stateRoot,
+    checkout: repoRoot,
+    config: sync.resolved.config,
+    listHeads: () => readHeads(repoRoot, sync),
+    warn: (message) => activeOutput().warn(message),
+  });
 }

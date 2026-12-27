@@ -65,4 +65,6 @@ export {
 export type { FileSyncOptions } from './src/effort/sync/file.js';
 export { createFileSync } from './src/effort/sync/file.js';
 
+export { recordPublicRefs } from './src/effort/sync/record-public-refs.js';
+
 export { createLocalSync } from './src/effort/sync/select.js';

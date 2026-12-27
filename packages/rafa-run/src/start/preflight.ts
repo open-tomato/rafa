@@ -23,32 +23,31 @@
  *      moves no rows would leave the devices of one project apart; for
  *      `git`, `service` and `p2p` with no module loaded the refusal names
  *      the `modules:` and `allowList:` lines that load one.
- *   3. **Checks the agent roster**, before any item is read and any
- *      probe is run, through `agents/roster.ts`: every `agent=` the
- *      still-to-run tasks of this run's checklist ask for, against the
- *      names the three tiers serve a session under the run's
- *      `loop.settingSources`, `tiers.rafa` and pins (`resolveTiers`), and
- *      the built-ins. A name that does not resolve, is switched off with
- *      `false`, or is held by two loaded tiers with different contents
- *      refuses the run, because the dispatch it is routed to exits 1
- *      before any model call (`context/workflow.md`), or would run on
- *      a holder the plan did not choose. Every `skills=` name of the
- *      same tasks is checked against the same resolution, and one two
- *      loaded tiers hold with different contents refuses the run too,
- *      since nobody serves it (`start/serving.ts`). So does every other
- *      `skills=` name the resolution resolves to no winner, exactly as
- *      an agent's does: one no tier holds, which is the name a planner
- *      invented, one `false` switches off, and one only an unloaded tier
- *      holds (`agents/roster.ts`). The tasks read are
- *      the ones the dispatcher will reach, a line a `rafa:*` block the
- *      document never closed hides included: `findNextTask` runs such a
- *      line, so the roster check reads it too (`PlanModel.hiddenTasks`),
- *      and the refusal names it by the document and the line as it names
- *      any other. The checklist read is the tracker when
- *      one is already beside the plan, and the plan otherwise, since the
- *      tracker is created after this preflight; a document that cannot
- *      be read is passed over, as the plan's own absence is refused by
- *      `start()` before this runs.
+ *   3. **Checks the agent roster**, before any item is read and any probe
+ *      is run, through `agents/roster.ts`: every `agent=` the still-to-run
+ *      tasks of this run's checklist ask for, against the names the three
+ *      tiers serve a session under the run's `loop.settingSources`,
+ *      `tiers.rafa` and pins (`resolveTiers`), and the built-ins. A name
+ *      that does not resolve, is switched off with `false`, or is held by
+ *      two loaded tiers with different contents refuses the run, because
+ *      the dispatch it is routed to exits 1 before any model call
+ *      (`context/workflow.md`), or would run on a holder the plan did not
+ *      choose. Every `skills=` name of the same tasks is checked against
+ *      the same resolution, and one two loaded tiers hold with different
+ *      contents refuses the run too, since nobody serves it
+ *      (`start/serving.ts`). So does every other `skills=` name the
+ *      resolution resolves to no winner, exactly as an agent's does: one no
+ *      tier holds, which is the name a planner invented, one `false`
+ *      switches off, and one only an unloaded tier holds
+ *      (`agents/roster.ts`). The tasks read are the ones the dispatcher
+ *      will reach, a line a `rafa:*` block the document never closed hides
+ *      included: `findNextTask` runs such a line, so the roster check reads
+ *      it too (`PlanModel.hiddenTasks`), and the refusal names it by the
+ *      document and the line as it names any other. The checklist read is
+ *      the tracker when one is already beside the plan, and the plan
+ *      otherwise, since the tracker is created after this preflight; a
+ *      document that cannot be read is passed over, as the plan's own
+ *      absence is refused by `start()` before this runs.
  *   4. **Checks the effort-store rules** `rafa plan validate` checks,
  *      through `plan/store-rules.ts`, over the same checklist and the
  *      plan's `PREREQUISITES-<stub>.md`: no store change pinned by
@@ -110,11 +109,10 @@
  *      store whatever `store` selects, so a halted run, which leaves no
  *      session row, still shows in `rafa effort report`.
  *  12. **Halts, or answers.** A failed required item, or rows that could
- *      not be stored, throws `CommandExit` (`core/command/command.ts`)
- *      with exit
- *      code 1. Otherwise, on a first dispatch of a run holding its claim,
- *      the issue's `rafa:claimed` is swapped for `rafa:in-development`,
- *      best-effort, and the run's id, the report, the reminders and the
+ *      not be stored, throws `CommandExit` with exit code 1. Otherwise, on
+ *      a first dispatch of a run holding its claim, the issue's
+ *      `rafa:claimed` is swapped for `rafa:in-development`, best-effort,
+ *      and the run's id, the report, the reminders and the
  *      `known-missing:` lines are answered.
  *  13. **Reports claim drift** on every second run of the project,
  *      through `start/preflight-drift.ts`, after the label swap so the
@@ -123,11 +121,12 @@
  *      no claim branch names (`claims/drift.ts`), each one warning. It is
  *      report-only: it edits nothing, and nothing it reads or fails to
  *      read halts the run. A caller that hands no `drift` seams skips it.
+ *  14. **Records the refs seen public** through `start/preflight-sync.ts`,
+ *      so a refused run records none. A failure is one warning.
  *
- * A run with no item to check stores nothing and prints no preflight
- * line: `writePreflightChecks` is not called with no check, so a store
- * the run cannot open is left for the progress render ahead of the first
- * dispatch to meet, as it met it before the preflight existed.
+ * A run with no item to check stores no row and prints no preflight line:
+ * `writePreflightChecks` is not called with no check, so a store the run
+ * cannot open is one warning of step 14 and halts nothing here.
  *
  * ## The refusals
  *
@@ -384,7 +383,7 @@ import { isFirstDispatch } from '../preflight/first-dispatch.js';
 
 import { markInDevelopment, refuseUnownedClaim } from './preflight-claim.js';
 import { reportStartDrift } from './preflight-drift.js';
-import { refuseUnservedSync } from './preflight-sync.js';
+import { recordRunPublicRefs, refuseUnservedSync } from './preflight-sync.js';
 
 /**
  * The sentence a task prompt carries after its `known-missing:` lines,
@@ -791,6 +790,7 @@ export async function runStartPreflight(options: StartPreflightOptions): Promise
   }
   await markInDevelopment(claim, options.claim.board, isFirstDispatch(options.planPath));
   if (options.drift !== undefined) await reportStartDrift(options.drift);
+  await recordRunPublicRefs(options.repoRoot, options.sync, options.stateRoot);
 
   return Object.freeze({
     runId,

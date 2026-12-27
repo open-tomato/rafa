@@ -1025,7 +1025,10 @@ records `origin`'s branches, and the heads of the pull requests only under
 `effort.sync: service` with `effort.syncRefs: tracked` when a stored session
 names a branch the table lacks. `rafa effort collect` calls it after its rows
 are stored and before its hub contact, handing it the provider's `listHeads`
-when `resolvePrProvider` answers `gh`. No module writes `push_held` yet. Migration
+when `resolvePrProvider` answers `gh`. `rafa loop start` calls it at the end of a
+preflight that refused nothing, through `recordRunPublicRefs`
+(`packages/rafa-run/src/start/preflight-sync.ts`), with the same provider. No
+module writes `push_held` yet. Migration
 `store-replaced` creates the last one, `store_replaced` (`store_id` as its
 primary key, `replaced_at`): one row per id this store carried before its
 present one, `local` in `MERGE_RULES`, never left the machine. `settleUnderLock`
