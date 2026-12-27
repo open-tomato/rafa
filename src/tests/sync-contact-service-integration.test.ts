@@ -105,7 +105,7 @@ function contacting(root: string, over: StandInHub): Contacting {
   const create = (context: AdapterContext): Sync => createServiceSync({
     repoRoot: context.repoRoot,
     backend: 'sqlite',
-    hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000, syncSkew: 'pull-projected' },
+    hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000, syncSkew: 'pull-projected', syncRefs: 'all' },
     readSecret: async () => 'ghp_contact_service_test_token',
   });
   const adapters = createAdapterRegistry([{ port: 'sync', kind: 'service', portVersion: PORT_VERSIONS.sync, create }]);

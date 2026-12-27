@@ -22,6 +22,13 @@
       "when": 1795728765066,
       "tag": "0002_hub_index_serving",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798371383041,
+      "tag": "0003_push_scope",
+      "breakpoints": true
     }
   ]
 }

@@ -619,6 +619,12 @@ const OWN_SUBPATH = '@open-tomato/rafa/';
  * register the running rafa's entries (`packages/rafa/src/modules/running-entries.ts`),
  * which import the store and the ports only when a module asks: one
  * re-exporting each for `dist/index.js`, and an empty one the ports share.
+ * It has `effort/store/migration-lock.d.ts` since the checksum and the lock
+ * moved out of `migrations.ts`, which re-exports them. It has one
+ * `index-<hash>.js` more since the store entry came to export the push's
+ * selection, which reaches `report/parse.ts` through `public-refs.ts` and
+ * `findings.ts`: that file, shared by more entries now, sits in a chunk of
+ * its own.
  */
 const DIST_FILES_BEFORE_MOVE = 'fixtures/dist-files-c920603.txt';
 
@@ -1345,7 +1351,7 @@ describe('the build script, run in a copy of the package', () => {
       .map((file) => file.replace(HASHED_CHUNK, '$1-<hash>.js'))
       .sort();
 
-    expect(before).toHaveLength(183);
+    expect(before).toHaveLength(185);
     expect(before.filter((file) => file.endsWith('-<hash>.js')).length).toBeGreaterThan(0);
     expect(now).toEqual(before);
   });

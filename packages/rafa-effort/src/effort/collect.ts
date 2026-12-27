@@ -161,6 +161,9 @@
  * ## Sync
  *
  * Once the rows are stored and the summary written, the command entry
+ * records the refs seen public (`sync/record-public-refs.ts`), so the
+ * branches this run's sessions name are looked up before a push. A failure
+ * there is one warning. {@link collectEffort} records none. Then it
  * pushes this store's rows to the project's other devices and pulls
  * theirs, through one contact (`sync/contact.ts`). The contact writes
  * any problem as a warning, at most one of them saying the hub is
@@ -175,6 +178,7 @@ import type {
   CommitLogParseResult,
   CommitStats,
 } from './commits.js';
+import type { PullRequestHeadsReader } from './sync/record-public-refs.js';
 import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { ProjectLogDir, SessionLogCandidate } from '@open-tomato/rafa/effort/session-log-dirs';
 import type {
@@ -201,6 +205,7 @@ import { parseCollectArgs } from './collect-args.js';
 import { collectSkillHalf, formatSkillSummary } from './collect-skills.js';
 import { readCommitLog } from './commits.js';
 import { createHubContact } from './sync/contact.js';
+import { recordPublicRefs } from './sync/record-public-refs.js';
 
 /**
  * The mode every session row this collector writes carries. A constant
@@ -730,7 +735,9 @@ function refuse(problems: readonly string[]): never {
  * Writes the summary through the active output
  * (`core/output/active.ts`), one `info` line each, as the run's
  * progress and config warnings are written ({@link collectEffort}),
- * then pushes and pulls the store's rows (see the module note's `Sync`).
+ * then records the public refs and pushes and pulls the store's rows (see
+ * the module note's `Sync`). `listHeads` reads the pull requests' heads for
+ * the first; null, the default, stands for a project with no provider.
  *
  * Refuses by throwing `CommandExit` with exit code 1 and the refusal as
  * its message, one line per problem, and neither sets `process.exitCode`
@@ -744,7 +751,12 @@ function refuse(problems: readonly string[]): never {
  * class exists for. Anything else thrown is a fault rather than a
  * refusal, and is rethrown.
  */
-export default async function collect(args: string[], repoRoot: string, checkout: string = repoRoot): Promise<void> {
+export default async function collect(
+  args: string[],
+  repoRoot: string,
+  checkout: string = repoRoot,
+  listHeads: PullRequestHeadsReader | null = null,
+): Promise<void> {
   const parsed = parseCollectArgs(args);
   if (parsed.errors.length > 0) refuse(parsed.errors);
 
@@ -774,5 +786,6 @@ export default async function collect(args: string[], repoRoot: string, checkout
     activeOutput().info(line);
   }
   const warn = (message: string): void => activeOutput().warn(message);
+  await recordPublicRefs({ stateRoot: repoRoot, checkout, config: resolved.config, listHeads, warn });
   await createHubContact({ ...roots, resolved, warn }).pushThenPull();
 }

@@ -275,11 +275,11 @@ function scratchFaults(scratch: SqliteMigration, rules: Readonly<Record<string, 
 describe('MERGE_RULES against the schema every migration builds', () => {
   const schema = withStore(SQLITE_MIGRATIONS, liveSchema);
 
-  it('reads the twenty-one tables the migrations create', () => {
+  it('reads the twenty-three tables the migrations create', () => {
     expect(Object.keys(schema).sort()).toEqual([
       'blockers', 'bug_routes', 'changes', 'commits', 'dispatches', 'findings', 'held_rows', 'merge_conflicts', 'merges',
-      'out_of_scope_bugs', 'plan_ci', 'preflight', 'reading_supersedes', 'report_absences', 'schema_migrations',
-      'sessions', 'skill_invocations', 'stale_docs', 'store_meta', 'store_replaced', 'task_reports',
+      'out_of_scope_bugs', 'plan_ci', 'preflight', 'public_refs', 'push_held', 'reading_supersedes', 'report_absences',
+      'schema_migrations', 'sessions', 'skill_invocations', 'stale_docs', 'store_meta', 'store_replaced', 'task_reports',
     ]);
   });
 
@@ -363,10 +363,13 @@ describe('MERGE_RULES against every production edit under src/', () => {
     expect(files).toContain('rafa.ts');
   });
 
-  it('finds the edits production modules make, a filing, the two edits of a merge, the new generation a write rotates in, the identity and new generation a rebuild carries and the fresh generation it spoils a carry-less parallel row with, and each has a rule', () => {
+  it('finds the edits production modules make, a filing, the two edits of a merge, a held row listed again, the new generation a write rotates in, the identity and new generation a rebuild carries and the fresh generation it spoils a carry-less parallel row with, and each has a rule', () => {
     expect(scanned.edits).toEqual([
       { file: 'effort/store/merge-commit-gaps.ts', table: 'commits', column: 'row_json' },
       { file: 'effort/store/merge-conflicts.ts', table: 'findings', column: 'tracker_ref' },
+      { file: 'effort/store/push-held.ts', table: 'push_held', column: 'origin_store' },
+      { file: 'effort/store/push-held.ts', table: 'push_held', column: 'origin_seq' },
+      { file: 'effort/store/push-held.ts', table: 'push_held', column: 'ref' },
       { file: 'effort/store/store-meta.ts', table: 'store_meta', column: 'generation' },
       { file: 'effort/store/store-meta.ts', table: 'store_meta', column: 'generation' },
       { file: 'effort/store/store-meta.ts', table: 'store_meta', column: 'file_dev' },

@@ -6,8 +6,8 @@
  * own store or identity.
  *
  *   - A push's payload is checked by core's `decodeWirePayload`; each
- *     row whose origin pair the stand-in does not hold is kept, with the
- *     next hub `seq` of its table, and the payload's migrations become
+ *     row whose origin pair the stand-in does not hold in that table is
+ *     kept, with the next hub `seq` of its table, and the payload's migrations become
  *     the ones a pull names.
  *   - A pull answers each table's rows past `since` whose `origin_store`
  *     is not the caller's, and a cursor naming each table's highest hub
@@ -36,7 +36,7 @@
  *     order, the cut table's cursor at its last answered row and a
  *     table past the cut's at the request's.
  *
- * It merges nothing: a row is matched by its origin pair alone. Every
+ * It merges nothing: a row is matched by its table and origin pair. Every
  * push and pull is recorded in {@link StandInHub.requests}, and
  * {@link StandInHub.setFault} answers each with a response of the
  * case's own instead. A status read is counted in
@@ -155,8 +155,9 @@ export function startStandInHub(): StandInHub {
       tables.set(table, list);
       for (const row of rows) {
         received += 1;
-        if (pairs.has(pairOf(row))) continue;
-        pairs.add(pairOf(row));
+        const key = `${table}:${pairOf(row)}`;
+        if (pairs.has(key)) continue;
+        pairs.add(key);
         list.push({ ...row, seq: list.length + 1 });
         added += 1;
       }

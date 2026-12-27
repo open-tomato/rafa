@@ -174,6 +174,19 @@ describe('gh pr list', () => {
       .toEqual([{ mergedAt: null, number: 9 }]);
   });
 
+  it('writes every state under --state all, a fork\'s pull request flagged and not dropped', async () => {
+    const fake = createFakePrGh();
+    fake.plant({ number: 3 });
+    fake.plant({ number: 5, state: 'CLOSED', isCrossRepository: true });
+    fake.plant({ number: 6, state: 'MERGED' });
+
+    expect(await json(fake, ['pr', 'list', '--state', 'all', '--json', 'isCrossRepository,number'])).toEqual([
+      { isCrossRepository: false, number: 6 },
+      { isCrossRepository: true, number: 5 },
+      { isCrossRepository: false, number: 3 },
+    ]);
+  });
+
   it('answers an empty array for a branch with no open pull request', async () => {
     const fake = withOnePull();
 

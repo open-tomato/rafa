@@ -38,6 +38,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['effortSync', 'effort.sync'],
   ['effortSyncSkew', 'effort.syncSkew'],
   ['effortSyncMerge', 'effort.syncMerge'],
+  ['effortSyncRefs', 'effort.syncRefs'],
   ['inject', 'plan.inject'],
   ['planDir', 'plan.dir'],
   ['specsDir', 'specs.dir'],
@@ -106,6 +107,7 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   effortSync: 'local',
   effortSyncSkew: 'refuse',
   effortSyncMerge: 'ff-only',
+  effortSyncRefs: 'tracked',
   inject: 'stage',
   planDir: join('.rafa', 'plans'),
   specsDir: join('.rafa', 'specs'),
@@ -309,6 +311,34 @@ describe('effort.syncMerge', () => {
       problems: ['effort.syncSkew is "rebase", expected one of: refuse, pull-projected'],
       extras: [],
     });
+  });
+});
+
+describe('effort.syncRefs', () => {
+  const spec = CORE_SECTION.settings.effortSyncRefs;
+  const at = { label: spec.key, key: spec.key };
+
+  it.each([
+    ['public', '"public"'],
+    ['ALL', '"ALL"'],
+    ['', '""'],
+    [true, 'true'],
+    [0, '0'],
+    [['all'], 'a list'],
+  ])('refuses %p, naming the two modes', (written, shown) => {
+    const reading = spec.read(written, at);
+
+    expect(reading.value).toBeUndefined();
+    expect(reading.problems).toEqual([`effort.syncRefs is ${shown}, expected one of: tracked, all`]);
+  });
+
+  it.each(['tracked', 'all'])('reads %s as itself', (mode) => {
+    expect(spec.read(mode, at)).toEqual({ value: mode, problems: [], extras: [] });
+  });
+
+  it('defaults to tracked, and takes no flag', () => {
+    expect(CORE_SECTION.defaults.effortSyncRefs).toBe('tracked');
+    expect(spec.cli).toBe(false);
   });
 });
 

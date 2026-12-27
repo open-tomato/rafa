@@ -14,7 +14,7 @@
  *      migrations);
  *   2. the skew check, the hub's contract and migrations against this
  *      rafa's, where `--status` stops, sending and merging nothing;
- *   3. and 4. the push of the rows past the push cursor and the pull
+ *   3. and 4. the push of the rows waiting to go and the pull
  *      with its merge, in the order `effort.syncMerge` names: the pull
  *      first under `ff-only`, the default, its push leaving out the rows
  *      `merge_conflicts` names and run only once the pull completed, and
@@ -29,7 +29,8 @@
  * ## What it writes
  *
  * Every line the contact writes (the offline line, a refusal naming its
- * next step, a pull's own `projected` or `refilled` line) is a `warn`
+ * next step, a pull's own `projected` or `refilled` line, the line of a
+ * push that held rows since git failed, dry or not) is a `warn`
  * line, written as the contact writes it, once per contact. After a step
  * that answered, the command adds one `info` line of its own:
  *
@@ -55,8 +56,8 @@
  *     nothing to sync`.
  *
  * A step that did not answer writes its own line and the command adds
- * none, so a contact is three lines at most: the pull's own line, the
- * held line, then the hub line or the line standing in its place.
+ * none, so a contact is four lines at most: the pull's own line, the
+ * failed git's, the held line, then the hub line or the line standing in its place.
  *
  * With `--output=json` the same lines are `log` events, and a run
  * exiting 0 gives {@link SyncCommandData} as the data of the terminal
@@ -383,13 +384,14 @@ export function createSyncCommand(seams: SyncCommandSeams = {}): RafaCommand {
     summary: 'sync the effort store with the hub: read its status, check skew, then pull and push in the order effort.syncMerge names',
     description: 'Makes one contact with the hub the `service` sync strategy names, in five steps: reads the'
       + ' hub\'s status (its contract, this project and its migrations), checks it against this rafa, pulls and'
-      + ' merges the other devices\' rows and pushes the rows past the push cursor in the order `effort.syncMerge`'
+      + ' merges the other devices\' rows and pushes the rows waiting to go in the order `effort.syncMerge`'
       + ' names, then prints the hub line, `hub: reachable, contract <n>, project <name>; pulled <n> rows`, ending'
       + ' `; <m> rows held back` when the pull held rows back. Under `ff-only`, the default, the pull comes first,'
       + ' the push runs only once it completed and leaves out the rows `merge_conflicts` names, and a push that'
       + ' left rows out prints `effort sync: <n> rows held: they differ from the hub\'s copy (merge_conflicts); the'
-      + ' rest was pushed` before the hub line; under `merge` the push comes first and nothing is left out. A'
-      + ' pull\'s own line, for rows projected to this rafa\'s schema or refilled, comes first. `--status` stops'
+      + ' rest was pushed` before the hub line; under `merge` the push comes first and no conflicted row is left out. A'
+      + ' pull\'s own line, for rows projected to this rafa\'s schema or refilled, comes first. A push that held rows since git'
+      + ' could not say what is on `origin` prints one line with git\'s reason. `--status` stops'
       + ' after the check and prints the rows waiting to push; `--dry-run` pulls and pushes without writing the'
       + ' store or the state file and prints what would be pushed, pulled and recorded as conflicts, adding'
       + ' `; <n> rows would be held` when the push would leave rows out. A hub that cannot be reached is one `warn` line and exits 0, the local store'

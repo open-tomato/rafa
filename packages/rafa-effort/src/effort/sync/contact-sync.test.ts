@@ -490,6 +490,17 @@ describe('sync() stopping at dry-run', () => {
     expect(lines).toEqual([]);
   });
 
+  it('writes git\'s reason when the dry-run push held rows since git failed', async () => {
+    const service = stub({ push: async (request) => ({ ...await servicePush(request), problem: 'git rev-list failed' }) });
+    const { lines, contact } = contacting(SERVICE, service.seams);
+
+    expect(contacted(await contact.sync({ stop: 'dry-run' }))).toMatchObject({ refusal: null, push: { outcome: 'done' } });
+    expect(lines).toEqual([
+      'effort sync: git could not say what is on origin (git rev-list failed);'
+        + ' the rows it could not check stay on this device, and the next push checks them again',
+    ]);
+  });
+
   it('asks a dry-run push, then a dry-run pull under merge, answering the rows each would move and no conflicted rows', async () => {
     const service = stub();
     const { lines, contact } = contacting(SERVICE_MERGE, service.seams);

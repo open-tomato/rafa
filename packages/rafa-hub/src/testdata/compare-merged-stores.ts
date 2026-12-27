@@ -5,8 +5,8 @@
  * `hub-unreachable.integration.test.ts` both need once their devices and
  * the hub are supposed to hold the same rows.
  *
- * `schema_migrations`, `store_meta`, `store_replaced`, `merges` and
- * `merge_conflicts` are the store's own local bookkeeping
+ * `schema_migrations`, `store_meta`, `store_replaced`, `merges`,
+ * `merge_conflicts`, `public_refs` and `push_held` are the store's own local bookkeeping
  * (`context/effort-store.md`, "Tables outside the port") and are set
  * aside; every other table the merge unions is compared. `commits.row_json`'s recomputed
  * `minutesSincePrevious` is set aside too, since a merge rewrites it
@@ -19,7 +19,7 @@ import { Database } from 'bun:sqlite';
 import { expect } from 'bun:test';
 
 /** Every table the merge unions, past the store's own local bookkeeping; see the module note. */
-export const LOCAL_ONLY_TABLES: ReadonlySet<string> = new Set(['schema_migrations', 'store_meta', 'store_replaced', 'merges', 'merge_conflicts']);
+export const LOCAL_ONLY_TABLES: ReadonlySet<string> = new Set(['schema_migrations', 'store_meta', 'store_replaced', 'merges', 'merge_conflicts', 'public_refs', 'push_held']);
 
 /** One row read off a store, by column. */
 export type Row = Readonly<Record<string, unknown>>;

@@ -81,6 +81,8 @@ import * as entry from '@open-tomato/rafa/store';
 import { readConflictedRows } from '@open-tomato/rafa/store/merge-conflicts';
 import { mergeStore, readHeldMigrations } from '@open-tomato/rafa/store/merge-store';
 import { openNdjsonStore } from '@open-tomato/rafa/store/ndjson';
+import { updatePushHeld } from '@open-tomato/rafa/store/push-held';
+import { selectPushRows } from '@open-tomato/rafa/store/push-selection';
 import { openSqliteStore } from '@open-tomato/rafa/store/sqlite';
 import { readProjectIdentity } from '@open-tomato/rafa/store/store-identity';
 import { readStoreOrigin } from '@open-tomato/rafa/store/store-meta';
@@ -176,6 +178,8 @@ const RUNTIME_EXPORTS = [
   'readProjectIdentity',
   'readStoreOrigin',
   'selectEffortStore',
+  'selectPushRows',
+  'updatePushHeld',
 ];
 
 const tempBase = mkdtempSync(join(tmpdir(), 'rafa-store-entry-'));
@@ -339,6 +343,8 @@ describe('the ./store entry', () => {
     expect(entry.mergeStore).toBe(mergeStore);
     expect(entry.readHeldMigrations).toBe(readHeldMigrations);
     expect(entry.readConflictedRows).toBe(readConflictedRows);
+    expect(entry.selectPushRows).toBe(selectPushRows);
+    expect(entry.updatePushHeld).toBe(updatePushHeld);
     expect(entry.readStoreOrigin).toBe(readStoreOrigin);
     expect(entry.readProjectIdentity).toBe(readProjectIdentity);
     expect(entry.TRUSTED_PERMISSIONS).toBe(TRUSTED_PERMISSIONS);

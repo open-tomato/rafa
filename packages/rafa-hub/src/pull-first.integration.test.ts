@@ -215,6 +215,7 @@ function configure(device: Device, hubUrl: string, secretName: string, settings:
     '  provider: none',
     'effort:',
     '  sync: service',
+    '  syncRefs: all',
     ...settings.syncMerge === undefined
       ? []
       : [`  syncMerge: ${settings.syncMerge}`],

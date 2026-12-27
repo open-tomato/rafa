@@ -285,13 +285,13 @@ describe('hubContextOf', () => {
   it('answers the url, the secret name and the timeout in milliseconds, frozen', () => {
     const context = hubContextOf({ hubUrl: 'https://hub.example.org', hubTokenSecret: 'rafa-hub-token', hubTimeout: '7s' });
 
-    expect(context).toEqual({ url: 'https://hub.example.org', tokenSecret: 'rafa-hub-token', timeoutMs: 7000, syncSkew: 'refuse', project: null });
+    expect(context).toEqual({ url: 'https://hub.example.org', tokenSecret: 'rafa-hub-token', timeoutMs: 7000, syncSkew: 'refuse', syncRefs: 'tracked', project: null });
     expect(Object.isFrozen(context)).toBe(true);
   });
 
   it('answers the resolved defaults for a url alone', () => {
     expect(hubContextOf({ hubUrl: 'https://hub.example.org' }))
-      .toEqual({ url: 'https://hub.example.org', tokenSecret: null, timeoutMs: 3000, syncSkew: 'refuse', project: null });
+      .toEqual({ url: 'https://hub.example.org', tokenSecret: null, timeoutMs: 3000, syncSkew: 'refuse', syncRefs: 'tracked', project: null });
   });
 
   it('carries effortSyncSkew as syncSkew, either word as written', () => {
@@ -308,6 +308,22 @@ describe('hubContextOf', () => {
     expect(hubContextOf(config)?.syncSkew).toBe('pull-projected');
   });
 
+  it('carries effortSyncRefs as syncRefs, either word as written', () => {
+    const refs = (['tracked', 'all'] as const)
+      .map((effortSyncRefs) => hubContextOf({ hubUrl: 'https://hub.example.org', effortSyncRefs })?.syncRefs);
+
+    expect(refs).toEqual(['tracked', 'all']);
+  });
+
+  it('carries the resolved effort.syncRefs of a service config, tracked when it names none', () => {
+    const contextOf = (effort: string): ReturnType<typeof hubContextOf> => hubContextOf(resolveConfig({
+      file: parseConfigText(`effort:\n  sync: service\n${effort}hub:\n  url: https://hub.example.org\n`, PROJECT),
+    }).config);
+
+    expect(contextOf('  syncRefs: all\n')?.syncRefs).toBe('all');
+    expect(contextOf('')?.syncRefs).toBe('tracked');
+  });
+
   it('carries a set hub.project as project', () => {
     expect(hubContextOf({ hubUrl: 'https://hub.example.org', hubProject: 'a1b2c3' })?.project).toBe('a1b2c3');
   });
@@ -316,6 +332,7 @@ describe('hubContextOf', () => {
     expect(hubContextOf({ hubUrl: null, hubTokenSecret: 'rafa-hub-token', hubTimeout: '7s' })).toBeUndefined();
     expect(hubContextOf({})).toBeUndefined();
     expect(hubContextOf({ effortSyncSkew: 'pull-projected' })).toBeUndefined();
+    expect(hubContextOf({ effortSyncRefs: 'all' })).toBeUndefined();
   });
 
   it('refuses a timeout no config accepts, which only a hand-built config can carry', () => {

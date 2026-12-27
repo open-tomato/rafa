@@ -32,7 +32,11 @@
  *     These are no `held_rows`: those are the rows a projected pull held
  *     back.
  *   - **`push-then-pull`** pushes first, asking nothing more, then pulls;
- *     nothing is left out of its push.
+ *     no conflicted row is left out of its push.
+ *
+ * Any push, `sync()`'s dry run too, whose answer carries a `problem`, read
+ * by shape, held rows since git failed: {@link gitProblemLine} is warned
+ * once per contact for each reason, before the held line.
  *
  * ## Which strategies are contacted
  *
@@ -133,8 +137,8 @@
  *     `pendingPush()` is asked how many rows wait first, with no
  *     contact; only when some do is the cap asked. Then each push is
  *     asked as `{ to: null, limit: <cap> }` ({@link BoundedPushRequest}),
- *     which a strategy honours by sending at most `limit` rows past its
- *     push cursor and moving the cursor past them, and is followed by a
+ *     which a strategy honours by sending at most `limit` of the rows it
+ *     counts as waiting and counting them no more, and is followed by a
  *     second count, until none wait: a push of exactly the cap lands in
  *     one payload, and the cap plus one in two. A strategy with no
  *     `pendingPush()`, nothing waiting, a hub naming no cap, and a
@@ -244,8 +248,8 @@
  *        for any other, since a strategy ignoring the flag would send.
  *        Under `ff-only` it asks `leaveOutConflicted: true`, a dry run
  *        too, and the rows it left out, or a dry run would have, are the
- *        reading's `conflicted` ({@link conflictedOf}): the rows past
- *        the push cursor that `merge_conflicts` names before the run,
+ *        reading's `conflicted` ({@link conflictedOf}): the rows it
+ *        would send that `merge_conflicts` names before the run,
  *        since a dry pull records no conflict. Under `merge` the push
  *        asks nothing more and `conflicted` is 0; it is null when no
  *        push answered. `sync()` writes no held line: the count is on
@@ -358,6 +362,7 @@ export {
   HUB_PROJECT_NOT_SERVED,
   HUB_TOKEN_ERROR,
   HUB_UNREACHABLE,
+  gitProblemLine,
   HUB_UPGRADE_REQUIRED,
   hubUnreachableLine,
   HubUnreachable,
@@ -553,7 +558,7 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
   const strategy = strategyOf(config.effortSync);
   const known = seams.migrations ?? KNOWN_MIGRATIONS;
   let selection: Promise<Selection> | null = null;
-  const { tell, attempted, attempt } = createAttempts({ warn: input.warn, strategy, hubUrl: config.hubUrl });
+  const { tell, checked, attempted, attempt } = createAttempts({ warn: input.warn, strategy, hubUrl: config.hubUrl });
   const pullRequest: SyncPullRequest = Object.freeze({
     from: null,
     dryRun: false,
@@ -608,13 +613,13 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
     if (direction === 'pull-then-push') {
       const pull = await pullNow();
       const push: HubContactStep<SyncPushResult> = pull.outcome === 'done'
-        ? await attempt('push', () => splitPush(sync, cap, true))
+        ? await attempt('push', async () => checked(await splitPush(sync, cap, true)))
         : SKIPPED;
       held(push);
       return { reading: { state: 'contacted', strategy, push, pull }, sync, hub };
     }
     const push = direction === 'push-then-pull'
-      ? await attempt('push', () => splitPush(sync, cap))
+      ? await attempt('push', async () => checked(await splitPush(sync, cap)))
       : null;
     const pull: HubContactStep<SyncPullResult> = push?.outcome === 'unreachable' || push?.outcome === 'mismatch'
       ? SKIPPED
@@ -669,12 +674,12 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
    * the module note.
    */
   const pushStep = (sync: Sync, dryRun: boolean, cap: number | null, leaveOut: boolean): Promise<Attempted<SyncPushResult>> => {
-    if (!dryRun) return attempted('push', () => splitPush(sync, cap, leaveOut), true);
+    if (!dryRun) return attempted('push', async () => checked(await splitPush(sync, cap, leaveOut)), true);
     if (memberOf(sync, 'pendingPush') === null) return Promise.resolve({ step: SKIPPED, refusal: null });
     const request: SyncPushRequest & { readonly dryRun: true; readonly leaveOutConflicted?: true } = leaveOut
       ? { to: null, dryRun: true, leaveOutConflicted: true }
       : { to: null, dryRun: true };
-    return attempted('push', () => sync.push(request), true);
+    return attempted('push', async () => checked(await sync.push(request)), true);
   };
 
   /** The rows a dry-run push counted, as the reading's `pending`: null when the push did not answer. */

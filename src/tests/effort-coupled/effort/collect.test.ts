@@ -25,7 +25,9 @@
  * history rather than the collector. The two command cases are the one
  * exception: the command resolves its root through git and takes no
  * seam, so they run it as a subprocess inside a scratch repository
- * holding one empty commit.
+ * holding one empty commit. The public-ref cases call the command entry
+ * itself, from a planted script run as a subprocess: `homedir()` is fixed
+ * when bun starts, so an in-process call would read this machine's home.
  *
  * The end-to-end cases run once per backend with the store passed in,
  * because the collector is written against the store port and a run
@@ -135,6 +137,7 @@ import { ConfigError } from '@open-tomato/rafa/core/config';
 import { stampPrompt } from '@open-tomato/rafa/core/plan';
 import { listSessionLogs, projectLogDirName, sessionLogDir } from '@open-tomato/rafa/effort/session-log-dirs';
 import { openNdjsonStore, openSqliteStore } from '@open-tomato/rafa/store';
+import { sqliteStorePath, withSqliteStore } from '@open-tomato/rafa/store/sqlite';
 import { scratchHomeEnv } from '@open-tomato/rafa/tests/scratch-home-env';
 import { PROMPT_SHAPES } from '@open-tomato/rafa-effort/effort/classify';
 import {
@@ -1510,5 +1513,126 @@ describe('the collect command', () => {
     ]);
     expect(run.stdout).toBe('');
     expect(existsSync(storeDir(root))).toBe(false);
+  });
+});
+
+/** The branch the planted session ran on, which `origin` never held. */
+const GONE = 'feat/gone';
+
+/** The tip the stubbed provider answers for {@link GONE}. */
+const GONE_OID = 'a'.repeat(40);
+
+/** What the stub in place of the provider's `listHeads` does when asked. */
+type Heads = 'answers' | 'rejects' | 'left out';
+
+/** The last argument {@link plantScript} hands `collect`, each stub printing one line when asked. */
+const HEADS_ARGUMENT: Readonly<Record<Heads, string>> = {
+  answers: `, async () => { console.log('provider asked'); return [{ headRefName: '${GONE}', headRefOid: '${GONE_OID}' }]; }`,
+  rejects: ', async () => { console.log(\'provider asked\'); throw new Error(\'no network\'); }',
+  'left out': '',
+};
+
+/** Writes the script that calls the command entry with `heads`, and answers its path. */
+function plantScript(root: string, heads: Heads): string {
+  const path = join(makeScratch(), 'collect.ts');
+  writeFileSync(path, [
+    `import ${JSON.stringify(fileURLToPath(new URL('../../preload.ts', import.meta.url)))};`,
+    `import collect from ${JSON.stringify(fileURLToPath(import.meta.resolve('@open-tomato/rafa-effort/effort/collect')))};`,
+    `const root = ${JSON.stringify(root)};`,
+    `await collect(['--no-git'], root, root${HEADS_ARGUMENT[heads]});`,
+    '',
+  ].join('\n'));
+  return path;
+}
+
+/** The YAML of a project under `effort.sync: service` whose hub module is not installed. */
+const SERVICE_CONFIG = 'store: sqlite\neffort:\n  sync: service\nhub:\n  url: http://127.0.0.1:9\n';
+
+/** A repository with a bare `origin` holding `main`, and a home with one uncollected session on {@link GONE}. */
+function plantPushed(config: string): { readonly root: string; readonly home: string } {
+  const root = makeRepo(config);
+  const bare = join(makeScratch(), 'origin.git');
+  for (const args of [
+    ['init', '-q', '--bare', bare],
+    ['remote', 'add', 'origin', bare],
+    ['-c', 'core.hooksPath=/dev/null', 'push', '-q', 'origin', 'HEAD:refs/heads/main'],
+  ]) {
+    const run = Bun.spawnSync(['git', ...args], { cwd: root });
+    if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`);
+  }
+  const home = makeScratch();
+  const logs = sessionLogDir(root, home);
+  mkdirSync(logs, { recursive: true });
+  taskLog(logs, 's-gone', GONE);
+  return { root, home };
+}
+
+/** Runs the command entry over a planted project with `heads` in place of the provider. */
+function runEntry(project: { readonly root: string; readonly home: string }, heads: Heads): CommandRun {
+  const run = Bun.spawnSync(
+    [process.execPath, plantScript(project.root, heads)],
+    { cwd: project.root, env: { TMPDIR: tmpdir(), ...process.env, ...scratchHomeEnv(project.home) } },
+  );
+  return { exitCode: run.exitCode, stdout: run.stdout.toString(), stderr: run.stderr.toString() };
+}
+
+/** Each ref `public_refs` holds under `root`, with its source. */
+function publicRefs(root: string): readonly string[] {
+  return withSqliteStore(sqliteStorePath(root), 'read', false, (db) => db
+    .query<{ ref: string; source: string }, []>('SELECT ref, source FROM public_refs ORDER BY ref')
+    .all()
+    .map(({ ref, source }) => `${ref} ${source}`));
+}
+
+describe('the refs the collect command records', () => {
+  it('asks the provider about a session this very run stored, after the summary and before the hub contact', () => {
+    const project = plantPushed(SERVICE_CONFIG);
+
+    const run = runEntry(project, 'rejects');
+
+    expectExit(run, 0, { root: project.root });
+    const lines = run.stdout.trimEnd().split('\n');
+    expect(lines[0]).toBe(`effort collect: ${project.root}`);
+    // Straight after the summary's six lines, then its one warning, then
+    // the contact naming the module it lacks.
+    expect(lines.indexOf('provider asked')).toBe(6);
+    expect(lines.lastIndexOf('provider asked')).toBe(6);
+    expect(lines[7]).toContain('the pull requests\' heads could not be read (no network)');
+    expect(lines.filter((line) => line.includes('could not be read'))).toHaveLength(1);
+    expect(lines[8]).toContain('effort.sync');
+    expect(publicRefs(project.root)).toEqual(['main origin']);
+  });
+
+  it('records the head the provider answers beside the branches of origin', () => {
+    const project = plantPushed(SERVICE_CONFIG);
+
+    const run = runEntry(project, 'answers');
+
+    expectExit(run, 0, { root: project.root });
+    expect(run.stdout).not.toContain('could not be read');
+    expect(publicRefs(project.root)).toEqual([`${GONE} provider`, 'main origin']);
+  });
+
+  it('records the branches of origin alone, and warns of nothing, with no provider handed in', () => {
+    const project = plantPushed(SERVICE_CONFIG);
+
+    const run = runEntry(project, 'left out');
+
+    expectExit(run, 0, { root: project.root });
+    expect(run.stdout).not.toContain('could not be read');
+    expect(publicRefs(project.root)).toEqual(['main origin']);
+  });
+
+  it('records the branches of origin under local, asking nobody and adding no line to the summary', () => {
+    const project = plantPushed('store: sqlite\n');
+
+    const run = runEntry(project, 'answers');
+
+    expectExit(run, 0, { root: project.root });
+    expect(run.stderr).toBe('');
+    expect(run.stdout.trimEnd().split('\n')
+      .slice(1)
+      .map((line) => line.trim().split(' ')[0])).toEqual(['sessions', 'sessions', 'sessions', 'commits', 'skills']);
+    expect(publicRefs(project.root)).toEqual(['main origin']);
   });
 });

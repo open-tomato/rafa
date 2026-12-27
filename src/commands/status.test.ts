@@ -326,7 +326,7 @@ function serviceSeam(over: StandInHub, project: string, token: string | null): (
     const create = ({ repoRoot }: { readonly repoRoot: string }): Sync => createServiceSync({
       repoRoot,
       backend: 'sqlite',
-      hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000, project },
+      hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000, project, syncRefs: 'all' },
       readSecret: () => Promise.resolve(token),
     });
     const adapters = createAdapterRegistry([{ port: 'sync', kind: 'service', portVersion: PORT_VERSIONS.sync, create }]);

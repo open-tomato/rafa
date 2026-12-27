@@ -127,6 +127,15 @@ export function conflictedOf(result: SyncPushResult): number {
   return countOf((result as { readonly conflicted?: unknown }).conflicted) ?? 0;
 }
 
+/**
+ * Why git could not tell a push which rows are on `origin`, by shape off
+ * its `problem`; null for an answer naming none. See `contact.ts`'s
+ * module note, `The order`.
+ */
+export function gitProblemOf(result: SyncPushResult): string | null {
+  return textOf((result as { readonly problem?: unknown }).problem);
+}
+
 /** The line a push writes when it left out `count` conflicted rows; see `contact.ts`'s module note, `The order`. */
 export function conflictedLine(count: number): string {
   return `${OPENING}: ${String(count)} rows held: they differ from the hub's copy (merge_conflicts); the rest was pushed`;

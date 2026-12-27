@@ -123,6 +123,7 @@ effort/store/merge-rules.d.ts
 effort/store/merge-store.d.ts
 effort/store/merge-union.d.ts
 effort/store/migrate.d.ts
+effort/store/migration-lock.d.ts
 effort/store/migrations.d.ts
 effort/store/ndjson-files.d.ts
 effort/store/origins.d.ts
@@ -141,6 +142,7 @@ effort/store/types.d.ts
 epic-verify-prompt.md
 errors/codes.d.ts
 errors/rafa-codes.d.ts
+index-<hash>.js
 index-<hash>.js
 index-<hash>.js
 index-<hash>.js

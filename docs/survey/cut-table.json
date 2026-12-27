@@ -628,6 +628,11 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test",
+      "path": "src/commands/effort/collect.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "source",
       "path": "src/commands/effort/collect.ts",
       "upwardEdgesIn": 0
@@ -2374,6 +2379,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/core-coupled/effort/store/row-scope.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/core-coupled/effort/store/search-row.test.ts",
       "upwardEdgesIn": 0
     },
@@ -3354,6 +3364,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/public-refs-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/rafa-block-strip.test.ts",
       "upwardEdgesIn": 0
     },
@@ -3640,6 +3655,11 @@
     {
       "kind": "test",
       "path": "src/tests/routing-table-agents.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/row-scope-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -4124,8 +4144,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 225,
-        "test": 166,
+        "source": 232,
+        "test": 172,
         "testSupport": 9
       },
       "files": [
@@ -4363,6 +4383,7 @@
         "packages/rafa/src/effort/store/merge-union.test.ts",
         "packages/rafa/src/effort/store/merge-union.ts",
         "packages/rafa/src/effort/store/migrate.ts",
+        "packages/rafa/src/effort/store/migration-lock.ts",
         "packages/rafa/src/effort/store/migration-shapes.ts",
         "packages/rafa/src/effort/store/migrations.ts",
         "packages/rafa/src/effort/store/move.ts",
@@ -4370,6 +4391,8 @@
         "packages/rafa/src/effort/store/ndjson-files.ts",
         "packages/rafa/src/effort/store/ndjson.test.ts",
         "packages/rafa/src/effort/store/ndjson.ts",
+        "packages/rafa/src/effort/store/origin-refs.test.ts",
+        "packages/rafa/src/effort/store/origin-refs.ts",
         "packages/rafa/src/effort/store/origins.ts",
         "packages/rafa/src/effort/store/plan-ci.test.ts",
         "packages/rafa/src/effort/store/plan-ci.ts",
@@ -4377,6 +4400,13 @@
         "packages/rafa/src/effort/store/preflight-check.test.ts",
         "packages/rafa/src/effort/store/preflight-check.ts",
         "packages/rafa/src/effort/store/preflight.ts",
+        "packages/rafa/src/effort/store/public-refs.test.ts",
+        "packages/rafa/src/effort/store/public-refs.ts",
+        "packages/rafa/src/effort/store/push-held.test.ts",
+        "packages/rafa/src/effort/store/push-held.ts",
+        "packages/rafa/src/effort/store/push-scope-migration.test.ts",
+        "packages/rafa/src/effort/store/push-selection.test.ts",
+        "packages/rafa/src/effort/store/push-selection.ts",
         "packages/rafa/src/effort/store/reading-supersedes-migration.test.ts",
         "packages/rafa/src/effort/store/rebuild-aside.test.ts",
         "packages/rafa/src/effort/store/rebuild-aside.ts",
@@ -4388,6 +4418,10 @@
         "packages/rafa/src/effort/store/repository-facts.test.ts",
         "packages/rafa/src/effort/store/repository-facts.ts",
         "packages/rafa/src/effort/store/row-fields.test.ts",
+        "packages/rafa/src/effort/store/row-scope-resolve.test.ts",
+        "packages/rafa/src/effort/store/row-scope-resolve.ts",
+        "packages/rafa/src/effort/store/row-scope-scenarios.test.ts",
+        "packages/rafa/src/effort/store/row-scope.ts",
         "packages/rafa/src/effort/store/schema-plan.test.ts",
         "packages/rafa/src/effort/store/schema-plan.ts",
         "packages/rafa/src/effort/store/schema-report.ts",
@@ -5258,8 +5292,8 @@
         }
       ],
       "fileCounts": {
-        "source": 81,
-        "test": 81,
+        "source": 82,
+        "test": 82,
         "testSupport": 2
       },
       "files": [
@@ -5342,6 +5376,8 @@
         "packages/rafa-pr/src/pr/gh-fake.test.ts",
         "packages/rafa-pr/src/pr/gh-fake.ts",
         "packages/rafa-pr/src/pr/gh-files-reviews.test.ts",
+        "packages/rafa-pr/src/pr/gh-heads.test.ts",
+        "packages/rafa-pr/src/pr/gh-heads.ts",
         "packages/rafa-pr/src/pr/gh.test.ts",
         "packages/rafa-pr/src/pr/gh.ts",
         "packages/rafa-pr/src/pr/index.test.ts",
@@ -6052,8 +6088,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 36,
-        "test": 22,
+        "source": 37,
+        "test": 23,
         "testSupport": 0
       },
       "files": [
@@ -6112,12 +6148,14 @@
         "packages/rafa-effort/src/effort/sync/contact.ts",
         "packages/rafa-effort/src/effort/sync/doctor-reading.ts",
         "packages/rafa-effort/src/effort/sync/file.ts",
+        "packages/rafa-effort/src/effort/sync/record-public-refs.test.ts",
+        "packages/rafa-effort/src/effort/sync/record-public-refs.ts",
         "packages/rafa-effort/src/effort/sync/select.ts",
         "packages/rafa-effort/src/effort/trend-stats.test.ts",
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 58
+        "packages/rafa-effort/": 60
       },
       "folders": [
         "packages/rafa-effort/"
@@ -6251,19 +6289,24 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 4,
-        "test": 8,
+        "source": 6,
+        "test": 11,
         "testSupport": 2
       },
       "files": [
         "packages/rafa-sync-service/src/client.test.ts",
         "packages/rafa-sync-service/src/client.ts",
         "packages/rafa-sync-service/src/conflicted.test.ts",
+        "packages/rafa-sync-service/src/conflicted.ts",
         "packages/rafa-sync-service/src/core-subpaths.test.ts",
         "packages/rafa-sync-service/src/no-sql.test.ts",
         "packages/rafa-sync-service/src/published-entries.test.ts",
+        "packages/rafa-sync-service/src/push-page.test.ts",
+        "packages/rafa-sync-service/src/push-page.ts",
+        "packages/rafa-sync-service/src/row-scope.integration.test.ts",
         "packages/rafa-sync-service/src/state.test.ts",
         "packages/rafa-sync-service/src/state.ts",
+        "packages/rafa-sync-service/src/sync-held.test.ts",
         "packages/rafa-sync-service/src/sync.test.ts",
         "packages/rafa-sync-service/src/sync.ts",
         "packages/rafa-sync-service/src/testdata/planted-sql.fixture.ts",
@@ -6272,7 +6315,7 @@
         "packages/rafa-sync-service/src/token.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-sync-service/": 14
+        "packages/rafa-sync-service/": 19
       },
       "folders": [
         "packages/rafa-sync-service/"
@@ -6288,7 +6331,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 649,
+        "test": 651,
         "testSupport": 23
       },
       "files": [
@@ -6449,6 +6492,7 @@
         "src/commands/doctor-workspace.ts",
         "src/commands/doctor.test.ts",
         "src/commands/doctor.ts",
+        "src/commands/effort/collect.test.ts",
         "src/commands/effort/collect.ts",
         "src/commands/effort/copy.test.ts",
         "src/commands/effort/copy.ts",
@@ -6813,6 +6857,7 @@
         "src/tests/core-coupled/effort/store/origins.test.ts",
         "src/tests/core-coupled/effort/store/preflight.test.ts",
         "src/tests/core-coupled/effort/store/repository-facts.sweep.test.ts",
+        "src/tests/core-coupled/effort/store/row-scope.sweep.test.ts",
         "src/tests/core-coupled/effort/store/search-row.test.ts",
         "src/tests/core-coupled/effort/store/settings.test.ts",
         "src/tests/core-coupled/effort/store/stale-docs.test.ts",
@@ -7068,6 +7113,7 @@
         "src/tests/roadmap-epics-cli.test.ts",
         "src/tests/roadmap-rows-integration.test.ts",
         "src/tests/routing-table-agents.sweep.test.ts",
+        "src/tests/row-scope-spawned.test.ts",
         "src/tests/run-coupled/claims/device.test.ts",
         "src/tests/run-coupled/cleanup/index.test.ts",
         "src/tests/run-coupled/commands/claim/accept.test.ts",

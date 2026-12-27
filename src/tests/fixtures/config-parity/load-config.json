@@ -124,6 +124,10 @@
       "value": "ff-only",
       "source": "default"
     },
+    "effortSyncRefs": {
+      "value": "tracked",
+      "source": "default"
+    },
     "effortSyncSkew": {
       "value": "refuse",
       "source": "default"

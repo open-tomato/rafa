@@ -125,6 +125,7 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['effortSync', 'effort.sync'],
   ['effortSyncSkew', 'effort.syncSkew'],
   ['effortSyncMerge', 'effort.syncMerge'],
+  ['effortSyncRefs', 'effort.syncRefs'],
   ['hubUrl', 'hub.url'],
   ['hubTokenSecret', 'hub.tokenSecret'],
   ['hubTimeout', 'hub.timeout'],

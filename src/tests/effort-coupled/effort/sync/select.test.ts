@@ -199,7 +199,7 @@ describe('selectSync', () => {
       expect(contexts).toEqual([{
         repoRoot: ROOT,
         store: 'ndjson',
-        hub: { url: 'https://hub.example.org', tokenSecret: 'rafa-hub-token', timeoutMs: 12_000, syncSkew: 'refuse', project: null },
+        hub: { url: 'https://hub.example.org', tokenSecret: 'rafa-hub-token', timeoutMs: 12_000, syncSkew: 'refuse', syncRefs: 'tracked', project: null },
       }]);
       expect(existsSync(ROOT)).toBe(false);
     });
@@ -208,7 +208,16 @@ describe('selectSync', () => {
       const { registry, contexts } = capturing();
       selectSync(ROOT, { effortSync: 'service', hubUrl: 'http://localhost:7373' }, registry);
 
-      expect(contexts[0]?.hub).toEqual({ url: 'http://localhost:7373', tokenSecret: null, timeoutMs: 3000, syncSkew: 'refuse', project: null });
+      expect(contexts[0]?.hub).toEqual({ url: 'http://localhost:7373', tokenSecret: null, timeoutMs: 3000, syncSkew: 'refuse', syncRefs: 'tracked', project: null });
+    });
+
+    it('hands the resolved effort.syncRefs, all when the config names it', () => {
+      const text = 'effort:\n  sync: service\n  syncRefs: all\nhub:\n  url: https://hub.example.org\n';
+      const resolved = resolveConfig({ file: parseConfigText(text, join(ROOT, '.rafa', 'config.yaml')) });
+      const { registry, contexts } = capturing();
+      selectSync(ROOT, resolved.config, registry);
+
+      expect(contexts[0]?.hub?.syncRefs).toBe('all');
     });
 
     it('hands no hub when the config names no url, the control', () => {

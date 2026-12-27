@@ -53,6 +53,8 @@
  * at its default from source `default`, and moved nothing else; the
  * `stretch` key `stretch.checksCeiling` added one `load-config.json`
  * entry, `stretchChecksCeiling` at its `90m` default from source
+ * `default`, and moved nothing else; the core key `effort.syncRefs`
+ * added one `load-config.json` entry, its `tracked` default from source
  * `default`, and moved nothing else.
  */
 

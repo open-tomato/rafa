@@ -82,8 +82,11 @@
  * adapter could reach; the refusal above keeps that from happening
  * under `service`. It also carries core's `effortSyncSkew`, the
  * resolved `effort.syncSkew`, as `syncSkew`, read as `refuse` when the
- * config names none: the skew mode is read only under `service`, so it
- * travels with the hub an adapter reaches rather than on its own.
+ * config names none, and core's `effortSyncRefs`, the resolved
+ * `effort.syncRefs`, as `syncRefs`, read as `tracked` when the config
+ * names none, so a config that says nothing holds rows back: both modes
+ * are read only under `service`, so they travel with the hub an adapter
+ * reaches rather than on their own.
  */
 import type {
   ConfigCheckInput,
@@ -92,6 +95,7 @@ import type {
 } from './core/config/index.js';
 import type {
   Reader,
+  SyncRefsMode,
   SyncSkewMode,
   SyncStrategy,
 } from './core/config/sections.js';
@@ -253,6 +257,11 @@ export interface HubContext {
    * `effort.syncSkew`, `refuse` when the config names none.
    */
   readonly syncSkew: SyncSkewMode;
+  /**
+   * Which rows a push sends: the resolved `effort.syncRefs`, `tracked`
+   * when the config names none.
+   */
+  readonly syncRefs: SyncRefsMode;
   /** The project synced on the hub, or null to read the root commit: the resolved `hub.project`. */
   readonly project: string | null;
 }
@@ -260,14 +269,22 @@ export interface HubContext {
 /** The skew mode {@link hubContextOf} reads when the config names none. */
 const DEFAULT_SYNC_SKEW: SyncSkewMode = 'refuse';
 
-/** What {@link hubContextOf} reads: the `hub` settings and core's `effortSyncSkew`. */
-export type HubContextInput = Partial<HubSettings> & { readonly effortSyncSkew?: SyncSkewMode };
+/** The refs mode {@link hubContextOf} reads when the config names none: the one that holds rows back. */
+const DEFAULT_SYNC_REFS: SyncRefsMode = 'tracked';
+
+/** What {@link hubContextOf} reads: the `hub` settings, and core's `effortSyncSkew` and `effortSyncRefs`. */
+export type HubContextInput = Partial<HubSettings> & {
+  readonly effortSyncSkew?: SyncSkewMode;
+  readonly effortSyncRefs?: SyncRefsMode;
+};
 
 /**
  * The {@link HubContext} the resolved settings name, frozen, or
  * undefined when `hub.url` is null or left out. A `hub.timeout` left out
- * is read as its default, an `effortSyncSkew` left out as `refuse`, and one the reader would refuse throws a
- * `TypeError`: only a config built by hand can carry one.
+ * is read as its default, and one the reader would refuse throws a
+ * `TypeError`: only a config built by hand can carry one. An
+ * `effortSyncSkew` left out is read as `refuse`, and an `effortSyncRefs`
+ * left out as `tracked`.
  */
 export function hubContextOf(config: HubContextInput): HubContext | undefined {
   const url = config.hubUrl ?? null;
@@ -283,6 +300,7 @@ export function hubContextOf(config: HubContextInput): HubContext | undefined {
     tokenSecret: config.hubTokenSecret ?? null,
     timeoutMs,
     syncSkew: config.effortSyncSkew ?? DEFAULT_SYNC_SKEW,
+    syncRefs: config.effortSyncRefs ?? DEFAULT_SYNC_REFS,
     project: config.hubProject ?? null,
   });
 }

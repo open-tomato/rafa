@@ -149,6 +149,7 @@ import type {
 import type {
   ClaudeSettingSource,
   StoreBackend,
+  SyncRefsMode,
   SyncSkewMode,
 } from '../config/config-sections.js';
 import type { GhRunner } from '../git/gh-runner.js';
@@ -274,7 +275,7 @@ export interface AdapterContext {
   /**
    * The hub a `service` sync reaches: the run's resolved `hub.url`,
    * `hub.tokenSecret`, `hub.timeout` and `hub.project`, the timeout in
-   * milliseconds, and its `effort.syncSkew`.
+   * milliseconds, and its `effort.syncSkew` and `effort.syncRefs`.
    * Handed on by `selectSync` whenever `hub.url` is set, and read by a
    * module's `service` strategy alone; core's adapters never read it.
    *
@@ -293,6 +294,8 @@ export interface AdapterContext {
     readonly timeoutMs: number;
     /** What a sync does when the device is behind its hub: the resolved `effort.syncSkew`. */
     readonly syncSkew: SyncSkewMode;
+    /** Which rows a push sends, `tracked` or `all`: the resolved `effort.syncRefs`. */
+    readonly syncRefs: SyncRefsMode;
     /** The project synced on the hub, or null to read the root commit: the resolved `hub.project`. */
     readonly project: string | null;
   };

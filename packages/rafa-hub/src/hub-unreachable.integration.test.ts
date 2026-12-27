@@ -280,6 +280,7 @@ function deviceConfig(kind: DeviceKind, hubUrl: string, secretName: string, time
     ...identity,
     'effort:',
     '  sync: service',
+    '  syncRefs: all',
     'hub:',
     `  url: ${hubUrl}`,
     `  tokenSecret: ${secretName}`,

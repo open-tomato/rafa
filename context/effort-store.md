@@ -398,7 +398,7 @@ later push neither sends it nor names it in a held line. `stop: 'status'` ends i
 check with the rows waiting to push (`pendingPush()`, read by shape), and
 `stop: 'dry-run'` pulls and pushes in the same order with `dryRun`, asking
 the dry-run push only of a strategy carrying `pendingPush`, and under
-`ff-only` counting the conflicted rows past the push cursor without
+`ff-only` counting the conflicted rows among those it would send without
 writing. A run stops at the first refusal,
 whose `refusal` names its cause, `skew`, `contract`, `project` (the hub's
 `project <id> is not served here`) or `token` (`HubTokenError`), and its one
@@ -459,8 +459,9 @@ page's answer says (`rows`) it came back full. A hub naming no cap, a
 strategy with no `pendingPush()` and a dry run push and pull once
 (`packages/rafa-effort/src/effort/sync/contact-pages.ts`). The `service`
 strategy answers `maxPayloadRows` on `hubStatus()`, sends at most `limit`
-rows a push past its push cursor, and answers `rows` on every `pulled`
-page (`packages/rafa-sync-service/src/sync.ts`, `A bounded push and a
+rows a push, those an earlier push held back counted
+(`packages/rafa-sync-service/src/push-page.ts`), and answers `rows` on every
+`pulled` page (`packages/rafa-sync-service/src/sync.ts`, `A bounded push and a
 pull's page`).
 `pullBeforeRead` reads the config without writing its warnings and contacts
 nothing when the config is refused, leaving the refusal to the command.
@@ -477,6 +478,16 @@ line each writes are in the wire contract's skew table below. Under
 `effort.syncMerge: ff-only`, the default, a refused pull also stops the push,
 and `pull-projected` lets the pull complete so the push goes on; the
 `effort.syncMerge` paragraph below sets out the order.
+
+**`effort.syncRefs` in the project's config says which rows a service push
+sends.** It takes `tracked`, the default, or `all`, and is read only under
+`effort.sync: service`. Core declares it as `effortSyncRefs`
+(`packages/rafa/src/core/config/core-section.ts`), the key is among
+`LOCKED_SETTINGS`, and the hub context hands it on as `syncRefs`
+(`packages/rafa/src/config-schema-hub.ts`). An example:
+`effort: { sync: service, syncRefs: all }`. Under `tracked` a row waits in
+`push_held` until its ref is public; `all` sends every row, as it did before
+the filter. The section "Row scope" below says which ref each row leads to.
 
 **A projected pull leaves two marks: rows listed in `held_rows`, and a
 `heldBack` mark in `sync-service.json`.** A pull the hub answers projected
@@ -502,8 +513,8 @@ your mess", not "give me whatever and I'll figure it out".
 
 | Value | Order | What the push sends |
 | --- | --- | --- |
-| `ff-only` (default) | pull, then push | every row past the push cursor except the local rows `merge_conflicts` names, by `(table_name, local_seq)`, whichever merge recorded them |
-| `merge` | push, then pull | every row past the push cursor; nothing is held |
+| `ff-only` (default) | pull, then push | every row `effort.syncRefs` lets go except the local rows `merge_conflicts` names, by `(table_name, local_seq)`, whichever merge recorded them |
+| `merge` | push, then pull | every row `effort.syncRefs` lets go; no conflicted row is held |
 
 The push runs only after a pull that completed. A pull that finds the hub
 unreachable, speaking another contract, or refusing for skew leaves no push
@@ -521,7 +532,15 @@ nor counts them again. `rafa effort sync --dry-run` counts the same rows
 without writing: its dry-run line gains `; <n> rows would be held` after the
 conflict count.
 
-These are not `held_rows`. Those are the rows a projected pull cut, marked
+A git that fails during a push, a dry run too, holds the rows it could not
+check and fails nothing. If any row is held, the push's answer carries git's
+reason as `problem`, and the contact writes one line, once per contact for
+each reason: `effort sync: git could not say what is on origin (<reason>);
+the rows it could not check stay on this device, and the next push checks
+them again`. `rafa effort sync --status` only counts rows and writes no such
+line.
+
+The conflicted rows are not `held_rows`. Those are the rows a projected pull cut, marked
 by `heldBack` and reported as `rows held back`, as the paragraph above says.
 The rows here are local rows a push leaves out, and the code calls them
 conflicted rows (`readConflictedRows`, `withoutConflicted`). No code reads
@@ -558,8 +577,8 @@ of merge. `rafa effort move --to=sqlite` is already documented as
 migrating the store from NDJSON to SQLite.
 
 **The locked settings of the first release are `effort.sync`,
-`effort.syncSkew`, `effort.syncMerge`, `prerequisites.required`,
-`claims.staleAfter` and `claims.ahead`.**
+`effort.syncSkew`, `effort.syncMerge`, `effort.syncRefs`,
+`prerequisites.required`, `claims.staleAfter` and `claims.ahead`.**
 `src/config-locked.ts` declares them as `LOCKED_SETTINGS`, a frozen list
 of setting names in file-key order. The module enforces nothing, and only
 its test reads the list. These keys cannot be changed by a plan pushing a
@@ -577,6 +596,97 @@ registry holds what is installed. The check is done by `rafa doctor`,
 the loop's preflight, and every command that runs a sync. A module loaded
 but not allowed by `allowList:` is equally refused, since it is not
 trustworthy.
+
+### Row scope
+
+**A held row is a row a push leaves out because no public ref leads to
+it.** Under `effort.sync: service` with `effort.syncRefs: tracked`, a push
+sends a row only when the ref it was recorded on has been seen on `origin`
+or as a pull request's head. A row whose ref is not public yet is held: the
+push lists it in the local table `push_held`, keyed by its table and local
+`seq`, with `held_since` set at its first listing, and every later push
+reads the list again. A held row is neither lost nor resent. The push cursor
+moves past it, and once its branch is on `origin` the next push sends it from
+below the cursor and takes it off the list. Collect and the loop still write
+every row, untracked branches included; only the push filters.
+
+**Each merged table has an entry in `ROW_SCOPE`**
+(`packages/rafa/src/effort/store/row-scope.ts`), the registry beside
+`MERGE_RULES` that says how a row's ref is found. No table holds a ref column,
+and the registry never decides whether a ref is public.
+`row-scope.sweep.test.ts` fails a merged table with no entry, an entry naming
+no merged table, or one naming a column its table lacks. The five ways:
+
+| `by` | Tables | Public when |
+| --- | --- | --- |
+| `branches` | `sessions` | every branch in its `gitBranchCounts` is public; an empty map is held |
+| `commit` | `commits` | the sha is a public tip or reachable from one |
+| `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes` | the `sessions` row the session id names is public; held when the store has no such row |
+| `reading` | `reading_supersedes` | the superseded reading is public; held when it is not found |
+| `always`, `never` | `plan_ci`, `preflight` | `plan_ci` always; `preflight` never |
+
+**The check reads the ref and never a row's content.** Each entry names only
+the column that leads to the ref: `row_json` for `sessions`, `sha` for
+`commits`, `session_id` for the session tables, and `table_name` with
+`superseded_key` for `reading_supersedes`. A table with no entry is held
+whole, and so is a row whose declared column leads to nothing. `preflight`
+rows carry a `run_id` and no session, plan or branch, so none is ever public.
+A session naming `HEAD` is held, since `HEAD` is no branch name.
+
+**`public_refs` holds what `origin` and the provider have shown, and nothing
+is deleted from it.** Its `source` column says where each ref came from:
+
+- `origin`: every branch under `refs/remotes/origin/` of the checkout,
+  recorded whatever `effort.sync` says.
+- `provider`: the head of every pull request in every state, as `gh` answers
+  them. A pull request from a fork is left out, since its branch was never on
+  this `origin`.
+
+The provider is asked only under `effort.sync: service` with
+`effort.syncRefs: tracked`, only in a repository with an `origin`, and only
+when a stored session names a branch that `public_refs` still lacks once
+`origin`'s branches are in it. A git or provider failure leaves its rows held
+and writes one warning; no failure turns a ref public.
+
+**The provider is asked at two contacts.** `rafa effort collect` records the
+refs once its rows are stored and before its hub contact (`recordPublicRefs`,
+`packages/rafa-effort/src/effort/sync/record-public-refs.ts`). `rafa loop
+start` records them at the end of a preflight that refused nothing
+(`recordRunPublicRefs`, `packages/rafa-run/src/start/preflight-sync.ts`).
+Both hand over the same reading, the provider's `listHeads` when
+`resolvePrProvider` answers `gh`.
+
+**The order of a push.** The service strategy's push
+(`packages/rafa-sync-service/src/sync.ts`) runs these steps:
+
+1. `selectPushRows` reads, in one read transaction, the rows past the push
+   cursor, the rows `push_held` lists and `public_refs`, and sorts each row
+   into public, held or released (`push-selection.ts`). The branches the clone
+   sees on `origin` at that moment count as public for this read and are not
+   recorded.
+2. The page is cut to the hub's `maxPayloadRows` limit (`push-page.ts`). In
+   each table the released rows come before the public rows past the cursor.
+3. The page is sent. A refused or failed push changes neither the list nor
+   the cursor, and a dry run changes nothing.
+4. Once the hub has taken the page, `updatePushHeld` lists the held rows the
+   cursor passes and removes the released rows the page sent, in one
+   transaction. The cursor is written after it, so a push that stops between
+   the two resends rows and loses none.
+
+`pendingPush()` and the dry run count the released rows and not the held
+ones.
+
+**Loop rows wait for `rafa effort collect`.** A loop run writes its reports,
+dispatches and findings straight to the store, before collect stores the
+`sessions` row they name. Until that row arrives they lead to no ref, so a
+push holds them; the first push after the collect looks at them again and
+sends them if the session's branches are public. A row whose session is never
+collected stays held, and so does every `preflight` row.
+
+**`effort.sync: file` carries everything.** The row scope filters the service
+push only. The file strategy copies the whole store with `VACUUM INTO`
+(`packages/rafa-effort/src/effort/sync/file.ts`) and never reads
+`effort.syncRefs`.
 
 ### Wire contract
 
@@ -661,7 +771,8 @@ held line of `effort.syncMerge: ff-only`, which both skew settings write alike.
 
 The push is refused the same way under both settings, so a development build
 ahead of the hub sends none of its new columns to the hub. A refused pull
-never moves the pull cursor, and a refused push never moves the push cursor.
+never moves the pull cursor, and a refused push never moves the push cursor
+or changes `push_held`.
 
 ### Row origins
 
@@ -1011,7 +1122,36 @@ busy timeout.
 `findings`, `blockers`, `out_of_scope_bugs`, `changes`, `report_absences`,
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
 `stale_docs`, `bug_routes`, `reading_supersedes`, `store_meta`, `merges`,
-`merge_conflicts`, `held_rows` and `store_replaced` are SQLite-only and stay out of the port's row map. Migration
+`merge_conflicts`, `held_rows`, `public_refs`, `push_held` and `store_replaced`
+are SQLite-only and stay out of the port's row map. Migration `push-scope`
+creates `public_refs`, one row per branch name and tip seen public (`ref`,
+`tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push
+leaves out, keyed by its table and local `seq`; both are `local` in
+`MERGE_RULES`. `appendPublicRefs` and `readPublicRefs`
+(`packages/rafa/src/effort/store/public-refs.ts`) write and read `public_refs`:
+a pair already held keeps its first time and source, nothing deletes a row, and
+a blank name, `HEAD` or a malformed oid is refused. `recordPublicRefs`
+(`packages/rafa-effort/src/effort/sync/record-public-refs.ts`) calls both: it
+records `origin`'s branches, and the heads of the pull requests only under
+`effort.sync: service` with `effort.syncRefs: tracked` when a stored session
+names a branch the table lacks. `rafa effort collect` calls it after its rows
+are stored and before its hub contact, handing it the provider's `listHeads`
+when `resolvePrProvider` answers `gh`. `rafa loop start` calls it at the end of a
+preflight that refused nothing, through `recordRunPublicRefs`
+(`packages/rafa-run/src/start/preflight-sync.ts`), with the same provider.
+`updatePushHeld` and `readPushHeld` (`packages/rafa/src/effort/store/push-held.ts`)
+write and read `push_held`: one write lists and removes rows in one transaction,
+and a row already listed keeps its first `held_since`. `selectPushRows`
+(`packages/rafa/src/effort/store/push-selection.ts`) reads the rows past a push
+cursor and the rows `push_held` lists in one read transaction, and answers which
+are public, held or released, by `public_refs` and the branches the clone sees on
+`origin`. The `./store` entry exports it and `updatePushHeld`, which takes a
+store file's path too. The `service` strategy's push calls both: it sends the
+public and released rows and, only once the hub took them, lists the held rows
+its cursor passes, removes the released ones it sent, and then writes the cursor
+(`packages/rafa-sync-service/src/push-page.ts`, `sync.ts`). `pendingPush()` and
+the dry run count the released rows and not the held ones.
+Migration
 `store-replaced` creates the last one, `store_replaced` (`store_id` as its
 primary key, `replaced_at`): one row per id this store carried before its
 present one, `local` in `MERGE_RULES`, never left the machine. `settleUnderLock`
@@ -1143,6 +1283,11 @@ commit:**
   index, and an `UPDATE <table> SET <column>` in a production module
   under `src/` or `packages/rafa/src/` whose column has no rule; a new
   edit of an existing table's column needs its rule the same way;
+- for a merged table, **its entry in `ROW_SCOPE`** (`store/row-scope.ts`):
+  how the ref a row was recorded on is found, by its session's row for a
+  table with a `session_id`. `row-scope.sweep.test.ts` fails on a merged
+  table with no entry, an entry naming no merged table and an entry naming
+  a column its table lacks;
 - for a merged table, **one fixture row in each builder that plants
   every merged table**: `FIXTURES` in `merge-union.test.ts` and in
   `fixture-extract.test.ts`, and `taskRows` in
@@ -1164,7 +1309,9 @@ A new table moves every full table-list expectation with it: two in
 `reports.test.ts`, `preflight.test.ts`, `dispatches.test.ts`,
 `changes.test.ts`, `skill-invocations.test.ts` and `plan-ci.test.ts`,
 the tables an open adds to an older store in
-`stale-docs-migration.test.ts` and `bug-routes-migration.test.ts`,
+`stale-docs-migration.test.ts`, `bug-routes-migration.test.ts`,
+`reading-supersedes-migration.test.ts`, `held-rows-migration.test.ts`
+and `push-scope-migration.test.ts`,
 and the filter the version-5 case of `preflight.test.ts` takes the later
 tables out with, beside the version-6 filter of `dispatches.test.ts`, the
 two version-7 filters of `changes.test.ts`, the two version-10 filters of
@@ -1196,9 +1343,9 @@ table's identity: `readingKey` answers the JSON array of those values in
 origin pair, since 27 of the 189 `plan_ci` rows hold none. The table is unique
 over `table_name`, `canonical_key` and `superseded_key`, so a port and the hub
 that write one supersede write one row, and `settleMatches` settles nothing for
-it. A `reading_supersedes` row carries no scope of its own yet: it travels as
-every merged row does until a `ROW_SCOPE` entry gives it the scope of the
-reading it supersedes.
+it. `ROW_SCOPE` (`store/row-scope.ts`) gives a `reading_supersedes` row the
+scope of the reading it supersedes, so under `effort.syncRefs: tracked` a push
+holds the row back for as long as it holds that reading.
 
 **When supersedes are written.** `writeSupersedes` runs only for the facts a
 write touched, never as a rescan at read:

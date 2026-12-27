@@ -178,6 +178,15 @@ and a row with a null `mergedAt` is refused. The fake stamps
 `mergedAt` on `pr merge` from its clock. A `MERGED` seed with no
 `mergedAt` is merged at its `updatedAt`.
 
+`listHeads` is rafa-1491's: the `number`, `headRefName` and `headRefOid` of
+every pull request, open, closed and merged, as `PullRequestHead` rows. It is
+one `gh pr list --state all --limit 5000` (`HEADS_LIMIT`), built and read in
+`packages/rafa-pr/src/pr/gh-heads.ts`. A pull request from a fork is left out
+by its `isCrossRepository`, which `gh` 2.103.3 still answers true once the fork
+is deleted. The answer is the whole list or a throw: a failed command throws,
+and so does one row with a missing field, a fork's row included. The rows come
+newest first, so past the limit the oldest are the ones not answered.
+
 **For a test whose subject is the CALLER, build the provider with
 `createPullRequestsDouble()`** — imported from
 `@open-tomato/rafa/pr/pull-requests-double`, never from the barrel, which keeps

@@ -41,6 +41,7 @@ import type {
   SkillResolverName,
   StoreBackend,
   SyncMergeMode,
+  SyncRefsMode,
   SyncSkewMode,
   SyncStrategy,
   TierPin,
@@ -76,6 +77,12 @@ export interface RafaConfig {
    * `effort.sync: service`. `effort.syncMerge`.
    */
   effortSyncMerge: SyncMergeMode;
+  /**
+   * Whether a sync pushes only the rows whose ref was seen on `origin`,
+   * or every row; read only under `effort.sync: service`.
+   * `effort.syncRefs`.
+   */
+  effortSyncRefs: SyncRefsMode;
   /** How much of the plan a task prompt receives. `plan.inject`. */
   inject: InjectMode;
   /** Where plans are written and read. `plan.dir`. */

@@ -163,7 +163,7 @@ function serviceOf(at: Device | string, over: StandInHub, options: Partial<Servi
       ? at
       : at.root,
     backend: 'sqlite',
-    hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS },
+    hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all' },
     readSecret: async ({ service, name }) => (service === 'rafa' && name === TOKEN_SECRET
       ? TOKEN
       : null),
@@ -173,7 +173,7 @@ function serviceOf(at: Device | string, over: StandInHub, options: Partial<Servi
 
 /** The `service` strategy over `at`'s store for `over` under `effort.syncSkew: pull-projected`. */
 function projectingOf(at: Device, over: StandInHub, options: Partial<ServiceSyncOptions> = {}): ReturnType<typeof createServiceSync> {
-  return serviceOf(at, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncSkew: 'pull-projected' }, ...options });
+  return serviceOf(at, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all', syncSkew: 'pull-projected' }, ...options });
 }
 
 /**
@@ -942,7 +942,7 @@ function serviceThrough(at: Device, over: ContractFetch): ReturnType<typeof crea
   return createServiceSync({
     repoRoot: at.root,
     backend: 'sqlite',
-    hub: { url: STAND_IN_URL, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS },
+    hub: { url: STAND_IN_URL, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all' },
     readSecret: async () => TOKEN,
     fetch: over.fetch,
   });
@@ -1058,7 +1058,7 @@ describe('the project', () => {
     const over = hub();
     over.setProjects(served);
     const a = device(1);
-    const service = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, project: 'some-project' } });
+    const service = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all', project: 'some-project' } });
     await service.push({ to: null });
     await service.pull({ from: null, dryRun: false });
     expect(over.projectQueries).toEqual(['some-project', 'some-project']);
@@ -1083,7 +1083,7 @@ describe('the project', () => {
     expect(refusal).not.toContain('\n');
     expect([over.requests, over.statusReads()]).toEqual([[], 0]);
     expect(existsSync(statePathOf(a))).toBe(false);
-    const named = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, project: 'some-project' } });
+    const named = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all', project: 'some-project' } });
     expect(await named.push({ to: null })).toEqual({ status: 'pushed', path: null });
     expect(over.projectQueries).toEqual(['some-project']);
   });
@@ -1100,7 +1100,7 @@ describe('hubStatus', () => {
     const held = stateOf(a);
     expect(Object.keys(held.stores)).toHaveLength(1);
     const before = over.statusReads();
-    const named = { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, project: 'other-project' };
+    const named = { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all' as const, project: 'other-project' };
     const service = serviceOf(device(1), over, { hub: named });
     const answer = await service.hubStatus();
     expect(answer).toEqual({
@@ -1160,7 +1160,7 @@ describe('hubStatus', () => {
     const a = uncommittedDevice();
     expect(await rejectionOf(serviceOf(a, over).hubStatus())).toBeInstanceOf(ServiceSyncRefusal);
     expect(over.statusReads()).toBe(0);
-    const named = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, project: 'some-project' } });
+    const named = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all', project: 'some-project' } });
     expect(await named.hubStatus()).toMatchObject({ projectId: 'some-project', projectName: 'some/project' });
     expect(over.statusReads()).toBe(1);
   });

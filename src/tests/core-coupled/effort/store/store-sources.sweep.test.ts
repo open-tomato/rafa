@@ -58,9 +58,9 @@
  *     `testdata/store-rows.ts` reads every table of a store file a test
  *     names `{ readonly: true }`, so two files compare by rows, and an
  *     open through `withSqliteStore` would bring that file forward.
- *     `wire.ts` opens the store it exports
- *     `{ readonly: true, safeIntegers: true }`, so a sync read never
- *     brings a store forward and never rounds an integer, and builds a
+ *     `wire.ts` opens the store it exports `{ readonly: true }`, so a
+ *     sync read never brings a store forward, for itself and for
+ *     `push-selection.ts`, and builds a
  *     payload's scratch store at exactly the migrations the payload
  *     names, with `builtAside`, which an open through `withSqliteStore`
  *     would bring past them; it runs the guard itself before either.

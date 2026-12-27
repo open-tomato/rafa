@@ -211,6 +211,18 @@ export interface MergedPullRequest {
   readonly mergedAt: string;
 }
 
+/**
+ * The head of one pull request, as {@link PullRequests.listHeads} answers
+ * it: a branch this repository has held, and a commit it held there.
+ */
+export interface PullRequestHead {
+  readonly number: number;
+  /** The branch the PR is FROM. Still answered after the branch is deleted. */
+  readonly headRefName: string;
+  /** The head commit: the PR's last one, whether it is open, closed or merged. */
+  readonly headRefOid: string;
+}
+
 /** A PR's checks, and the one verdict over them. */
 export interface ChecksReading {
   readonly rows: readonly CheckRow[];
@@ -325,6 +337,17 @@ export interface PullRequests {
    * "not among the recent merges" and never "never merged".
    */
   listMerged: () => Promise<readonly MergedPullRequest[]>;
+  /**
+   * The head of every PR, open, closed and merged alike, newest first,
+   * up to a fixed limit the provider names. A PR from a fork is left
+   * out: its branch was never one of this repository's.
+   *
+   * Throws when the provider could not be asked or answered a row it
+   * could not read, so a failed read never passes for "no pull
+   * requests". An absent head is "not among those answered" and never
+   * "never pushed".
+   */
+  listHeads: () => Promise<readonly PullRequestHead[]>;
   /** One PR in full, or null when the repository has no such PR. */
   get: (number: number) => Promise<PullRequestDetail | null>;
   /** The PR's checks now. One poll: the waiting is the caller's. */
