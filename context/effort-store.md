@@ -1252,8 +1252,8 @@ effort report`, under the repo root whatever `store` selects, and opens nothing
 when the file is absent; `readPreflightHalts` reads `preflight` back the same
 way, `readSessionBudgets` the `dispatches` rows carrying a budget, and
 `readSessionAgents` those naming an agent, for the `--by=agent` split of `rafa
-effort report --trend`. `readDocOnlyBugs`
-(`packages/rafa-effort/src/effort/report-doc-bugs.ts`) reads the
+effort report --trend`, and `countRunsAfter` those naming a run.
+`readDocOnlyBugs` (`packages/rafa-effort/src/effort/report-doc-bugs.ts`) reads the
 `out_of_scope_bugs` rows of scope `rafa` the same way, for the report's count of
 those naming only documentation, and `readBugKinds`
 (`packages/rafa-effort/src/effort/report-kinds.ts`) every `bug_routes` row, for
@@ -1548,8 +1548,13 @@ re-exported by `packages/rafa/src/core/plan/declaration.ts`.
 **`dispatches.run_id` names the loop run a session was dispatched under.**
 Migration `dispatches-run-id` adds it, nullable, and its CHECK refuses an empty
 string. A row written before it, or by a runtime that does not know it, reads
-NULL and counts as no run. `writeDispatch` names no run yet, so its rows read
-NULL as well. `dispatches-run-id-migration.test.ts` holds the column to a store
+NULL and counts as no run. `DispatchWrite.runId` fills it, optional and held to
+the plan stub's check, and a write that leaves it out stores NULL.
+`countRunsAfter` answers, for each of several instants in one open of the store,
+how many distinct runs dispatched a session after it. It compares instants and
+not text, since a lesson's `created_at` may carry an offset; a dispatch at the
+instant itself is not after it, and no store file answers zeros.
+`dispatches-run-id-migration.test.ts` holds the column to a store
 an older runtime left. The hub mirrors it in
 `packages/rafa-hub-postgres/src/schema.ts`. Adding it moved the same three
 expectations of `store/dispatches.test.ts` the paragraph below names,
