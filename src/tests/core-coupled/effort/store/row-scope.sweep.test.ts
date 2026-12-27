@@ -10,8 +10,9 @@
  *
  * Three faults are read: a merged table with no entry, an entry naming no
  * merged table, and an entry naming a column its table lacks. The field a
- * `branches` entry names sits inside a JSON column, where no schema shows
- * it, so the type of a session's row holds that one name.
+ * `branches` or `commits` entry names sits inside a JSON column, where no
+ * schema shows it. The type of a session's row holds the first name; the
+ * second is compared as text.
  */
 import type { MergeRule } from '@open-tomato/rafa/store/merge-rules';
 import type { SqliteMigration } from '@open-tomato/rafa/store/migrations';
@@ -78,6 +79,7 @@ function columnsNamed(entry: RowScope): readonly string[] {
   switch (entry.by) {
     case 'branches':
     case 'commit':
+    case 'commits':
     case 'session':
       return [entry.column];
     case 'reading':
@@ -154,6 +156,7 @@ describe('ROW_SCOPE against the schema every migration builds', () => {
   it.each<[string, RowScope, readonly string[]]>([
     ['branches', { by: 'branches', column: 'row', field: 'gitBranchCounts' }, ['row']],
     ['commit', { by: 'commit', column: 'oid' }, ['oid']],
+    ['commits', { by: 'commits', column: 'shas', field: 'sha' }, ['shas']],
     ['session', { by: 'session', column: 'session' }, ['session']],
     ['reading', { by: 'reading', tableColumn: 'reading_table', keyColumn: 'reading_key' }, ['reading_key', 'reading_table']],
   ])('fails on a %s entry naming a column its table lacks (control)', (_by, entry, missing) => {
@@ -173,8 +176,8 @@ describe('what ROW_SCOPE declares', () => {
     .map(([name]) => name)
     .sort();
 
-  it('never shares a preflight or calibrations row, and always shares a plan_ci row alone', () => {
-    expect(tablesBy('never')).toEqual(['calibrations', 'preflight']);
+  it('never shares a row of preflight alone, and always shares one of plan_ci alone', () => {
+    expect(tablesBy('never')).toEqual(['preflight']);
     expect(tablesBy('always')).toEqual(['plan_ci']);
   });
 
@@ -185,11 +188,12 @@ describe('what ROW_SCOPE declares', () => {
     ]);
   });
 
-  it('reads a session\'s branches, a commit\'s sha and a supersede\'s superseded reading', () => {
+  it('reads a session\'s branches, a commit\'s sha, a calibration\'s mismatched shas and a supersede\'s superseded reading', () => {
     const branches: keyof SessionStats = 'gitBranchCounts';
 
     expect(ROW_SCOPE['sessions']).toEqual({ by: 'branches', column: 'row_json', field: branches });
     expect(ROW_SCOPE['commits']).toEqual({ by: 'commit', column: 'sha' });
+    expect(ROW_SCOPE['calibrations']).toEqual({ by: 'commits', column: 'worst_mismatches', field: 'sha' });
     expect(ROW_SCOPE['reading_supersedes'])
       .toEqual({ by: 'reading', tableColumn: 'table_name', keyColumn: 'superseded_key' });
   });

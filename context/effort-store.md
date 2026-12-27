@@ -615,24 +615,26 @@ every row, untracked branches included; only the push filters.
 `MERGE_RULES` that says how a row's ref is found. No table holds a ref column,
 and the registry never decides whether a ref is public.
 `row-scope.sweep.test.ts` fails a merged table with no entry, an entry naming
-no merged table, or one naming a column its table lacks. The five ways:
+no merged table, or one naming a column its table lacks. The six ways:
 
 | `by` | Tables | Public when |
 | --- | --- | --- |
 | `branches` | `sessions` | every branch in its `gitBranchCounts` is public; an empty map is held |
 | `commit` | `commits` | the sha is a public tip or reachable from one |
+| `commits` | `calibrations` | every sha in its `worst_mismatches` is a public tip or reachable from one; so is a row naming none |
 | `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes` | the `sessions` row the session id names is public; held when the store has no such row |
 | `reading` | `reading_supersedes` | the superseded reading is public; held when it is not found |
-| `always`, `never` | `plan_ci`, `preflight`, `calibrations` | `plan_ci` always; `preflight` and `calibrations` never |
+| `always`, `never` | `plan_ci`, `preflight` | `plan_ci` always; `preflight` never |
 
 **The check reads the ref and never a row's content.** Each entry names only
 the column that leads to the ref: `row_json` for `sessions`, `sha` for
-`commits`, `session_id` for the session tables, and `table_name` with
-`superseded_key` for `reading_supersedes`. A table with no entry is held
+`commits`, `worst_mismatches` for `calibrations`, `session_id` for the session
+tables, and `table_name` with `superseded_key` for `reading_supersedes`. A table with no entry is held
 whole, and so is a row whose declared column leads to nothing. `preflight`
 rows carry a `run_id` and no session, plan or branch, so none is ever public.
-A `calibrations` row names its commits inside a JSON column, which none of the
-five ways reads, so its entry is `never` and it stays held.
+A `calibrations` row is held when one commit its mismatches name is not public,
+when that JSON does not parse, and whenever git fails, one naming no commit
+included.
 A session naming `HEAD` is held, since `HEAD` is no branch name.
 
 **`public_refs` holds what `origin` and the provider have shown, and nothing
@@ -683,7 +685,7 @@ dispatches and findings straight to the store, before collect stores the
 `sessions` row they name. Until that row arrives they lead to no ref, so a
 push holds them; the first push after the collect looks at them again and
 sends them if the session's branches are public. A row whose session is never
-collected stays held, and so does every `preflight` and `calibrations` row.
+collected stays held, and so does every `preflight` row.
 
 **`effort.sync: file` carries everything.** The row scope filters the service
 push only. The file strategy copies the whole store with `VACUUM INTO`

@@ -43,7 +43,7 @@
  *
  * A git that fails shares nothing: its refs, or its commits, are left out
  * and `problem` says why. The rows on a ref `public_refs` holds are
- * public without git; a commit never is.
+ * public without git; a commit, or a row naming its commits, never is.
  *
  * Under `all` every row is public, and neither git nor `public_refs` is
  * read.

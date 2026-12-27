@@ -21,6 +21,10 @@
  *   - a row whose session, or whose superseded reading, the store lacks.
  *   - a commit no public tip reaches, and every commit when git failed.
  *     A public tip is held then too, since the reading answers nothing.
+ *   - a row naming commits in a JSON column when one of them is held,
+ *     when the JSON does not parse or is no list of objects each with a
+ *     sha, and whenever git failed. With git read, a row naming no commit
+ *     is public.
  *
  * `HEAD` is never public, and neither is a blank name: an entry of the
  * caller's refs under either is dropped, its tip with it.
@@ -38,14 +42,15 @@
  * read and parsed once, however many rows and tables lead to it. A
  * supersede among the rows costs one scan of the table its reading is in.
  *
- * Git is asked once, and only when a commit is among the rows.
+ * Git is asked once, and only when the rows hold one of a table whose
+ * entry is `commit` or `commits`.
  *
  * The queries run in no transaction of their own: a caller that needs
  * them to see one state of the store opens it around the call.
  */
 import type { ReachableCommitsReading } from './origin-refs.js';
 import type { PublicRef } from './public-refs.js';
-import type { BranchesScope, CommitScope, ReadingScope, RowScope, SessionScope } from './row-scope.js';
+import type { BranchesScope, CommitScope, CommitsScope, ReadingScope, RowScope, SessionScope } from './row-scope.js';
 import type { Database, SQLQueryBindings } from 'bun:sqlite';
 
 import { MERGE_RULES } from './merge-rules.js';
@@ -85,7 +90,7 @@ export interface PublicScope {
 export interface RowScopeReading {
   /** One entry per row asked about, in the order asked. */
   readonly rows: readonly ResolvedRow[];
-  /** Why git could not say which commits are public, all of them held; null otherwise. */
+  /** Why git could not say which commits are public, every row that is one or names them held; null otherwise. */
   readonly problem: string | null;
 }
 
@@ -134,6 +139,22 @@ function namesIn(text: unknown, field: string): readonly string[] {
   }
 }
 
+/** The text under `field` of each object of the JSON array `text`; null when it is no such array. */
+function shasIn(text: unknown, field: string): readonly string[] | null {
+  if (typeof text !== 'string') return null;
+  try {
+    const entries = JSON.parse(text) as unknown;
+    if (!Array.isArray(entries)) return null;
+    const shas = entries.map((entry: Readonly<Record<string, unknown>> | null) => entry?.[field]);
+    return shas.every((sha) => typeof sha === 'string')
+      ? shas
+      : null;
+  } catch {
+    // Null holds the row: which commits it names is unknown.
+    return null;
+  }
+}
+
 /** The standing of a row recorded on `branches`: public when there is one and all are in `publicNames`. */
 function standingOn(branches: readonly string[], publicNames: ReadonlySet<string>): RowStanding {
   const holding = branches.filter((branch) => !publicNames.has(branch));
@@ -177,8 +198,10 @@ interface Judging {
   readonly db: Database;
   /** The names a branch is public under. */
   readonly names: ReadonlySet<string>;
-  /** The commits a public tip reaches; empty when no commit was asked about. */
+  /** The commits a public tip reaches; empty when no row asked about needs them. */
   readonly commits: ReadonlySet<string>;
+  /** Whether git failed, which leaves `commits` empty and unknown. */
+  readonly gitFailed: boolean;
   /** The rows judged by their branches so far, by table, since several tables lead to one session. */
   readonly judged: Map<string, Map<number, RowStanding>>;
 }
@@ -207,6 +230,22 @@ function commitStandings({ db, commits }: Judging, table: string, { column }: Co
   return new Map(readRows(db, table, [column], seqs).map((row) => [
     row.seq,
     commits.has(String(row[column]))
+      ? PUBLIC
+      : HELD,
+  ]));
+}
+
+/** Rows naming commits in a JSON column, public when a public tip reaches each one; all held when git failed. */
+function namedCommitsStandings(
+  { db, commits, gitFailed }: Judging,
+  table: string,
+  { column, field }: CommitsScope,
+  seqs: readonly number[],
+): Standings {
+  if (gitFailed) return new Map();
+  return new Map(readRows(db, table, [column], seqs).map((row) => [
+    row.seq,
+    shasIn(row[column], field)?.every((sha) => commits.has(sha)) === true
       ? PUBLIC
       : HELD,
   ]));
@@ -244,6 +283,7 @@ function standingsOf(judging: Judging, table: string, seqs: readonly number[]): 
   switch (scope?.by) {
     case 'branches': return branchStandings(judging, table, scope, seqs);
     case 'commit': return commitStandings(judging, table, scope, seqs);
+    case 'commits': return namedCommitsStandings(judging, table, scope, seqs);
     case 'session': return sessionStandings(judging, table, scope, seqs);
     case 'reading': return readingStandings(judging, table, scope, seqs);
     case 'always': return new Map(seqs.map((seq) => [seq, PUBLIC]));
@@ -251,11 +291,17 @@ function standingsOf(judging: Judging, table: string, seqs: readonly number[]): 
   }
 }
 
+/** Whether the rows of `table` are commits or name them, so git has to be asked. */
+function needsCommits(table: string): boolean {
+  const by = scopeOf(table)?.by;
+  return by === 'commit' || by === 'commits';
+}
+
 /**
  * Whether each of `rows` of the store `db` holds may be pushed, given
  * what `scope` says is public: one answer per row, in the order asked,
  * with the first ref that holds it. When git could not be read every
- * commit is held, and `problem` says why.
+ * row that is a commit or names them is held, and `problem` says why.
  *
  * Throws SQLite's own error for a table that has an entry and that the
  * store lacks. See the module note for what is held and what is read.
@@ -267,10 +313,16 @@ export function resolveRowScopes(
   readCommits: ReachableCommitsReader = readReachableCommits,
 ): RowScopeReading {
   const refs = scope.refs.filter(({ ref }) => ref !== HEAD_REF && ref.trim() !== '');
-  const { commits, problem } = rows.some(({ table }) => scopeOf(table)?.by === 'commit')
+  const { commits, problem } = rows.some(({ table }) => needsCommits(table))
     ? readCommits(scope.cwd, refs.map(({ tipOid }) => tipOid))
     : NOT_ASKED;
-  const judging: Judging = { db, names: new Set(refs.map(({ ref }) => ref)), commits, judged: new Map() };
+  const judging: Judging = {
+    db,
+    names: new Set(refs.map(({ ref }) => ref)),
+    commits,
+    gitFailed: problem !== null,
+    judged: new Map(),
+  };
 
   const byTable = new Map([...seqsByTable(rows)]
     .map(([table, seqs]) => [table, standingsOf(judging, table, [...seqs])]));

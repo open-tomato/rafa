@@ -334,8 +334,8 @@ describe('the calibrations entry', () => {
     expect(ORIGIN_TABLES).toContain('calibrations');
   });
 
-  it('is never pushed yet', () => {
-    expect(ROW_SCOPE['calibrations']).toEqual({ by: 'never' });
+  it('is pushed by the commits its mismatches name', () => {
+    expect(ROW_SCOPE['calibrations']).toEqual({ by: 'commits', column: 'worst_mismatches', field: 'sha' });
   });
 
   it('keeps its regime in an extract, whose CHECK admits a closed set of words, and maps its mismatches leaf by leaf', () => {
