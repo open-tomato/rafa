@@ -6096,7 +6096,7 @@
       "edges": [],
       "fileCounts": {
         "source": 40,
-        "test": 26,
+        "test": 27,
         "testSupport": 0
       },
       "files": [
@@ -6106,6 +6106,7 @@
         "packages/rafa-effort/src/effort/backfill/commit-issue.ts",
         "packages/rafa-effort/src/effort/backfill/gold.test.ts",
         "packages/rafa-effort/src/effort/backfill/gold.ts",
+        "packages/rafa-effort/src/effort/backfill/independence.test.ts",
         "packages/rafa-effort/src/effort/backfill/score.test.ts",
         "packages/rafa-effort/src/effort/backfill/score.ts",
         "packages/rafa-effort/src/effort/classify.ts",
