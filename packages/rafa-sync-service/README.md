@@ -133,17 +133,20 @@ reads the local store.
 ## How sync works
 
 The adapter exports rows past a per-device cursor, and rows an earlier push
-held back, to the hub, and imports rows other devices created. Both directions act on the SQLite file in
-`RAFA_EFFORT_DIR` or `<root>/.rafa/effort/effort.sqlite`, through the wire
-format core's `packages/rafa/src/effort/store/wire.ts` defines.
+held back, to the hub, and imports rows other devices created. Both
+directions act on the SQLite file in `RAFA_EFFORT_DIR` or
+`<root>/.rafa/effort/effort.sqlite`, through the wire format core's
+`packages/rafa/src/effort/store/wire.ts` defines.
 
-- **Push**: Sends the rows whose branch or commit was seen on `origin`, each
-  with its origin pair. Under `effort.syncRefs: tracked`, the default, every
-  other row is held back: the push lists it in the local table `push_held`, and
-  the first push after its branch reached `origin` sends it. `effort.syncRefs:
-  all` sends every row. When git fails and rows are held, the push still goes
-  and the command prints one line with git's reason. Once the hub has taken a push, the list and the push
-  cursor change and the hub records the device's last push time.
+- **Push**: Sends the rows whose ref is public, each with its origin pair. A
+  branch is public when `origin` shows it, or when it is the head of a pull
+  request the provider lists; a commit is public when it is reachable from a
+  public tip. Under `effort.syncRefs: tracked`, the default, every other row is
+  held back: the push lists it in the local table `push_held`, and the first
+  push after its ref became public sends it. `effort.syncRefs: all` sends every
+  row. When git fails and rows are held, the push still goes and the command
+  prints one line with git's reason. Once the hub has taken a push, the list
+  and the push cursor change and the hub records the device's last push time.
 - **Pull**: Asks the hub for rows other origins created past the pull cursor,
   builds them into a scratch store, and merges them into the local store with
   core's `mergeStore` (the only route by which rows from other devices reach
