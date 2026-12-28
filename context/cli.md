@@ -13,9 +13,10 @@ module's note is the long form.
 | --- | --- |
 | `src/cli/core/` | `assembleContext.ts`, copied from open-tomato's `cli-core` with `types.ts` and `parseArgs.ts`, which are core's in `packages/rafa/src/core/command/` |
 | `packages/rafa/src/core/command/parseArgs.ts` | `parseArgs`, the words of a line read into positional words and flags, and `ParseArgsSpec`; read through its own subpath, `@open-tomato/rafa/core/command/parseArgs`, and not the command barrel |
-| `packages/rafa/src/core/command/command.ts` | `RafaCommand`, `RafaContext`, `CommandExit` with its `answered`, the `ExitAnswer` a refusal carries (the answer the command finished, and whether its report is drawn ahead of the refusal), and the shape check `commandProblem` |
+| `packages/rafa/src/core/command/command.ts` | `RafaCommand`, `RafaContext`, `CommandExit` with its `answered` and its `question`, the `UnansweredQuestion` a refusal for want of an answer names, the `ExitAnswer` a refusal carries (the answer the command finished, and whether its report is drawn ahead of the refusal), and the shape check `commandProblem` |
 | `packages/rafa/src/core/command/define.ts` | `defineCommand`, the command over a `CommandDefinition` whose `run` returns an `Answer` and whose `report` draws the lines of a result, with the `ReportView` and `Answer` types; `facts` and `report` are called only when text draws words, and json and events hand the result to the output |
 | `packages/rafa/src/core/command/ask.ts` | `askThrough`, which settles each question of a `Questionnaire` by the answer given ahead, then the `Asker`, then ends `unanswered` naming it; `defineQuestionnaire`, which refuses a `dependsOn` that names no earlier question; `effectsOfChange`, what a changed answer does to each later one: `kept`, `ask-again` or `removed`; `linePromptAsker`, the asker over a line `Prompter`, for `confirm` questions alone and `unanswered` with no terminal; and `activeAsker` with `runWithAsker`, the asker of the async scope a command runs in, else the line prompter over stdin and stderr |
+| `packages/rafa/src/core/command/confirm.ts` | `createLinePrompter`, the `Prompter` that reads one whole line at a time from a stream, with no raw mode, so it works on a pipe; `lazyPrompter`, which opens it at the first question and closes it after each; `linePromptAsker` in `ask.ts` is the asker over it |
 | `packages/rafa/src/cli/registry.ts` | subjects, core commands, aliases, and the `module/<name>` mounts; core's since pass 4c, moved from `src/cli/` with its test |
 | `packages/rafa/src/core/command/lazy.ts` | `CommandDeclaration`, a `RafaCommand` less `run`, and `lazyCommand(declaration, load, feature)`, the declaration under a `run` that imports the command's module, holds its default export to a command of the same subject and action and delegates to it; a rejected import or a wrong export exits 1 with `feature "<feature>": command "<spelling>" failed to load: <reason>` |
 | `packages/rafa/src/core/command/registry-types.ts` | the registry's contract, `CommandRegistry` and the five shapes it names, and `CommandFeature`, the name, subjects and commands one feature contributes, all seven re-exported by `packages/rafa/src/cli/registry.ts` |
@@ -36,6 +37,7 @@ module's note is the long form.
 | `packages/rafa/src/cli/describe.ts` | `describeRegistry`, the schema 2 roster built from the registry, module-provided actions included; core's since pass 4c; its test, `describe.test.ts`, stays under the root's `src/cli/` on the moved file's subpath |
 | `src/cli/feature-load-probe.ts` | the probe `src/cli/feature-load-cli.test.ts` spawns fresh: with no argument it registers core's sections, adapters and services, builds `createRosterRegistry()`, renders every help level and `describeRegistry`, and prints the modules `require.cache` holds under the repository root as `{ loaded, featureActions }`; `--run=<subject> <action>` runs that command's `run` over no project and no argument and prints the thrown message beside them as `refusal`; `--project=<dir> --home=<dir>` loads that project's modules and prints the adapter kinds before and after activation, building no roster |
 | `src/cli/testdata/help/` | the frozen text of `rafa --help`, `rafa loop --help`, `rafa loop start --help`, `rafa loop wait --help`, `rafa next --help`, `rafa issue ready --help`, `rafa issue edit --help`, `rafa issue unblock --help`, `rafa release tag --help` and `rafa stretch base --help` |
+| `src/cli/prompt/asker.ts` | `createPromptAsker`, the `Asker` that puts each question of a questionnaire to the prompt of its kind, one after another; `declined` on Escape and `unanswered` with no terminal |
 | `src/cli/prompt/` | the prompt kit: `terminal.ts` the keys read, raw mode and SIGINT handling, and `text.ts`, `select.ts`, `multi-select.ts`, `confirm.ts` and `page.ts` the five prompts for text input, single selection, multi-selection, a yes or a no taken from one key, and paged lists in raw mode on standard error; `asker.ts` holds `createPromptAsker`, the `Asker` that puts each of the four kinds of question to its prompt, `declined` on Escape and `unanswered` with no terminal; the line prompter, which reads a line typed and no raw key, is `packages/rafa/src/core/command/confirm.ts` |
 | `packages/rafa/src/modules/load.ts` | the modules `allowList:` names, loaded from their `modules:` sources: a `path` directory, or an `npm` package found by `npm-source.ts` in the project's `node_modules` (a `github` source is refused): manifests checked, adapters registered, command entries handed on |
 | `packages/rafa/src/modules/npm-source.ts` | `findNpmSource`, the folder of a package the project installed itself, searched under the project root and then each parent folder; refused for a name npm would not install, a package found in none of them, or a real path outside the project. rafa installs nothing |
@@ -3045,7 +3047,9 @@ here only as the later reader of the calibration row.
   `needsProject: false` is refused outside one.
 - **A command refuses by throwing `CommandExit(code, message)`.** It
   calls no `process.exit`. The dispatcher never reads `process.exitCode`,
-  so a command that sets it and returns ends as a success.
+  so a command that sets it and returns ends as a success. A refusal for
+  want of an answer also carries `question`, the `{ id, flag }` of the
+  question nobody answered (see "Questions").
 - **A command with a report is `defineCommand`'s** (`define.ts`). Its
   `run` returns `{ result, facts }`, an `Answer`, and its `report(result,
   view)` returns the lines a person reads, top to bottom. The author
@@ -3497,6 +3501,93 @@ terminal (`openTerminal`, called for a command that runs in text mode; see
   (`packages/rafa/src/core/command/version.ts`) to stdout and ends 0; json mode
   writes its two events and no text, where `rafa describe` gives the same
   version as data.
+
+### Questions
+
+A question is a `Question` (`packages/rafa/src/ports/question.ts`): an
+`id`, the name its answer is stored under and the key a program sends;
+a `kind`, `confirm`, `select`, `multi-select` or `text`; its `text`, a
+`Line`; and a `flag`, the command-line flag that answers it ahead, such
+as `--yes`. A `Questionnaire` is the questions asked together, in order.
+`askThrough` (`packages/rafa/src/core/command/ask.ts`) asks one and ends
+`answered` with the answers, `declined` when a person turned it away, or
+`unanswered` with the question nobody answered.
+
+- **The order it is settled in.** Each question is settled by the first
+  of three that can: an answer given ahead, which a command fills from its
+  flags through the `ahead` option; then the asker the command runs with;
+  then nobody, which ends `unanswered` and names the question as the
+  questionnaire has it, flag included. The asker is not called when no
+  question is left to ask, so a chain answered ahead needs no terminal. An
+  answer given ahead that its kind does not take is a `CommandExit` of
+  code 1 that names the flag.
+- **`alwaysAsk`.** An id listed in `alwaysAsk` skips the first step: its
+  answer given ahead is dropped unread, so the question is asked, or ends
+  `unanswered` with nobody there. No question of #1795 uses it; only
+  `ask.test.ts` holds it.
+- **`dependsOn`.** A question names the earlier questions it depends on,
+  each as `{ on, onChange }`, and its `when` reads their answers to decide
+  whether it is asked. `defineQuestionnaire` refuses with a `TypeError` a
+  `dependsOn` that names no earlier question of the same questionnaire.
+  When an answer is about to change, `effectsOfChange` says what each later
+  answered question does, before the change is made:
+  - `kept`: its answer stands;
+  - `ask-again`: an entry of its `dependsOn` for the changed question says
+    `onChange: 'ask-again'`, so it is asked again;
+  - `removed`: its `when` answers false with the new answers. Its answer is
+    set aside, and the questions that depend on it are checked in turn.
+
+  A set-aside answer is not in the result: `answered` leaves out every
+  answer whose question no longer applies, so a chain closed while one is
+  set aside does not carry it.
+- **Which asker a command runs with.** `runInTerminal`
+  (`src/cli/render/run-in-terminal.ts`) runs each command inside
+  `runWithAsker`. With a terminal open in text mode, the asker is the
+  renderer's (`src/cli/render/renderer-asker.ts`). In text mode with none
+  open, it is a renderer for questions alone when its opener hands one in
+  that answers, else the prompts; every other run gets the prompts
+  (`createPromptAsker`, `src/cli/prompt/asker.ts`). `activeAsker()` reads
+  it inside the command's async scope. Outside every scope it is the line
+  prompter over stdin and stderr (`linePromptAsker`), which asks `confirm`
+  questions alone and ends `unanswered` with no terminal.
+- **What the three commands do with nobody to answer.**
+  - `pr merge` asks `pr.merge`, `Merge? [y/N]`, flag `--yes`
+    (`MERGE_QUESTION`, `packages/rafa-pr/src/commands/pr/merge.ts`). Nobody
+    is a refusal of code 1, whose `CommandExit` carries
+    `question: { id: 'pr.merge', flag: '--yes' }`, so json writes
+    `error.question` as that pair. Text writes the message on stderr.
+  - `issue ready` asks `issue.ready`, `Mark #<n> spec:ready? [y/N]`, flag
+    `--yes` (`issueReadyQuestion`,
+    `packages/rafa-board/src/commands/issue/ready.ts`). Nobody is no
+    refusal: nothing is written, the report is `unasked`, and its
+    `unanswered` holds `{ id: 'issue.ready', flag: '--yes' }`.
+  - `next.run` asks `next.run`, `<proposal>? [y/N]`, with no flag
+    (`nextRunQuestion`, `packages/rafa-run/src/next/hint.ts`). Nobody runs
+    nothing: the ending prints the `rafa next` command to type, and no
+    result names the question, so json is the ending command's own.
+- **How a command adds a question.** It declares the `Question`, asks
+  through `askThrough` with the flag's answer ahead, and reads the outcome.
+  A refusal for want of an answer names the question with `CommandExit`'s
+  `question`:
+
+```ts
+const CLEAN: Question = {
+  id: 'clean.delete',
+  kind: 'confirm',
+  text: line('Delete the merged branches? ', marked('choice', '[y/N]'), ' '),
+  flag: '--yes',
+};
+
+const outcome = await askThrough(activeAsker(), { questions: [CLEAN] }, {
+  ahead: yes ? { [CLEAN.id]: true } : {},
+});
+if (outcome.outcome === 'unanswered') {
+  throw new CommandExit(1, `${CLEAN.flag} answers the question`, {
+    question: { id: CLEAN.id, flag: CLEAN.flag ?? null },
+  });
+}
+return outcome.outcome === 'answered' && outcome.answers[CLEAN.id] === true;
+```
 
 ### The output keys
 
