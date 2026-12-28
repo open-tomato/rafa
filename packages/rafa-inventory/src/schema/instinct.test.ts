@@ -58,7 +58,7 @@ import {
   writeInstinct,
 } from './instinct.js';
 
-/** Every frontmatter key at once, each holding a value nothing refuses. */
+/** Every key an ordinary lesson has, each holding a value nothing refuses. */
 const COMPLETE = {
   id: 'bun-install-after-worktree-fork',
   trigger: 'when running tests in a freshly forked worktree',
@@ -82,6 +82,9 @@ const COMPLETE = {
   created_at: '2026-09-11T10:00:00Z',
   updated_at: '2026-09-11T10:00:00Z',
 } as const;
+
+/** The two keys only a retracted hypothesis has, which {@link COMPLETE} leaves out. */
+const SET_ASIDE = { hypothesis: { run: 'backfill-1' }, status: 'retracted' } as const;
 
 /** The action every fixture carries unless it says otherwise. */
 const ACTION = 'Run `bun install --frozen-lockfile` before the first test.';
@@ -273,6 +276,11 @@ interface Refusal {
 
 /** Every rule, refused once and passed once by its neighbouring case. */
 const REFUSALS: readonly Refusal[] = [
+  {
+    title: 'a hypothesis that is no mapping and a status of flagged, in that order',
+    changes: { hypothesis: 'backfill-1', status: 'flagged' },
+    expected: ['wrong-type hypothesis', 'unknown-status status'],
+  },
   {
     title: 'a sources that is a single string rather than a list',
     changes: { sources: '6f1e' },
@@ -560,7 +568,11 @@ describe('the writer', () => {
   const instinct = parseInstinct(recordText()).instinct;
 
   test('emits the keys in the documented order and no action_hash', () => {
-    expect(Object.keys(instinctFrontmatter(instinct!))).toEqual([...INSTINCT_KEY_ORDER]);
+    const retracted = parseInstinct(recordText(SET_ASIDE)).instinct;
+
+    expect(Object.keys(instinctFrontmatter(retracted!))).toEqual([...INSTINCT_KEY_ORDER]);
+    expect(Object.keys(instinctFrontmatter(instinct!)))
+      .toEqual(INSTINCT_KEY_ORDER.filter((key) => !Object.hasOwn(SET_ASIDE, key)));
     expect(writeInstinct(instinct!)).not.toContain('action_hash');
   });
 

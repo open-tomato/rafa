@@ -15,9 +15,11 @@
  * file has none. The `action_hash` is the one the schema computed from
  * the Action section when it read the file, never a stored one.
  *
- * A file carries no `status`, because the plan has `merge` decide
- * `flagged` afresh on every merge and an operator's flag lives in
- * `flags.ndjson` by id. {@link toHeldRecord} therefore answers `active`,
+ * A file never says `flagged`, because the plan has `merge` decide it
+ * afresh on every merge and an operator's flag lives in `flags.ndjson` by
+ * id. The one status a file may name, `retracted`, and its `hypothesis`
+ * are read by the schema and not yet carried here.
+ * {@link toHeldRecord} therefore answers `active`,
  * and {@link toHeldRecords} reads the status off the whole held set the
  * way `merge` settles it: a trigger (by {@link triggerKey}) held with
  * more than one action is `flagged`, every record on it, and a trigger
@@ -40,7 +42,7 @@
  * fields from the `fallback` the caller passes, and without one there is
  * nothing to write it with, so the answer is null.
  *
- * `status` is not written, as above. `usage_count`, `sources`,
+ * `status` and `hypothesis` are not written, as above. `usage_count`, `sources`,
  * `artifact` and `promoted_to` are the record's own, an absent
  * `sources` written as none, and the action hash is computed again from
  * the record's `action` by {@link actionHash} rather than copied, so an

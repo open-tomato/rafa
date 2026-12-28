@@ -4616,8 +4616,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 57,
-        "test": 50,
+        "source": 58,
+        "test": 51,
         "testSupport": 0
       },
       "files": [
@@ -4697,6 +4697,8 @@
         "packages/rafa-inventory/src/report/lessons.test.ts",
         "packages/rafa-inventory/src/report/lessons.ts",
         "packages/rafa-inventory/src/schema/failure-strings.ts",
+        "packages/rafa-inventory/src/schema/instinct-hypothesis.test.ts",
+        "packages/rafa-inventory/src/schema/instinct-hypothesis.ts",
         "packages/rafa-inventory/src/schema/instinct.test.ts",
         "packages/rafa-inventory/src/schema/instinct.ts",
         "packages/rafa-inventory/src/schema/provenance.test.ts",
@@ -4730,7 +4732,7 @@
         "src/tiers/resolve.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-inventory/": 106,
+        "packages/rafa-inventory/": 108,
         "src/bundled/": 0,
         "src/inventory/": 0,
         "src/schema/": 0,
