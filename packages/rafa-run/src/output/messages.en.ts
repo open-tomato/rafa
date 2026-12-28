@@ -11,10 +11,12 @@
 import { MESSAGES_CHECKS_EN } from './messages-checks.en.js';
 import { MESSAGES_SETUP_EN } from './messages-setup.en.js';
 import { MESSAGES_TASK_EN } from './messages-task.en.js';
+import { MESSAGES_WRAP_UP_EN } from './messages-wrap-up.en.js';
 
 /** The run package's words, and the source its other languages are typed from. */
-export const MESSAGES_EN: typeof MESSAGES_CHECKS_EN & typeof MESSAGES_SETUP_EN & typeof MESSAGES_TASK_EN = {
+export const MESSAGES_EN: typeof MESSAGES_CHECKS_EN & typeof MESSAGES_SETUP_EN & typeof MESSAGES_TASK_EN & typeof MESSAGES_WRAP_UP_EN = {
   ...MESSAGES_CHECKS_EN,
   ...MESSAGES_SETUP_EN,
   ...MESSAGES_TASK_EN,
+  ...MESSAGES_WRAP_UP_EN,
 };

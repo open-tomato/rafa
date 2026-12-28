@@ -5797,8 +5797,8 @@
         }
       ],
       "fileCounts": {
-        "source": 119,
-        "test": 131,
+        "source": 121,
+        "test": 133,
         "testSupport": 0
       },
       "files": [
@@ -5867,6 +5867,9 @@
         "packages/rafa-run/src/output/messages-setup.ts",
         "packages/rafa-run/src/output/messages-task.en.ts",
         "packages/rafa-run/src/output/messages-task.ts",
+        "packages/rafa-run/src/output/messages-wrap-up.en.ts",
+        "packages/rafa-run/src/output/messages-wrap-up.test.ts",
+        "packages/rafa-run/src/output/messages-wrap-up.ts",
         "packages/rafa-run/src/output/messages.en.ts",
         "packages/rafa-run/src/output/messages.test.ts",
         "packages/rafa-run/src/output/messages.ts",
@@ -5893,6 +5896,7 @@
         "packages/rafa-run/src/start/checkout-watch.ts",
         "packages/rafa-run/src/start/checkout.test.ts",
         "packages/rafa-run/src/start/checkout.ts",
+        "packages/rafa-run/src/start/ci-lines.test.ts",
         "packages/rafa-run/src/start/claim-catch-up.test.ts",
         "packages/rafa-run/src/start/claim-catch-up.ts",
         "packages/rafa-run/src/start/commit.test.ts",

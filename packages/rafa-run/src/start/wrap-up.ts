@@ -14,7 +14,7 @@
  * {@link runWrapUpSession}, handed this one's final message, and then by
  * the PR the runner opens itself (`start/wrap-up-run.ts`). The line naming
  * whether the session succeeded goes
- * through the active output (`core/output/active.ts`): `info` on
+ * through the active output (`core/output/active.ts`): a message on
  * success, and `error` on a failure, which does not stop `start()`.
  * So does a warning for each rafa-tier winner the session is not
  * served, at `warn`.
@@ -58,7 +58,7 @@ import type { TaskLearning } from './dispatch.js';
 import type { RunStepOnly } from './step-only-report.js';
 import type { ClaudeSettingSource, PrProvider } from '@open-tomato/rafa/core/config/sections';
 import type { CapturingSpawner } from '@open-tomato/rafa/core/loop';
-import type { Learning } from '@open-tomato/rafa/ports';
+import type { Learning, Message } from '@open-tomato/rafa/ports';
 import type { SessionServing , InstinctRecord } from '@open-tomato/rafa-inventory';
 import type { PullRequests } from '@open-tomato/rafa-pr';
 import type {
@@ -71,10 +71,12 @@ import { posix } from 'node:path';
 
 import { CORE_ADAPTER_REGISTRY } from '@open-tomato/rafa/core/adapters';
 import { runClaudeCaptured } from '@open-tomato/rafa/core/loop';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { getCurrentBranch } from '@open-tomato/rafa/utils/git';
 import { serveSession , promotable } from '@open-tomato/rafa-inventory';
 import { createGitRunner, ghPullRequestsIn, mechanicalConflictBullet } from '@open-tomato/rafa-pr';
+
+import { loopProgressPreserved, loopWrapUpSessionEnded } from '../output/messages.js';
 
 import { recutLine } from './preflight-claim.js';
 import { checkWrapUpAnswer, readHead } from './promoted-check.js';
@@ -552,7 +554,7 @@ export async function lessonsToPromote(learning: WrapUpLearning | null): Promise
  *
  * The line printed when the session exits 0 is read, not assumed: the
  * branch's open pull request is looked up again once the session has
- * ended, and {@link progressPreservedLine} names its number, or says
+ * ended, and `loop.progress-preserved` names its number, or says
  * none is open yet. A session that exits 0 may still have opened
  * nothing, and `start/wrap-up-run.ts` then retries the wrap-up or opens
  * the pull request itself, which is what the line says.
@@ -611,8 +613,8 @@ export async function preserveProgress(
     branch,
     provider,
     succeeded: hasProvider
-      ? async () => progressPreservedLine(await lookup(checkout, branch))
-      : PROGRESS_PRESERVED_NO_PROVIDER,
+      ? async () => loopProgressPreserved({ provider, number: await lookup(checkout, branch) })
+      : NO_PROVIDER_PRESERVED,
     ...(extras.spawn === undefined
       ? {}
       : { spawn: extras.spawn }),
@@ -636,23 +638,15 @@ export interface PreserveProgressExtras extends PreserveProgressSeams {
 }
 
 /**
- * The line {@link preserveProgress} prints once its session exits 0,
- * from the lookup made after it: the open pull request's number, or,
- * for null, that none is open yet and what the loop does next.
+ * What {@link preserveProgress} says once its session exits 0 under
+ * `pr.provider: none`, with no lookup made: it names the provider and
+ * says no retry follows, where the same message under `gh` with no open
+ * pull request promises one.
  */
-export function progressPreservedLine(openPullRequest: number | null): string {
-  return openPullRequest === null
-    ? '\n✅ Progress preserved; no pull request is open on this branch yet — the loop retries the wrap-up or opens one itself.'
-    : `\n✅ Progress preserved; pull request #${openPullRequest} is open on this branch.`;
-}
+const NO_PROVIDER_PRESERVED = loopProgressPreserved({ provider: 'none', number: null });
 
-/**
- * The line {@link preserveProgress} prints once its session exits 0
- * under `pr.provider: none`, with no lookup made: it names the provider
- * and says no retry follows, where {@link progressPreservedLine}'s
- * no-pull-request line promises one.
- */
-export const PROGRESS_PRESERVED_NO_PROVIDER = '\n✅ Progress preserved; pr.provider is none, so no pull request is looked up or opened, and no wrap-up retry follows.';
+/** {@link NO_PROVIDER_PRESERVED} as a log record and a pipe read it. */
+export const PROGRESS_PRESERVED_NO_PROVIDER: string = NO_PROVIDER_PRESERVED.summary;
 
 /** What {@link runWrapUpSession} spawns one wrap-up session from. */
 export interface WrapUpSessionRun {
@@ -676,10 +670,11 @@ export interface WrapUpSessionRun {
    */
   readonly provider: PrProvider;
   /**
-   * The line printed when the session exits 0, or a reading that
-   * answers it, made only then and only after the session has ended.
+   * What is said when the session exits 0, as a message or in plain
+   * words, or a reading that answers the message, made only then and
+   * only after the session has ended.
    */
-  readonly succeeded: string | (() => Promise<string>);
+  readonly succeeded: Message | string | (() => Promise<Message>);
   /** The spawner; `spawnClaudeCaptured` when left out. */
   readonly spawn?: CapturingSpawner;
   /**
@@ -688,6 +683,14 @@ export interface WrapUpSessionRun {
    * `ghPullRequestsIn` when left out. Never called under `none`.
    */
   readonly pullRequests?: (checkout: string) => PullRequests;
+}
+
+/** The message `succeeded` stands for, its reading made now. */
+async function succeededMessage(succeeded: WrapUpSessionRun['succeeded']): Promise<Message> {
+  if (typeof succeeded === 'string') return loopWrapUpSessionEnded(succeeded);
+  return typeof succeeded === 'function'
+    ? succeeded()
+    : succeeded;
 }
 
 /**
@@ -730,9 +733,7 @@ export async function runWrapUpSession(run: WrapUpSessionRun): Promise<string> {
     activeOutput().error(`\n❌ Failed to preserve progress (exit ${session.exitCode}). Please try again.`);
     return session.stdout;
   }
-  activeOutput().info(typeof run.succeeded === 'string'
-    ? run.succeeded
-    : await run.succeeded());
+  sayTo(activeOutput(), await succeededMessage(run.succeeded));
   if (learning === null || git === null) return session.stdout;
   await checkWrapUpAnswer({
     lessons,
