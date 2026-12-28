@@ -2894,6 +2894,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/learning-hypothesis-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/lesson-push-e2e.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6384,7 +6389,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 655,
+        "test": 656,
         "testSupport": 25
       },
       "files": [
@@ -7014,6 +7019,7 @@
         "src/tests/learning-adapter.test.ts",
         "src/tests/learning-boundary.test.ts",
         "src/tests/learning-contract.test.ts",
+        "src/tests/learning-hypothesis-integration.test.ts",
         "src/tests/lesson-push-e2e.test.ts",
         "src/tests/linked-worktree-contact-spawned.test.ts",
         "src/tests/linked-worktree-sites-spawned.test.ts",
