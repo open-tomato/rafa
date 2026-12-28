@@ -51,6 +51,7 @@ config/shape.d.ts
 config/templates.d.ts
 continue-criteria.md
 continue-decision-prompt.md
+core/command/ask.d.ts
 core/command/command.d.ts
 core/command/confirm.d.ts
 core/command/define.d.ts

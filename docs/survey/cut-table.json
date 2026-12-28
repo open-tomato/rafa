@@ -4204,8 +4204,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 237,
-        "test": 177,
+        "source": 238,
+        "test": 178,
         "testSupport": 9
       },
       "files": [
@@ -4269,6 +4269,8 @@
         "packages/rafa/src/core/adapters/index.ts",
         "packages/rafa/src/core/adapters/registry.test.ts",
         "packages/rafa/src/core/adapters/registry.ts",
+        "packages/rafa/src/core/command/ask.test.ts",
+        "packages/rafa/src/core/command/ask.ts",
         "packages/rafa/src/core/command/command.test.ts",
         "packages/rafa/src/core/command/command.ts",
         "packages/rafa/src/core/command/confirm.test.ts",
@@ -4636,7 +4638,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 425
+        "packages/rafa/": 427
       },
       "folders": [
         "packages/rafa/"

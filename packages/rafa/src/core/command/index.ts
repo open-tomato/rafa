@@ -1,17 +1,22 @@
 /**
- * The barrel over the command contract: every name `command.ts`,
- * `confirm.ts`, `define.ts`, `global-flags.ts`, `lazy.ts`,
+ * The barrel over the command contract: every name `ask.ts`,
+ * `command.ts`, `confirm.ts`, `define.ts`, `global-flags.ts`, `lazy.ts`,
  * `registry-types.ts`, `running.ts`, `shared-flags.ts`, `spends.ts`,
  * `types.ts` and `version.ts` export, and nothing else.
  *
- * A file outside `packages/rafa/src/core/` imports this file and never the eleven
+ * A file outside `packages/rafa/src/core/` imports this file and never the twelve
  * behind it (`scripts/survey/core-barrels.ts` measures that, and
  * `src/tests/core-barrels.sweep.test.ts` holds it against the tree). A
- * file inside `packages/rafa/src/core/` imports the eleven directly and never this
+ * file inside `packages/rafa/src/core/` imports the twelve directly and never this
  * file.
  *
  * ## What sits behind it
  *
+ *   - `ask.ts`: `askThrough`, which settles a questionnaire by the
+ *     answers given ahead, then an `Asker`, then nobody;
+ *     `defineQuestionnaire`, the check one passes when it is built;
+ *     `effectsOfChange`, what a changed answer does to the later ones;
+ *     and the port's `UnansweredQuestion` again, as a type;
  *   - `command.ts`: `RafaCommand`, the `RafaContext` it runs with,
  *     `CommandExit` with the `ExitAnswer` it can carry, the routing words
  *     and the shape check;
@@ -45,13 +50,14 @@
  *   - `version.ts`: the version the running build answers with, and the
  *     line that spells it.
  *
- * The eleven hold no name in common, so each name is exported once and
- * from the file that declares it.
+ * The twelve hold no name in common, so each name is exported once and
+ * from the file that declares it, `UnansweredQuestion` apart, which
+ * `packages/rafa/src/ports/question.ts` declares and `ask.ts` re-exports.
  *
- * ## Why one barrel can hold all eleven
+ * ## Why one barrel can hold all twelve
  *
  * A barrel that groups a file with a file outside `packages/rafa/src/core/` that
- * imports the barrel back by value is a runtime cycle. None of the eleven
+ * imports the barrel back by value is a runtime cycle. None of the twelve
  * imports a file outside `packages/rafa/src/core/` by value. `command.ts` takes
  * `spendsProblem` from `spends.ts` beside it, and both take
  * `describeValue` from `packages/rafa/src/core/config/config-sections.ts`.
@@ -59,6 +65,9 @@
  * from `command.ts`, and `messageOf` from the same config file; the
  * module a lazy command loads is the caller's `load()`, imported when
  * the command runs, never by `lazy.ts` itself.
+ * `ask.ts` takes `CommandExit` from `command.ts` and `describeValue` from
+ * the same config file, and names the question port with `import type`;
+ * `command.ts` names `ask.ts` in no way.
  * `define.ts` takes `CommandExit` from `command.ts`, and `plainLine` and
  * `sayTo` from `line.ts` and `say.ts` of `packages/rafa/src/core/output/`,
  * which import no file of this folder; `command.ts` names it back with
@@ -122,10 +131,11 @@
  * spell theirs. No name here is part of the published surface:
  * `src/index.ts` re-exports nothing from this file.
  *
- * `index.test.ts` holds the list to the eleven files: every name any of
+ * `index.test.ts` holds the list to the twelve files: every name any of
  * them exports is here once, as the same binding, and no other name is
  * here.
  */
+export type { AskOptions, Asker, UnansweredQuestion } from './ask.js';
 export type {
   CommandDeprecation,
   CommandExample,
@@ -159,6 +169,7 @@ export type {
   FlagSpec,
 } from './types.js';
 
+export { askThrough, defineQuestionnaire, effectsOfChange } from './ask.js';
 export {
   COMMAND_OUTPUTS,
   CommandExit,
