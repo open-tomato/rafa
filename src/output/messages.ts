@@ -1,6 +1,7 @@
 /**
- * What the loop itself says while it works (`src/start.ts`): one function
- * per message, each taking the message's data and answering the typed
+ * What the loop itself says while it works (`src/start.ts`), and what
+ * `rafa stretch item --resume` says of the pull request it read
+ * (`src/commands/stretch/item-resume.ts`): one function per message, each taking the message's data and answering the typed
  * message to hand to `sayTo`. The words are in `messages.en.ts`.
  *
  * A message's `summary` is the string the json output writes as a `log`
@@ -15,7 +16,7 @@ import { createTranslator, line, marked, plainLine } from '@open-tomato/rafa/cor
 
 import { MESSAGES_EN } from './messages.en.js';
 
-/** Fills one pattern of the loop's words. */
+/** Fills one pattern of the words. */
 const words = createTranslator(MESSAGES_EN);
 
 /** The message `name` that draws `lines`, its summary being their text, one row each. */
@@ -50,4 +51,17 @@ export function loopTrackerResumed(data: TrackerData): Message<'loop.tracker-res
 /** The run was interrupted while a task ran. It draws a blank line first, to stand apart from the session. */
 export function loopInterrupted(): Message<'loop.interrupted', Readonly<Record<string, never>>> {
   return messageOfLines('loop.interrupted', {}, line(), line(words('loop.interrupted')));
+}
+
+/** The number of an item's pull request, and the file it was read from. */
+export type PullRequestReadData = { readonly number: number; readonly file: string };
+
+/** An item is resumed from the pull request a file names. */
+export function stretchPullRequestRead(data: PullRequestReadData): Message<'stretch.pull-request-read', PullRequestReadData> {
+  const { number, file } = data;
+  return messageOfLines(
+    'stretch.pull-request-read',
+    { number, file },
+    line(words('stretch.pull-request-read', { number, file: marked('file', file) })),
+  );
 }

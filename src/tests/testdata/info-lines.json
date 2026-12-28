@@ -132,7 +132,7 @@
   "src/commands/stretch/end.ts": 5,
   "src/commands/stretch/item-checks.ts": 4,
   "src/commands/stretch/item-merge.ts": 7,
-  "src/commands/stretch/item-resume.ts": 2,
+  "src/commands/stretch/item-resume.ts": 1,
   "src/commands/stretch/item-start-steps.ts": 2,
   "src/commands/stretch/item.ts": 4,
   "src/commands/stretch/start.ts": 7,

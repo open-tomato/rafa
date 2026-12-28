@@ -1,6 +1,7 @@
 /**
- * Tests for the loop's own messages (`output/messages.ts`): each one's
- * summary is the string `src/start.ts` printed before its lines were
+ * Tests for the messages of the loop and of `rafa stretch item --resume`
+ * (`output/messages.ts`): each one's summary is the string `src/start.ts`
+ * or `src/commands/stretch/item-resume.ts` printed before its lines were
  * typed, copied from there and not built from the catalogue, the lines it
  * draws are that summary row by row, and its data holds the values the
  * sentence names and no other.
@@ -11,7 +12,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { messageLines, plainLine } from '@open-tomato/rafa/core/output';
 
-import { loopInterrupted, loopPlanInjected, loopTrackerCreated, loopTrackerResumed } from './messages.js';
+import { loopInterrupted, loopPlanInjected, loopTrackerCreated, loopTrackerResumed, stretchPullRequestRead } from './messages.js';
 
 /** The tracker handed in: its file name, beside a field no message names. */
 const TRACKER = { tracker: 'PLAN_TRACKER-x.md', path: '/repo/.rafa/plans/PLAN_TRACKER-x.md' };
@@ -45,5 +46,17 @@ describe.each(MESSAGES)('the message %s', (name, printed, message, data) => {
     const { live, settled, detail, event } = message;
 
     expect([live, settled, detail, event]).toEqual([undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe('the message stretch.pull-request-read', () => {
+  const FILE = '/repo/.rafa/runs/s-1.events.ndjson';
+  const message = stretchPullRequestRead({ number: 41, file: FILE });
+
+  it('has the line printed before as its summary and its one row, and the number and the file as its data', () => {
+    expect(message.name).toBe('stretch.pull-request-read');
+    expect(message.summary).toBe(`read #41 from ${FILE}`);
+    expect(message.data).toEqual({ number: 41, file: FILE });
+    expect(messageLines(message).map(plainLine)).toEqual([message.summary]);
   });
 });
