@@ -2974,6 +2974,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/loop-live-lines-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/loop-output.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6508,7 +6513,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 678,
+        "test": 679,
         "testSupport": 26
       },
       "files": [
@@ -7173,6 +7178,7 @@
         "src/tests/loop-events-file-integration.test.ts",
         "src/tests/loop-events-output.test.ts",
         "src/tests/loop-held-stop-wait-integration.test.ts",
+        "src/tests/loop-live-lines-spawned-cli.test.ts",
         "src/tests/loop-output.test.ts",
         "src/tests/loop-scratch.ts",
         "src/tests/loop-session-fixtures.ts",
