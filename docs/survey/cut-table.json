@@ -3414,6 +3414,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/questions-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/rafa-block-strip.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6428,7 +6433,7 @@
       "edges": [],
       "fileCounts": {
         "source": 188,
-        "test": 671,
+        "test": 672,
         "testSupport": 26
       },
       "files": [
@@ -7180,6 +7185,7 @@
         "src/tests/project-stand-in-spawn.ts",
         "src/tests/prompt-restore.test.ts",
         "src/tests/public-entries.sweep.test.ts",
+        "src/tests/questions-spawned-cli.test.ts",
         "src/tests/rafa-block-strip.test.ts",
         "src/tests/rafa-prompt-phase.test.ts",
         "src/tests/readiness-gate-integration.test.ts",
