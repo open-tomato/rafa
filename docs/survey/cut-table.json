@@ -1543,6 +1543,21 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "source",
+      "path": "src/output/messages.en.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/output/messages.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/output/messages.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test",
       "path": "src/plan.test.ts",
       "upwardEdgesIn": 0
@@ -2995,6 +3010,11 @@
     {
       "kind": "test",
       "path": "src/tests/loop-sync-pull-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/loop-task-line-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -6469,8 +6489,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 188,
-        "test": 676,
+        "source": 190,
+        "test": 678,
         "testSupport": 26
       },
       "files": [
@@ -6843,6 +6863,9 @@
         "src/notices/notices.test.ts",
         "src/notices/notices.ts",
         "src/notices/run.ts",
+        "src/output/messages.en.ts",
+        "src/output/messages.test.ts",
+        "src/output/messages.ts",
         "src/plan.test.ts",
         "src/plan.ts",
         "src/plan/index.test.ts",
@@ -7140,6 +7163,7 @@
         "src/tests/loop-start-effort-store.test.ts",
         "src/tests/loop-suite-sigint-spawned.test.ts",
         "src/tests/loop-sync-pull-spawned.test.ts",
+        "src/tests/loop-task-line-spawned.test.ts",
         "src/tests/loop-terminal-spawned-cli.test.ts",
         "src/tests/loop-wait-spawned.test.ts",
         "src/tests/loop-wrap-up-claim-lost-spawned.test.ts",

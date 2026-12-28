@@ -131,6 +131,17 @@ export {
   readNextState,
 } from './src/next/state.js';
 
+export {
+  settleAllLive,
+  settleLive,
+} from './src/output/live.js';
+
+export type { TaskEnding } from './src/output/messages.js';
+export {
+  LOOP_TASK,
+  taskEnded,
+} from './src/output/messages.js';
+
 export type {
   PlanList,
   PlanListing,

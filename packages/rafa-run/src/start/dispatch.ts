@@ -12,7 +12,9 @@
  *
  * What the operator is told goes through the active output
  * (`core/output/active.ts`): the task, its routing and what was
- * stored through `info`; a declaration token dropped, a plan injection
+ * stored as typed messages (`output/messages.ts`), the task's line being
+ * the live one a terminal redraws while its session runs
+ * (`output/live.ts`); a declaration token dropped, a plan injection
  * that fell back, an overfull `progress.txt` and a stored report's
  * warnings through `warn`; and a store that could not be rendered or
  * written through `error`. In json mode each dispatch first emits one
@@ -121,7 +123,7 @@ import type {
 import { randomUUID } from 'crypto';
 
 import { runClaudeCaptured, SESSION_ID_FLAG } from '@open-tomato/rafa/core/loop';
-import { activeOutput, activeOutputMode } from '@open-tomato/rafa/core/output';
+import { activeOutput, activeOutputMode, sayTo } from '@open-tomato/rafa/core/output';
 import { parseTaskDeclaration, resolveDeclarationFlags , escapeBlockerText } from '@open-tomato/rafa/core/plan';
 import { renderInjection } from '@open-tomato/rafa/plan/inject';
 import { describeTaskReportRecord, recordTaskReport } from '@open-tomato/rafa/report/record';
@@ -135,6 +137,15 @@ import {
   resolveSessionTiers,
   serveSession,
 } from '@open-tomato/rafa-inventory';
+
+import { sayLive } from '../output/live.js';
+import {
+  loopLessonsPushed,
+  loopReportStored,
+  loopTaskResumed,
+  loopTaskRouted,
+  loopTaskStarted,
+} from '../output/messages.js';
 
 import { haltIfCheckoutMoved } from './checkout-watch.js';
 import { docTaskPrompt } from './doc-task.js';
@@ -628,18 +639,11 @@ export async function dispatchTask(
     activeOutput().emit({ type: 'step', name: taskText, ts: now().toISOString() });
   }
 
-  if (taskInfo.status === 'blocked') {
-    activeOutput().info(`\n⚠️  Resuming blocked task: ${taskText}`);
-  } else {
-    activeOutput().info(`\n🔄 Executing task: ${taskText}`);
-  }
+  sayLive(activeOutput(), taskInfo.status === 'blocked'
+    ? loopTaskResumed({ task: taskText })
+    : loopTaskStarted({ task: taskText }));
 
-  if (flags.length > 0) {
-    const note = suppressed.length === 0
-      ? ''
-      : ` (${suppressed.join(', ')} left to the agent)`;
-    activeOutput().info(`   Routed as: ${flags.join(' ')}${note}`);
-  }
+  if (flags.length > 0) sayTo(activeOutput(), loopTaskRouted({ flags, suppressed }));
 
   for (const issue of declaration?.issues ?? []) {
     activeOutput().warn(`   Declaration: ignoring ${issue.reason} \`${issue.text}\`.`);
@@ -838,8 +842,8 @@ async function pushTaskLessons(
   try {
     const adapter: Learning = taskLearningAdapter(learning, options.repoRoot);
     const result = await adapter.push(payload);
-    const rules = result.decisions.map((decision) => decision.rule).join(', ');
-    activeOutput().info(`   Pushed ${count} lesson(s) to the \`${learning.kind}\` learning adapter: ${rules}.`);
+    const rules = result.decisions.map((decision) => decision.rule);
+    sayTo(activeOutput(), loopLessonsPushed({ count, adapter: learning.kind, rules }));
   } catch (error) {
     activeOutput().warn(`   ${count} lesson(s) of session ${dispatch.sessionId} were not pushed to the \`${learning.kind}\` learning adapter: ${messageOf(error)}`);
     activeOutput().warn('   The task is not failed for it: its report is stored, findings and all.');
@@ -903,7 +907,9 @@ export async function storeTaskReport(options: TaskReportStoreOptions): Promise<
       output: dispatch.output,
     });
     const { notes, warnings } = describeTaskReportRecord(record);
-    for (const note of notes) activeOutput().info(`   ${note}`);
+    if (record.present) {
+      for (const note of notes) sayTo(activeOutput(), loopReportStored(record, note));
+    }
     for (const warning of warnings) activeOutput().warn(`   ${warning}`);
   } catch (error) {
     activeOutput().error(`\n❌ The report of session ${dispatch.sessionId} was not stored: ${messageOf(error)}`);

@@ -282,7 +282,8 @@
  * `start/continue-run.ts` and `start/forced-draft.ts` write goes
  * through the active output
  * (`core/output/active.ts`): what went to `console.log` through
- * `info`, `console.warn` through `warn` and `console.error` through
+ * `info`, or as a typed message with that string as its summary
+ * (`output/messages.ts`), `console.warn` through `warn` and `console.error` through
  * `error`, each message as it was. Under the dispatcher that is the
  * invocation's output, so json mode reads each as a `log` event.
  *
@@ -367,6 +368,7 @@ import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { FindingOutcome } from '@open-tomato/rafa/store/findings';
 import type { SessionServing } from '@open-tomato/rafa-inventory';
 import type {
+  TaskEnding,
   TaskHandout,
   TaskLearning,
   WrapUpLearning,
@@ -380,6 +382,7 @@ import { fileURLToPath } from 'url';
 import { createHubContact } from '@open-tomato/rafa-effort';
 import { createGitRunner } from '@open-tomato/rafa-pr';
 import {
+  LOOP_TASK,
   LoopEnd,
   advanceExpectation,
   announcePlanIssues,
@@ -434,8 +437,11 @@ import {
   runStartPreflight,
   runWrapUp,
   setActivePlanStub,
+  settleAllLive,
+  settleLive,
   settleRunCheckout,
   storeTaskReport,
+  taskEnded,
   taskPosition,
   taskTokens,
   unbindEventsFile,
@@ -446,12 +452,13 @@ import { CommandExit } from '@open-tomato/rafa/core/command';
 import { ConfigError, projectPath } from '@open-tomato/rafa/core/config';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { interruptClaudeSessions } from '@open-tomato/rafa/core/loop';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { parseTaskDeclaration , planStubFromPath , trackerPathFor } from '@open-tomato/rafa/core/plan';
 import { findNextTask, updateTrackerLine } from '@open-tomato/rafa/utils/tracker';
 
 import { runBugFixPass } from './learning/bug-fix-pass.js';
 import { requireNoticesAnswered } from './notices/run.js';
+import { loopInterrupted, loopPlanInjected, loopTrackerCreated, loopTrackerResumed } from './output/messages.js';
 import { deferUntil } from './utils/schedule.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -459,12 +466,27 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let interrupted = false;
 
 /**
+ * Runs {@link start} over the same words and directories, and settles
+ * whatever live line is still up on the terminal once it ends, however it
+ * ends, with the row that line shows (`output/live.ts` in the run
+ * package). A task that ends settles its own line, so only a run that
+ * threw leaves one. This is what `src/commands/loop/start.ts` calls.
+ */
+export default async function startAndSettle(args: string[], repoRoot: string, stateRoot: string = repoRoot): Promise<void> {
+  try {
+    await start(args, repoRoot, stateRoot);
+  } finally {
+    settleAllLive(activeOutput());
+  }
+}
+
+/**
  * Runs the loop over the words of its line, on the project the
  * dispatcher found, handed over by `src/commands/wrap.ts`: `repoRoot`,
  * the checkout its walk found (`ProjectFound.root`), and `stateRoot`, the
  * folder whose `.rafa/` is the project scope (`ProjectFound.stateRoot`),
  * the main checkout's folder in a linked worktree deferring its state,
- * `repoRoot` when left out. The module config, `PROMPT.md`, a `--plan`
+ * `repoRoot` when the caller leaves it out. The module config, `PROMPT.md`, a `--plan`
  * path and the run's checkout are read from `repoRoot`; the local YAML
  * config layer, a `.rafa/` `plan.dir`, the session records, the events
  * file, the served folder, the store and every other `.rafa/` path the
@@ -473,7 +495,7 @@ let interrupted = false;
  * git and the sessions run in is resolved here, once the plan is known
  * to exist; see the module note.
  */
-export default async function start(args: string[], repoRoot: string, stateRoot: string = repoRoot): Promise<void> {
+async function start(args: string[], repoRoot: string, stateRoot: string): Promise<void> {
   // Before anything is read: `-d|--detached` is declared, and refused until phase 6.
   refuseDetachedRun(args);
   // Then two flags that each make the plan's branch, one of them in a worktree.
@@ -587,7 +609,7 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
 
     const injectSource = injectSourceLabel(runConfig);
     announceRunDirs({ projectRoot: stateRoot, checkout });
-    activeOutput().info(`🧭 Task sessions are handed the plan as \`${injectMode}\` (${injectSource}); the wrap-up is handed all of it.`);
+    sayTo(activeOutput(), loopPlanInjected({ mode: injectMode, source: injectSource }));
     announcePlanIssues(planContent);
 
     // Throws on an unserved `effort.sync`, an unresolvable agent, a claim
@@ -715,10 +737,10 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
 
     // Initialize tracker only if it doesn't exist
     if (!fs.existsSync(trackerPath)) {
-      activeOutput().info(`📋 Creating new plan tracker at ${path.basename(trackerPath)}...`);
+      sayTo(activeOutput(), loopTrackerCreated({ tracker: path.basename(trackerPath) }));
       fs.copyFileSync(planPath, trackerPath);
     } else {
-      activeOutput().info(`📋 Resuming from existing ${path.basename(trackerPath)}...`);
+      sayTo(activeOutput(), loopTrackerResumed({ tracker: path.basename(trackerPath) }));
     }
 
     // SIGINT: flag, pass it on to the running session so its task ends now,
@@ -837,10 +859,15 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
         docTask: { planStub, prBase: runConfig.config.prBase },
       });
       const { exitCode } = dispatch;
+      // Ends the task's live line, on a terminal alone, at each ending but
+      // the ones `finishCleanExit` knows, which it ends itself. Each comes
+      // ahead of the retry or the decision that may go on from it.
+      const endTaskLine = (ending: TaskEnding): void => settleLive(activeOutput(), LOOP_TASK, taskEnded(ending, dispatch.taskText));
 
       // The loop guard ran again just before the spawn: a checkout gone
       // since the guard above spawned nothing and marked the task blocked.
       if (dispatch.halted) {
+        endTaskLine('checkout-moved');
         emitLoopEvent({ kind: 'task-blocked', position, reason: 'checkout moved' });
         emitLoopEvent({ kind: 'halt', reason: 'checkout moved' });
         return;
@@ -864,7 +891,8 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
 
       if (interrupted) {
         updateTrackerLine(trackerPath, taskInfo.lineNum, 'blocked');
-        activeOutput().info('\n⚠️  Interrupted. Task marked as blocked. Run again to resume.');
+        endTaskLine('interrupted');
+        sayTo(activeOutput(), loopInterrupted());
         emitLoopEvent({ kind: 'task-blocked', position, reason: 'interrupted' });
         await storeReport('blocked');
         throw new CommandExit(0);
@@ -872,6 +900,7 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
 
       // Ahead of any other failed session: marked with its blocker text.
       if (isBudgetExit(dispatch)) {
+        endTaskLine('budget');
         markBudgetExit({ trackerPath, taskInfo, dispatch });
         emitLoopEvent({ kind: 'task-blocked', position, reason: 'budget exceeded' });
         await storeReport('blocked');
@@ -880,6 +909,7 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
 
       if (exitCode !== 0) {
         updateTrackerLine(trackerPath, taskInfo.lineNum, 'blocked');
+        endTaskLine('failed');
         // Stored on every attempt, retried or not. The retry is asked
         // after the store, so an interrupt during it refuses the retry,
         // and nothing is awaited between a grant and the loop's top.
@@ -897,6 +927,7 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
       // The loop guard before the task commit: a moved or missing checkout
       // commits nothing and stores the task blocked on `checkout moved`.
       if (haltIfCheckoutMoved({ expected, trackerPath, taskInfo, before: 'commit' })) {
+        endTaskLine('checkout-moved');
         emitLoopEvent({ kind: 'task-blocked', position, reason: 'checkout moved' });
         emitLoopEvent({ kind: 'halt', reason: 'checkout moved' });
         await storeReport('blocked');

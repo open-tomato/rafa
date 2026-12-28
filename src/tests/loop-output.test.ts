@@ -504,6 +504,15 @@ function noTaskLines(): readonly (readonly ['info' | 'warn' | 'error', string | 
 }
 
 /**
+ * A record without its `fields`, which a line said as a typed message
+ * carries beside what it always held. The records that carry them are read
+ * in the describe "the fields of the loop's own messages".
+ */
+function withoutFields(event: CliEvent): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(event).filter(([key]) => key !== 'fields'));
+}
+
+/**
  * One entry of {@link noTaskLines} as the lines text mode writes for
  * it: an `info` message as it was, a warning or an error after its
  * `warn: ` or `error: ` prefix, split on the newlines the message
@@ -535,7 +544,7 @@ describe('a loop start run with no open task', () => {
       'event:wrap-up',
       'event:no-pr',
     ]);
-    expect(events.filter((event) => event.type !== 'event')).toEqual([
+    expect(events.filter((event) => event.type !== 'event').map(withoutFields)).toEqual([
       { type: 'start', command: 'loop start', ts: expect.any(String) },
       ...noTaskLines().map(([level, message]) => ({
         type: 'log' as const,
@@ -775,4 +784,26 @@ describe('the line preserveProgress prints once its session exits 0', () => {
     expect(infos).toEqual([]);
     expect(lookups).toEqual([`before:feat/${STUB}`]);
   });
+});
+
+describe('the fields of the loop\'s own messages', () => {
+  it('sit in json mode beside each line of a task that is done, and hold its name and its values', () => {
+    const scratch = plant({ branch: `feat/${STUB}`, plan: PLAN_OPEN, claudeWork: 'work.txt' });
+
+    const run = runLoopStart(scratch, 'json', SESSION_FLAGS);
+
+    expectExit(run, 0, { ...scratch });
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: scratch.repo }).toString()
+      .trim();
+    const subject = execFileSync('git', ['log', '-1', '--format=%s'], { cwd: scratch.repo }).toString()
+      .trim();
+    const records = eventsOf(run.stdout).filter((event) => event.type === 'log');
+    const fieldsOf = (words: string): unknown => records.find(({ message }) => message.includes(words))?.fields;
+
+    expect(fieldsOf('Task sessions are handed the plan')).toEqual({ name: 'loop.plan-injected', data: { mode: 'full', source: '--inject' } });
+    expect(fieldsOf('Creating new plan tracker')).toEqual({ name: 'loop.tracker-created', data: { tracker: `PLAN_TRACKER-${STUB}.md` } });
+    expect(fieldsOf('Executing task')).toEqual({ name: 'loop.task-started', data: { task: TASK } });
+    expect(fieldsOf('Task done')).toEqual({ name: 'loop.task-done', data: { task: TASK } });
+    expect(fieldsOf('   Committed ')).toEqual({ name: 'loop.task-committed', data: { sha, subject } });
+  }, RUN_TIMEOUT);
 });

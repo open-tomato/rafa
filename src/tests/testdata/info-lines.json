@@ -63,10 +63,8 @@
   "packages/rafa-run/src/runtime/install.ts": 1,
   "packages/rafa-run/src/start/branch.ts": 4,
   "packages/rafa-run/src/start/checkout.ts": 1,
-  "packages/rafa-run/src/start/commit.ts": 3,
   "packages/rafa-run/src/start/continue-run.ts": 4,
   "packages/rafa-run/src/start/convention-body.ts": 2,
-  "packages/rafa-run/src/start/dispatch.ts": 5,
   "packages/rafa-run/src/start/follow-ups.ts": 5,
   "packages/rafa-run/src/start/forced-draft.ts": 1,
   "packages/rafa-run/src/start/lint-step.ts": 8,
@@ -170,6 +168,5 @@
   "src/commands/stretch/start.ts": 7,
   "src/commands/update/current.ts": 6,
   "src/plan.ts": 6,
-  "src/start.ts": 4,
   "src/utils/schedule.ts": 1
 }
