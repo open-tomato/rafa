@@ -6390,8 +6390,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 183,
-        "test": 659,
+        "source": 184,
+        "test": 660,
         "testSupport": 25
       },
       "files": [
@@ -6431,6 +6431,8 @@
         "src/cleanup/settings.ts",
         "src/cli/core/assembleContext.test.ts",
         "src/cli/core/assembleContext.ts",
+        "src/cli/deprecation.test.ts",
+        "src/cli/deprecation.ts",
         "src/cli/describe.test.ts",
         "src/cli/dispatch-answer.test.ts",
         "src/cli/dispatch-hook.test.ts",
@@ -7275,7 +7277,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 39
+        "src/cli/": 41
       },
       "folders": [
         "src/cli/"
