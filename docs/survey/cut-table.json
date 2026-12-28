@@ -3134,6 +3134,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/output-wording-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/package-build.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6522,7 +6527,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 680,
+        "test": 681,
         "testSupport": 26
       },
       "files": [
@@ -7219,6 +7224,7 @@
         "src/tests/next-roadmap-owner-gate-cli.test.ts",
         "src/tests/next-roadmap-status-waiting-cli.test.ts",
         "src/tests/operators.test.ts",
+        "src/tests/output-wording-spawned.test.ts",
         "src/tests/package-build.test.ts",
         "src/tests/package-integration-tests.sweep.test.ts",
         "src/tests/package-lint-spawned.test.ts",
