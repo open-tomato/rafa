@@ -4,8 +4,8 @@
  * `resultEvent` tells each as, what `writeEnding` writes in each mode,
  * a coded failure's bracket and hint line and a failure's payload among
  * it, and `finish`'s
- * `result_unwritable` fallback. The dispatcher's
- * cases (`dispatch.test.ts`) read the same through whole invocations;
+ * `result_unwritable` fallback, and when a failure's line is red. The
+ * dispatcher's cases (`dispatch.test.ts`) read the same through whole invocations;
  * these hold the module apart from routing and running.
  */
 import type { Ending, EndingSettings } from './ending.js';
@@ -298,5 +298,45 @@ describe('finish', () => {
       ts: NOW.toISOString(),
     });
     expect(record.events).toEqual([outcome.result]);
+  });
+});
+
+describe('the colour of a failure\'s line', () => {
+  /** What a terminal and a pipe are written for `ending` in text mode, under `env`. */
+  function writtenFor(ending: Ending, env: CliContext['env']): { readonly terminal: string; readonly pipe: string } {
+    const [terminal, pipe] = [true, false].map((isTTY) => {
+      const record = written();
+      const { stderr, now } = fakeSettings(record);
+      const context = { ...fakeContext('text', record), env };
+      writeEnding(ending, resultEvent(ending, () => NOW), context, { stderr: { ...stderr, isTTY } as typeof stderr, now });
+      return record.stderr.join('');
+    });
+    return { terminal: terminal ?? '', pipe: pipe ?? '' };
+  }
+
+  /** `text` as red is written. */
+  const red = (text: string): string => `\u001b[31m${text}\u001b[0m`;
+
+  it('is red on a terminal and none in a pipe', () => {
+    expect(writtenFor(failure('command_error', 'boom'), {})).toEqual({ terminal: `${red('rafa: boom')}\n`, pipe: 'rafa: boom\n' });
+    expect(writtenFor(ANSWERED, {})).toEqual({ terminal: `${red('clean-up failed')}\n`, pipe: 'clean-up failed\n' });
+  });
+
+  it('leaves the bracket and the hint line of a coded failure as they are', () => {
+    expect(writtenFor(failure('command_error', 'x', CODED), {})).toEqual({
+      terminal: `${red('rafa: x')} [git:no-identity]\n  hint: ${HINT}\n`,
+      pipe: `rafa: x [git:no-identity]\n  hint: ${HINT}\n`,
+    });
+  });
+
+  it.each([
+    ['NO_COLOR', { NO_COLOR: '1' }],
+    ['FORCE_COLOR=0', { FORCE_COLOR: '0' }],
+  ])('is none on a terminal under %s', (_name, env) => {
+    expect(writtenFor(failure('command_error', 'boom'), env)).toEqual({ terminal: 'rafa: boom\n', pipe: 'rafa: boom\n' });
+  });
+
+  it('is none in a pipe under FORCE_COLOR', () => {
+    expect(writtenFor(failure('command_error', 'boom'), { FORCE_COLOR: '1' })).toEqual({ terminal: `${red('rafa: boom')}\n`, pipe: 'rafa: boom\n' });
   });
 });

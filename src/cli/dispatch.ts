@@ -301,7 +301,7 @@ import { causeOfDispatchCode, failureOf } from '../errors/handler.js';
 
 import { assembleContext } from './core/assembleContext.js';
 import { deprecatedFlagLine, deprecationLine, readDeprecatedFlags } from './deprecation.js';
-import { endingError, failure, finish, messageOf, success } from './ending.js';
+import { endingError, failure, finish, messageOf, streamIsTerminal, success } from './ending.js';
 import { undeclaredFlags, unknownFlagHint, unknownFlagMessage } from './flag-refusal.js';
 import { loadModuleCommands } from './modules.js';
 import { runInTerminal } from './render/run-in-terminal.js';
@@ -496,11 +496,6 @@ function guardOutput(base: Output, mode: CliContext['outputMode']): GuardedOutpu
     },
   });
   return { output, payload: () => held };
-}
-
-/** Whether `stream` says it is a terminal. */
-function streamIsTerminal(stream: OutputStream): boolean {
-  return 'isTTY' in stream && stream.isTTY === true;
 }
 
 /** The logger a command runs with, and how any other `logger.kind` is made for it. */

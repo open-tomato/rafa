@@ -60,12 +60,12 @@ import type { Message } from '@open-tomato/rafa/ports';
 
 import { createCommandRegistry } from '@open-tomato/rafa/cli/registry';
 import { CommandExit, HINT_FLAG } from '@open-tomato/rafa/core/command';
-import { createTextOutput } from '@open-tomato/rafa/core/output';
+import { createTextOutput, messageLines, plainLine } from '@open-tomato/rafa/core/output';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { describe, expect, it, spyOn } from 'bun:test';
 
 import { actionInvocation } from './actions.js';
-import { commandWords, HINT_TIMEOUT_MS, hintLine, nextQuestion, nextStepHint, silenced, wantsHint } from './hint.js';
+import { commandWords, HINT_TIMEOUT_MS, hintLine, hintMessage, nextQuestion, nextStepHint, silenced, wantsHint } from './hint.js';
 
 /** The base every state that names one is read against. */
 const BASE = 'main';
@@ -381,5 +381,68 @@ describe('--no-hint', () => {
       .map((flags) => wantsHint(flags));
 
     expect(read).toEqual([true, true, false, false, true]);
+  });
+});
+
+describe('the typed message', () => {
+  /** The printed line of the green state, written out whole. */
+  const PRINTED = `👉 Next: merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --yes`;
+
+  it('is what an output with a say is handed, and nothing goes to its info', async () => {
+    const said: Message[] = [];
+    const info: string[] = [];
+    const context = contextWith({}, { info, warn: [], error: [] });
+    const output = { ...context.output, say: (message: Message) => said.push(message) };
+    const seams: NextHintSeams = { isTerminal: () => false, readState: async () => STATES.green };
+
+    const hint = await nextStepHint({ ...context, output }, seams);
+
+    expect(said.map(({ name, summary, data }) => ({ name, summary, data }))).toEqual([
+      {
+        name: 'next.hint',
+        summary: PRINTED,
+        data: { action: 'merge', proposal: `merge #${PR} into \`${BASE}\``, command: `rafa pr merge ${PR} --yes` },
+      },
+    ]);
+    expect(info).toEqual([]);
+    expect(hint?.line).toBe(PRINTED);
+  });
+
+  it('reaches a json output as its summary alone', async () => {
+    const said: Message[] = [];
+    const info: string[] = [];
+    const context = contextWith({}, { info, warn: [], error: [] });
+    const output = { ...context.output, say: (message: Message) => said.push(message) };
+    const seams: NextHintSeams = { isTerminal: () => false, readState: async () => STATES.green };
+
+    await nextStepHint({ ...context, output, outputMode: 'json' }, seams);
+
+    expect(info).toEqual([PRINTED]);
+    expect(said).toEqual([]);
+  });
+
+  it('is said to nobody where there is a terminal to ask', async () => {
+    const said: Message[] = [];
+    const context = contextWith({}, { info: [], warn: [], error: [] });
+    const output = { ...context.output, say: (message: Message) => said.push(message) };
+    const readState = async (): Promise<NextState> => STATES.green;
+
+    const hint = await nextStepHint({ ...context, output }, { isTerminal: () => true, readState });
+
+    expect(hint?.kind).toBe('question');
+    expect(said).toEqual([]);
+  });
+
+  it.each([STATES.green, STATES.ready, STATES.notReady])('draws the words of its summary, the rafa command alone marked, for $id', (state) => {
+    const invocation = actionInvocation(state);
+    if (invocation === null) throw new Error(`${state.id} runs no command`);
+    const message = hintMessage(state, invocation);
+    const lines = messageLines(message);
+
+    expect(message.summary).toBe(hintLine(state, invocation));
+    expect(lines.map(plainLine)).toEqual([message.summary]);
+    expect(lines.flatMap(({ parts }) => parts).filter(({ mark }) => mark !== undefined)).toEqual([
+      { text: `rafa ${commandWords(invocation)}`, mark: 'command' },
+    ]);
   });
 });

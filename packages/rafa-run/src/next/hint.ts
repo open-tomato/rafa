@@ -43,10 +43,14 @@
  *    `runAction` on a yes.
  *  - Without one — a loop task, a pipe, a CI step — there is no
  *    question to put, so the hint is the rafa COMMAND that does it,
- *    printed through the caller's output: {@link hintLine}, the
+ *    said through the caller's output as the message
+ *    {@link hintMessage}, whose summary is {@link hintLine}: the
  *    proposal and the words a person types after `rafa`. That line
  *    is what a non-terminal run leaves behind for whoever reads the
- *    log.
+ *    log. Its `rafa …` words are marked `command`, for an output that
+ *    draws. In json mode the record holds the summary alone, with no
+ *    name or data under `fields`: a program reading the stream gets the
+ *    bytes it got before the line was a message ({@link hintOutput}).
  *
  * Either way it names a rafa command and never a tool: every action of
  * the table IS a registered command (`./actions.ts`), and the states
@@ -107,9 +111,10 @@ import type { NextInvocation } from './actions.js';
 import type { NextSourceSeams } from './sources.js';
 import type { NextState } from './state.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
-import type { Output } from '@open-tomato/rafa/ports';
+import type { Message, Output } from '@open-tomato/rafa/ports';
 
 import { HINT_FLAG } from '@open-tomato/rafa/core/command';
+import { line, marked, plainLine, sayTo } from '@open-tomato/rafa/core/output';
 
 import { actionInvocation } from './actions.js';
 import { openNextRelations } from './relations-mode.js';
@@ -140,9 +145,20 @@ export function nextQuestion(state: NextState): string {
   return `${capitalised(state.proposal)}? [y/N] `;
 }
 
-/** The line a run with no terminal is left with: what follows, and the command that does it. */
+/** What the hint's message holds: the action proposed, and the command that does it. */
+export type HintData = { readonly action: string; readonly proposal: string; readonly command: string };
+
+/** The message a run with no terminal is left with: what follows, and the command that does it, marked as one. */
+export function hintMessage(state: NextState, invocation: NextInvocation): Message<'next.hint', HintData> {
+  const { action, proposal } = state;
+  const command = `rafa ${commandWords(invocation)}`;
+  const drawn = line(`${HINT_MARK} ${HINT_LEAD} ${proposal} — `, marked('command', command));
+  return { name: 'next.hint', data: { action, proposal, command }, summary: plainLine(drawn), text: () => drawn };
+}
+
+/** The line {@link hintMessage} prints, as plain words. */
 export function hintLine(state: NextState, invocation: NextInvocation): string {
-  return `${HINT_MARK} ${HINT_LEAD} ${state.proposal} — rafa ${commandWords(invocation)}`;
+  return hintMessage(state, invocation).summary;
 }
 
 /**
@@ -203,6 +219,16 @@ export function silenced(): Output {
   });
 }
 
+/**
+ * What the hint is said through: the caller's output, and in json mode the
+ * same one without its `say`, so `sayTo` writes the summary as a plain line.
+ */
+function hintOutput({ output, outputMode }: RafaContext): Output {
+  return outputMode === 'json'
+    ? { ...output, say: undefined }
+    : output;
+}
+
 /** The one state, read over sources opened in the configured relationships mode (`./relations-mode.ts`). */
 async function readOnce(context: RafaContext, seams: NextSourceSeams): Promise<NextState> {
   const relations = await openNextRelations(context, seams);
@@ -251,9 +277,9 @@ export async function nextStepHint(
       return Object.freeze({ kind: 'question', state, invocation, line: nextQuestion(state) });
     }
 
-    const line = hintLine(state, invocation);
-    context.output.info(line);
-    return Object.freeze({ kind: 'command', state, invocation, line });
+    const message = hintMessage(state, invocation);
+    sayTo(hintOutput(context), message);
+    return Object.freeze({ kind: 'command', state, invocation, line: message.summary });
   } catch {
     return null;
   }

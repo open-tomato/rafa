@@ -3344,7 +3344,10 @@ terminal (`openTerminal`, called for a command that runs in text mode; see
   `cause` chain holds a `RafaError` (`failureOf`, `src/errors/handler.ts`),
   ends that line with its `cause` in brackets, `rafa: x [git:no-identity]`,
   and writes its `hint` on a line below it, `  hint: <hint>`, when it has one.
-  An uncoded failure's line has no bracket and no hint line. Events mode
+  An uncoded failure's line has no bracket and no hint line. The message is
+  red when stderr is a terminal and `FORCE_COLOR` and `NO_COLOR` allow it; the
+  bracket and the hint line are not, and a stderr that is no terminal gets no
+  colour even under `FORCE_COLOR`. Events mode
   writes the bracket alone: its one `error` line through the events output
   ends with the `cause` in brackets and has no hint line, and a failure with
   no stderr line writes `exit code <n>` in its place, its bracket after it

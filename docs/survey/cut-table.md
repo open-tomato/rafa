@@ -1,6 +1,6 @@
 # Cut table
 
-Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 42, since the survey JSON lists 15 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2418 files, 248 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2409, 9 fewer than the table's, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
+Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 42, since the survey JSON lists 15 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2421 files, 251 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2412, 9 fewer than the table's, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
 
 The counts rank options. They do not certify a cut: `tsc --build` with project references is that gate (#807).
 
@@ -14,7 +14,7 @@ An upward edge leaves a package for one further down this table. A file left to 
 | 2 | `rafa-typescript-config` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 3 | `@open-tomato/rafa-core` | 424 | 236 | 177 | 9 | 0 | 0 | 0 |
 | 4 | `rafa-inventory` | 111 | 59 | 52 | 0 | 0 | 0 | 0 |
-| 5 | `rafa-board` | 326 | 165 | 152 | 9 | 2 | 0 | 2 |
+| 5 | `rafa-board` | 329 | 166 | 154 | 9 | 2 | 0 | 2 |
 | 6 | `rafa-pr` | 168 | 83 | 83 | 2 | 26 | 0 | 26 |
 | 7 | `rafa-run` | 237 | 110 | 127 | 0 | 22 | 0 | 22 |
 | 8 | `rafa-release` | 109 | 58 | 51 | 0 | 1 | 0 | 1 |

@@ -4806,8 +4806,8 @@
         }
       ],
       "fileCounts": {
-        "source": 165,
-        "test": 152,
+        "source": 166,
+        "test": 154,
         "testSupport": 9
       },
       "files": [
@@ -5110,6 +5110,9 @@
         "packages/rafa-board/src/next/relation-readings.test.ts",
         "packages/rafa-board/src/next/relation-readings.ts",
         "packages/rafa-board/src/output/index.ts",
+        "packages/rafa-board/src/output/issue-list-marks.test.ts",
+        "packages/rafa-board/src/output/issue-list-parts.test.ts",
+        "packages/rafa-board/src/output/issue-list-parts.ts",
         "packages/rafa-board/src/output/issue-list-report.test.ts",
         "packages/rafa-board/src/output/issue-list-report.ts",
         "packages/rafa-board/src/output/issue-list-rows.test.ts",
