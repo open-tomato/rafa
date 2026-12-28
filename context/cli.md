@@ -23,6 +23,10 @@ module's note is the long form.
 | `src/cli/dispatch.ts` | one invocation: the context, the async scope a command runs in with its active output, its logger, the running command recorded while it runs (`packages/rafa/src/core/command/running.ts`) and its `dangerous` phrases, the events, the deprecation line and the exit code |
 | `src/cli/deprecation.ts` | the deprecation line of a command, an alias or a flag, and the line with each deprecated flag read as its `use`; `dispatch.ts` writes the lines and exports the names again |
 | `src/cli/render/run-in-terminal.ts` | `runInTerminal`, which opens the terminal a command is drawn on, runs the command with its output, language and host, and closes it however the command ends; one that fails to open or close is one debug line |
+| `src/cli/render/open-terminal.ts` | `openTerminal`, which answers the terminal a text command is drawn on or null for the plain output: null unless stdout is a terminal and `output.renderer` is not `plain`, reading the project's `output.*` keys first (the defaults outside a project); it loads the renderer and makes it with the kind, motion, streams, stdin and environment, and a renderer that does not load or does not open writes one debug line from verbosity 2 |
+| `src/cli/render/load-terminal.ts` | `loadTerminal`, the renderer's module: the file beside the running one at `./terminal/index.js` when it exists, else `@open-tomato/terminal` by its name; a module that throws as it loads, or holds no `createRenderer` function, answers null, and it never throws |
+| `src/cli/render/terminal-output.ts` | `createTerminalOutput`, the `Output` that draws each call through the renderer: a message's rows as `print`, `live` or `settle`, and `info`, `warn`, `error`, `debug`, `emit` and `result` as the text output words them |
+| `src/cli/render/compat.ts` | the type test that holds core's `Line` and the renderer's assignable in both directions, so `bun run check-types` stops when one gains a field the other lacks; it holds types alone and nothing imports it |
 | `src/cli/help.ts` | `renderHelp`, the three help levels rendered from the registry, reading `GLOBAL_FLAGS` from core's `core/command/global-flags.ts` through the command barrel |
 | `packages/rafa/src/core/command/global-flags.ts` | `GLOBAL_FLAGS`, the four flags every command reads as the root help lists them, and `GlobalFlag`, the shape of one; core's because `packages/rafa-board/src/refs/verify.ts`, a board file, reads them beside the help |
 | `packages/rafa/src/core/command/shared-flags.ts` | the flags commands of several features declare, spelled once: `HINT_FLAG`, `'hint'`, and `HINT_FLAG_SPEC`, the `--no-hint` flag the six commands that end with a hint declare by identity (`pr merge`, `pr wait`, `pr triage`, `plan create`, `issue ready`, `loop start`), and `DEFAULT_CI_TIMEOUT_MIN`, 20, the minutes the loop's `--ci-timeout` and `pr wait`'s `--timeout` default to, here because a declarations file imports no module under `src/` |
@@ -3465,12 +3469,82 @@ terminal (`openTerminal`, called for a command that runs in text mode; see
   from a coded error (`unknown_flag` is one, and carries the command it
   refused); an uncoded failure of a command that ran carries the command's own
   (`CliEventResult`, `packages/rafa/src/ports/index.ts`).
+- **A text command draws on a terminal, when there is one.** `runInTerminal`
+  (`src/cli/render/run-in-terminal.ts`) runs after the deprecation lines are
+  written and the project is resolved, and before the command runs. It opens
+  the terminal in text mode only, through the opener `src/rafa.ts` hands in
+  (`openTerminal`, `src/cli/render/open-terminal.ts`). The opener answers null
+  before it reads any config when stdout is no terminal, so a pipe or a file
+  loads no renderer, and it answers null for `output.renderer: plain`. A
+  renderer that does not load or does not open leaves the command on the plain
+  text output, with one debug line (`context/logging.md`, "The renderer's debug
+  lines"). An open terminal gives the command its output
+  (`src/cli/render/terminal-output.ts`) and its language, `output.language`,
+  and the terminal host (`packages/rafa/src/core/output/host.ts`): a child that
+  is read writes through the host's `echo`, above what is drawn, and a child
+  that inherits the terminal runs inside its `lend`. The close is awaited
+  however the command ends, before the ending is written, so a failure's line
+  lands below the last drawn row. A close that throws leaves the ending as it
+  was, with one debug line, `terminal close: <message>`, on the plain output.
 - **Help is text only.** `renderUsage`, one usage line per level, renders
   it for a caller naming no renderer; `src/rafa.ts` hands in `renderHelp`.
 - **So is the version.** A version route writes `rafa <version>`
   (`packages/rafa/src/core/command/version.ts`) to stdout and ends 0; json mode
   writes its two events and no text, where `rafa describe` gives the same
   version as data.
+
+### The output keys
+
+Four `output.*` keys shape the terminal a text command is drawn on. The
+opener reads `output.renderer`, `output.motion` and `output.language`, and only
+when stdout is a terminal, so a pipe reads none of them; `output.timestamps` is
+read by nothing yet. `output.mode`, which chooses text, json or events, is older
+than these and is not one of them.
+
+- **`output.renderer`**: `auto`, `ink` or `plain`, `auto` by default. `plain`
+  never loads the renderer. `ink` draws with Ink. `auto` draws on a real
+  terminal and prints plainly in CI and on a terminal that can only append text.
+- **`output.motion`**: `full` or `none`, `full` by default. `none` keeps a live
+  line still, with no spinner.
+- **`output.timestamps`**: `time` or `datetime`, `time` by default. It is
+  accepted and nothing reads it yet.
+- **`output.language`**: a language code, `en` by default. It is read only when
+  a terminal opens, so the messages of any other stream are written as they
+  always were.
+
+The examples follow the reader's path: a person at a terminal, then the saved
+log, then a person watching a loop, then the edge cases. The config examples run
+from the lightest setting to the rarest.
+
+- **A person at a terminal, nothing configured.** The defaults hold: `auto`,
+  `full`, `time` and `en`. Each live line redraws in place and settles as a kept
+  line.
+- **A saved log, `rafa loop start > run.log`.** stdout is a file, so the opener
+  answers null before it reads any config. The lines are plain, with no colour
+  codes unless `FORCE_COLOR` asks for them, and Ink is never loaded.
+- **A person watching a loop.** A Claude session's own lines are written through
+  the host's `echo`, above the live line, while a terminal is open. Without one
+  they are written as bytes, as before.
+- **For no animation, `output.motion: none`.** It keeps a live line still, with
+  no spinner:
+
+  ```yaml
+  output:
+    motion: none        # the live line stays still, with no spinner
+  ```
+
+- **A terminal that draws badly, `output.renderer: plain`.** Nothing is drawn
+  and the renderer is never loaded:
+
+  ```yaml
+  output:
+    renderer: plain     # print lines alone, with nothing drawn
+  ```
+
+- **A Claude session that takes the terminal.** A drawing renderer's `lend`
+  hides every live line while the session runs, the keyboard with them, and
+  draws them again below the session's text when it ends. The plain renderer
+  has no live line to hide.
 
 ### The spends declaration
 
