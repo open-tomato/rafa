@@ -486,6 +486,7 @@ const PINNED: Readonly<Record<string, readonly string[]>> = {
     'GAP',
     'InstinctRecord',
     'MergeDecision',
+    'MergeOptions',
     'MergeResult',
     'MergeRule',
     'PromoteOptions',
