@@ -853,7 +853,7 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
       // Last, the rows are pushed and the other devices' pulled, in the
       // order `effort.syncMerge` names, then the bug-fix pairs.
       const storeReport = async (outcome: FindingOutcome): Promise<boolean> => {
-        const stored = await storeTaskReport({ repoRoot: stateRoot, planStub, dispatch, outcome, learning });
+        const stored = await storeTaskReport({ repoRoot: stateRoot, planStub, dispatch, runId: session.id, outcome, learning });
         await triageTask({ trackerPath, lineNum: taskInfo.lineNum, planStub, dispatch, outcome });
         await staleDocs.afterTask({ planStub, dispatch, outcome });
         await hubContact.pushThenPull();

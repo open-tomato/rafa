@@ -1549,7 +1549,10 @@ re-exported by `packages/rafa/src/core/plan/declaration.ts`.
 Migration `dispatches-run-id` adds it, nullable, and its CHECK refuses an empty
 string. A row written before it, or by a runtime that does not know it, reads
 NULL and counts as no run. `DispatchWrite.runId` fills it, optional and held to
-the plan stub's check, and a write that leaves it out stores NULL.
+the plan stub's check, and a write that leaves it out stores NULL. The loop
+hands it down: `src/start.ts` gives `storeTaskReport` its `session.id`, the id
+`runStartPreflight` gets as `newRunId`, so a run's dispatches, its preflight
+rows and its record under `.rafa/runs/` share one id.
 `countRunsAfter` answers, for each of several instants in one open of the store,
 how many distinct runs dispatched a session after it. It compares instants and
 not text, since a lesson's `created_at` may carry an offset; a dispatch at the
