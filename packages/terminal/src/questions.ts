@@ -6,8 +6,16 @@
  *
  * A state is never changed. Each key makes a new one, and a key that means
  * nothing answers the very same one.
+ *
+ * What a changed answer does to the ones behind it is in
+ * `question-effects.ts`, for a caller that says so with a function. Without
+ * one, each answer behind it is shown again, or dropped when its question is
+ * not asked any more.
  */
-import type { Answers, AnswerValue, AskOutcome, Choice, Question, Questionnaire, ScreenKey } from './types.js';
+import type { AnswerChange, AnswerSheet, GivenAnswer, ReadEffects } from './question-effects.js';
+import type { AnswerValue, AskOutcome, Choice, EffectsOfChange, Question, Questionnaire, ScreenKey } from './types.js';
+
+import { answerBefore, answerIn, answersOf, changeOf, walkOn, withChange, without } from './question-effects.js';
 
 /** One row of a list: an option, or the heading of the options that share its group. */
 export type AskRow =
@@ -53,20 +61,12 @@ export interface OpenList extends OpenBase {
 /** The question that waits for keys, with what was done to it so far. */
 export type OpenQuestion = OpenConfirm | OpenText | OpenList;
 
-/** An answer that was taken. */
-export interface GivenAnswer {
-  readonly question: Question;
-  readonly place: number;
-  readonly value: AnswerValue;
-}
-
 /** Everything there is to know of a questionnaire while it is asked. */
-export interface AskState {
-  readonly questions: readonly Question[];
-  /** The answers to the questions shown before the open one, in order. */
-  readonly given: readonly GivenAnswer[];
-  /** The answers taken before a person went back over them. Each stands in its question when that opens again. */
-  readonly later: Answers;
+export interface AskState extends AnswerSheet {
+  /** What the caller says a changed answer does, or `null` when it says nothing. */
+  readonly readEffects: ReadEffects | null;
+  /** The change that waits for Enter or Escape, or `null`. Its question is the open one, on the answer it had before. */
+  readonly pending: AnswerChange | null;
   /** The question on the screen, or `null` when asking has ended. */
   readonly open: OpenQuestion | null;
   /** Whether it ended with Escape. */
@@ -75,23 +75,6 @@ export interface AskState {
 
 /** Cuts text into what a person sees as one character, however many it is made of. */
 const CHARACTERS = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-
-const NO_ANSWERS: Answers = {};
-
-function answersOf(given: readonly GivenAnswer[]): Answers {
-  return Object.fromEntries(given.map(({ question, value }) => [question.id, value]));
-}
-
-/** The answer under `id`. An id such as `constructor` names none that every object has. */
-function answerIn(answers: Answers, id: string): AnswerValue | undefined {
-  return Object.hasOwn(answers, id)
-    ? answers[id]
-    : undefined;
-}
-
-function without(answers: Answers, id: string): Answers {
-  return Object.fromEntries(Object.entries(answers).filter(([other]) => other !== id));
-}
 
 /** The rows of the choices whose label holds `filter`, in any case. A group stands where its first choice does. */
 function listRows(choices: readonly Choice[], filter: string): AskRow[] {
@@ -156,7 +139,8 @@ function openQuestion(question: Question, place: number, had: AnswerValue | unde
  * that is not asked any more loses its answer at once. It stops at the first
  * with none: what comes behind may depend on it, and is not asked about yet.
  */
-function askNext(questions: readonly Question[], given: readonly GivenAnswer[], later: Answers): AskState {
+function askNext(state: AskState): AskState {
+  const { questions, given, later } = state;
   const answered = given.at(-1)?.place ?? -1;
   let answers = answersOf(given);
   let kept = later;
@@ -172,15 +156,42 @@ function askNext(questions: readonly Question[], given: readonly GivenAnswer[], 
     if (had === undefined) break;
     answers = { ...answers, [question.id]: had };
   }
-  return { questions, given, later: kept, open, declined: false };
+  return { ...state, later: kept, open };
 }
 
-/** Takes `value` as the answer and goes on, unless `validate` has something to say. */
+/** Makes a change, and opens the first question that has no standing answer, or ends. */
+function askPast(state: AskState, change: AnswerChange): AskState {
+  const { sheet, next } = walkOn(withChange(state, change));
+  return {
+    ...state,
+    ...sheet,
+    pending: null,
+    open: next && openQuestion(next.question, next.place, next.had),
+  };
+}
+
+/**
+ * Takes `value` as the answer and goes on, unless `validate` has something
+ * to say. One that takes answers behind it away waits as `pending` first.
+ */
 function take(state: AskState, open: OpenQuestion, value: AnswerValue): AskState {
   const { question, place } = open;
   const problem = question.validate?.(value) ?? null;
   if (problem !== null) return { ...state, open: { ...open, problem } };
-  return askNext(state.questions, [...state.given, { question, place, value }], state.later);
+  const answer: GivenAnswer = { question, place, value };
+  if (!state.readEffects) return askNext({ ...state, given: [...state.given, answer] });
+  const change = changeOf(state, answer, state.readEffects);
+  return change.touched.length === 0
+    ? askPast(state, change)
+    : { ...state, pending: change, open: openQuestion(question, place, answerBefore(state, question.id)) };
+}
+
+/** Makes the change that waits, or leaves its question open as it was before. */
+function pressInChange(state: AskState, change: AnswerChange, { name }: ScreenKey): AskState {
+  if (name === 'enter') return askPast(state, change);
+  return name === 'escape'
+    ? { ...state, pending: null }
+    : state;
 }
 
 /** Opens the last question answered, on its answer. The one that was open loses only what was not entered yet. */
@@ -283,10 +294,23 @@ function pressInList(state: AskState, open: OpenList, key: ScreenKey): AskState 
  * Starts to ask.
  *
  * @param questionnaire - The questions. Their `when` is called as each one's turn comes, with the answers before it.
+ * @param effects - Says what a changed answer does to the ones behind it. It is handed `questionnaire` itself, and the
+ *   answers given or standing, so none that is set aside. Left out, a change has no list and every answer behind it is shown again.
  * @returns The state with the first question open, or with none when there is nothing to ask.
  */
-export function openAsk({ questions }: Questionnaire): AskState {
-  return askNext(questions, [], NO_ANSWERS);
+export function openAsk(questionnaire: Questionnaire, effects?: EffectsOfChange): AskState {
+  return askNext({
+    questions: questionnaire.questions,
+    given: [],
+    later: {},
+    setAside: {},
+    readEffects: effects
+      ? (answers, id, value) => effects(questionnaire, answers, id, value)
+      : null,
+    pending: null,
+    open: null,
+    declined: false,
+  });
 }
 
 /**
@@ -307,16 +331,29 @@ export function openAsk({ questions }: Questionnaire): AskState {
  *   asked any more once it is answered anew. At the first it does nothing.
  * - Escape declines the whole questionnaire.
  *
+ * With the function {@link openAsk} takes, an answer given anew does what
+ * that says:
+ *
+ * - When it takes answers behind it away, it waits as `pending`. Enter makes
+ *   the change, Escape opens the question again on the answer it had, and no
+ *   other key does anything.
+ * - Asking then goes on at the first question with no standing answer. The
+ *   ones passed on the way are not opened, and Left still goes back to them.
+ * - An answer that was taken away is set aside. Its question opens on it,
+ *   and it counts again once it is entered.
+ *
  * An answer that `validate` has a sentence for is not taken: the question
  * stays open with that sentence as its `problem`.
  *
  * @param state - The state, which stays as it is.
  * @param key - What was pressed.
  * @returns The state after it, or `state` itself for a key that means nothing here and once asking has ended.
+ * @throws Whatever a `when`, a `validate` or the function throws. `state` can take the next key then.
  */
 export function pressKey(state: AskState, key: ScreenKey): AskState {
-  const { open } = state;
+  const { open, pending } = state;
   if (!open) return state;
+  if (pending) return pressInChange(state, pending, key);
   if (key.name === 'escape') return { ...state, open: null, declined: true };
   if (key.name === 'left') return goBack(state);
   if (open.kind === 'confirm') return pressInConfirm(state, open, key);
@@ -328,7 +365,8 @@ export function pressKey(state: AskState, key: ScreenKey): AskState {
  * Says how asking ended.
  *
  * @param state - The state after the last key.
- * @returns `answered` with the answer of every question that was asked, `declined`, or `null` while a question is open.
+ * @returns `answered` with the answer of every question that was asked, and none that is set aside, `declined`, or
+ *   `null` while a question is open.
  */
 export function askOutcome({ given, open, declined }: AskState): AskOutcome | null {
   if (open) return null;
