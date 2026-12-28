@@ -654,7 +654,8 @@ const OWN_SUBPATH = '@open-tomato/rafa/';
  * two `learning.hypothesis` keys. It has the six files under `terminal/`, the
  * renderer's entry, its four chunks and its notices, since the build came to
  * carry the terminal renderer. It has `core/output/host.d.ts`, the terminal
- * host `core/loop/claude.ts` came to read.
+ * host `core/loop/claude.ts` came to read. It has `ports/question.d.ts`, the
+ * question types the ports entry re-exports.
  */
 const DIST_FILES_BEFORE_MOVE = 'fixtures/dist-files-c920603.txt';
 
@@ -1401,7 +1402,7 @@ describe('the build script, run in a copy of the package', () => {
       .map((file) => file.replace(HASHED_CHUNK, '$1-<hash>.js'))
       .sort();
 
-    expect(before).toHaveLength(194);
+    expect(before).toHaveLength(195);
     expect(before.filter((file) => file.endsWith('-<hash>.js')).length).toBeGreaterThan(0);
     expect(now).toEqual(before);
   });

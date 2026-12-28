@@ -4204,7 +4204,7 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 236,
+        "source": 237,
         "test": 177,
         "testSupport": 9
       },
@@ -4560,6 +4560,7 @@
         "packages/rafa/src/ports/learning.ts",
         "packages/rafa/src/ports/log-level.ts",
         "packages/rafa/src/ports/message.ts",
+        "packages/rafa/src/ports/question.ts",
         "packages/rafa/src/ports/spec-review.ts",
         "packages/rafa/src/ports/unresolved-tracker.test.ts",
         "packages/rafa/src/ports/unresolved-tracker.ts",
@@ -4635,7 +4636,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 424
+        "packages/rafa/": 425
       },
       "folders": [
         "packages/rafa/"

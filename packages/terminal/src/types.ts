@@ -60,6 +60,14 @@ export type AnswerValue = string | boolean | readonly string[];
 /** The answers given so far, each under the `id` of its question. */
 export type Answers = Readonly<Record<string, AnswerValue>>;
 
+/** One earlier question another one depends on. */
+export interface Dependency {
+  /** The id of an earlier question in the same {@link Questionnaire}. */
+  readonly on: string;
+  /** What a change to that question does to an answer that still applies: it stays, or it is asked for again. */
+  readonly onChange: 'keep' | 'ask-again';
+}
+
 /** One question. */
 export interface Question {
   /** The name its answer is stored under, unique within a {@link Questionnaire}. */
@@ -74,6 +82,8 @@ export interface Question {
   readonly initial?: AnswerValue;
   /** The command-line flag that answers this question without a terminal, for the caller to name. */
   readonly flag?: string;
+  /** The earlier questions this one depends on, for the caller's {@link EffectsOfChange} to read. The renderer reads none of it. */
+  readonly dependsOn?: readonly Dependency[];
   /** Whether to ask it, given the answers so far. Left out, it is always asked. */
   readonly when?: (answers: Answers) => boolean;
   /** Reads an answer before it is taken: `null` accepts it, and a sentence says what is wrong and keeps the question open. */
@@ -97,6 +107,25 @@ export type AskOutcome =
   | { readonly outcome: 'answered'; readonly answers: Answers }
   | { readonly outcome: 'declined' }
   | { readonly outcome: 'unanswered'; readonly question: Question };
+
+/**
+ * What a change to an earlier answer does to a later one: it stays, its
+ * question is asked again, or its question no longer applies.
+ */
+export type AnswerEffect = 'kept' | 'ask-again' | 'removed';
+
+/**
+ * Says what giving question `id` the answer `value` does to the answers
+ * after it, before the change is made: one entry for each answered question
+ * after `id`, under its own id. The caller writes it, so the rule is the
+ * caller's own.
+ */
+export type EffectsOfChange = (
+  questionnaire: Questionnaire,
+  answers: Answers,
+  id: string,
+  value: unknown,
+) => ReadonlyMap<string, AnswerEffect>;
 
 /** How a screen opens. */
 export interface ScreenView {

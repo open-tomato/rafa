@@ -96,6 +96,10 @@
  *     `rafa effort copy` writes into, and the `effort.sqlite` and
  *     `--dry-run` that `rafa effort import` hands the merge.
  *
+ * {@link Question} and the types around it, declared in `./question.ts`
+ * and re-exported here, belong to no port: they are what a command asks
+ * and what answering comes to.
+ *
  * ## Property signatures
  *
  * Every function a port declares is a function-typed property, never a
@@ -126,6 +130,17 @@ import type { MergeResult as StoreMergeResult } from '../effort/store/merge-stor
 
 export type { LogLevel } from './log-level.js';
 export type { Line, LineMark, LinePart, LineTone, Message } from './message.js';
+export type {
+  AnswerEffect,
+  Answers,
+  AnswerValue,
+  AskOutcome,
+  Choice,
+  Dependency,
+  Question,
+  Questionnaire,
+  UnansweredQuestion,
+} from './question.js';
 export type {
   BlessedBundle,
   InstinctRecord,
