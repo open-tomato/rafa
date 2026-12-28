@@ -41,15 +41,22 @@ describe('linesToPrint', () => {
   });
 
   test('prints the lines of a refused contact, carried in the error message', () => {
-    expect(linesToPrint(stdoutOf(failed('command_exit', `${SKEW_LINE}\n${OFFLINE_LINE}`)))).toEqual([SKEW_LINE, OFFLINE_LINE]);
+    const refused = failed('command_exit', `${SKEW_LINE}\n${OFFLINE_LINE}`);
+    expect(linesToPrint(stdoutOf(log(SKEW_LINE), log(OFFLINE_LINE), refused))).toEqual([SKEW_LINE, OFFLINE_LINE]);
   });
 
   test.each([
     ['the command refusing its own line', 'command_exit', '❌ Expected no argument, got 1: x\nUsage: rafa effort sync'],
+    ['the command refusing its own line in plain words', 'command_exit', 'Expected no argument, got 1: x\nUsage: rafa effort sync'],
     ['no rafa project', 'no_project', 'not inside a rafa project'],
     ['a rafa with no effort sync', 'unknown_action', '"effort" has no action "sync"'],
   ])('prints nothing for %s', (_name, code, message) => {
     expect(linesToPrint(stdoutOf(failed(code, message)))).toEqual([]);
+  });
+
+  test('prints nothing for a refused config, whose message no log record holds, beside a warning that was logged', () => {
+    const refused = failed('command_exit', 'rafa effort sync: the config cannot be used:\neffort.sync: "hub" is no strategy');
+    expect(linesToPrint(stdoutOf(log('config: a warning'), refused))).toEqual([]);
   });
 
   test('prints nothing for output that is not the command\'s json', () => {

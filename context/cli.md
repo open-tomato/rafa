@@ -3346,7 +3346,11 @@ terminal (`openTerminal`, called for a command that runs in text mode; see
   `src/cli/ending.ts` writes a failed ending in the mode the invocation runs
   in. In json mode the terminal `result` carries it, its `error` holding
   `code`, `message` and the `cause`, `hint`, `module`, `action` and `question`
-  members set out in the result error codes bullet below, and nothing goes to stderr. When
+  members set out in the result error codes bullet below, and nothing goes to stderr.
+  That `message` is plain (`plainMessage`): the `❌ ` is off the start of every
+  line, with the indentation after each line break, and the breaks stay. A
+  message that marks no line is unchanged. Stderr and the `rafa· error` line
+  keep the mark, so a json reader tells a refusal by `ok` and `code`. When
   the `CommandExit` thrown carries an `answered`, the answer's `result` is the
   event's `data` beside that `error`, never its `facts` nor the lines its
   report draws; a failure with none, and any other throw, has no `data` key,

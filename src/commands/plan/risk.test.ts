@@ -175,7 +175,7 @@ describe('rafa plan risk, in json mode', () => {
     expect(events[2]).toMatchObject({
       type: 'result',
       ok: false,
-      error: { code: 'command_exit', message: '❌ plans/open.md: 1 high finding; --strict refuses a plan with any' },
+      error: { code: 'command_exit', message: 'plans/open.md: 1 high finding; --strict refuses a plan with any' },
     });
   });
 });

@@ -1293,7 +1293,7 @@ describe('rafa plan create in json mode', () => {
     expect(events.at(-1)).toMatchObject({
       type: 'result',
       ok: false,
-      error: { code: 'command_exit', message: '\n❌ Plan generation failed (exit 3).' },
+      error: { code: 'command_exit', message: '\nPlan generation failed (exit 3).' },
     });
   }, 30_000);
 

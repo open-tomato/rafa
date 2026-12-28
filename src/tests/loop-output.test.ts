@@ -342,6 +342,8 @@ interface RefusalCase {
   readonly planting: Planting;
   readonly flags: readonly string[];
   readonly refusal: (scratch: Scratch) => string;
+  /** The refusal as json holds it: no mark, and no indentation. */
+  readonly plain: (scratch: Scratch) => string;
 }
 
 const REFUSALS: readonly (readonly [string, RefusalCase])[] = [
@@ -352,11 +354,16 @@ const REFUSALS: readonly (readonly [string, RefusalCase])[] = [
       '❌ Refusing to start on this configuration:',
       `   ${join(scratch.repo, '.rafa', 'config.yaml')}: plan.inject is "stages", expected one of: full, stage, task`,
     ].join('\n'),
+    plain: (scratch) => [
+      'Refusing to start on this configuration:',
+      `${join(scratch.repo, '.rafa', 'config.yaml')}: plan.inject is "stages", expected one of: full, stage, task`,
+    ].join('\n'),
   }],
   ['a plan file that does not exist', {
     planting: { branch: `feat/${STUB}`, plan: null },
     flags: ['--plan=.plans/PLAN-missing.md', '--no-ci-wait'],
     refusal: (scratch) => `❌ Plan file not found: ${join(scratch.repo, '.plans', 'PLAN-missing.md')}`,
+    plain: (scratch) => `Plan file not found: ${join(scratch.repo, '.plans', 'PLAN-missing.md')}`,
   }],
   ['the main branch', {
     planting: { branch: 'main', plan: PLAN_OPEN },
@@ -371,12 +378,22 @@ const REFUSALS: readonly (readonly [string, RefusalCase])[] = [
       '   On a terminal the run asks that as a question instead of refusing.',
       '\n   Pass --any-branch to run here anyway.',
     ].join('\n'),
+    plain: () => [
+      '\nRefusing to run a plan on `main`.',
+      'A plan run needs its own branch: that is what gives it a PR to',
+      'review, and what lets the wrap-up\'s CI stage have something to',
+      'wait on. Run on main and both are silently skipped.',
+      `\nPass --create-branch to create feat/${STUB} from the latest`,
+      'origin/main and run there.',
+      'On a terminal the run asks that as a question instead of refusing.',
+      '\nPass --any-branch to run here anyway.',
+    ].join('\n'),
   }],
 ];
 
 describe('loop start refusing', () => {
   it.each(REFUSALS)('refuses %s: on stderr in text mode, in the terminal result in json mode', (_label, refusalCase) => {
-    const { planting, flags, refusal } = refusalCase;
+    const { planting, flags, refusal, plain } = refusalCase;
     const textScratch = plant(planting);
     const jsonScratch = plant(planting);
 
@@ -392,7 +409,7 @@ describe('loop start refusing', () => {
       {
         type: 'result',
         ok: false,
-        error: { code: 'command_exit', message: refusal(jsonScratch), cause: 'cli:command-exit', module: 'loop', action: 'start' },
+        error: { code: 'command_exit', message: plain(jsonScratch), cause: 'cli:command-exit', module: 'loop', action: 'start' },
         ts: expect.any(String),
       },
     ]);

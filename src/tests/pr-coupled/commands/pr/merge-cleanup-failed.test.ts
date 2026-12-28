@@ -54,6 +54,17 @@ const FAILED = [
   '   git fetch --prune',
 ].join('\n');
 
+/** The same refusal as json holds it: no mark, and no indentation. */
+const FAILED_PLAIN = [
+  'pull main, fast-forward only: failed',
+  PULL_SAID,
+  '#41 is merged, and the merge is left alone. Run the rest yourself:',
+  'git pull --ff-only',
+  `git branch -D ${BRANCH}`,
+  `git push origin --delete ${BRANCH}`,
+  'git fetch --prune',
+].join('\n');
+
 /** One repository, and the home its git runs under. */
 interface World extends PlantedProject {
   readonly git: GitRunner;
@@ -178,7 +189,7 @@ describe('a clean-up whose second step fails', () => {
     const result = resultOf(run);
 
     expect([run.exitCode, result.ok]).toEqual([1, false]);
-    expect([result.error?.code, result.error?.message]).toEqual(['command_exit', FAILED]);
+    expect([result.error?.code, result.error?.message]).toEqual(['command_exit', FAILED_PLAIN]);
     expect(result.data).toMatchObject({ number: 41, merged: true, declined: false, kept: null, followUps: [] });
     expect((result.data as { steps: unknown }).steps).toEqual([
       { id: 'switch-base', label: 'switch to main', command: 'git switch main', ok: true, skipped: false, retried: false },
@@ -222,7 +233,7 @@ describe('a refusal ahead of the merge', () => {
     const result = resultOf(run);
 
     expect([run.exitCode, result.ok]).toEqual([1, false]);
-    expect(result.error?.message).toBe('❌ gh would not merge #41: the base branch moved');
+    expect(result.error?.message).toBe('gh would not merge #41: the base branch moved');
     expect(result).not.toHaveProperty('data');
     expect(run.head).toBe(BRANCH);
   });

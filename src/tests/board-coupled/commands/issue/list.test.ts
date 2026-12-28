@@ -1221,6 +1221,9 @@ function closingPlant(closed: readonly number[]): GhPlant {
 /** What `--check` ends with when alpha, #60, is open with both its members closed. */
 const ALPHA_DONE_FAILURE = '❌ 1 epic\'s stored state disagrees with its computed one:\n  done, but epic #60 is still open';
 
+/** The same refusal as json holds it: no mark, and no indentation. */
+const ALPHA_DONE_FAILURE_PLAIN = '1 epic\'s stored state disagrees with its computed one:\ndone, but epic #60 is still open';
+
 describe('rafa issue list --roadmap --check', () => {
   it('passes the board whose epics agree, printing the bytes the line prints without it', async () => {
     const project = plantRoadmapCase();
@@ -1276,7 +1279,7 @@ describe('rafa issue list --roadmap --check', () => {
       type: 'result',
       ok: false,
       data,
-      error: { code: 'command_exit', message: ALPHA_DONE_FAILURE, cause: 'cli:command-exit', module: 'issue', action: 'list' },
+      error: { code: 'command_exit', message: ALPHA_DONE_FAILURE_PLAIN, cause: 'cli:command-exit', module: 'issue', action: 'list' },
       ts: expect.any(String),
     });
   });
@@ -1298,7 +1301,7 @@ describe('rafa issue list --roadmap --check', () => {
       type: 'result',
       ok: false,
       data,
-      error: { code: 'command_exit', message: ALPHA_DONE_FAILURE, cause: 'cli:command-exit', module: 'roadmap', action: 'roadmap' },
+      error: { code: 'command_exit', message: ALPHA_DONE_FAILURE_PLAIN, cause: 'cli:command-exit', module: 'roadmap', action: 'roadmap' },
       ts: expect.any(String),
     });
   });

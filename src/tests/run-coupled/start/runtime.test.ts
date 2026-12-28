@@ -19,7 +19,10 @@
  * exist, so a run that stays in the checkout ends on the missing plan,
  * which is the control showing the refusal came first. One case sends
  * SIGINT to the run once its runtime has started, and reads that the run
- * waited for the runtime and ended with its exit code.
+ * waited for the runtime and ended with its exit code. Two cases read the
+ * message of a json-mode failure that a second rafa process handed on: one
+ * whose runtime is this checkout's own rafa behind a `cli.js`, and one whose
+ * runtime still writes the `❌ ` marks, as a rafa installed before #1796 does.
  *
  * The cases beside a terminal host read the runtime's record as the
  * terminal is lent and once it is back, so a runtime run outside `lend`
@@ -59,7 +62,7 @@ import {
 } from '@open-tomato/rafa-run/start/runtime';
 import { NOTHING_DISPATCHED } from '@open-tomato/rafa-run/start/session';
 
-import { expectExit, plantScratchRepo, plantStandInClaude, runRafa } from '../../cli-capture.js';
+import { eventsOf, expectExit, plantScratchRepo, plantStandInClaude, runRafa } from '../../cli-capture.js';
 import { driveSpawn, recordingHost } from '../../terminal-host.js';
 
 /** A temporary directory of this file's own. */
@@ -514,6 +517,59 @@ describe('rafa loop start --runtime, spawned', () => {
     expect(run.stderr).toContain('only typed after `loop start`');
     expect(run.stderr).not.toContain('Plan file not found');
     expect(recordOf(dir)).toBeNull();
+  }, SPAWN_TIMEOUT);
+});
+
+describe('the message of a failure that passed through two rafa processes, in json', () => {
+  /** The line of a run whose plan does not exist. */
+  const ABSENT = '--plan=.plans/PLAN-absent.md';
+
+  /** The failed terminal results on `stdout`, each as its message. */
+  function failuresOf(stdout: string): (string | undefined)[] {
+    return eventsOf(stdout).flatMap((event) => (event.type === 'result'
+      ? [event.error?.message]
+      : []));
+  }
+
+  it('is the plain message the same run gives without --runtime, written once', () => {
+    const scratch = plantScratchRepo(tempBase);
+    plantStandInClaude(scratch);
+    const dir = join(scratch.home, '.rafa', 'runtime', '9.9.9');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'cli.js'), [
+      'import { writeFileSync } from \'node:fs\';',
+      'writeFileSync(new URL(\'./started\', import.meta.url), \'\');',
+      `await import(${JSON.stringify(RAFA_ENTRY)});`,
+      '',
+    ].join('\n'), 'utf8');
+
+    const text = runRafa(scratch, scratch.repo, ['loop', 'start', ABSENT]);
+    const direct = runRafa(scratch, scratch.repo, ['loop', 'start', ABSENT, '--output=json']);
+    expect(existsSync(join(dir, 'started'))).toBe(false);
+    const through = runRafa(scratch, scratch.repo, ['loop', 'start', '--runtime=9.9.9', ABSENT, '--output=json']);
+
+    for (const run of [text, direct, through]) expectExit(run, 1, scratch);
+    expect(existsSync(join(dir, 'started'))).toBe(true);
+    expect(text.stderr).toContain('❌ Plan file not found: ');
+    const [message, ...rest] = failuresOf(direct.stdout);
+    expect(rest).toEqual([]);
+    expect(message?.trimStart()).toStartWith('Plan file not found: ');
+    expect(message).not.toContain('❌');
+    expect(failuresOf(through.stdout)).toEqual([message]);
+  }, SPAWN_TIMEOUT);
+
+  it('is made plain by this process when the runtime still writes the marks', () => {
+    const scratch = plantScratchRepo(tempBase);
+    plantStandInClaude(scratch);
+    const message = '\n❌ Plan file not found: x.md\n   Nothing was dispatched.';
+    plantRuntime(join(scratch.home, '.rafa', 'runtime', '9.9.9'), 1, [
+      JSON.stringify({ type: 'result', ok: false, error: { code: 'command_exit', message }, ts: '2026-09-15T12:00:00.000Z' }),
+    ]);
+
+    const run = runRafa(scratch, scratch.repo, ['loop', 'start', '--runtime=9.9.9', ABSENT, '--output=json']);
+
+    expectExit(run, 1, scratch);
+    expect(failuresOf(run.stdout)).toEqual(['\nPlan file not found: x.md\nNothing was dispatched.']);
   }, SPAWN_TIMEOUT);
 });
 

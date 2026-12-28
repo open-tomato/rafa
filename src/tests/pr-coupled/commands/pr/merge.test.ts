@@ -1401,6 +1401,13 @@ describe('pr.merge, the question', () => {
     'Merge it without the question with --yes.',
   ].join('\n');
 
+  /** The same refusal as json holds it: no mark, and no indentation. */
+  const REFUSED_PLAIN = [
+    'rafa pr merge asks before merging, and standard input is no terminal.',
+    summaryLine(detail(), 'squash'),
+    'Merge it without the question with --yes.',
+  ].join('\n');
+
   /** The error of the terminal result event. */
   function errorOf(events: readonly CliEvent[]): unknown {
     return (events.at(-1) as { error?: unknown }).error;
@@ -1461,7 +1468,7 @@ describe('pr.merge, the question', () => {
     const { run, events } = await ran(seams.seams, project, ['41', '--output=json']);
 
     expect(run.exitCode).toBe(1);
-    expect(errorOf(events)).toMatchObject({ code: 'command_exit', message: REFUSED, question: QUESTION });
+    expect(errorOf(events)).toMatchObject({ code: 'command_exit', message: REFUSED_PLAIN, question: QUESTION });
     expect(events.map(({ type }) => type)).toEqual(['start', 'result']);
   });
 
@@ -1506,7 +1513,7 @@ describe('pr.merge, the question', () => {
 
     expect(text.run).toEqual({ exitCode: 1, stdout: `${summaryLine(detail(), 'squash')}\n`, stderr: `${REFUSED}\n` });
     expect(json.run.exitCode).toBe(1);
-    expect(errorOf(eventsOf(json.run.stdout))).toMatchObject({ message: REFUSED, question: QUESTION });
+    expect(errorOf(eventsOf(json.run.stdout))).toMatchObject({ message: REFUSED_PLAIN, question: QUESTION });
     expect([text.sent, json.sent]).toEqual([['get 41', 'checks 41'], ['get 41', 'checks 41']]);
   });
 

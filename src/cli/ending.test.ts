@@ -4,7 +4,8 @@
  * `resultEvent` tells each as, what `writeEnding` writes in each mode,
  * a coded failure's bracket and hint line and a failure's payload among
  * it, and `finish`'s
- * `result_unwritable` fallback, and when a failure's line is red. The
+ * `result_unwritable` fallback, when a failure's line is red, and the
+ * plain message json is given where the other modes keep the mark. The
  * dispatcher's cases (`dispatch.test.ts`) read the same through whole invocations;
  * these hold the module apart from routing and running.
  */
@@ -15,7 +16,9 @@ import type { CliEvent, Output } from '@open-tomato/rafa/ports';
 
 import { describe, expect, it } from 'bun:test';
 
-import { endingError, failure, finish, messageOf, resultEvent, success, writeEnding } from './ending.js';
+import { refusal } from '@open-tomato/rafa-release/commands/release/tag-output';
+
+import { endingError, failure, finish, messageOf, plainMessage, resultEvent, success, writeEnding } from './ending.js';
 
 /** The clock every event here is stamped from. */
 const NOW = new Date('2026-10-16T00:00:00.000Z');
@@ -354,5 +357,92 @@ describe('the colour of a failure\'s line', () => {
 
   it('is none in a pipe under FORCE_COLOR', () => {
     expect(writtenFor(failure('command_error', 'boom'), { FORCE_COLOR: '1' })).toEqual({ terminal: `${red('rafa: boom')}\n`, pipe: 'rafa: boom\n' });
+  });
+});
+
+describe('the plain message of a failure', () => {
+  /** A refusal of `rafa release tag` over two units, as the command builds it. */
+  const TAG_REFUSAL = refusal(
+    ['v1.2.0 already names 1.2.0', '@scope/ui has no version'],
+    [{ command: 'rafa release status', why: 'shows the tags side by side', case: 'tag-tagged' }],
+  ).message;
+
+  /** Each case: its name, the message as a command gives it, and the message json holds. */
+  const MARKED: readonly (readonly [string, string, string])[] = [
+    ['a one-line refusal', '❌ Nothing was merged.', 'Nothing was merged.'],
+    [
+      'a refusal that opens with a line break',
+      '\n❌ Plan file not found: x.md\n   Nothing was dispatched.',
+      '\nPlan file not found: x.md\nNothing was dispatched.',
+    ],
+    [
+      'a refusal of rafa release tag, with a mark per line',
+      TAG_REFUSAL,
+      [
+        'v1.2.0 already names 1.2.0',
+        '@scope/ui has no version',
+        'Next:',
+        'rafa release status — shows the tags side by side',
+        'Usage: rafa release tag [--push]',
+      ].join('\n'),
+    ],
+    ['a mark behind indentation', 'Two problems:\n  ❌ one\n\t❌ two', 'Two problems:\none\ntwo'],
+    ['a blank line between marked ones', '❌ one\n\n❌ two\n', 'one\n\ntwo\n'],
+  ];
+
+  /** Messages that mark no line. */
+  const UNMARKED: readonly (readonly [string, string])[] = [
+    ['one sentence', 'Nothing was merged.'],
+    ['indented lines', '  the hub refused:\n    skew\n\tcontract 2'],
+    ['a mark inside a sentence', 'the line opens with ❌ on stderr\n  and is indented'],
+    ['nothing', ''],
+  ];
+
+  it('reads a release tag refusal that has a mark on each of its two sentences', () => {
+    // Control: the case below is one mark per line only while the command writes it so.
+    expect(TAG_REFUSAL.split('\n').filter((line) => line.startsWith('❌ '))).toHaveLength(2);
+    expect(TAG_REFUSAL).toContain('\n  rafa release status');
+  });
+
+  it.each(MARKED)('takes the marks and the indentation off %s, and keeps its breaks', (_name, message, plain) => {
+    expect(plainMessage(message)).toBe(plain);
+    expect(endingError('command_exit', message, UNCODED)).toEqual({ ...endingError('command_exit', 'x', UNCODED), message: plain });
+  });
+
+  it.each(UNMARKED)('answers a message with no mark unchanged: %s', (_name, message) => {
+    expect(plainMessage(message)).toBe(message);
+    expect(endingError('command_exit', message, UNCODED).message).toBe(message);
+  });
+
+  it.each(MARKED)('answers %s the same when it is made plain twice', (_name, message, plain) => {
+    expect(plainMessage(plainMessage(message))).toBe(plain);
+  });
+
+  it('leaves the hint of a coded failure as the error gave it', () => {
+    const hint = '❌ is the mark\n  of a refusal';
+    expect(endingError('command_exit', '❌ refused', { ...CODED, hint })).toMatchObject({ message: 'refused', hint });
+  });
+
+  it.each(MARKED)('writes %s byte for byte on stderr and on the events line, and plain in json', (_name, message, plain) => {
+    const ending: Ending = {
+      exitCode: 1,
+      payload: null,
+      error: endingError('command_exit', message, UNCODED),
+      stderrLine: message,
+      coded: false,
+    };
+    const [text, events, json] = (['text', 'events', 'json'] as const).map((mode) => {
+      const record = written();
+      writeEnding(ending, resultEvent(ending, () => NOW), fakeContext(mode, record), fakeSettings(record));
+      return record;
+    });
+
+    expect(text?.stderr).toEqual([`${message}\n`]);
+    expect(events?.errors).toEqual([message]);
+    expect(json?.events).toMatchObject([{ type: 'result', ok: false, error: { code: 'command_exit', message: plain } }]);
+  });
+
+  it('keeps the mark on the rafa: line of a failure whose message carries one', () => {
+    expect(failure('command_error', '❌ boom', UNCODED)).toMatchObject({ error: { message: 'boom' }, stderrLine: 'rafa: ❌ boom' });
   });
 });
