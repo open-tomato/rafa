@@ -146,6 +146,7 @@ import {
   loopTaskRouted,
   loopTaskStarted,
 } from '../output/messages.js';
+import { milestone, milestoneText } from '../output/milestone.js';
 
 import { haltIfCheckoutMoved } from './checkout-watch.js';
 import { docTaskPrompt } from './doc-task.js';
@@ -639,9 +640,9 @@ export async function dispatchTask(
     activeOutput().emit({ type: 'step', name: taskText, ts: now().toISOString() });
   }
 
-  sayLive(activeOutput(), taskInfo.status === 'blocked'
+  sayLive(activeOutput(), milestone(taskInfo.status === 'blocked'
     ? loopTaskResumed({ task: taskText })
-    : loopTaskStarted({ task: taskText }));
+    : loopTaskStarted({ task: taskText })));
 
   if (flags.length > 0) sayTo(activeOutput(), loopTaskRouted({ flags, suppressed }));
 
@@ -762,7 +763,7 @@ export function renderProgressForDispatch(
     }
     return true;
   } catch (error) {
-    activeOutput().error(`\n❌ progress.txt could not be rendered from the findings store: ${messageOf(error)}`);
+    activeOutput().error(milestoneText(`\n❌ progress.txt could not be rendered from the findings store: ${messageOf(error)}`));
     activeOutput().error('   Nothing was dispatched. Make the store readable, then run again.');
     return false;
   }

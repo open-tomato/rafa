@@ -131,16 +131,14 @@ export {
   readNextState,
 } from './src/next/state.js';
 
-export {
-  settleAllLive,
-  settleLive,
-} from './src/output/live.js';
+export { settleAllLive } from './src/output/live.js';
 
-export type { TaskEnding } from './src/output/messages.js';
 export {
-  LOOP_TASK,
-  taskEnded,
-} from './src/output/messages.js';
+  clearRunClock,
+  milestone,
+  opensRun,
+  startRunClock,
+} from './src/output/milestone.js';
 
 export type {
   PlanList,
@@ -288,6 +286,12 @@ export {
 export { createRunSuiteSteps } from './src/start/suite-steps-run.js';
 
 export { readAlwaysRunFiles } from './src/start/task-gate-lines.js';
+
+export {
+  announceReportNotStored,
+  announceTaskFailed,
+  taskEnds,
+} from './src/start/task-line.js';
 
 export {
   createStartTriage,

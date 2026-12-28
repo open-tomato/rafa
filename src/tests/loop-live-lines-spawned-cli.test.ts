@@ -43,6 +43,7 @@ import { runInPty } from '../../packages/terminal/test/pty.js';
 import { NOTICE_IDS, writeDismissed } from '../notices/notices.js';
 
 import { expectExit, plantProjectConfig } from './cli-capture.js';
+import { maskTimes } from './loop-scratch.js';
 import { hostToolDirs } from './stand-in-gh.js';
 
 // The build and a whole loop run, both far above bun's 5 s.
@@ -60,19 +61,22 @@ const COLUMNS = 1000;
 /** The one task of the plan. A row about the task ends with these words, after a colon. */
 const TASK = 'Count the Tomatoes';
 
-/** The row of the task's live line while its session runs, without its spinner. */
-const RUNNING = `🔄 Executing task: ${TASK}`;
+/** The words of the task's live line while its session runs. */
+const RUNNING_WORDS = `🔄 Executing task: ${TASK}`;
+
+/** The row of that line, without its spinner. Every row here has its time as {@link rowsOf} shows it. */
+const RUNNING = `[time] ${RUNNING_WORDS}`;
 
 /** The row a done task's live line is settled with, which a pipe prints too. */
-const DONE = `✅ Task done: ${TASK}`;
+const DONE = `[time] ✅ Task done: ${TASK}`;
 
 /** The rows that only a terminal settles a task's live line with. */
-const HELD = `⛔ Task held by its own report: ${TASK}`;
-const FAILED = `❌ Task session failed: ${TASK}`;
-const INTERRUPTED = `⚠️  Task interrupted: ${TASK}`;
+const HELD = `[time] ⛔ Task held by its own report: ${TASK}`;
+const FAILED = `[time] ❌ Task session failed: ${TASK}`;
+const INTERRUPTED = `[time] ⚠️  Task interrupted: ${TASK}`;
 
 /** The loop's `error` line of a held task, on a terminal and into a pipe. */
-const BLOCKED_BY_REPORT = `⛔ Task blocked by its own report: ${TASK}`;
+const BLOCKED_BY_REPORT = `[time] ⛔ Task blocked by its own report: ${TASK}`;
 
 /** What opens the live line of a check, on a terminal alone. */
 const CHECK_OPENS = 'Running the ';
@@ -205,7 +209,12 @@ function startInTerminal({ repo, env }: World): PtyRun {
 /** Waits for the stand-in's last line, and then for the live line to be drawn again, so both are on the screen. */
 async function sessionUnderLiveLine(run: PtyRun): Promise<void> {
   await run.until(LAST_LINE, SESSION_WAIT_MS);
-  await run.untilWritten(RUNNING, run.output().lastIndexOf(LAST_LINE));
+  await run.untilWritten(RUNNING_WORDS, run.output().lastIndexOf(LAST_LINE));
+}
+
+/** Every row `run` left, with the time a row opens with, behind its spinner or not, as `[time]`. */
+function rowsOf(run: PtyRun): readonly string[] {
+  return allRowsOf(run).map((row) => row.replace(/^(\* )?\d{2}:\d{2}:\d{2} /u, '$1[time] '));
 }
 
 /** The rows with a spinner in front, which `allRowsOf` shows as `*`. */
@@ -221,7 +230,7 @@ function taskRows(rows: readonly string[]): readonly string[] {
 /** Waits for the run to end, expects it ended well with no live row left, and answers every row it left. */
 async function rowsLeft(run: PtyRun): Promise<readonly string[]> {
   expectExit({ exitCode: await run.exited, stdout: run.output(), stderr: '' }, 0);
-  const rows = allRowsOf(run);
+  const rows = rowsOf(run);
   expect(rows).toContain('rafa exit 0');
   expect(liveRows(rows)).toEqual([]);
   // A check's opening words that nothing settled would stay as a row of their own.
@@ -253,7 +262,7 @@ describe('the live line of a task on a terminal', () => {
     const world = plantWorld('done');
     await using run = startInTerminal(world);
     await sessionUnderLiveLine(run);
-    const running = allRowsOf(run);
+    const running = rowsOf(run);
 
     expect(liveRows(running)).toEqual([`* ${RUNNING}`]);
     expect(running.at(-1)).toBe(`* ${RUNNING}`);
@@ -285,7 +294,7 @@ describe('the live line of a task on a terminal', () => {
     const world = plantWorld(ending);
     await using run = startInTerminal(world);
     await sessionUnderLiveLine(run);
-    expect(liveRows(allRowsOf(run))).toEqual([`* ${RUNNING}`]);
+    expect(liveRows(rowsOf(run))).toEqual([`* ${RUNNING}`]);
 
     writeFileSync(world.release, '', 'utf8');
     const rows = await rowsLeft(run);
@@ -299,7 +308,7 @@ describe('the live line of a task on a terminal', () => {
     const world = plantWorld('interrupted');
     await using run = startInTerminal(world);
     await sessionUnderLiveLine(run);
-    expect(liveRows(allRowsOf(run))).toEqual([`* ${RUNNING}`]);
+    expect(liveRows(rowsOf(run))).toEqual([`* ${RUNNING}`]);
 
     run.write('\u0003');
     const rows = await rowsLeft(run);
@@ -324,7 +333,7 @@ describe('the same run into a pipe', () => {
     const stderr = run.stderr.toString();
     expectExit({ exitCode: run.exitCode, stdout, stderr }, 0);
     // The warnings and errors are on stderr, so the order held to is each stream's own.
-    const rows = [...stdout.split('\n'), ...stderr.split('\n')];
+    const rows = maskTimes(`${stdout}\n${stderr}`).split('\n');
 
     expect(taskRows(rows)).toEqual([...printed]);
     expect(rows.filter((row) => row.includes(CHECK_OPENS))).toEqual([]);

@@ -281,7 +281,7 @@ export interface ConfigShape extends
     readonly mode: OutputMode;
     readonly renderer: OutputRenderer;
     readonly motion: OutputMotion;
-    /** `output.timestamps`: how a printed time is spelled. Nothing reads it yet. */
+    /** `output.timestamps`: how the time on a loop's milestones is spelled. */
     readonly timestamps: OutputTimestamps;
     /** `output.language`: a language code, such as `en`. */
     readonly language: string;

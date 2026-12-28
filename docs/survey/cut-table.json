@@ -2979,6 +2979,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/loop-milestone-times-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/loop-output.test.ts",
       "upwardEdgesIn": 0
     },
@@ -5802,8 +5807,8 @@
         }
       ],
       "fileCounts": {
-        "source": 123,
-        "test": 134,
+        "source": 125,
+        "test": 136,
         "testSupport": 0
       },
       "files": [
@@ -5881,6 +5886,8 @@
         "packages/rafa-run/src/output/messages.en.ts",
         "packages/rafa-run/src/output/messages.test.ts",
         "packages/rafa-run/src/output/messages.ts",
+        "packages/rafa-run/src/output/milestone.test.ts",
+        "packages/rafa-run/src/output/milestone.ts",
         "packages/rafa-run/src/plan/list.ts",
         "packages/rafa-run/src/plan/store-rules.test.ts",
         "packages/rafa-run/src/plan/store-rules.ts",
@@ -5939,6 +5946,7 @@
         "packages/rafa-run/src/start/lint-step.test.ts",
         "packages/rafa-run/src/start/lint-step.ts",
         "packages/rafa-run/src/start/loop-events.ts",
+        "packages/rafa-run/src/start/milestone-lines.test.ts",
         "packages/rafa-run/src/start/pass-over.test.ts",
         "packages/rafa-run/src/start/pass-over.ts",
         "packages/rafa-run/src/start/pause.test.ts",
@@ -6007,6 +6015,7 @@
         "packages/rafa-run/src/start/task-always-run.ts",
         "packages/rafa-run/src/start/task-gate-lines.test.ts",
         "packages/rafa-run/src/start/task-gate-lines.ts",
+        "packages/rafa-run/src/start/task-line.ts",
         "packages/rafa-run/src/start/task-step-checks.test.ts",
         "packages/rafa-run/src/start/task-step-checks.ts",
         "packages/rafa-run/src/start/triage-kinds.test.ts",
@@ -6066,7 +6075,7 @@
         "src/suite/run-recheck-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-run/": 170,
+        "packages/rafa-run/": 192,
         "src/commands/claim/": 2,
         "src/start/": 29,
         "src/suite/": 2
@@ -6513,7 +6522,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 679,
+        "test": 680,
         "testSupport": 26
       },
       "files": [
@@ -7179,6 +7188,7 @@
         "src/tests/loop-events-output.test.ts",
         "src/tests/loop-held-stop-wait-integration.test.ts",
         "src/tests/loop-live-lines-spawned-cli.test.ts",
+        "src/tests/loop-milestone-times-spawned.test.ts",
         "src/tests/loop-output.test.ts",
         "src/tests/loop-scratch.ts",
         "src/tests/loop-session-fixtures.ts",

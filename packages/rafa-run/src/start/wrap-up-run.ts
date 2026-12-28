@@ -140,6 +140,7 @@ import {
   loopWrapUpQuiet,
   loopWrapUpStarted,
 } from '../output/messages.js';
+import { milestone } from '../output/milestone.js';
 
 import { expectWrapUpCommits, haltIfWrapUpMoved } from './checkout-watch.js';
 import { readOlderWork } from './claim-catch-up.js';
@@ -546,7 +547,7 @@ async function openByRunner(
   const attempt = await seams.openRunnerPullRequest();
   if (attempt.kind === 'blocked') return blockedDelivery(attempt.message, retriesSpent);
   const { number, url } = attempt.pull;
-  sayTo(activeOutput(), loopPullRequestOpened({ number, branch, url }));
+  sayTo(activeOutput(), milestone(loopPullRequestOpened({ number, branch, url })));
   for (const line of attempt.warnings) activeOutput().warn(line);
   return { kind: 'delivered', pull: attempt.pull, by: 'runner', retriesSpent };
 }

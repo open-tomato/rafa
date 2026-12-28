@@ -77,6 +77,7 @@ import { serveSession , promotable } from '@open-tomato/rafa-inventory';
 import { createGitRunner, ghPullRequestsIn, mechanicalConflictBullet } from '@open-tomato/rafa-pr';
 
 import { loopProgressPreserved, loopWrapUpSessionEnded } from '../output/messages.js';
+import { milestone } from '../output/milestone.js';
 
 import { recutLine } from './preflight-claim.js';
 import { checkWrapUpAnswer, readHead } from './promoted-check.js';
@@ -613,12 +614,20 @@ export async function preserveProgress(
     branch,
     provider,
     succeeded: hasProvider
-      ? async () => loopProgressPreserved({ provider, number: await lookup(checkout, branch) })
+      ? async () => progressMessage(provider, await lookup(checkout, branch))
       : NO_PROVIDER_PRESERVED,
     ...(extras.spawn === undefined
       ? {}
       : { spawn: extras.spawn }),
   });
+}
+
+/** What is said once the session exits 0 under `provider`: a milestone when it names the pull request `number` the session opened. */
+function progressMessage(provider: PrProvider, number: number | null): Message {
+  const preserved = loopProgressPreserved({ provider, number });
+  return number === null
+    ? preserved
+    : milestone(preserved);
 }
 
 /** What the tests answer in {@link preserveProgress} in place of `gh` and `claude`. */

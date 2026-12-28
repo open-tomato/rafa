@@ -3600,19 +3600,25 @@ return outcome.outcome === 'answered' && outcome.answers[CLEAN.id] === true;
 
 ### The output keys
 
-Four `output.*` keys shape the terminal a text command is drawn on. The
-opener reads `output.renderer`, `output.motion` and `output.language`, and only
-when stdout is a terminal, so a pipe reads none of them; `output.timestamps` is
-read by nothing yet. `output.mode`, which chooses text, json or events, is older
-than these and is not one of them.
+Four `output.*` keys shape what a text command prints. The opener reads
+`output.renderer`, `output.motion` and `output.language`, and only when stdout is
+a terminal, so a pipe reads none of them. `rafa loop start` reads
+`output.timestamps`, on a terminal and into a pipe alike. `output.mode`, which
+chooses text, json or events, is older than these and is not one of them.
 
 - **`output.renderer`**: `auto`, `ink` or `plain`, `auto` by default. `plain`
   never loads the renderer. `ink` draws with Ink. `auto` draws on a real
   terminal and prints plainly in CI and on a terminal that can only append text.
 - **`output.motion`**: `full` or `none`, `full` by default. `none` keeps a live
   line still, with no spinner.
-- **`output.timestamps`**: `time` or `datetime`, `time` by default. It is
-  accepted and nothing reads it yet.
+- **`output.timestamps`**: `time` or `datetime`, `time` by default. It spells the
+  time in front of a loop's milestones: a task's start and end, a check's
+  verdict, the start and the verdict of the wait for CI, the opened pull request
+  and the halt. `time` prints `14:05:09`, and the run's first line has the date
+  once. `datetime` prints `2026-12-28 14:05:09` on each, for a run that crosses
+  midnight. The time is the machine's own, grey on a terminal but for `warn` and
+  `error` lines, and only text mode prints it: json and the events file have
+  `ts`. `packages/rafa-run/src/output/milestone.ts` puts it there.
 - **`output.language`**: a language code, `en` by default. It is read only when
   a terminal opens, so the messages of any other stream are written as they
   always were.
@@ -3636,6 +3642,14 @@ from the lightest setting to the rarest.
   ```yaml
   output:
     motion: none        # the live line stays still, with no spinner
+  ```
+
+- **For a run that crosses midnight, `output.timestamps: datetime`.** Each
+  milestone has the date beside its time:
+
+  ```yaml
+  output:
+    timestamps: datetime    # 2026-12-28 14:05:09 on each milestone
   ```
 
 - **A terminal that draws badly, `output.renderer: plain`.** Nothing is drawn

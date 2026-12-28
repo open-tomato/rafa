@@ -24,7 +24,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { scratchHomeEnv } from '@open-tomato/rafa/tests/scratch-home-env';
 
 import { expectExit } from './cli-capture.js';
-import { PLAN_OPEN, RUN_TIMEOUT, scratchPlanter, SESSION_FLAGS, STUB, TASK } from './loop-scratch.js';
+import { maskTimes, PLAN_OPEN, RUN_TIMEOUT, scratchPlanter, SESSION_FLAGS, STUB, TASK } from './loop-scratch.js';
 
 /** The checkout root, two folders above this file's. */
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -135,19 +135,19 @@ function saidBy(run: Run): readonly Said[] {
 
 /** What became of the task's live line, in order: each row it showed, and how. */
 function taskLine(said: readonly Said[]): readonly (readonly [string, string])[] {
-  return said.filter(([, , id]) => id === 'loop.task').map(([how, rows]) => [how, rows.join('\n')]);
+  return said.filter(([, , id]) => id === 'loop.task').map(([how, rows]) => [how, maskTimes(rows.join('\n'))]);
 }
 
 /** The place in `said` of the first row that holds `words`, or a failure naming them. */
 function placeOf(said: readonly Said[], words: string): number {
-  const at = said.findIndex(([, rows]) => rows.join('\n').includes(words));
+  const at = said.findIndex(([, rows]) => maskTimes(rows.join('\n')).includes(words));
   if (at === -1) throw new Error(`no line of the run holds ${JSON.stringify(words)}`);
   return at;
 }
 
-const STARTED = ['live', `🔄 Executing task: ${TASK}`] as const;
-const RESUMED = ['live', `⚠️  Resuming blocked task: ${TASK}`] as const;
-const DONE = ['settle', `✅ Task done: ${TASK}`] as const;
+const STARTED = ['live', `[time] 🔄 Executing task: ${TASK}`] as const;
+const RESUMED = ['live', `[time] ⚠️  Resuming blocked task: ${TASK}`] as const;
+const DONE = ['settle', `[time] ✅ Task done: ${TASK}`] as const;
 
 /** A pre-commit hook that refuses every commit. */
 function refuseCommits({ repo }: Scratch): void {
@@ -161,44 +161,44 @@ const STOPS: readonly (readonly [ending: string, run: Run, settled: string, prin
   [
     'held by its own report',
     { first: ['echo work >> work.txt', ...reportLines('blocked'), 'exit 0'] },
-    `⛔ Task held by its own report: ${TASK}`,
-    `\n⛔ Task blocked by its own report: ${TASK}`,
+    `[time] ⛔ Task held by its own report: ${TASK}`,
+    `\n[time] ⛔ Task blocked by its own report: ${TASK}`,
   ],
   [
     'that left neither a report nor a commit',
     { first: ['exit 0'] },
-    `⛔ Task left neither a report nor a commit: ${TASK}`,
+    `[time] ⛔ Task left neither a report nor a commit: ${TASK}`,
     'Task marked as blocked. Run again to retry it',
   ],
   [
     'whose commit git refused',
     { first: DOES_THE_TASK, prepare: refuseCommits },
-    `❌ Task not committed, git refused it: ${TASK}`,
-    '\n❌ Commit refused at the commit step (exit 1).',
+    `[time] ❌ Task not committed, git refused it: ${TASK}`,
+    '\n[time] ❌ Commit refused at the commit step (exit 1).',
   ],
   [
     'whose session failed',
     { first: ['exit 3'] },
-    `❌ Task session failed: ${TASK}`,
-    '\n❌ Task failed (exit 3). Marked as blocked. Run again to retry.',
+    `[time] ❌ Task session failed: ${TASK}`,
+    '\n[time] ❌ Task failed (exit 3). Marked as blocked. Run again to retry.',
   ],
   [
     'that ran out of its budget',
     { first: ['echo \'Error: Exceeded USD budget (1)\'', 'exit 1'], plan: PLAN_OPEN.replace(TASK, `${TASK} {budget=1}`) },
-    `⛔ Task stopped on its budget: ${TASK}`,
-    '\n⛔ Task stopped on its budget (--max-budget-usd 1): budget exceeded. Marked as blocked.',
+    `[time] ⛔ Task stopped on its budget: ${TASK}`,
+    '\n[time] ⛔ Task stopped on its budget (--max-budget-usd 1): budget exceeded. Marked as blocked.',
   ],
   [
     'whose checkout moved',
     { first: ['git checkout -q -b elsewhere', ...DOES_THE_TASK] },
-    `⛔ Task stopped, the checkout moved: ${TASK}`,
+    `[time] ⛔ Task stopped, the checkout moved: ${TASK}`,
     'elsewhere',
   ],
   [
     'interrupted',
     { first: ['kill -INT "$PPID"', 'exec sleep 20'] },
-    `⚠️  Task interrupted: ${TASK}`,
-    '\n⚠️  Interrupted. Task marked as blocked. Run again to resume.',
+    `[time] ⚠️  Task interrupted: ${TASK}`,
+    '\n[time] ⚠️  Interrupted. Task marked as blocked. Run again to resume.',
   ],
 ];
 
@@ -221,7 +221,7 @@ describe('the live line of a task on a terminal', () => {
   it('is settled ahead of a retry, which opens it again', () => {
     const said = saidBy({ first: ['exit 3'], flags: ['--retry=1'] });
 
-    expect(taskLine(said)).toEqual([STARTED, ['settle', `❌ Task session failed: ${TASK}`], RESUMED, DONE]);
+    expect(taskLine(said)).toEqual([STARTED, ['settle', `[time] ❌ Task session failed: ${TASK}`], RESUMED, DONE]);
   }, RUN_TIMEOUT);
 
   it('is settled ahead of a decision that goes on past the task', () => {
@@ -236,9 +236,9 @@ describe('the live line of a task on a terminal', () => {
 
     expect(taskLine(said)).toEqual([
       STARTED,
-      ['settle', `⛔ Task held by its own report: ${TASK}`],
-      ['live', `🔄 Executing task: ${later}`],
-      ['settle', `✅ Task done: ${later}`],
+      ['settle', `[time] ⛔ Task held by its own report: ${TASK}`],
+      ['live', `[time] 🔄 Executing task: ${later}`],
+      ['settle', `[time] ✅ Task done: ${later}`],
     ]);
   }, RUN_TIMEOUT);
 
@@ -261,7 +261,7 @@ describe('the same runs into a pipe', () => {
     const said = saidBy({ ...run, where: 'pipe' });
 
     expect(taskLine(said)).toEqual([['live', `\n${STARTED[1]}`]]);
-    expect(said.filter(([, rows]) => rows.includes(settled))).toEqual([]);
+    expect(said.filter(([, rows]) => rows.map(maskTimes).includes(settled))).toEqual([]);
     expect(placeOf(said, printed)).toBeGreaterThan(placeOf(said, 'Executing task'));
   }, RUN_TIMEOUT);
 });

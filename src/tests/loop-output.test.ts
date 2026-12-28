@@ -165,7 +165,7 @@ import { CONFIG_DEFAULTS } from '../config-registry.js';
 import { parsePlan } from '../plan/index.js';
 
 import { expectExit } from './cli-capture.js';
-import { PLAN_DONE, PLAN_FLAG, PLAN_OPEN, RUN_TIMEOUT, runLoopStart, scratchPlanter, SESSION_FLAGS, STUB, TASK } from './loop-scratch.js';
+import { maskTimes, PLAN_DONE, PLAN_FLAG, PLAN_OPEN, RUN_TIMEOUT, runLoopStart, scratchPlanter, SESSION_FLAGS, STUB, TASK } from './loop-scratch.js';
 import { consoleAndExitUses } from './source-uses.js';
 
 /** The `src/` directory. */
@@ -485,6 +485,9 @@ describe('loop start with no --plan', () => {
   }, RUN_TIMEOUT);
 });
 
+/** What opens the first line the run prints, which holds the date in text mode. */
+const FIRST_LINE_OPENING = '🧭 Task sessions are handed the plan';
+
 /**
  * Each line a run with no open task writes, as its level and its
  * message, in order. A message written as a pattern is one carrying
@@ -540,7 +543,11 @@ function textLines(level: 'info' | 'warn' | 'error', message: string | RegExp): 
   const prefix = level === 'info'
     ? ''
     : `${level}: `;
-  return `${prefix}${message}`.split('\n');
+  // The run's first line has the date in text mode alone.
+  const date = message.startsWith(FIRST_LINE_OPENING)
+    ? '[date] '
+    : '';
+  return `${prefix}${date}${message}`.split('\n');
 }
 
 describe('a loop start run with no open task', () => {
@@ -589,17 +596,17 @@ describe('a loop start run with no open task', () => {
 
     expectExit(run, 0, { ...scratch });
     expect(run.stderr).toBe('');
-    expect(run.stdout.split('\n')).toEqual([...expected, '']);
+    expect(maskTimes(run.stdout).split('\n')).toEqual([...expected, '']);
   }, RUN_TIMEOUT);
 
   it('warns of the alpha and the skip-permissions notices first when the HOME has dismissed neither, and runs on', () => {
     const scratch = plant({ branch: STUB, plan: PLAN_DONE, notices: 'pending' });
 
     const run = runLoopStart(scratch, 'text', [PLAN_FLAG, '--no-ci-wait']);
-    const lines = run.stdout.split('\n');
+    const lines = maskTimes(run.stdout).split('\n');
     // The guard's branch warning comes before the notices, so the line
     // read for "the run went on" is the first one after the guard.
-    const firstRunLine = lines.find((line) => line.startsWith('🧭 Task sessions are handed the plan')) ?? '';
+    const firstRunLine = lines.find((line) => line.startsWith(`[date] ${FIRST_LINE_OPENING}`)) ?? '';
 
     expectExit(run, 0, { ...scratch });
     expect(run.stdout).toContain('is alpha software');
@@ -736,7 +743,9 @@ describe('a loop start run whose task and wrap-up sessions write to stdout', () 
 
     expectExit(run, 0, { ...scratch });
     expect(run.stderr).toBe('');
-    expect(run.stdout).toContain(`\n🔄 Executing task: ${TASK}\n${SESSION_STDOUT}✅ Task done: ${TASK}\n`);
+    expect(maskTimes(run.stdout)).toContain(`\n[time] 🔄 Executing task: ${TASK}\n${SESSION_STDOUT}`);
+    // The session ended in the middle of a row, so the time is in one too.
+    expect(run.stdout).toMatch(new RegExp(`session line two\\d{2}:\\d{2}:\\d{2} ✅ Task done: ${TASK}\\n`, 'u'));
     expect(run.stdout).toContain(`${WRAP_UP_QUIET}\n${NO_RELEASE_PREPARED}\n${SESSION_STDOUT}${PROGRESS_PRESERVED_NO_PROVIDER}\n`);
     expect(run.stdout.split(SESSION_STDOUT)).toHaveLength(3);
     // Read per line: the runner's `🧪 pre-wrap-up step: ...` line carries the words mid-line.

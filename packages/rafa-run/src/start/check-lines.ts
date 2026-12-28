@@ -37,6 +37,7 @@ import {
   loopSuiteInterrupted,
   loopSuiteVerdict,
 } from '../output/messages.js';
+import { milestone } from '../output/milestone.js';
 
 /** How many known failures a step lists by name before it counts the rest. */
 const KNOWN_LISTED = 10;
@@ -64,7 +65,7 @@ export function checkEnds(ending: CheckEnding, label: string): void {
 /** Says how the suite run of the step `label` ended. */
 function sayVerdict(label: string, result: SuiteResult): void {
   const { command, exitCode, summary } = result;
-  sayLive(activeOutput(), loopSuiteVerdict({ label, command: command.join(' '), exitCode, summary }));
+  sayLive(activeOutput(), milestone(loopSuiteVerdict({ label, command: command.join(' '), exitCode, summary })));
 }
 
 /** Prints a step's verdict line and its known failures. */
@@ -80,5 +81,5 @@ export function announceRun(label: string, result: SuiteResult, known: readonly 
 /** Prints that SIGINT ended the step `label`, after its verdict line when it made the run `result`. */
 export function announceStopped(label: string, result: SuiteResult | null): void {
   if (result !== null) sayVerdict(label, result);
-  sayLive(activeOutput(), loopSuiteInterrupted({ label }));
+  sayLive(activeOutput(), milestone(loopSuiteInterrupted({ label })));
 }

@@ -159,6 +159,7 @@ import {
   loopTypesNotChecked,
   loopTypesVerdict,
 } from '../output/messages.js';
+import { milestone } from '../output/milestone.js';
 
 import { checkEnds, checkRuns } from './check-lines.js';
 
@@ -619,7 +620,7 @@ async function baseErrors(input: TypeStepInput, label: string, modules: string, 
 
 /** Prints the interruption and answers its outcome. */
 function interrupted(label: string): TypeOutcome {
-  sayLive(activeOutput(), loopCheckInterrupted({ label }));
+  sayLive(activeOutput(), milestone(loopCheckInterrupted({ label })));
   return INTERRUPTED;
 }
 
@@ -662,18 +663,18 @@ export async function runTypeStep(input: TypeStepInput): Promise<TypeOutcome> {
   if (head.kind === 'cannot-start') return cannotStart(label, modules, head);
   if (head.kind === 'broken') {
     const blocker = brokenBlockerText(label, head.run, head.said);
-    sayLive(activeOutput(), loopTypesNotChecked({ label, reason: blocker }));
+    sayLive(activeOutput(), milestone(loopTypesNotChecked({ label, reason: blocker })));
     return { ran: true, red: true, interrupted: false, cannotStart: false, blocker };
   }
   const read = { label, files: files.length, base: input.base, errors: head.errors.length };
   if (head.errors.length === 0) {
-    sayLive(activeOutput(), loopTypesVerdict({ ...read, added: 0 }));
+    sayLive(activeOutput(), milestone(loopTypesVerdict({ ...read, added: 0 })));
     return GREEN;
   }
   const base = await baseErrors(input, label, modules, files.filter((file) => head.errors.some((error) => error.file === file.head)));
   if ('outcome' in base) return base.outcome;
   const added = newErrors(head.errors, base.errors);
-  sayLive(activeOutput(), loopTypesVerdict({ ...read, added: added.length }));
+  sayLive(activeOutput(), milestone(loopTypesVerdict({ ...read, added: added.length })));
   for (const error of added.slice(0, ERRORS_LISTED)) sayTo(activeOutput(), loopTypeError({ error: errorLine(error) }));
   if (added.length > ERRORS_LISTED) sayTo(activeOutput(), loopTypeErrorsMore({ count: added.length - ERRORS_LISTED }));
   if (added.length === 0) return GREEN;

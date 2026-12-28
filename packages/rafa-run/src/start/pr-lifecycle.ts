@@ -180,6 +180,7 @@ import {
   loopCompareUrl,
   loopPullRequestMerged,
 } from '../output/messages.js';
+import { milestone, milestoneRow, milestoneText } from '../output/milestone.js';
 
 import { withStamp } from './stamp.js';
 
@@ -436,12 +437,12 @@ export async function verifyPullRequest(
     // replaced answered an empty reading. It is reported and not
     // rethrown: this is the run's last gate, and the work is pushed
     // either way.
-    activeOutput().error(`\n❌ Could not read the PR for ${branch}: ${messageOf(error)}`);
+    activeOutput().error(milestoneText(`\n❌ Could not read the PR for ${branch}: ${messageOf(error)}`));
     activeOutput().error('   The PR has been pushed but nothing here confirms CI agreed with it.');
     return;
   }
 
-  activeOutput().error(`\n❌ CI still not green after ${maxAttempts} repair attempt(s) on ${branch}.`);
+  activeOutput().error(milestoneText(`\n❌ CI still not green after ${maxAttempts} repair attempt(s) on ${branch}.`));
   activeOutput().error('   Stopping rather than looping. Read the failing jobs and decide.');
 }
 
@@ -550,7 +551,7 @@ async function verifyChecks(
 
 /** Settles, on a terminal alone, the line of a wait that ended as `ending`. It says nothing when none is up. */
 function ciEnds(ending: CiEnding, prNumber: number): void {
-  settleLive(activeOutput(), LOOP_CI, ciEnded(ending, prNumber));
+  settleLive(activeOutput(), LOOP_CI, milestoneRow(ciEnded(ending, prNumber)));
 }
 
 /**
@@ -570,7 +571,7 @@ async function pollChecks(
   timeoutMs: number,
 ): Promise<WaitResult> {
   io.phases.ciStarted();
-  sayLive(activeOutput(), loopCiStarted({ number: prNumber, minutes: Math.round(timeoutMs / 60000) }));
+  sayLive(activeOutput(), milestone(loopCiStarted({ number: prNumber, minutes: Math.round(timeoutMs / 60000) })));
   const headCommittedAtMs = headTimeOf(await io.pulls.get(prNumber));
 
   return waitForChecks({
@@ -594,14 +595,14 @@ async function pollChecks(
  */
 function reportSettledVerdict(prNumber: number, result: WaitResult): boolean {
   if (result.verdict === 'green') {
-    sayLive(activeOutput(), loopCiGreen({ number: prNumber }));
+    sayLive(activeOutput(), milestone(loopCiGreen({ number: prNumber })));
     sayTo(activeOutput(), loopCiChecks({ checks: result.rows }, formatRows(result.rows)));
     return true;
   }
 
   if (result.verdict === 'timeout') {
     ciEnds('timeout', prNumber);
-    activeOutput().warn(`\n⚠️  CI still running after ${Math.round(result.elapsedMs / 1000)}s. Not waiting further.`);
+    activeOutput().warn(milestoneText(`\n⚠️  CI still running after ${Math.round(result.elapsedMs / 1000)}s. Not waiting further.`));
     activeOutput().warn(formatRows(result.rows));
     activeOutput().warn(`   Check it yourself: gh pr checks ${prNumber}`);
     return true;
@@ -621,18 +622,18 @@ async function handleNoChecks(
   merge: MergeState,
 ): Promise<AttemptEnd> {
   if (merge?.state === 'merged') {
-    sayLive(activeOutput(), loopPullRequestMerged({ number: prNumber }));
+    sayLive(activeOutput(), milestone(loopPullRequestMerged({ number: prNumber })));
     return 'stop';
   }
   if (merge !== null && merge.mergeStateStatus !== 'DIRTY') {
     ciEnds('no-checks', prNumber);
-    activeOutput().warn(`\n⚠️  PR #${prNumber} reports no checks and is not conflicting`);
+    activeOutput().warn(milestoneText(`\n⚠️  PR #${prNumber} reports no checks and is not conflicting`));
     activeOutput().warn(`   (GitHub says it is ${merge.mergeable}, merge state ${merge.mergeStateStatus}).`);
     activeOutput().warn('   Most likely no workflow matches the changed paths. Nothing to repair.');
     return 'stop';
   }
   ciEnds('conflict', prNumber);
-  activeOutput().warn(`\n❌ PR #${prNumber} has no checks — it does not merge cleanly, so GitHub scheduled no run.`);
+  activeOutput().warn(milestoneText(`\n❌ PR #${prNumber} has no checks — it does not merge cleanly, so GitHub scheduled no run.`));
   const exitCode = await repairPullRequest(
     prNumber,
     branch,
@@ -656,7 +657,7 @@ async function handleRedChecks(
   rows: readonly CheckRow[],
 ): Promise<AttemptEnd> {
   ciEnds('red', prNumber);
-  activeOutput().warn(`\n❌ CI red on PR #${prNumber}:`);
+  activeOutput().warn(milestoneText(`\n❌ CI red on PR #${prNumber}:`));
   activeOutput().warn(formatRows(rows));
   const failed = failingRows(rows);
   const exitCode = await repairPullRequest(

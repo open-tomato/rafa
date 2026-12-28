@@ -144,6 +144,7 @@ import { parseTaskDeclaration } from '@open-tomato/rafa/core/plan';
 import { createGhRunner } from '@open-tomato/rafa-board';
 
 import { loopRepairDispatched, loopStoppedOnSignal } from '../output/messages.js';
+import { milestone, milestoneText } from '../output/milestone.js';
 
 import { checkEnds } from './check-lines.js';
 import { baselineHaltLines } from './suite-outside-case.js';
@@ -232,15 +233,15 @@ function isStopped(known: BaselineHeld): known is 'interrupted' | 'halted' {
 
 /** Says the run stops on SIGINT as `rafa loop stop` stops it, with nothing marked. */
 function announceInterrupted(): void {
-  sayTo(activeOutput(), loopStoppedOnSignal());
+  sayTo(activeOutput(), milestone(loopStoppedOnSignal()));
 }
 
 /** Says the run stops on the halted baseline `outcome`, whose step holds its run's output tail; see the module note. */
 function announceHalted(outcome: BaselineOutcome): void {
   // A halted outcome holds the baseline it did not write, and its step the same exit code.
   const exitCode = outcome.baseline?.exitCode ?? outcome.step?.exitCode ?? 1;
-  const lines = baselineHaltLines({ exitCode, outputTail: outcome.step?.outputTail ?? [] });
-  for (const line of lines) activeOutput().error(line);
+  const [headline, ...rest] = baselineHaltLines({ exitCode, outputTail: outcome.step?.outputTail ?? [] });
+  for (const line of [milestoneText(headline ?? ''), ...rest]) activeOutput().error(line);
 }
 
 /** Says why the run stops after the red step `outcome`. */
@@ -248,7 +249,7 @@ function announceStop(outcome: StepOutcome): void {
   const stop = outcome.blockedLine === null
     ? 'Stopping here: no task was left to mark, so the next run takes this step again.'
     : 'Stopping here. Run again to retry the blocked task, which is handed these failures.';
-  activeOutput().error(`   ${stop}`);
+  activeOutput().error(milestoneText(`   ${stop}`));
 }
 
 /** Runs `step`, answering its outcome, or null with a warning when it throws. */
@@ -297,7 +298,7 @@ function announceRepair(): void {
 
 /** Says the run stops on a pre-wrap-up step red again after its repair. */
 function announceRedAgain(): void {
-  activeOutput().error('   Stopping here: the pre-wrap-up step is red again after its repair. Run again to retry that repair, which is handed these failures.');
+  activeOutput().error(milestoneText('   Stopping here: the pre-wrap-up step is red again after its repair. Run again to retry that repair, which is handed these failures.'));
 }
 
 /** The suite steps of one run; see the module note. */

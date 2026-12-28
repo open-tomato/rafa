@@ -35,10 +35,12 @@ import { stripTaskDeclaration } from '@open-tomato/rafa/core/plan';
 import { parseReport } from '@open-tomato/rafa/report/parse';
 import { updateTrackerLine, writeTrackerBlocker } from '@open-tomato/rafa/utils/tracker';
 
-import { sayLive, settleLive } from '../output/live.js';
-import { LOOP_TASK, loopNothingToCommit, loopTaskCommitted, loopTaskDone, taskEnded } from '../output/messages.js';
+import { sayLive } from '../output/live.js';
+import { loopNothingToCommit, loopTaskCommitted, loopTaskDone } from '../output/messages.js';
+import { milestone, milestoneText } from '../output/milestone.js';
 
 import { readBackgroundWait } from './background-wait.js';
+import { taskEnds } from './task-line.js';
 
 /** How one git invocation is made on a finished task's behalf. */
 export type TaskCommitRunner = (options: CommitOptions) => CommitAttempt;
@@ -329,8 +331,8 @@ export function commitFinishedTask(options: FinishedTaskOptions): CommitAttempt 
 
   if (attempt.outcome === 'failed') {
     updateTrackerLine(trackerPath, taskInfo.lineNum, 'blocked');
-    settleLive(out, LOOP_TASK, taskEnded('commit-refused', taskText));
-    out.error(`\n❌ Commit refused at the ${attempt.failedStep} step (exit ${attempt.exitCode}).`);
+    taskEnds('commit-refused', taskText);
+    out.error(milestoneText(`\n❌ Commit refused at the ${attempt.failedStep} step (exit ${attempt.exitCode}).`));
     if (attempt.message.length > 0) out.error(indentBlock(attempt.message));
     out.error('   The work is staged and still in the tree. Task marked as blocked.');
     out.error('   Fix the cause and run again to retry this task.');
@@ -348,15 +350,15 @@ export function commitFinishedTask(options: FinishedTaskOptions): CommitAttempt 
       : 'done');
   }
   if (held) {
-    settleLive(out, LOOP_TASK, taskEnded(silent
+    taskEnds(silent
       ? 'nothing-left'
-      : 'held', taskText));
-    out.error(silent
+      : 'held', taskText);
+    out.error(milestoneText(silent
       ? `\n⛔ ${TASK_HELD_NOTHING_LEFT}: ${taskText}`
-      : `\n⛔ Task blocked by its own report: ${taskText}`);
+      : `\n⛔ Task blocked by its own report: ${taskText}`));
     for (const hold of holds) out.error(indentBlock(hold));
   } else {
-    sayLive(out, loopTaskDone({ task: taskText }));
+    sayLive(out, milestone(loopTaskDone({ task: taskText })));
   }
   sayTo(out, attempt.outcome === 'committed'
     ? loopTaskCommitted({ sha: attempt.sha ?? null, subject: attempt.subject })

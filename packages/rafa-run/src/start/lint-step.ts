@@ -138,6 +138,7 @@ import {
   loopLintNotInstalled,
   loopLintVerdict,
 } from '../output/messages.js';
+import { milestone } from '../output/milestone.js';
 
 import { checkEnds, checkRuns } from './check-lines.js';
 
@@ -384,7 +385,7 @@ function announce(label: string, eslint: string, count: number, run: LintRunResu
   const found = files === null
     ? null
     : { errors: files.reduce((sum, file) => sum + file.errors, 0), files: files.length };
-  sayLive(out, loopLintVerdict({ label, command: commandText(eslint), files: count, exitCode: run.exitCode, found }));
+  sayLive(out, milestone(loopLintVerdict({ label, command: commandText(eslint), files: count, exitCode: run.exitCode, found })));
   const errors = (files ?? []).flatMap((file) => file.lines);
   for (const error of errors.slice(0, ERRORS_LISTED)) sayTo(out, loopLintError({ error }));
   if (errors.length > ERRORS_LISTED) sayTo(out, loopLintErrorsMore({ count: errors.length - ERRORS_LISTED }));
@@ -431,7 +432,7 @@ export async function runLintStep(input: LintStepInput): Promise<LintOutcome> {
     return NOTHING_RAN;
   }
   if (run.exitCode === input.stopCode || input.isInterrupted?.() === true) {
-    sayLive(activeOutput(), loopCheckInterrupted({ label }));
+    sayLive(activeOutput(), milestone(loopCheckInterrupted({ label })));
     return { ran: true, red: false, interrupted: true, blocker: null };
   }
   const reported = parseLintReport(run.stdout, input.checkout);

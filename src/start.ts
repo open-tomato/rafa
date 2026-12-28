@@ -368,7 +368,6 @@ import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { FindingOutcome } from '@open-tomato/rafa/store/findings';
 import type { SessionServing } from '@open-tomato/rafa-inventory';
 import type {
-  TaskEnding,
   TaskHandout,
   TaskLearning,
   WrapUpLearning,
@@ -382,14 +381,16 @@ import { fileURLToPath } from 'url';
 import { createHubContact } from '@open-tomato/rafa-effort';
 import { createGitRunner } from '@open-tomato/rafa-pr';
 import {
-  LOOP_TASK,
   LoopEnd,
   advanceExpectation,
   announcePlanIssues,
+  announceReportNotStored,
   announceRiskTotal,
   announceRunDirs,
   announceRunStepOnly,
+  announceTaskFailed,
   bindEventsFile,
+  clearRunClock,
   configuredRetries,
   createRunDecisions,
   createRunRetries,
@@ -413,9 +414,11 @@ import {
   isBudgetExit,
   loadRunConfig,
   markBudgetExit,
+  milestone,
   noteSharedCheckout,
   openCheckoutExpectation,
   openRunSession,
+  opensRun,
   readAlwaysRunFiles,
   readPreviousDecisionNeeded,
   readPreviousPassOver,
@@ -438,10 +441,10 @@ import {
   runWrapUp,
   setActivePlanStub,
   settleAllLive,
-  settleLive,
   settleRunCheckout,
+  startRunClock,
   storeTaskReport,
-  taskEnded,
+  taskEnds,
   taskPosition,
   taskTokens,
   unbindEventsFile,
@@ -470,13 +473,15 @@ let interrupted = false;
  * whatever live line is still up on the terminal once it ends, however it
  * ends, with the row that line shows (`output/live.ts` in the run
  * package). A task that ends settles its own line, so only a run that
- * threw leaves one. This is what `src/commands/loop/start.ts` calls.
+ * threw leaves one. It clears the clock of the run's milestones after.
+ * This is what `src/commands/loop/start.ts` calls.
  */
 export default async function startAndSettle(args: string[], repoRoot: string, stateRoot: string = repoRoot): Promise<void> {
   try {
     await start(args, repoRoot, stateRoot);
   } finally {
     settleAllLive(activeOutput());
+    clearRunClock();
   }
 }
 
@@ -598,6 +603,8 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
   // (`start/loop-events.ts`).
   const session = openRunSession({ repoRoot: stateRoot, planPath, planStub, branch, roadmap, checkout });
   bindEventsFile(stateRoot, session.id);
+  // The clock of the run's milestones, which `startAndSettle` clears.
+  startRunClock({ now: () => new Date(), timestamps: runConfig.config.outputTimestamps });
   // The doc task's unsettled lines: an issue line each, or the print at the end (`start/stale-docs.ts`).
   const staleDocs = createStartStaleDocs({ repoRoot: stateRoot, checkout, planPath, config: runConfig.config });
   // Set once the run's `--continue` decisions are made, and asked at its
@@ -609,7 +616,7 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
 
     const injectSource = injectSourceLabel(runConfig);
     announceRunDirs({ projectRoot: stateRoot, checkout });
-    sayTo(activeOutput(), loopPlanInjected({ mode: injectMode, source: injectSource }));
+    sayTo(activeOutput(), opensRun(loopPlanInjected({ mode: injectMode, source: injectSource })));
     announcePlanIssues(planContent);
 
     // Throws on an unserved `effort.sync`, an unresolvable agent, a claim
@@ -859,15 +866,14 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
         docTask: { planStub, prBase: runConfig.config.prBase },
       });
       const { exitCode } = dispatch;
-      // Ends the task's live line, on a terminal alone, at each ending but
-      // the ones `finishCleanExit` knows, which it ends itself. Each comes
-      // ahead of the retry or the decision that may go on from it.
-      const endTaskLine = (ending: TaskEnding): void => settleLive(activeOutput(), LOOP_TASK, taskEnded(ending, dispatch.taskText));
+      const { taskText } = dispatch;
+      // `taskEnds` ends the task's live line at each ending below but the
+      // ones `finishCleanExit` knows, which it ends itself.
 
       // The loop guard ran again just before the spawn: a checkout gone
       // since the guard above spawned nothing and marked the task blocked.
       if (dispatch.halted) {
-        endTaskLine('checkout-moved');
+        taskEnds('checkout-moved', taskText);
         emitLoopEvent({ kind: 'task-blocked', position, reason: 'checkout moved' });
         emitLoopEvent({ kind: 'halt', reason: 'checkout moved' });
         return;
@@ -891,8 +897,8 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
 
       if (interrupted) {
         updateTrackerLine(trackerPath, taskInfo.lineNum, 'blocked');
-        endTaskLine('interrupted');
-        sayTo(activeOutput(), loopInterrupted());
+        taskEnds('interrupted', taskText);
+        sayTo(activeOutput(), milestone(loopInterrupted()));
         emitLoopEvent({ kind: 'task-blocked', position, reason: 'interrupted' });
         await storeReport('blocked');
         throw new CommandExit(0);
@@ -900,7 +906,7 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
 
       // Ahead of any other failed session: marked with its blocker text.
       if (isBudgetExit(dispatch)) {
-        endTaskLine('budget');
+        taskEnds('budget', taskText);
         markBudgetExit({ trackerPath, taskInfo, dispatch });
         emitLoopEvent({ kind: 'task-blocked', position, reason: 'budget exceeded' });
         await storeReport('blocked');
@@ -909,7 +915,7 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
 
       if (exitCode !== 0) {
         updateTrackerLine(trackerPath, taskInfo.lineNum, 'blocked');
-        endTaskLine('failed');
+        taskEnds('failed', taskText);
         // Stored on every attempt, retried or not. The retry is asked
         // after the store, so an interrupt during it refuses the retry,
         // and nothing is awaited between a grant and the loop's top.
@@ -919,7 +925,7 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
         const failed = { kind: 'task-blocked', position, reason: `session exited ${exitCode}` } as const;
         if (retries.retry(`session exited ${exitCode}`, retryTask)) continue;
         if (await decisions.atStop({ kind: 'session-exit', taskInfo, retryTask, exitCode, stopEvent: failed })) continue;
-        activeOutput().error(`\n❌ Task failed (exit ${exitCode}). Marked as blocked. Run again to retry.`);
+        announceTaskFailed(exitCode);
         emitLoopEvent(failed);
         return;
       }
@@ -927,7 +933,7 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
       // The loop guard before the task commit: a moved or missing checkout
       // commits nothing and stores the task blocked on `checkout moved`.
       if (haltIfCheckoutMoved({ expected, trackerPath, taskInfo, before: 'commit' })) {
-        endTaskLine('checkout-moved');
+        taskEnds('checkout-moved', taskText);
         emitLoopEvent({ kind: 'task-blocked', position, reason: 'checkout moved' });
         emitLoopEvent({ kind: 'halt', reason: 'checkout moved' });
         await storeReport('blocked');
@@ -957,7 +963,7 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
       const tokens = await unlessText(async () => taskTokens(checkout, dispatch.sessionId));
       emitLoopEvent({ kind: 'task-done', position, durationMs: Date.now() - startedAt, tokens });
       if (!stored) {
-        activeOutput().error('   Stopping here. The task stays ticked, so the next run starts after it.');
+        announceReportNotStored();
         emitLoopEvent({ kind: 'halt', reason: 'task report not stored' });
         return;
       }
