@@ -6390,8 +6390,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 182,
-        "test": 658,
+        "source": 183,
+        "test": 659,
         "testSupport": 25
       },
       "files": [
@@ -6461,6 +6461,8 @@
         "src/cli/render/compat.ts",
         "src/cli/render/load-terminal.test.ts",
         "src/cli/render/load-terminal.ts",
+        "src/cli/render/open-terminal.test.ts",
+        "src/cli/render/open-terminal.ts",
         "src/cli/render/terminal-output.test.ts",
         "src/cli/render/terminal-output.ts",
         "src/cli/route.test.ts",
@@ -7273,7 +7275,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 37
+        "src/cli/": 39
       },
       "folders": [
         "src/cli/"
