@@ -1029,7 +1029,8 @@ here only as the later reader of the calibration row.
   emits one `step` event named by its sentence, and a session's stdout,
   whether task, wrap-up or CI repair, arrives as one `info` `log` event
   per line. Text mode emits no step and echoes a session's bytes as
-  before. Both read the mode the dispatcher sets beside the active
+  before; where rafa draws on the terminal, a captured session's stdout and
+  stderr go line by line above what is drawn. Both read the mode the dispatcher sets beside the active
   output. `src/tests/loop-output.test.ts` spawns `loop start` in both
   modes.
 - **A wrap-up without a pull request ends by `pr.provider`.**

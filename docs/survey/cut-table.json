@@ -2309,6 +2309,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/core-coupled/core/loop/claude-host.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/core-coupled/core/loop/claude.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6396,7 +6401,7 @@
       "edges": [],
       "fileCounts": {
         "source": 185,
-        "test": 662,
+        "test": 663,
         "testSupport": 25
       },
       "files": [
@@ -6919,6 +6924,7 @@
         "src/tests/core-coupled/core/config/config.test.ts",
         "src/tests/core-coupled/core/config/dangerous.test.ts",
         "src/tests/core-coupled/core/config/section.test.ts",
+        "src/tests/core-coupled/core/loop/claude-host.test.ts",
         "src/tests/core-coupled/core/loop/claude.test.ts",
         "src/tests/core-coupled/core/output/active.test.ts",
         "src/tests/core-coupled/core/output/index.test.ts",

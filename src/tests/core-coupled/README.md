@@ -50,6 +50,7 @@ file: back into the package once its coupling is gone, or into the module it rea
 | `core/config/config.test.ts` | `src/config-registry.ts` |
 | `core/config/dangerous.test.ts` | `src/config-registry.ts` |
 | `core/config/section.test.ts` | `src/config-registry.ts` |
+| `core/loop/claude-host.test.ts` | nothing: written here (#1794), beside the older tests of the same file |
 | `core/loop/claude.test.ts` | nothing since `output-sinks.ts` moved into core as `packages/rafa/src/tests/output-sinks.ts` (#1349) |
 | `core/output/active.test.ts` | `src/adapters/output/json.ts` |
 | `core/output/index.test.ts` | `src/adapters/output/json.ts` |
