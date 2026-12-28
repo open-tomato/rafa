@@ -123,7 +123,9 @@
  * The four steps arrive through {@link SuiteStepCalls} and `gh`, which
  * reads the plan's `Owns:` folders for `planOwnsReader`, through
  * {@link RunSuiteStepsOptions.gh}; each left out is the system's own.
- * Every line goes through the active output (`core/output/active.ts`).
+ * Every line goes through the active output (`core/output/active.ts`). A
+ * step that throws settles the live line of its check, on a terminal
+ * alone, ahead of its warning (`check-lines.ts`).
  */
 import type {
   BaselineOutcome,
@@ -137,10 +139,13 @@ import type { TaskInfo } from '@open-tomato/rafa/utils/tracker';
 import type { GhRunner } from '@open-tomato/rafa-board';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { parseTaskDeclaration } from '@open-tomato/rafa/core/plan';
 import { createGhRunner } from '@open-tomato/rafa-board';
 
+import { loopRepairDispatched, loopStoppedOnSignal } from '../output/messages.js';
+
+import { checkEnds } from './check-lines.js';
 import { baselineHaltLines } from './suite-outside-case.js';
 import {
   ensureBaseline,
@@ -227,7 +232,7 @@ function isStopped(known: BaselineHeld): known is 'interrupted' | 'halted' {
 
 /** Says the run stops on SIGINT as `rafa loop stop` stops it, with nothing marked. */
 function announceInterrupted(): void {
-  activeOutput().info('   Stopping here, as rafa loop stop does: no task is marked blocked. Run again to go on.');
+  sayTo(activeOutput(), loopStoppedOnSignal());
 }
 
 /** Says the run stops on the halted baseline `outcome`, whose step holds its run's output tail; see the module note. */
@@ -251,6 +256,7 @@ async function guarded<T>(label: string, step: () => Promise<T>): Promise<T | nu
   try {
     return await step();
   } catch (error) {
+    checkEnds('not-run', label);
     activeOutput().warn(`⚠️  The ${label} could not run (${messageOf(error)}); the run goes on without it.`);
     return null;
   }
@@ -286,7 +292,7 @@ function blockedRepairAgain(outcome: StepOutcome | null): outcome is StepOutcome
 
 /** Says the loop goes back to dispatch the pre-wrap-up repair task now. */
 function announceRepair(): void {
-  activeOutput().info('   Dispatching that repair task now; the pre-wrap-up step runs again once it is done.');
+  sayTo(activeOutput(), loopRepairDispatched());
 }
 
 /** Says the run stops on a pre-wrap-up step red again after its repair. */

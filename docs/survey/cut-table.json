@@ -5797,8 +5797,8 @@
         }
       ],
       "fileCounts": {
-        "source": 111,
-        "test": 128,
+        "source": 117,
+        "test": 130,
         "testSupport": 0
       },
       "files": [
@@ -5858,6 +5858,12 @@
         "packages/rafa-run/src/next/state.ts",
         "packages/rafa-run/src/output/live.test.ts",
         "packages/rafa-run/src/output/live.ts",
+        "packages/rafa-run/src/output/message-parts.ts",
+        "packages/rafa-run/src/output/messages-checks.en.ts",
+        "packages/rafa-run/src/output/messages-checks.test.ts",
+        "packages/rafa-run/src/output/messages-checks.ts",
+        "packages/rafa-run/src/output/messages-task.en.ts",
+        "packages/rafa-run/src/output/messages-task.ts",
         "packages/rafa-run/src/output/messages.en.ts",
         "packages/rafa-run/src/output/messages.test.ts",
         "packages/rafa-run/src/output/messages.ts",
@@ -5876,6 +5882,8 @@
         "packages/rafa-run/src/start/branch.ts",
         "packages/rafa-run/src/start/budget.test.ts",
         "packages/rafa-run/src/start/budget.ts",
+        "packages/rafa-run/src/start/check-lines.test.ts",
+        "packages/rafa-run/src/start/check-lines.ts",
         "packages/rafa-run/src/start/checkout-guard.test.ts",
         "packages/rafa-run/src/start/checkout-guard.ts",
         "packages/rafa-run/src/start/checkout-watch.test.ts",

@@ -113,6 +113,11 @@
  * A run that ends on the stop code, or while the runner has received
  * SIGINT, is {@link LintOutcome.interrupted}: never red, as an
  * interrupted test run is not.
+ *
+ * ## On a terminal
+ *
+ * The run shows as the live line `loop.check` (`check-lines.ts`) from its
+ * spawn on. Its verdict, a stop or a run that could not start settles it.
  */
 import type { GitRunner } from '@open-tomato/rafa-pr';
 
@@ -120,8 +125,21 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { gitSaid } from '@open-tomato/rafa-pr';
+
+import { sayLive } from '../output/live.js';
+import {
+  loopCheckInterrupted,
+  loopLintError,
+  loopLintErrorsMore,
+  loopLintNoConfig,
+  loopLintNoFiles,
+  loopLintNotInstalled,
+  loopLintVerdict,
+} from '../output/messages.js';
+
+import { checkEnds, checkRuns } from './check-lines.js';
 
 /** The flags the resolved ESLint runs with before its report flags and the files; the blocker hands the session these. */
 export const LINT_FLAGS: readonly string[] = ['--no-warn-ignored'];
@@ -362,16 +380,14 @@ export function lintBlockerText(label: string, eslint: string, run: Pick<LintRun
 
 /** Prints the run's summary and its first error lines; `files` is null when the run printed no report. */
 function announce(label: string, eslint: string, count: number, run: LintRunResult, files: readonly LintFileErrors[] | null): void {
-  const ran = `🧹 ${label}: ${commandText(eslint)} over ${count} file(s) exited ${run.exitCode}`;
-  if (files === null) {
-    activeOutput().info(`${ran} and printed no report.`);
-    return;
-  }
-  const errors = files.reduce((sum, file) => sum + file.errors, 0);
-  activeOutput().info(`${ran}; ${errors} error(s) in ${files.length} file(s).`);
-  const lines = files.flatMap((file) => file.lines);
-  for (const line of lines.slice(0, ERRORS_LISTED)) activeOutput().info(`   ${line}`);
-  if (lines.length > ERRORS_LISTED) activeOutput().info(`   ...and ${lines.length - ERRORS_LISTED} more.`);
+  const out = activeOutput();
+  const found = files === null
+    ? null
+    : { errors: files.reduce((sum, file) => sum + file.errors, 0), files: files.length };
+  sayLive(out, loopLintVerdict({ label, command: commandText(eslint), files: count, exitCode: run.exitCode, found }));
+  const errors = (files ?? []).flatMap((file) => file.lines);
+  for (const error of errors.slice(0, ERRORS_LISTED)) sayTo(out, loopLintError({ error }));
+  if (errors.length > ERRORS_LISTED) sayTo(out, loopLintErrorsMore({ count: errors.length - ERRORS_LISTED }));
 }
 
 /** What the step lints with: the resolved ESLint and the task's files. */
@@ -383,18 +399,18 @@ interface LintPlan {
 /** The ESLint and the files to lint, or null after printing why nothing runs. */
 function planLint(input: LintStepInput, label: string): LintPlan | null {
   if (!hasEslintConfig(input.checkout)) {
-    activeOutput().info(`🧹 ${label}: no eslint.config file at the checkout root; nothing to lint.`);
+    sayTo(activeOutput(), loopLintNoConfig({ label }));
     return null;
   }
   const eslint = resolveEslint(input.checkout);
   if (eslint === null) {
-    activeOutput().info(`🧹 ${label}: no ESLint installed in the checkout (no ${LOCAL_ESLINT_BIN}, no eslint package resolves from it); nothing to lint.`);
+    sayTo(activeOutput(), loopLintNotInstalled({ label, bin: LOCAL_ESLINT_BIN }));
     return null;
   }
   const files = readLintFiles(input.git, input.base);
   if (files === null) return null;
   if (files.length > 0) return { eslint, files };
-  activeOutput().info(`🧹 ${label}: the task changed no file; nothing to lint.`);
+  sayTo(activeOutput(), loopLintNoFiles({ label }));
   return null;
 }
 
@@ -405,15 +421,17 @@ export async function runLintStep(input: LintStepInput): Promise<LintOutcome> {
   if (plan === null) return NOTHING_RAN;
   const { eslint, files } = plan;
   const shown = eslintShownAs(input.checkout, eslint);
+  checkRuns('lint', label);
   let run: LintRunResult;
   try {
     run = await (input.runLint ?? runEslint)({ cwd: input.checkout, argv: [eslint, ...LINT_FLAGS, ...LINT_REPORT_FLAGS, ...files] });
   } catch (error) {
+    checkEnds('not-run', label);
     activeOutput().warn(`⚠️  The ${label} could not run (${messageOf(error)}); the run goes on without it.`);
     return NOTHING_RAN;
   }
   if (run.exitCode === input.stopCode || input.isInterrupted?.() === true) {
-    activeOutput().info(`⏹  The ${label} was interrupted by SIGINT: read as a stop, not as errors.`);
+    sayLive(activeOutput(), loopCheckInterrupted({ label }));
     return { ran: true, red: false, interrupted: true, blocker: null };
   }
   const reported = parseLintReport(run.stdout, input.checkout);

@@ -43,10 +43,13 @@ barrels").
   name, with a `{slot}` where a value goes and a `one` and `other` pair for
   a count, so `0 issues` takes `other`. A `messages.ts` beside it types each
   message with `createTranslator(MESSAGES_EN)`, one function per message,
-  each answering a `Message` whose summary is its English line. The caller
-  never asks which mode is on, as `packages/rafa-run/src/start/pause.ts`
-  shows: `sayTo(activeOutput(), loopPaused({ session }))`. A value printed
-  in a slot prints as it is, so an issue title holding `{x}` stays so.
+  each answering a `Message` whose summary is its English line. A package
+  with many messages splits both files by group, as
+  `packages/rafa-run/src/output/` does, and the two named here join the
+  groups. The caller never asks which mode is on, as
+  `packages/rafa-run/src/start/pause.ts` shows:
+  `sayTo(activeOutput(), loopPaused({ session }))`. A value printed in a
+  slot prints as it is, so an issue title holding `{x}` stays so.
 - **The ratchet.** `src/tests/info-lines.sweep.test.ts` holds the count of
   `info(` calls in each source file to `src/tests/testdata/info-lines.json`.
   A count may only go down: after a line is converted, run

@@ -262,7 +262,8 @@
  * the plan's `Owns:` folders through {@link SuiteStepContext.owns},
  * which {@link planOwnsReader} builds over a `gh` runner, reading them
  * at most once per run. Every line goes through the active output
- * (`core/output/active.ts`).
+ * (`core/output/active.ts`), and on a terminal each run shows as the live
+ * line of `check-lines.ts` until its verdict.
  *
  * ## Where the task and stage steps live
  *
@@ -306,11 +307,12 @@ import { basename, join } from 'node:path';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { runsDir, updateSession } from '@open-tomato/rafa/core/loop';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { parsePlan } from '@open-tomato/rafa/core/plan';
 import { runSuite } from '@open-tomato/rafa/suite/run';
 import { createGitRunner, gitSaid } from '@open-tomato/rafa-pr';
 
+import { loopBaselineNotTaken, loopBaselineReused, loopCheckNotConfigured, loopNoTestFile, loopStageByChanges, loopStageByOwns } from '../output/messages.js';
 import {
   baselineOf,
   baselinePathFor,
@@ -321,6 +323,7 @@ import {
 import { readPlanOwns } from '../suite/owns.js';
 import { listTestFiles, readPreloadFiles } from '../suite/scope.js';
 
+import { announceRun, announceStopped, checkRuns } from './check-lines.js';
 import { runEslint } from './lint-step.js';
 import { blockerText, unhandledNames, writeRepairTask } from './suite-blocker.js';
 import { failedOutsideAnyCase, outsideCaseRecord, storedOutsideCaseLine } from './suite-outside-case.js';
@@ -349,9 +352,6 @@ export type { TaskStepInput } from './suite-task-step.js';
 
 /** The exit code `Bun.spawn` answers for a child ended by SIGINT: 128 plus its number. See the module note. */
 export const SIGINT_EXIT_CODE: number = 128 + constants.signals.SIGINT;
-
-/** How many known failures a step lists by name before it counts the rest. */
-const KNOWN_LISTED = 10;
 
 /** The seams a step goes through. Each left out is the system's own. */
 export interface SuiteStepSeams {
@@ -535,15 +535,6 @@ export function recordStep(seams: Required<SuiteStepSeams>, step: SessionStep): 
   }
 }
 
-/** Prints the step's summary and its known failures. */
-function announce(label: string, result: SuiteResult, known: readonly SuiteFailure[]): void {
-  activeOutput().info(`🧪 ${label}: ${result.command.join(' ')} exited ${result.exitCode}; ${result.summary ?? 'no summary line'}`);
-  if (known.length === 0) return;
-  activeOutput().info(`   ${known.length} known failure(s), held by the suite baseline, block nothing:`);
-  for (const failure of known.slice(0, KNOWN_LISTED)) activeOutput().info(`   known: ${failure.file} > ${failure.name}`);
-  if (known.length > KNOWN_LISTED) activeOutput().info(`   ...and ${known.length - KNOWN_LISTED} more.`);
-}
-
 /** What {@link settleStep} is handed about a run already made. */
 export interface Settling {
   readonly kind: SessionStepKind;
@@ -594,13 +585,12 @@ function checkBlockers(settling: Pick<Settling, 'lint' | 'types'>): readonly str
 function settleInterrupted(seams: Required<SuiteStepSeams>, settling: Settling): StepOutcome {
   const { kind, label, result, recorded } = settling;
   if (recorded !== undefined) {
-    activeOutput().info(`⏹  The ${label} was interrupted by SIGINT: read as a stop, not as failures, so no task is marked blocked.`);
+    announceStopped(label, null);
     return { kind, step: recorded, red: false, interrupted: true, blocker: null, blockedLine: null, repairInserted: false };
   }
   const step: SessionStep = { ...stepOf(settling, result, { fresh: [], outsideCase: false }), interrupted: true };
   recordStep(seams, step);
-  activeOutput().info(`🧪 ${label}: ${result.command.join(' ')} exited ${result.exitCode}; ${result.summary ?? 'no summary line'}`);
-  activeOutput().info(`⏹  The ${label} was interrupted by SIGINT: read as a stop, not as failures, so no task is marked blocked.`);
+  announceStopped(label, result);
   return { kind, step, red: false, interrupted: true, blocker: null, blockedLine: null, repairInserted: false };
 }
 
@@ -608,7 +598,7 @@ function settleInterrupted(seams: Required<SuiteStepSeams>, settling: Settling):
 function recordRun(seams: Required<SuiteStepSeams>, settling: Settling, verdict: StepVerdict): SessionStep {
   const step = stepOf(settling, settling.result, verdict, settling.alone?.stepOnly);
   recordStep(seams, step);
-  announce(settling.label, settling.result, verdict.known);
+  announceRun(settling.label, settling.result, verdict.known);
   return step;
 }
 
@@ -657,7 +647,7 @@ export async function retakeOnErrors(context: SuiteStepContext, seams: Required<
   const verdict = withoutStepOnly(verdictOf(result, baseline), alone);
   if (!isErrorsOnly(verdict, settling)) return settling;
   recordStep(seams, stepOf(settling, result, verdict, alone?.stepOnly));
-  announce(label, result, verdict.known);
+  announceRun(label, result, verdict.known);
   const named = unhandledNames(result.unhandled);
   activeOutput().warn(`🔁 The ${label} counted ${verdict.newErrors} more error(s) outside any test than the baseline and nothing else red (${named}); taking it once more.`);
   const retake = await rerun();
@@ -690,29 +680,31 @@ export function runOne(context: SuiteStepContext, seams: Required<SuiteStepSeams
 export async function ensureBaseline(context: SuiteStepContext): Promise<BaselineOutcome> {
   const { checksTask, checksStage, checksLoop } = context.settings;
   if ([checksTask, checksStage, checksLoop].every((entry) => entry.length === 0)) {
-    activeOutput().info('📏 No check-point entry names a check; no suite baseline is taken.');
+    sayTo(activeOutput(), loopBaselineNotTaken());
     return { baseline: null, step: null, interrupted: false, halted: false };
   }
   const seams = seamsOf(context);
   const path = baselinePathFor(context.trackerPath);
   const reading = readBaseline(path);
   if (reading.state === 'read' && !failedOutsideAnyCase(reading.baseline)) {
-    const known = reading.baseline.failures.length;
-    activeOutput().info(`📏 Suite baseline reused from ${basename(path)} (${reading.baseline.recordedAt}): ${known} known failure(s).`);
+    const { failures, recordedAt } = reading.baseline;
+    sayTo(activeOutput(), loopBaselineReused({ file: basename(path), recordedAt, known: failures.length }));
     return { baseline: reading.baseline, step: null, interrupted: false, halted: false };
   }
   if (reading.state === 'unreadable') activeOutput().warn(`⚠️  ${basename(path)} does not read (${reading.reason}); recording the baseline again.`);
   if (reading.state === 'read') activeOutput().warn(storedOutsideCaseLine(basename(path), reading.baseline));
 
   const commit = readHead(seams.git);
+  const label = 'suite baseline';
+  checkRuns('suite', label);
   const result = await runOne(context, seams, 'baseline', {});
   const baseline = baselineOf(result, seams.now(), commit);
-  const settling: Settling = { kind: 'baseline', scope: 'full', label: 'suite baseline', result, baseline, repair: null };
+  const settling: Settling = { kind: 'baseline', scope: 'full', label, result, baseline, repair: null };
   if (isStepInterrupted(context, result)) return { baseline, step: settleInterrupted(seams, settling).step, interrupted: true, halted: false };
   if (failedOutsideAnyCase(result)) {
     const step = stepOf(settling, result, verdictOf(result, baseline));
     recordStep(seams, step);
-    announce(settling.label, result, []);
+    announceRun(settling.label, result, []);
     return { baseline, step, interrupted: false, halted: true };
   }
   try {
@@ -747,11 +739,13 @@ export function planDiffReader(seams: Required<SuiteStepSeams>, baseline: SuiteB
     : readDiff(seams.git, commit, PLAN_DIFF_UNCHECKED));
 }
 
-/** Runs the step's own run, then its always-run run unless there is none or the first was a stop, folded into one result. */
-export async function runWithAlwaysRun(context: SuiteStepContext, seams: Required<SuiteStepSeams>, kind: RepairStepKind, runs: StepRuns): Promise<SuiteResult> {
+/** Runs the own run of the step `label`, then its always-run run unless there is none or the first was a stop, folded into one result. */
+export async function runWithAlwaysRun(context: SuiteStepContext, seams: Required<SuiteStepSeams>, kind: RepairStepKind, label: string, runs: StepRuns): Promise<SuiteResult> {
+  checkRuns('suite', label);
   const first = await runOne(context, seams, kind, runs.narrowing);
   if (runs.alwaysRun.length === 0 || isStepInterrupted(context, first)) return first;
   const junitFile = alwaysRunJunitFileFor(context.repoRoot, context.sessionId, kind);
+  checkRuns('always-run', label);
   const second = await runOne(context, seams, kind, { paths: runs.alwaysRun }, junitFile);
   return foldResults(first, second, SIGINT_EXIT_CODE);
 }
@@ -805,21 +799,23 @@ function preWrapUpQuietly(step: SessionStep | null): StepOutcome {
  */
 export async function runPreWrapUpStep(context: SuiteStepContext, baseline: SuiteBaseline | null): Promise<StepOutcome> {
   const seams = seamsOf(context);
+  const label = 'pre-wrap-up step';
   const names = context.settings.checksLoop;
   if (names.length === 0) {
     const step: SessionStep = { kind: 'pre-wrap-up', scope: 'none', reason: 'no-check', command: [], exitCode: 0, summary: null, failures: [], newFailures: [] };
     recordStep(seams, step);
-    activeOutput().info('🧪 pre-wrap-up step: no check configured (checks.loop is empty); nothing ran.');
+    sayTo(activeOutput(), loopCheckNotConfigured({ label, entry: 'checks.loop', setAside: null }));
     return preWrapUpQuietly(step);
   }
   const { runs, scope, reason, touched } = await loopRunOf(context, seams, baseline, names);
   if (runs.narrowing.paths?.length === 0) {
-    activeOutput().info('🧪 pre-wrap-up step: no test file in the paths checks.loop names; nothing to run.');
+    sayTo(activeOutput(), loopNoTestFile({ label, entry: 'checks.loop' }));
     return preWrapUpQuietly(null);
   }
-  const result = await runWithAlwaysRun(context, seams, 'pre-wrap-up', runs);
-  const settling: Settling = { kind: 'pre-wrap-up', scope, reason, label: 'pre-wrap-up step', result, baseline, repair: { kind: 'pre-wrap-up' } };
-  return settleStep(context, seams, await takeRetakes(context, seams, settling, () => runWithAlwaysRun(context, seams, 'pre-wrap-up', runs), touched));
+  const run = (): Promise<SuiteResult> => runWithAlwaysRun(context, seams, 'pre-wrap-up', label, runs);
+  const result = await run();
+  const settling: Settling = { kind: 'pre-wrap-up', scope, reason, label, result, baseline, repair: { kind: 'pre-wrap-up' } };
+  return settleStep(context, seams, await takeRetakes(context, seams, settling, run, touched));
 }
 
 /** What {@link planOwnsReader} reads the folders with. */
@@ -839,10 +835,10 @@ export function planOwnsReader(options: PlanOwnsReaderOptions): () => Promise<re
   const read = async (): Promise<readonly string[] | null> => {
     const owns = await readPlanOwns({ issue: parsePlan(options.planContent).header.issue, gh: options.gh });
     if (owns.owns === null) {
-      activeOutput().info(`🗂  Stage steps fall back to bun test --changed=<since> with the tests.alwaysRun files: ${owns.detail}.`);
+      sayTo(activeOutput(), loopStageByChanges({ reason: owns.detail }));
       return null;
     }
-    activeOutput().info(`🗂  Stage steps run the tests under epic #${owns.epic}'s Owns: folders: ${owns.owns.join(', ')}.`);
+    sayTo(activeOutput(), loopStageByOwns({ epic: owns.epic, folders: owns.owns }));
     return owns.owns;
   };
   return () => {
