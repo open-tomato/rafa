@@ -117,8 +117,8 @@ export type AnswerEffect = 'kept' | 'ask-again' | 'removed';
 /**
  * Says what giving question `id` the answer `value` does to the answers
  * after it, before the change is made: one entry for each answered question
- * after `id`, under its own id. The caller writes it, so the rule is the
- * caller's own.
+ * after `id`, under its own id. An answer with no entry is kept. The caller
+ * writes it, so the rule is the caller's own.
  */
 export type EffectsOfChange = (
   questionnaire: Questionnaire,
@@ -190,10 +190,18 @@ export interface Renderer {
   /**
    * Asks a person the questions, in order. A Ctrl+C there ends the program with exit code 130.
    *
+   * A person can go back and change an answer. With `effects`, the questions
+   * that lose their answer to it are listed first: Enter makes the change,
+   * and Escape keeps everything as it was. An answer lost in this way fills
+   * its question in when that is asked again, and is no part of the outcome
+   * until it is entered there. Answers that are kept are not asked again.
+   *
    * @param questions - What to ask.
-   * @returns How it ended. With nobody to ask it answers `unanswered`, and never waits. It rejects with what a `when` or a `validate` throws.
+   * @param effects - Says what a changed answer does to the ones after it. It is handed `questions` itself. Left out,
+   *   nothing is listed, and every question behind the changed one that still applies is shown again on its answer.
+   * @returns How it ended. With nobody to ask it answers `unanswered`, and never waits. It rejects with what a `when`, a `validate` or `effects` throws.
    */
-  ask(questions: Questionnaire): Promise<AskOutcome>;
+  ask(questions: Questionnaire, effects?: EffectsOfChange): Promise<AskOutcome>;
   /**
    * Opens a screen of its own over the output, and leaves one line behind.
    *

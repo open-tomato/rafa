@@ -198,3 +198,16 @@ describe('screen of the plain renderer', () => {
     expect(output()).toBe('');
   });
 });
+
+describe('ask of the plain renderer with a function for a changed answer', () => {
+  it('answers as it does without one, and never calls it', async () => {
+    const { renderer, output } = start();
+    const first = confirm('first');
+    const effects = (): never => {
+      throw new Error('called');
+    };
+
+    expect(await renderer.ask({ questions: [first, confirm('second')] }, effects)).toEqual({ outcome: 'unanswered', question: first });
+    expect(output()).toBe('');
+  });
+});

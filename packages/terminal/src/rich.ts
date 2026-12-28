@@ -13,7 +13,7 @@
  * terminal.
  */
 import type { LiveApp } from './ink/mount.js';
-import type { AskOutcome, Line, LiveState, Questionnaire, Renderer, RendererOptions, Screen, ScreenView } from './types.js';
+import type { AskOutcome, EffectsOfChange, Line, LiveState, Questionnaire, Renderer, RendererOptions, Screen, ScreenView } from './types.js';
 
 import { colourEnabled } from './colour.js';
 import { EchoedText } from './echo.js';
@@ -87,13 +87,13 @@ class RichRenderer implements Renderer {
     this.#write(line);
   }
 
-  async ask({ title, questions }: Questionnaire): Promise<AskOutcome> {
-    const state = openAsk({ questions });
+  async ask(questionnaire: Questionnaire, effects?: EffectsOfChange): Promise<AskOutcome> {
+    const state = openAsk(questionnaire, effects);
     if (!state.open) return { outcome: 'answered', answers: {} };
     const { stdin, stderr } = this.#options;
     if (!stdin.isTTY || !stderr.isTTY) return { outcome: 'unanswered', question: state.open.question };
     const { openQuestions } = await this.#load();
-    const asked = openQuestions({ ...this.#options, ...this.#drawing(), title, state });
+    const asked = openQuestions({ ...this.#options, ...this.#drawing(), title: questionnaire.title, state });
     return this.#cover(asked, () => asked.outcome);
   }
 
@@ -259,7 +259,7 @@ function createSplitRenderer(options: RendererOptions): Renderer {
     print: (line) => plain.print(line),
     live: (id, state) => plain.live(id, state),
     settle: (id, line) => plain.settle(id, line),
-    ask: (questions) => asking.ask(questions),
+    ask: (questions, effects) => asking.ask(questions, effects),
     screen: (view, body) => plain.screen(view, body),
     echo: (text) => plain.echo(text),
     lend: (body) => asking.lend(() => plain.lend(body)),
@@ -312,6 +312,9 @@ function createSplitRenderer(options: RendererOptions): Renderer {
  *   once it has ended, so a program prints the line it wants kept. Meanwhile
  *   the live lines are away, the keyboard is held, and what is printed,
  *   echoed or settled waits, all as for a screen.
+ * - With a second argument, `ask` lists what a changed answer takes away
+ *   before it does, in the place of the question. The list is cut to the
+ *   window, and its last row then counts what is left out.
  * - Ctrl+C in a question gives the terminal back and ends the program with
  *   130. It is no signal there: a handler of the program's own does not run,
  *   and its `exit` listeners do. Ctrl+Z suspends the program as elsewhere.

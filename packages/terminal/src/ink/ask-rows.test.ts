@@ -5,7 +5,7 @@
  */
 import type { AskRowsOptions } from './ask-rows.js';
 import type { AskState } from '../questions.js';
-import type { Choice, Line, Question } from '../types.js';
+import type { AnswerEffect, Choice, Line, Question } from '../types.js';
 
 import { describe, expect, it } from 'bun:test';
 
@@ -157,5 +157,74 @@ describe('the rows in a window', () => {
     const rows = read(typing([question('select', { choices: choices(...LABELS) })], '↓↓'), { room: 2 });
 
     expect(rows.slice(0, 2)).toEqual(['Well?', '❯ choice 3']);
+  });
+});
+
+describe('the rows of a change that waits', () => {
+  const FIRST = question('text', { id: 'first', text: line('First?') });
+
+  /** The state after a new answer to the first question, which does `effects` to the ones behind it. Each of those is asked by its id. */
+  function changing(effects: Readonly<Record<string, AnswerEffect>>, more: Partial<Question> = {}): AskState {
+    const behind = Object.keys(effects).map((id) => question('text', { id, text: line(`${id}?`), ...more }));
+    const last = question('text', { id: 'last' });
+    const typed = `${'\r'.repeat(behind.length + 1)}${'←'.repeat(behind.length + 1)}x\r`;
+    return Array.from(typed).reduce(
+      (state, input) => pressKey(state, { name: NAMES[input] ?? 'char', input }),
+      openAsk({ questions: [FIRST, ...behind, last] }, () => new Map(Object.entries(effects))),
+    );
+  }
+
+  const KEYS = 'Enter change · Esc keep';
+  const REMOVED = 'This change removes the answer to:';
+  const AGAIN = 'This change asks again:';
+  const FIVE = { a: 'removed', b: 'ask-again', c: 'removed', d: 'ask-again', e: 'removed' } as const;
+
+  it('list what is removed and then what is asked again, and name nothing that is kept', () => {
+    const state = changing({ a: 'ask-again', b: 'removed', c: 'kept', d: 'removed' });
+
+    expect(read(state, { title: line('Title') })).toEqual(['Title', '', REMOVED, '  b?', '  d?', AGAIN, '  a?', KEYS]);
+  });
+
+  it.each([
+    ['removed', REMOVED],
+    ['ask-again', AGAIN],
+  ] as const)('have one heading when all are %s', (effect, heading) => {
+    expect(read(changing({ a: effect, b: effect }))).toEqual([heading, '  a?', '  b?', KEYS]);
+  });
+
+  it('are those of the question again after Escape, and of the next one after Enter', () => {
+    const state = changing({ a: 'removed' });
+
+    expect(read(pressKey(state, { name: 'escape', input: '' }))).toEqual(['First?', '❯ █', 'Enter done · Esc cancel']);
+    expect(read(pressKey(state, { name: 'enter', input: '' })).at(0)).toBe('a?');
+  });
+
+  const windows: readonly (readonly [number, readonly string[]])[] = [
+    [8, [REMOVED, '  a?', '  c?', '  e?', AGAIN, '  b?', '  d?']],
+    [7, [REMOVED, '  a?', '  c?', '  e?', '  … 2 asked again']],
+    [5, [REMOVED, '  a?', '  c?', '  … 1 removed · 2 asked again']],
+    [3, ['  … 3 removed · 2 asked again']],
+    [2, ['  … 3 removed · 2 asked again']],
+  ];
+
+  it.each(windows)('are cut to a window of %i, and count what is left out', (room, rows) => {
+    expect(read(changing(FIVE), { room })).toEqual([...rows, KEYS]);
+  });
+
+  it('keep the count and the keys where there is no room for either', () => {
+    expect(read(changing(FIVE), { room: 1 })).toEqual(['  … 3 removed · 2 asked again', KEYS]);
+  });
+
+  it('leave each heading and question on one row, and wrap the keys', () => {
+    const state = changing({ a: 'removed' }, { text: line('A question that is long?') });
+
+    expect(read(state, { columns: 18 })).toEqual([REMOVED, '  A question that is long?', 'Enter change · Esc', 'keep']);
+  });
+
+  it('show each question in its own colours', () => {
+    const state = changing({ a: 'removed' }, { text: { parts: [{ text: 'Merge ' }, { text: '#12', mark: 'issue' }] } });
+    const rows = askRows(state, { columns: 100, room: 30, paint: (given) => paintLine(given, { colour: true, links: false }) });
+
+    expect(rows[1]).toBe('  Merge \u001b[36m#12\u001b[0m');
   });
 });
