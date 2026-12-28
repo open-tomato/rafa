@@ -55,7 +55,10 @@
  * entry, `stretchChecksCeiling` at its `90m` default from source
  * `default`, and moved nothing else; the core key `effort.syncRefs`
  * added one `load-config.json` entry, its `tracked` default from source
- * `default`, and moved nothing else.
+ * `default`, and moved nothing else; the core keys `output.renderer`,
+ * `output.motion`, `output.timestamps` and `output.language` added four
+ * `load-config.json` entries, each at its default from source `default`,
+ * and moved nothing else.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

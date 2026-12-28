@@ -157,6 +157,9 @@ import {
   listOf,
   oneOf,
   OUTPUT_MODES,
+  OUTPUT_MOTIONS,
+  OUTPUT_RENDERERS,
+  OUTPUT_TIMESTAMPS,
   projectNumber,
   projectUrl,
   recurrenceCount,
@@ -245,6 +248,10 @@ export type CoreSetting =
   | 'learningHypothesisRetractAfter'
   | 'learningHypothesisRetractUnit'
   | 'outputMode'
+  | 'outputRenderer'
+  | 'outputMotion'
+  | 'outputTimestamps'
+  | 'outputLanguage'
   | 'prerequisitesRequired'
   | 'prerequisitesOptional'
   | 'trackingSpecs'
@@ -318,6 +325,10 @@ const CORE_SPECS: CoreSection['settings'] = {
   learningHypothesisRetractAfter: { key: 'learning.hypothesis.retractAfter', read: retractAfter, cli: false },
   learningHypothesisRetractUnit: { key: 'learning.hypothesis.retractUnit', read: retractUnit, cli: false },
   outputMode: { key: 'output.mode', read: oneOf(OUTPUT_MODES), cli: true },
+  outputRenderer: { key: 'output.renderer', read: oneOf(OUTPUT_RENDERERS), cli: false },
+  outputMotion: { key: 'output.motion', read: oneOf(OUTPUT_MOTIONS), cli: false },
+  outputTimestamps: { key: 'output.timestamps', read: oneOf(OUTPUT_TIMESTAMPS), cli: false },
+  outputLanguage: { key: 'output.language', read: text('a language code'), cli: false },
   prerequisitesRequired: {
     key: 'prerequisites.required',
     read: listOf(requiredPrerequisite, 'prerequisite items'),
@@ -433,6 +444,10 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   learningHypothesisRetractAfter: 5,
   learningHypothesisRetractUnit: 'loops',
   outputMode: 'text',
+  outputRenderer: 'auto',
+  outputMotion: 'full',
+  outputTimestamps: 'time',
+  outputLanguage: 'en',
   prerequisitesRequired: Object.freeze<PrerequisiteItem[]>([]),
   prerequisitesOptional: Object.freeze<OptionalPrerequisiteItem[]>([]),
   trackingSpecs: false,

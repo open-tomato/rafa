@@ -189,6 +189,10 @@ const PROJECT_TEXT = [
   '    retractUnit: loops',
   'output:',
   '  mode: json',
+  '  renderer: plain',
+  '  motion: none',
+  '  timestamps: datetime',
+  '  language: es',
   'prerequisites:',
   '  required:',
   '    - tool: bun',
@@ -378,6 +382,10 @@ const PROJECT_VALUES: RafaConfig = {
   learningHypothesisRetractAfter: 7,
   learningHypothesisRetractUnit: 'loops',
   outputMode: 'json',
+  outputRenderer: 'plain',
+  outputMotion: 'none',
+  outputTimestamps: 'datetime',
+  outputLanguage: 'es',
   prerequisitesRequired: [
     { kind: 'tool', name: 'bun', probe: 'bun --version' },
     { kind: 'env', name: 'GITHUB_TOKEN', probe: null },
@@ -537,6 +545,10 @@ const USER_TEXT = [
   '    retractUnit: loops',
   'output:',
   '  mode: text',
+  '  renderer: ink',
+  '  motion: full',
+  '  timestamps: time',
+  '  language: pt',
   'prerequisites:',
   '  required:',
   '    - service: https://example.com/health',
@@ -716,6 +728,10 @@ const USER_VALUES: RafaConfig = {
   learningHypothesisRetractAfter: 'disabled',
   learningHypothesisRetractUnit: 'loops',
   outputMode: 'text',
+  outputRenderer: 'ink',
+  outputMotion: 'full',
+  outputTimestamps: 'time',
+  outputLanguage: 'pt',
   prerequisitesRequired: [
     { kind: 'service', name: 'https://example.com/health', probe: null },
   ],
@@ -1028,6 +1044,22 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
   [
     'output.mode', 'output:\n  mode: tui', 'output.mode is "tui", expected one of: text, json, events',
     'output:\n  mode: json', 'outputMode', 'json',
+  ],
+  [
+    'output.renderer', 'output:\n  renderer: rust', 'output.renderer is "rust", expected one of: auto, ink, plain',
+    'output:\n  renderer: plain', 'outputRenderer', 'plain',
+  ],
+  [
+    'output.motion', 'output:\n  motion: slow', 'output.motion is "slow", expected one of: full, none',
+    'output:\n  motion: none', 'outputMotion', 'none',
+  ],
+  [
+    'output.timestamps', 'output:\n  timestamps: epoch', 'output.timestamps is "epoch", expected one of: time, datetime',
+    'output:\n  timestamps: datetime', 'outputTimestamps', 'datetime',
+  ],
+  [
+    'output.language', 'output:\n  language: 4', 'output.language is 4, expected a language code',
+    'output:\n  language: es', 'outputLanguage', 'es',
   ],
   [
     'prerequisites.required', 'prerequisites:\n  required:\n    - tool: bun\n      env: X',
