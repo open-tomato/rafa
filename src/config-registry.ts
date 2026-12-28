@@ -207,6 +207,8 @@ const CORE_PLAN_TO_LOOP = [
   'learningBlessMinConfidence',
   'learningPromoteAfter',
   'learningPromoteMinConfidence',
+  'learningHypothesisRetractAfter',
+  'learningHypothesisRetractUnit',
   'outputMode',
   'prerequisitesRequired',
   'prerequisitesOptional',

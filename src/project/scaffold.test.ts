@@ -186,7 +186,13 @@ describe('the config files', () => {
       CONFIG_SETTINGS_LINES.indexOf('# output:'),
     );
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...learning].join('\n')), 'c.yaml') });
-    const settings = ['learningBlessMinConfidence', 'learningPromoteAfter', 'learningPromoteMinConfidence'] as const;
+    const settings = [
+      'learningBlessMinConfidence',
+      'learningPromoteAfter',
+      'learningPromoteMinConfidence',
+      'learningHypothesisRetractAfter',
+      'learningHypothesisRetractUnit',
+    ] as const;
 
     expect(learning.map((line) => line.replace(/ {2,}#.*$/, ''))).toEqual([
       '# learning:',
@@ -196,18 +202,27 @@ describe('the config files', () => {
       '#   promote:',
       '#     after: 3',
       '#     minConfidence: 0.6',
+      '#   hypothesis:',
+      '#     retractAfter: 5',
+      '#     retractUnit: loops',
     ]);
-    expect(settings.map((setting) => resolved.config[setting])).toEqual([0.5, 3, 0.6]);
-    expect(settings.map((setting) => resolved.sources[setting])).toEqual(['file', 'file', 'file']);
+    expect(settings.map((setting) => resolved.config[setting])).toEqual([0.5, 3, 0.6, 5, 'loops']);
+    expect(settings.map((setting) => resolved.sources[setting])).toEqual(settings.map(() => 'file'));
   });
 
-  it('answers each learning floor from the default once its line is dropped, so the reading above can fail', () => {
-    const lines = CONFIG_SETTINGS_LINES.filter((line) => !/^# {5}(?:minConfidence|after):/.test(line));
+  it('answers each learning setting but the adapter from the default once its line is dropped, so the reading above can fail', () => {
+    const lines = CONFIG_SETTINGS_LINES.filter((line) => !/^# {5}(?:minConfidence|after|retractAfter|retractUnit):/.test(line));
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...lines].join('\n')), 'c.yaml') });
-    const settings = ['learningBlessMinConfidence', 'learningPromoteAfter', 'learningPromoteMinConfidence'] as const;
+    const settings = [
+      'learningBlessMinConfidence',
+      'learningPromoteAfter',
+      'learningPromoteMinConfidence',
+      'learningHypothesisRetractAfter',
+      'learningHypothesisRetractUnit',
+    ] as const;
 
-    expect(lines).toHaveLength(CONFIG_SETTINGS_LINES.length - 3);
-    expect(settings.map((setting) => resolved.sources[setting])).toEqual(['default', 'default', 'default']);
+    expect(lines).toHaveLength(CONFIG_SETTINGS_LINES.length - 5);
+    expect(settings.map((setting) => resolved.sources[setting])).toEqual(settings.map(() => 'default'));
   });
 
   it('carries the cleanup section at its defaults, which resolve from the file once uncommented', () => {

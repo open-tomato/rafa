@@ -259,7 +259,7 @@ being asked to read `progress.txt` and decide.
 
 ## Config keys
 
-All four are local policy, allowed at every layer, merged by key in a
+All six are local policy, allowed at every layer, merged by key in a
 `learning` map.
 
 | Key | Default | Meaning |
@@ -268,6 +268,8 @@ All four are local policy, allowed at every layer, merged by key in a
 | `learning.bless.minConfidence` | `0.5` | The lowest confidence a lesson can have and still be blessed for injection. |
 | `learning.promote.after` | `3` | How many distinct sources must confirm a lesson before it can be promoted. |
 | `learning.promote.minConfidence` | `0.6` | The lowest confidence a lesson, or its same-action group, can have and still be promoted; meant to sit above the blessing floor. |
+| `learning.hypothesis.retractAfter` | `5` | How many loop runs a hypothesis may go unmatched before it is retracted, 1 or more; `disabled` keeps it. |
+| `learning.hypothesis.retractUnit` | `loops` | What `retractAfter` counts. `loops` is the only value: `stretches` is refused, since no stretch add-on exists to count them. |
 
 ## Trigger identity: the same-action group joins wordings
 

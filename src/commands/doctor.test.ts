@@ -930,6 +930,29 @@ describe('its refusals', () => {
     expect(() => readPlanFlag(true)).toThrow('rafa doctor: --plan needs a file: --plan=<file>');
   });
 
+  it.each([
+    ['retractAfter', '0', '0', 'a count, a whole number of 1 or more, or disabled'],
+    ['retractAfter', '-1', '-1', 'a count, a whole number of 1 or more, or disabled'],
+    ['retractAfter', '2.5', '2.5', 'a count, a whole number of 1 or more, or disabled'],
+    ['retractAfter', '"5"', '"5"', 'a count, a whole number of 1 or more, or disabled'],
+    ['retractUnit', 'stretches', '"stretches"', 'loops: no stretch add-on exists to count stretches'],
+  ])('names learning.hypothesis.%s at %s, checking nothing, beside the values it reads', async (key, value, found, expected) => {
+    const refused = plantWorld(['learning:', '  hypothesis:', `    ${key}: ${value}`]);
+    const control = plantWorld(['learning:', '  hypothesis:', '    retractAfter: disabled', '    retractUnit: loops']);
+
+    const run = await doctor(refused, [], { seams: NO_PROBE });
+    const read = await doctor(control, []);
+
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toBe([
+      'rafa doctor: the config cannot be used:',
+      `  ${configFilePath(refused.root)}: learning.hypothesis.${key} is ${found}, expected ${expected}`,
+      'Nothing was checked.',
+      '',
+    ].join('\n'));
+    expect(read.exitCode).toBe(0);
+  });
+
   it('refuses a config loadConfig refuses and still warns about the install, beside a config it reads', async () => {
     const refused = plantWorld(['store: nonesuch']);
     const control = plantWorld(['store: sqlite']);

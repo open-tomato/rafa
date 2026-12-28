@@ -47,6 +47,7 @@ import type {
   TierPin,
   TierSwitch,
 } from './config-sections.js';
+import type { RetractAfter, RetractUnit } from './learning-hypothesis.js';
 
 /**
  * Every setting, resolved. The fields below are core's, each naming the
@@ -101,6 +102,14 @@ export interface RafaConfig {
   learningPromoteAfter: number;
   /** The least pooled confidence of a promotable same-action group, 0.6 by default. `learning.promote.minConfidence`. */
   learningPromoteMinConfidence: number;
+  /**
+   * How many units a hypothesis may go unmatched before it is
+   * retracted, 5 by default, or `disabled` to keep it.
+   * `learning.hypothesis.retractAfter`.
+   */
+  learningHypothesisRetractAfter: RetractAfter;
+  /** What that number counts: loop runs. `learning.hypothesis.retractUnit`. */
+  learningHypothesisRetractUnit: RetractUnit;
   /** How commands write their output. `output.mode`. */
   outputMode: OutputMode;
   /** Items whose failure halts a run. `prerequisites.required`. */

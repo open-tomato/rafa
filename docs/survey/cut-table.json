@@ -4174,8 +4174,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 234,
-        "test": 175,
+        "source": 235,
+        "test": 176,
         "testSupport": 9
       },
       "files": [
@@ -4286,6 +4286,8 @@
         "packages/rafa/src/core/config/default-routing.ts",
         "packages/rafa/src/core/config/index.test.ts",
         "packages/rafa/src/core/config/index.ts",
+        "packages/rafa/src/core/config/learning-hypothesis.test.ts",
+        "packages/rafa/src/core/config/learning-hypothesis.ts",
         "packages/rafa/src/core/config/load.test.ts",
         "packages/rafa/src/core/config/load.ts",
         "packages/rafa/src/core/config/merge-method.test.ts",
@@ -4601,7 +4603,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 420
+        "packages/rafa/": 422
       },
       "folders": [
         "packages/rafa/"
