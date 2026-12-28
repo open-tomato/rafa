@@ -6422,8 +6422,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 185,
-        "test": 665,
+        "source": 187,
+        "test": 667,
         "testSupport": 26
       },
       "files": [
@@ -6483,6 +6483,10 @@
         "src/cli/help.ts",
         "src/cli/modules.test.ts",
         "src/cli/modules.ts",
+        "src/cli/prompt/asker.test.ts",
+        "src/cli/prompt/asker.ts",
+        "src/cli/prompt/confirm.test.ts",
+        "src/cli/prompt/confirm.ts",
         "src/cli/prompt/multi-select.test.ts",
         "src/cli/prompt/multi-select.ts",
         "src/cli/prompt/page.test.ts",
@@ -7316,7 +7320,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 43
+        "src/cli/": 47
       },
       "folders": [
         "src/cli/"
