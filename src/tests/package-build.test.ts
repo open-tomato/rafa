@@ -626,7 +626,8 @@ const OWN_SUBPATH = '@open-tomato/rafa/';
  * `index-<hash>.js` more since the store entry came to export the push's
  * selection, which reaches `report/parse.ts` through `public-refs.ts` and
  * `findings.ts`: that file, shared by more entries now, sits in a chunk of
- * its own.
+ * its own. It has `core/config/learning-hypothesis.d.ts`, the types of the
+ * two `learning.hypothesis` keys.
  */
 const DIST_FILES_BEFORE_MOVE = 'fixtures/dist-files-c920603.txt';
 
@@ -1353,7 +1354,7 @@ describe('the build script, run in a copy of the package', () => {
       .map((file) => file.replace(HASHED_CHUNK, '$1-<hash>.js'))
       .sort();
 
-    expect(before).toHaveLength(186);
+    expect(before).toHaveLength(187);
     expect(before.filter((file) => file.endsWith('-<hash>.js')).length).toBeGreaterThan(0);
     expect(now).toEqual(before);
   });

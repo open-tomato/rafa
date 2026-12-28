@@ -29,7 +29,8 @@
  *     is spawned in the background over the two open tasks. `loop status`
  *     is read once while the first task's session is still running and
  *     once while the second's is, each time against the tracker the run
- *     itself made, and once more after the run has ended.
+ *     itself made, and once more after the run has ended. Both tasks'
+ *     `dispatches` rows then hold the run record's id as their `run_id`.
  *   - **`loop pause`**: sent while the first task's session is still
  *     running. The task still finishes, is marked `[x]` and committed as
  *     it would have been, and the run then holds before its second task,
@@ -308,6 +309,16 @@ function soleSession(repo: string): SessionRecord | null {
     : null;
 }
 
+/** Each `dispatches` row's task line and run id in the store under `repo`, in append order. */
+function dispatchRuns(repo: string): { task_line: string; run_id: string | null }[] {
+  const db = new Database(sqliteStorePath(repo), { readonly: true });
+  try {
+    return db.query<{ task_line: string; run_id: string | null }, []>('SELECT task_line, run_id FROM dispatches ORDER BY seq').all();
+  } finally {
+    db.close();
+  }
+}
+
 /** Polls `read` every `pollMs` until it answers other than null, or throws past `timeoutMs`. */
 async function waitUntil<T>(read: () => T | null, timeoutMs: number, pollMs = 25): Promise<T> {
   const deadline = Date.now() + timeoutMs;
@@ -367,6 +378,10 @@ describe('rafa loop start, spawned over a two-task plan', () => {
       const ended = soleSession(scratch.repo);
       expect(ended?.state).toBe('done');
       expect(ended?.task).toBeNull();
+      expect(dispatchRuns(scratch.repo)).toEqual([
+        { task_line: TASK1, run_id: ended?.sessionId ?? 'no run record' },
+        { task_line: TASK2, run_id: ended?.sessionId ?? 'no run record' },
+      ]);
 
       const last = dataOf<SessionStatus>(run(scratch, ['loop', 'status'], { RAFA_OUTPUT: 'json' }).stdout);
       expect(last.session.state).toBe('done');

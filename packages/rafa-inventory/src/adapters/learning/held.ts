@@ -11,19 +11,22 @@
  * ## A file as a record
  *
  * {@link toHeldRecord} answers the port's fields in the port's order,
- * with `sources`, `artifact` and `promoted_to` each left out when the
- * file has none. The `action_hash` is the one the schema computed from
+ * with `sources`, `artifact`, `promoted_to` and `hypothesis` each left
+ * out when the file has none. The `action_hash` is the one the schema computed from
  * the Action section when it read the file, never a stored one.
  *
- * A file carries no `status`, because the plan has `merge` decide
- * `flagged` afresh on every merge and an operator's flag lives in
- * `flags.ndjson` by id. {@link toHeldRecord} therefore answers `active`,
- * and {@link toHeldRecords} reads the status off the whole held set the
- * way `merge` settles it: a trigger (by {@link triggerKey}) held with
- * more than one action is `flagged`, every record on it, and a trigger
- * held with one action is `active`. A merge leaves several actions on a
- * trigger only when it flagged them, so the set read back answers what
- * the merge produced. Two demoted files sharing a trigger with different
+ * A file never says `flagged`, because the plan has `merge` decide it
+ * afresh on every merge and an operator's flag lives in `flags.ndjson` by
+ * id. The one status a file may name is `retracted`, and
+ * {@link toHeldRecord} answers it, or `active` for a file naming none.
+ * {@link toHeldRecords} reads the rest off the whole held set the way
+ * `merge` settles it: a trigger (by {@link triggerKey}) held with more
+ * than one action is `flagged`, every record on it, and a trigger held
+ * with one action is `active`. A record `merge` sets aside, a hypothesis
+ * or a `retracted` one, keeps its own status and its action is not
+ * counted, so it flags no lesson beside it. A merge leaves several live
+ * actions on a trigger only when it flagged them, so the set read back
+ * answers what the merge produced. Two demoted files sharing a trigger with different
  * actions read as flagged too, which is what the next merge on that
  * trigger would settle them as.
  *
@@ -36,12 +39,16 @@
  * `merge` ages members by. A member is a held instinct on the record's
  * trigger (by {@link triggerKey}) whose action hash is the record's:
  * exactly the held records a `same-action` merge collapses into it. A
- * record with no held member, as a `new-trigger` record is, takes those
- * fields from the `fallback` the caller passes, and without one there is
- * nothing to write it with, so the answer is null.
+ * set-aside record's one member is its own file, by `id`, and a lesson is
+ * never described by a set-aside record: one converted from a hypothesis
+ * reads as the live finding that confirmed it. A record with no held
+ * member, as a `new-trigger` or a converted one is, takes those fields
+ * from the `fallback` the caller passes, and without one there is nothing
+ * to write it with, so the answer is null. {@link payloadDescription}
+ * picks that fallback from a payload by the same rule.
  *
- * `status` is not written, as above. `usage_count`, `sources`,
- * `artifact` and `promoted_to` are the record's own, an absent
+ * Of the statuses only `retracted` is written, as above. `hypothesis`,
+ * `usage_count`, `sources`, `artifact` and `promoted_to` are the record's own, an absent
  * `sources` written as none, and the action hash is computed again from
  * the record's `action` by {@link actionHash} rather than copied, so an
  * `Instinct` this module answers carries the hash its file would read.
@@ -51,7 +58,9 @@
 import type { Instinct } from '../../schema/instinct.js';
 import type { InstinctRecord } from '@open-tomato/rafa/ports';
 
+import { isSetAside } from '../../learning/hypothesis.js';
 import { actionHash, triggerKey } from '../../learning/index.js';
+import { hypothesisFields, RETRACTED_STATUS } from '../../schema/instinct-hypothesis.js';
 
 /**
  * The fields of a `.md` instinct the library's record does not carry,
@@ -61,6 +70,15 @@ export type HeldDescription = Pick<
   Instinct,
   'kind' | 'domain' | 'scope' | 'source' | 'evidence' | 'cause' | 'projectId'
 >;
+
+/**
+ * A payload record as this adapter reads it: the port's record, and the
+ * fields of the `.md` form it does not carry, for a record written with
+ * no held member to take them from. See the module note.
+ */
+export interface DescribedInstinctRecord extends InstinctRecord {
+  description?: HeldDescription;
+}
 
 /** Orders two strings by code unit, as `merge` does. */
 function compareText(left: string, right: string): number {
@@ -80,8 +98,8 @@ function byAge(left: Instinct, right: Instinct): number {
 
 /**
  * `instinct` as the library reads it: the port's fields in the port's
- * order, `active`, with each optional field left out when the file has
- * none.
+ * order, `active` unless the file says `retracted`, with each optional
+ * field left out when the file has none.
  *
  * @param instinct - a record `parseInstinct` answered.
  * @returns a new record; `instinct` is not changed.
@@ -101,10 +119,13 @@ export function toHeldRecord(instinct: Instinct): InstinctRecord {
       ? {}
       : { artifact: instinct.artifact },
     signal: instinct.signal,
-    status: 'active',
+    status: instinct.status ?? 'active',
     ...instinct.promotedTo === null
       ? {}
       : { promoted_to: instinct.promotedTo },
+    ...instinct.hypothesis === undefined
+      ? {}
+      : { hypothesis: { run: instinct.hypothesis.run } },
     created_at: instinct.createdAt,
     updated_at: instinct.updatedAt,
   };
@@ -113,28 +134,45 @@ export function toHeldRecord(instinct: Instinct): InstinctRecord {
 /**
  * The held set as the library reads it, in the order given, each record
  * `flagged` when its trigger is held with more than one action and
- * `active` otherwise.
+ * `active` otherwise. A set-aside record counts for neither and keeps its
+ * own status.
  *
  * @param held - every `.md` instinct the held set holds.
  * @returns one new record per instinct.
  */
 export function toHeldRecords(held: readonly Instinct[]): InstinctRecord[] {
   const actions = new Map<string, Set<string>>();
-  for (const instinct of held) {
+  for (const instinct of held.filter((each) => !isSetAside(each))) {
     const key = triggerKey(instinct.trigger);
     actions.set(key, (actions.get(key) ?? new Set<string>()).add(instinct.actionHash));
   }
   return held.map((instinct) => {
     const record = toHeldRecord(instinct);
-    return actions.get(triggerKey(instinct.trigger))!.size > 1
+    return !isSetAside(instinct) && actions.get(triggerKey(instinct.trigger))!.size > 1
       ? { ...record, status: 'flagged' }
       : record;
   });
 }
 
 /**
+ * Whether `member` may describe `record`: on its trigger with its action
+ * and, by whether `record` is set aside, its own file or a live lesson.
+ */
+function describes(
+  member: Parameters<typeof isSetAside>[0] & Pick<InstinctRecord, 'id' | 'trigger'>,
+  memberHash: string,
+  record: InstinctRecord,
+): boolean {
+  return memberHash === record.action_hash
+    && triggerKey(member.trigger) === triggerKey(record.trigger)
+    && isSetAside(member) === isSetAside(record)
+    && (!isSetAside(record) || member.id === record.id);
+}
+
+/**
  * The earliest held member of `record`: the oldest held instinct on its
  * trigger carrying its action hash, or null when the held set has none.
+ * A set-aside record's is its own file alone, and no other's is one.
  *
  * @param record - a record `merge` produced.
  * @param held - the `.md` instincts held before the merge.
@@ -143,10 +181,27 @@ export function earliestHeldMember(
   record: InstinctRecord,
   held: readonly Instinct[],
 ): Instinct | null {
-  const key = triggerKey(record.trigger);
-  const members = held.filter((instinct) => instinct.actionHash === record.action_hash
-    && triggerKey(instinct.trigger) === key);
+  const members = held.filter((instinct) => describes(instinct, instinct.actionHash, record));
   return [...members].sort(byAge)[0] ?? null;
+}
+
+/**
+ * The description of the earliest payload record that may describe
+ * `record`, by {@link earliestHeldMember}'s rule, and carries one, or
+ * undefined when none does.
+ *
+ * @param record - a record `merge` produced.
+ * @param payload - the records the merge was handed, as they were pushed.
+ */
+export function payloadDescription(
+  record: InstinctRecord,
+  payload: readonly DescribedInstinctRecord[],
+): HeldDescription | undefined {
+  const members = payload.filter((candidate) => candidate.description !== undefined
+    && describes(candidate, candidate.action_hash, record));
+  const byRecordAge = (left: InstinctRecord, right: InstinctRecord): number => (
+    compareText(left.created_at, right.created_at) || compareText(left.id, right.id));
+  return [...members].sort(byRecordAge)[0]?.description;
 }
 
 /**
@@ -184,6 +239,14 @@ export function toHeldInstinct(
     source: description.source,
     evidence: [...description.evidence],
     promotedTo: record.promoted_to ?? null,
+    ...hypothesisFields({
+      ...record.hypothesis === undefined
+        ? {}
+        : { hypothesis: record.hypothesis },
+      ...record.status === RETRACTED_STATUS
+        ? { status: RETRACTED_STATUS }
+        : {},
+    }),
     createdAt: record.created_at,
     updatedAt: record.updated_at,
     action: record.action,

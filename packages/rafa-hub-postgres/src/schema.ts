@@ -255,6 +255,7 @@ export const dispatches: WireTable = wireTable('dispatches', {
   resolver: text('resolver'),
   skills_offered: text('skills_offered'),
   lessons_offered: text('lessons_offered'),
+  run_id: text('run_id'),
 });
 
 /** A report's changelog entries. */

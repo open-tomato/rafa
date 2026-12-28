@@ -83,6 +83,7 @@ const CORE_RECORD: CoreInstinctRecord = {
   signal: 'loud',
   status: 'active',
   promoted_to: 'context/verification.md',
+  hypothesis: { run: 'backfill-1' },
   created_at: '2026-10-15T00:00:00.000Z',
   updated_at: '2026-10-15T00:00:00.000Z',
 };
@@ -95,6 +96,26 @@ describe('the learning records core declares', () => {
 
     expect(core).toBe(CORE_RECORD);
     expect(sameKeys).toBe(true);
+  });
+
+  test('InstinctRecord\'s hypothesis is mutually assignable with the library\'s, key for key', () => {
+    type CoreHypothesis = NonNullable<CoreInstinctRecord['hypothesis']>;
+    type LibraryHypothesis = NonNullable<LibraryInstinctRecord['hypothesis']>;
+    const fromCore: CoreHypothesis = { run: 'backfill-1' };
+    const library: LibraryHypothesis = fromCore;
+    const core: CoreHypothesis = library;
+    const sameKeys: SameKeys<CoreHypothesis, LibraryHypothesis> = true;
+
+    expect(core).toBe(fromCore);
+    expect(sameKeys).toBe(true);
+  });
+
+  test('InstinctRecord\'s status is mutually assignable with the library\'s', () => {
+    const statuses: CoreInstinctRecord['status'][] = ['active', 'flagged', 'retracted'];
+    const library: LibraryInstinctRecord['status'][] = statuses;
+    const core: CoreInstinctRecord['status'][] = library;
+
+    expect(core).toBe(statuses);
   });
 
   test('SyncPayload is mutually assignable with the library\'s, key for key', () => {
@@ -118,7 +139,13 @@ describe('the learning records core declares', () => {
   });
 
   test('MergeRule is mutually assignable with the library\'s', () => {
-    const rules: CoreMergeRule[] = ['new-trigger', 'same-action', 'higher-confidence', 'flagged'];
+    const rules: CoreMergeRule[] = [
+      'new-trigger',
+      'same-action',
+      'higher-confidence',
+      'flagged',
+      'hypothesis-converted',
+    ];
     const library: LibraryMergeRule[] = rules;
     const core: CoreMergeRule[] = library;
 
@@ -143,6 +170,7 @@ describe('the learning records core declares', () => {
     const fromCore: CoreMergeResult = {
       decisions: [{ incoming: CORE_RECORD, rule: 'new-trigger', produced: [CORE_RECORD] }],
       discarded: [],
+      retracted: [{ ...CORE_RECORD, status: 'retracted' }],
     };
     const library: LibraryMergeResult = fromCore;
     const core: CoreMergeResult = library;
@@ -150,6 +178,14 @@ describe('the learning records core declares', () => {
 
     expect(core).toBe(fromCore);
     expect(sameKeys).toBe(true);
+  });
+
+  test('MergeResult leaves retracted optional on both sides', () => {
+    const fromCore: CoreMergeResult = { decisions: [], discarded: [] };
+    const library: LibraryMergeResult = { decisions: [], discarded: [] };
+
+    expect(fromCore.retracted).toBeUndefined();
+    expect(library.retracted).toBeUndefined();
   });
 
   test('SameActionGroup is mutually assignable with the library\'s, key for key', () => {

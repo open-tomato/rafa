@@ -513,6 +513,19 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
     WHERE origin_store IS NOT NULL;
   `,
   },
+  // The loop run a task session was dispatched under, by the run record's
+  // id, one nullable column on `dispatches`. NULL says no run is known:
+  // every row written before this entry ran and every row a runtime that
+  // does not know the column inserts, so a reader counting runs leaves
+  // those rows out. An empty value is refused, since it would count as a
+  // run of its own.
+  {
+    id: 'dispatches-run-id',
+    breaks: [],
+    sql: `
+  ALTER TABLE dispatches ADD COLUMN run_id TEXT CHECK (run_id <> '');
+  `,
+  },
 ];
 
 /**

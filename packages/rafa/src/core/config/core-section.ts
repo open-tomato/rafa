@@ -12,9 +12,10 @@
  * the two item shapes the `prerequisites` and `modules` lists read.
  * `config-readers.ts` holds `mapOf` and the named readers the settings
  * below are read through: `directory`, `trackerKind`, `tierPins` and
- * `routeTable`. The sixteen section files `config-schema-*.ts`, all under
- * `packages/rafa/src/`, hold the other packages' settings; core names none
- * of them here.
+ * `routeTable`. `learning-hypothesis.ts` holds the two
+ * `learning.hypothesis` readers. The eighteen section files
+ * `config-schema-*.ts`, all under `packages/rafa/src/`, hold the other
+ * packages' settings; core names none of them here.
  *
  * ## The schema
  *
@@ -171,6 +172,7 @@ import {
   tierSwitch,
 } from './config-sections.js';
 import { DEFAULT_ROUTING } from './default-routing.js';
+import { retractAfter, retractUnit } from './learning-hypothesis.js';
 
 /**
  * The config file, relative to the directory it sits under: the project
@@ -240,6 +242,8 @@ export type CoreSetting =
   | 'learningBlessMinConfidence'
   | 'learningPromoteAfter'
   | 'learningPromoteMinConfidence'
+  | 'learningHypothesisRetractAfter'
+  | 'learningHypothesisRetractUnit'
   | 'outputMode'
   | 'prerequisitesRequired'
   | 'prerequisitesOptional'
@@ -311,6 +315,8 @@ const CORE_SPECS: CoreSection['settings'] = {
   learningBlessMinConfidence: { key: 'learning.bless.minConfidence', read: confidence, cli: false },
   learningPromoteAfter: { key: 'learning.promote.after', read: recurrenceCount, cli: false },
   learningPromoteMinConfidence: { key: 'learning.promote.minConfidence', read: confidence, cli: false },
+  learningHypothesisRetractAfter: { key: 'learning.hypothesis.retractAfter', read: retractAfter, cli: false },
+  learningHypothesisRetractUnit: { key: 'learning.hypothesis.retractUnit', read: retractUnit, cli: false },
   outputMode: { key: 'output.mode', read: oneOf(OUTPUT_MODES), cli: true },
   prerequisitesRequired: {
     key: 'prerequisites.required',
@@ -424,6 +430,8 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   learningBlessMinConfidence: 0.5,
   learningPromoteAfter: 3,
   learningPromoteMinConfidence: 0.6,
+  learningHypothesisRetractAfter: 5,
+  learningHypothesisRetractUnit: 'loops',
   outputMode: 'text',
   prerequisitesRequired: Object.freeze<PrerequisiteItem[]>([]),
   prerequisitesOptional: Object.freeze<OptionalPrerequisiteItem[]>([]),

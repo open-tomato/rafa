@@ -113,7 +113,7 @@
  *     rest without naming it. `decisions`, {@link MergeDecision} and the
  *     {@link MergeRule} names are the learning library's, one rule per
  *     row of the spec's merge table plus the record no existing trigger
- *     shares.
+ *     shares and the one that converts a hypothesis.
  *   - {@link PlanRequest} and {@link GeneratedPlan} carry what `rafa
  *     plan` has today. The webhook adapter phase 6 adds lands a plan on a
  *     branch, which may widen the answer.

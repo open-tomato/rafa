@@ -11,10 +11,15 @@
  * task line a plan could write, and the flags are what
  * `resolveDeclarationFlags` answered for it.
  *
+ * The merge case mints two stores of one project and merges one's file
+ * into the other's, reading no git and running as an installed runtime.
+ *
  * Each refusal sits beside the write it was varied from, which the store
  * takes, so a writer refusing everything reddens.
  */
 import type { DispatchWrite } from './dispatches.js';
+import type { MergeResult } from './merge-store.js';
+import type { RuntimeIdentity } from '../../core/runtime/index.js';
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -25,12 +30,14 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import { parseTaskDeclaration, resolveDeclarationFlags } from '../../core/plan/index.js';
 
-import { readSessionAgents, readSessionBudgets, writeDispatch } from './dispatches.js';
+import { countRunsAfter, readSessionAgents, readSessionBudgets, writeDispatch } from './dispatches.js';
+import { mergeStore } from './merge-store.js';
 import { LEGACY_GATE_OPEN } from './migrations.js';
 import {
   migrateSchema,
   SQLITE_MIGRATIONS,
   sqliteStorePath,
+  withSqliteStore,
 } from './sqlite.js';
 
 /** A dispatch row as the table holds it. */
@@ -52,6 +59,7 @@ interface StoredDispatch {
   lessons_offered: string | null;
   origin_store: string | null;
   origin_seq: number | null;
+  run_id: string | null;
 }
 
 /** The table's columns, in order. */
@@ -73,6 +81,7 @@ const COLUMNS = [
   'lessons_offered',
   'origin_store',
   'origin_seq',
+  'run_id',
 ];
 
 /** Every table a store at the last version holds, by name. */
@@ -286,6 +295,7 @@ describe('writeDispatch', () => {
       lessons_offered: null,
       origin_store: null,
       origin_seq: null,
+      run_id: null,
     }]);
   });
 
@@ -305,6 +315,20 @@ describe('writeDispatch', () => {
       ['planner', '["bun-testing","api-design"]', '["lesson-b","lesson-a"]'],
       ['none', '[]', '[]'],
       [null, null, null],
+    ]);
+  });
+
+  it('stores the run it was dispatched under, and NULL when that is null or left out', () => {
+    const root = freshRoot('run-id');
+
+    writeDispatch(root, { ...writeOf('s-1', 'Do it'), runId: 'run-1' }, CLOCK);
+    writeDispatch(root, { ...writeOf('s-2', 'Do it'), runId: null }, CLOCK);
+    writeDispatch(root, writeOf('s-3', 'Do it'), CLOCK);
+
+    expect(rowsOf(root).map(({ session_id, run_id }) => [session_id, run_id])).toEqual([
+      ['s-1', 'run-1'],
+      ['s-2', null],
+      ['s-3', null],
     ]);
   });
 
@@ -331,6 +355,7 @@ describe('writeDispatch', () => {
       lessons_offered: null,
       origin_store: null,
       origin_seq: null,
+      run_id: null,
     }]);
   });
 
@@ -370,6 +395,10 @@ describe('writeDispatch', () => {
     const refused: readonly (readonly [string, DispatchWrite])[] = [
       ['an empty session id', { ...good, sessionId: '' }],
       ['a blank plan stub', { ...good, planStub: ' ' }],
+      ['an empty run id', { ...good, runId: '' }],
+      ['a blank run id', { ...good, runId: ' ' }],
+      ['a run id that is no string', { ...good, runId: 7 } as unknown as DispatchWrite],
+      ['a run id holding a lone surrogate', { ...good, runId: `run${LONE_HIGH}` }],
       ['a task line holding a lone surrogate', { ...good, taskLine: `Add ${LONE_HIGH}` }],
       ['no declaration field at all', { ...good, declaration: undefined } as unknown as DispatchWrite],
       ['a blank block', withDeclaration({ raw: '' })],
@@ -403,7 +432,7 @@ describe('writeDispatch', () => {
     // and with every offer field it was varied by.
     const root = freshRoot('refused-control');
     expect(writeDispatch(root, good, CLOCK).appended).toBe(1);
-    const offered = { ...good, sessionId: 's-2', resolver: 'tag', skillsOffered: ['bun-testing'], lessonsOffered: ['l-1'] } as const;
+    const offered = { ...good, sessionId: 's-2', resolver: 'tag', skillsOffered: ['bun-testing'], lessonsOffered: ['l-1'], runId: 'run-1' } as const;
     expect(writeDispatch(root, offered, CLOCK).appended).toBe(1);
   });
 });
@@ -448,5 +477,145 @@ describe('readSessionAgents', () => {
 
     expect(readSessionAgents(root)).toEqual([]);
     expect(existsSync(root)).toBe(false);
+  });
+});
+
+describe('countRunsAfter', () => {
+  /** Stores a dispatch of `sessionId` under `runId`, collected at `at`. */
+  function dispatchAt(root: string, sessionId: string, runId: string | null, at: string): void {
+    writeDispatch(root, { ...writeOf(sessionId, 'Do it'), runId }, { now: () => new Date(at) });
+  }
+
+  it('refuses an instant it cannot place in time, opening nothing', () => {
+    const refused: readonly unknown[] = [
+      '',
+      'yesterday',
+      '1',
+      '2026-09-15',
+      '2026-09-15T12:00:00',
+      '2026-13-15T12:00:00Z',
+      null,
+      7,
+    ];
+
+    for (const instant of refused) {
+      const root = freshRoot('refused-instant');
+      expect(() => countRunsAfter(root, [WRITTEN_AT, instant as string]), String(instant))
+        .toThrow(/^effort store: cannot count runs after .+, not an ISO 8601 instant with Z or an offset$/);
+      expect(existsSync(root), String(instant)).toBe(false);
+    }
+
+    // The control: the good instant each sat beside is taken alone.
+    expect(countRunsAfter(freshRoot('taken-instant'), [WRITTEN_AT])).toEqual([0]);
+  });
+
+  it('answers a zero for each instant, and creates nothing, under a root with no store', () => {
+    const root = freshRoot('absent-runs');
+
+    expect(countRunsAfter(root, [WRITTEN_AT, '2020-01-01T00:00:00Z'])).toEqual([0, 0]);
+    expect(existsSync(root)).toBe(false);
+  });
+
+  it('answers nothing for no instants', () => {
+    const root = freshRoot('no-instants');
+    dispatchAt(root, 's-1', 'run-1', WRITTEN_AT);
+
+    expect(countRunsAfter(root, [])).toEqual([]);
+  });
+
+  it('counts a row naming no run as no run', () => {
+    const root = freshRoot('null-runs');
+    dispatchAt(root, 's-1', null, WRITTEN_AT);
+    dispatchAt(root, 's-2', null, WRITTEN_AT);
+    expect(countRunsAfter(root, ['2026-09-01T00:00:00Z'])).toEqual([0]);
+
+    dispatchAt(root, 's-3', 'run-1', WRITTEN_AT);
+    expect(countRunsAfter(root, ['2026-09-01T00:00:00Z'])).toEqual([1]);
+  });
+
+  it('counts two dispatches of one run once, and a second run beside it', () => {
+    const root = freshRoot('one-run');
+    dispatchAt(root, 's-1', 'run-1', '2026-09-15T12:00:00.000Z');
+    dispatchAt(root, 's-2', 'run-1', '2026-09-15T13:00:00.000Z');
+    expect(countRunsAfter(root, ['2026-09-01T00:00:00Z'])).toEqual([1]);
+
+    dispatchAt(root, 's-3', 'run-2', '2026-09-15T14:00:00.000Z');
+    expect(countRunsAfter(root, ['2026-09-01T00:00:00Z'])).toEqual([2]);
+  });
+
+  it('leaves out a dispatch at the instant itself, and counts one a millisecond later', () => {
+    const root = freshRoot('at-the-instant');
+    dispatchAt(root, 's-1', 'run-1', WRITTEN_AT);
+
+    expect(countRunsAfter(root, [WRITTEN_AT, '2026-09-15T11:59:59.999Z'])).toEqual([0, 1]);
+  });
+
+  it('compares an instant with an offset by its time, not its text', () => {
+    const root = freshRoot('offsets');
+    dispatchAt(root, 's-1', 'run-1', WRITTEN_AT);
+
+    // As text the first sorts before the row's 12:00Z and the second after it.
+    expect(countRunsAfter(root, ['2026-09-15T08:00:00-05:00', '2026-09-15T13:00:00+02:00'])).toEqual([0, 1]);
+  });
+
+  it('answers each instant its own count, in the order they were handed', () => {
+    const root = freshRoot('several');
+    dispatchAt(root, 's-1', 'run-1', '2026-09-10T00:00:00.000Z');
+    dispatchAt(root, 's-2', 'run-2', '2026-09-12T00:00:00.000Z');
+    dispatchAt(root, 's-3', 'run-1', '2026-09-14T00:00:00.000Z');
+
+    expect(countRunsAfter(root, [
+      '2026-09-13T00:00:00Z',
+      '2026-09-01T00:00:00Z',
+      '2026-09-20T00:00:00Z',
+      '2026-09-11T00:00:00Z',
+    ])).toEqual([1, 2, 0, 2]);
+  });
+});
+
+describe('a dispatch naming its run, merged into a second store', () => {
+  const INSTALLED: RuntimeIdentity = { kind: 'installed', entry: '/home/u/.rafa/runtime/0.24.1/cli.js' };
+  const PROJECT = { rootCommit: 'a1b2c3d4', remote: null };
+
+  /** A root whose store is minted as `storeId`, in the one project. */
+  function mintedRoot(storeId: string): string {
+    const root = freshRoot(storeId);
+    withSqliteStore(sqliteStorePath(root), 'write', true, () => undefined, {
+      readProject: () => PROJECT,
+      newStoreId: () => storeId,
+    });
+    return root;
+  }
+
+  /** Merges the store under `from` into the store under `to`. */
+  function mergeInto(from: string, to: string): MergeResult {
+    return mergeStore({
+      path: sqliteStorePath(to),
+      otherPath: sqliteStorePath(from),
+      backend: 'sqlite',
+      dryRun: false,
+      stamp: 'run-id',
+      now: () => new Date('2026-09-16T00:00:00.000Z'),
+      newMergeId: () => 'merge-1',
+      readProject: () => PROJECT,
+      identity: INSTALLED,
+      isAlive: () => false,
+    });
+  }
+
+  it('arrives with its run id, and counts as a run there', () => {
+    const sender = mintedRoot('store-a');
+    const receiver = mintedRoot('store-b');
+    writeDispatch(sender, { ...writeOf('s-1', 'Do it'), runId: 'run-1' }, CLOCK);
+    writeDispatch(sender, writeOf('s-2', 'Do it'), CLOCK);
+    expect(countRunsAfter(receiver, ['2026-09-01T00:00:00Z'])).toEqual([0]);
+
+    expect(mergeInto(sender, receiver)).toMatchObject({ status: 'merged', rowsAdded: 2 });
+
+    expect(rowsOf(receiver).map(({ session_id, origin_store, run_id }) => [session_id, origin_store, run_id])).toEqual([
+      ['s-1', 'store-a', 'run-1'],
+      ['s-2', 'store-a', null],
+    ]);
+    expect(countRunsAfter(receiver, ['2026-09-01T00:00:00Z'])).toEqual([1]);
   });
 });

@@ -1252,8 +1252,8 @@ effort report`, under the repo root whatever `store` selects, and opens nothing
 when the file is absent; `readPreflightHalts` reads `preflight` back the same
 way, `readSessionBudgets` the `dispatches` rows carrying a budget, and
 `readSessionAgents` those naming an agent, for the `--by=agent` split of `rafa
-effort report --trend`. `readDocOnlyBugs`
-(`packages/rafa-effort/src/effort/report-doc-bugs.ts`) reads the
+effort report --trend`, and `countRunsAfter` those naming a run.
+`readDocOnlyBugs` (`packages/rafa-effort/src/effort/report-doc-bugs.ts`) reads the
 `out_of_scope_bugs` rows of scope `rafa` the same way, for the report's count of
 those naming only documentation, and `readBugKinds`
 (`packages/rafa-effort/src/effort/report-kinds.ts`) every `bug_routes` row, for
@@ -1544,6 +1544,28 @@ six fields of the parser's `TaskDeclaration` it stores (`raw`, `agent`, `model`,
 `packages/rafa/src/core/plan/declaration.ts`; its `effort` is typed by
 `EffortLevel`, which `store/effort-levels.ts` holds with `EFFORT_LEVELS`, both
 re-exported by `packages/rafa/src/core/plan/declaration.ts`.
+
+**`dispatches.run_id` names the loop run a session was dispatched under.**
+Migration `dispatches-run-id` adds it, nullable, and its CHECK refuses an empty
+string. A row written before it, or by a runtime that does not know it, reads
+NULL and counts as no run. `DispatchWrite.runId` fills it, optional and held to
+the plan stub's check, and a write that leaves it out stores NULL. The loop
+hands it down: `src/start.ts` gives `storeTaskReport` its `session.id`, the id
+`runStartPreflight` gets as `newRunId`, so a run's dispatches, its preflight
+rows and its record under `.rafa/runs/` share one id.
+`countRunsAfter` answers, for each of several instants in one open of the store,
+how many distinct runs dispatched a session after it. It compares instants and
+not text, since a lesson's `created_at` may carry an offset; a dispatch at the
+instant itself is not after it, and no store file answers zeros. The
+learning adapter's `elapsedSince` is this count (`src/adapter-registry.ts`).
+`dispatches-run-id-migration.test.ts` holds the column to a store
+an older runtime left. The id travels with its row as one of the row's
+columns, and the hub's wire table mirrors it in
+`packages/rafa-hub-postgres/src/schema.ts`. Adding it moved the same three
+expectations of `store/dispatches.test.ts` the paragraph below names,
+`SHIPPED_SHAPES` in `src/tests/core-coupled/effort/store/migrations.test.ts`,
+and the columns the projected pull cuts for a device behind, pinned in
+`packages/rafa-hub/src/store/sqlite.test.ts`.
 
 **`dispatches.resolver`, `skills_offered` and `lessons_offered` arrived
 at schema version 10**, a second `ADD COLUMN` migration, so a row a

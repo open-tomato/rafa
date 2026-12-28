@@ -77,6 +77,7 @@ core/config/core-section.d.ts
 core/config/dangerous.d.ts
 core/config/default-routing.d.ts
 core/config/index.d.ts
+core/config/learning-hypothesis.d.ts
 core/config/merge-method.d.ts
 core/config/scope.d.ts
 core/config/section.d.ts

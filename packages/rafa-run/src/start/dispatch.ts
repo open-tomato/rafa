@@ -102,7 +102,7 @@ import type { DocTaskPlace } from './doc-task.js';
 import type { TaskHandout } from './handout.js';
 import type { TypeCheckRecipe } from './type-step.js';
 import type { AdapterRegistry } from '@open-tomato/rafa/core/adapters';
-import type { ClaudeSettingSource, InjectMode, SkillResolverName } from '@open-tomato/rafa/core/config/sections';
+import type { ClaudeSettingSource, InjectMode, RetractAfter, SkillResolverName } from '@open-tomato/rafa/core/config/sections';
 import type { CapturedSession, CapturedSpawnOptions, CapturingSpawner } from '@open-tomato/rafa/core/loop';
 import type { TaskDeclaration } from '@open-tomato/rafa/core/plan';
 import type { InjectionRequest, PlanInjection } from '@open-tomato/rafa/plan/inject';
@@ -775,6 +775,8 @@ export interface TaskLearning {
   readonly home: string;
   /** The run's `learning.bless.minConfidence`. */
   readonly blessMinConfidence: number;
+  /** The run's `learning.hypothesis.retractAfter`. The adapter retracts no hypothesis when left out. */
+  readonly retractAfter?: RetractAfter;
   /** Where the kind is resolved. `CORE_ADAPTER_REGISTRY` when left out. */
   readonly registry?: AdapterRegistry;
 }
@@ -793,6 +795,8 @@ export interface TaskReportStoreOptions {
     TaskDispatch,
     'sessionId' | 'taskText' | 'output' | 'declaration' | 'flags' | 'resolver' | 'skillsOffered' | 'lessonsOffered'
   >;
+  /** The id of the loop run that dispatched the session; left out, the dispatch row holds NULL. */
+  readonly runId?: string;
   /** What the loop made of the task. */
   readonly outcome: FindingOutcome;
   /**
@@ -855,7 +859,8 @@ async function pushTaskLessons(
  * of the task, so every session the loop stores has one. A dispatch handed
  * no handout records a null resolver and offered lists of `[]`: nothing
  * was offered, which the row keeps apart from a row written before these
- * columns existed. The report follows.
+ * columns existed. The row names the loop run too, when the caller hands
+ * its id. The report follows.
  *
  * Every row carries the sentence the dispatch quoted, declaration off, and
  * the id the session ran under, so it joins that session's log. An output
@@ -886,6 +891,7 @@ export async function storeTaskReport(options: TaskReportStoreOptions): Promise<
       resolver: dispatch.resolver,
       skillsOffered: dispatch.skillsOffered.map((skill) => skill.name),
       lessonsOffered: dispatch.lessonsOffered.map((lesson) => lesson.id),
+      runId: options.runId,
     });
     record = recordTaskReport(options.repoRoot, {
       dispatch: {

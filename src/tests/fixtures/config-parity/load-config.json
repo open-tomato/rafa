@@ -204,6 +204,14 @@
       "value": 0.5,
       "source": "default"
     },
+    "learningHypothesisRetractAfter": {
+      "value": 5,
+      "source": "default"
+    },
+    "learningHypothesisRetractUnit": {
+      "value": "loops",
+      "source": "default"
+    },
     "learningPromoteAfter": {
       "value": 3,
       "source": "default"

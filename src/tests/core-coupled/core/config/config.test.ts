@@ -154,6 +154,8 @@ const SETTINGS: readonly ConfigSetting[] = [
   'learningBlessMinConfidence',
   'learningPromoteAfter',
   'learningPromoteMinConfidence',
+  'learningHypothesisRetractAfter',
+  'learningHypothesisRetractUnit',
   'outputMode',
   'prerequisitesRequired',
   'prerequisitesOptional',
@@ -283,6 +285,8 @@ const DEFAULTS: RafaConfig = {
   learningBlessMinConfidence: 0.5,
   learningPromoteAfter: 3,
   learningPromoteMinConfidence: 0.6,
+  learningHypothesisRetractAfter: 5,
+  learningHypothesisRetractUnit: 'loops',
   outputMode: 'text',
   prerequisitesRequired: [],
   prerequisitesOptional: [],
@@ -435,6 +439,9 @@ const FULL = [
   '  promote:',
   '    after: 4',
   '    minConfidence: 0.8',
+  '  hypothesis:',
+  '    retractAfter: 7',
+  '    retractUnit: loops',
   'output:',
   '  mode: json',
   'prerequisites:',
@@ -598,8 +605,9 @@ const FULL = [
 ].join('\n');
 
 /**
- * What {@link FULL} reads as. `version` and `release.strategy`, each
- * accepting one value, are the two at their default.
+ * What {@link FULL} reads as. `version`, `release.strategy` and
+ * `learning.hypothesis.retractUnit`, each accepting one value, are the
+ * three at their default.
  */
 const FULL_VALUES: RafaConfig = {
   version: 1,
@@ -622,6 +630,8 @@ const FULL_VALUES: RafaConfig = {
   learningBlessMinConfidence: 0.6,
   learningPromoteAfter: 4,
   learningPromoteMinConfidence: 0.8,
+  learningHypothesisRetractAfter: 7,
+  learningHypothesisRetractUnit: 'loops',
   outputMode: 'json',
   prerequisitesRequired: [
     { kind: 'tool', name: 'bun', probe: 'bun --version' },
@@ -834,12 +844,12 @@ describe('parseConfigText', () => {
     expect(file.path).toBe(PATH);
   });
 
-  it('names every setting but the two with one value at a value other than its default', () => {
+  it('names every setting but the three with one value at a value other than its default', () => {
     const atDefault = SETTINGS.filter(
       (setting) => Bun.deepEquals(FULL_VALUES[setting], CONFIG_DEFAULTS[setting]),
     );
 
-    expect(atDefault).toEqual(['version', 'releaseStrategy']);
+    expect(atDefault).toEqual(['version', 'learningHypothesisRetractUnit', 'releaseStrategy']);
   });
 
   it.each([
@@ -1099,6 +1109,16 @@ describe('parseConfigText', () => {
         'learning.promote.minConfidence', 'learning:\n  promote:\n    minConfidence: 0.2',
         'learning.promote.minConfidence is 0.2, expected a confidence from 0.3 to 0.9',
         'learning:\n  promote:\n    minConfidence: 0.8', 'learningPromoteMinConfidence', 0.8,
+      ],
+      [
+        'learning.hypothesis.retractAfter', 'learning:\n  hypothesis:\n    retractAfter: 0',
+        'learning.hypothesis.retractAfter is 0, expected a count, a whole number of 1 or more, or disabled',
+        'learning:\n  hypothesis:\n    retractAfter: disabled', 'learningHypothesisRetractAfter', 'disabled',
+      ],
+      [
+        'learning.hypothesis.retractUnit', 'learning:\n  hypothesis:\n    retractUnit: stretches',
+        'learning.hypothesis.retractUnit is "stretches", expected loops: no stretch add-on exists to count stretches',
+        'learning:\n  hypothesis:\n    retractUnit: loops', 'learningHypothesisRetractUnit', 'loops',
       ],
       [
         'output.mode', 'output:\n  mode: tui', 'output.mode is "tui", expected one of: text, json, events',

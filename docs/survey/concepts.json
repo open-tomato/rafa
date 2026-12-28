@@ -6893,8 +6893,8 @@
     {
       "clusters": [],
       "files": [],
-      "key": "merge rules: four cases for one trigger",
-      "name": "The merge rules: four cases for one trigger",
+      "key": "merge rules: five cases for one trigger",
+      "name": "The merge rules: five cases for one trigger",
       "origins": [
         "heading"
       ],
@@ -6902,7 +6902,7 @@
         "context/learning.md"
       ],
       "terms": [
-        "merge rules: four cases for one trigger"
+        "merge rules: five cases for one trigger"
       ]
     },
     {

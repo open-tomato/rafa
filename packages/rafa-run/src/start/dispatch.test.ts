@@ -2,7 +2,8 @@
  * Tests for `storeTaskReport` (`start/dispatch.ts`) storing a session's
  * dispatch ahead of its report: one `dispatches` row holding what the task
  * declared and the flags its session was spawned with, whatever became of
- * the task, and no report at all when that row is refused.
+ * the task, and no report at all when that row is refused. The row holds
+ * the loop run's id it was handed, and NULL when it was handed none.
  *
  * Also for `storeTaskReport` pushing a stored report's lessons to a
  * stubbed Learning adapter, registered in a registry of its own under the
@@ -300,6 +301,28 @@ describe('storeTaskReport, storing the dispatch', () => {
       skills_offered: '[]',
       lessons_offered: '[]',
     }]);
+  });
+
+  it('stores no report when the run id is empty, and answers false', async () => {
+    const root = freshRoot();
+
+    expect(await storeTaskReport({ ...storeOptions(root, 's-7', REPORTED, 'done'), runId: '' })).toBe(false);
+
+    expect(existsSync(root)).toBe(false);
+    expect(seen[0]).toStartWith('error:\n❌ The report of session s-7 was not stored: effort store: dispatch write has a run id that is blank; nothing written');
+  });
+
+  it('stores the id of the loop run it was handed, and NULL when handed none', async () => {
+    const root = freshRoot();
+
+    expect(await storeTaskReport({ ...storeOptions(root, 's-8', REPORTED, 'done'), runId: 'run-1' })).toBe(true);
+    expect(await storeTaskReport(storeOptions(root, 's-9', REPORTED, 'done'))).toBe(true);
+
+    expect(rawQuery(root, 'SELECT session_id, run_id FROM dispatches ORDER BY seq')).toEqual([
+      { session_id: 's-8', run_id: 'run-1' },
+      { session_id: 's-9', run_id: null },
+    ]);
+    expect(seen).toEqual([]);
   });
 
   it('stores no report when an offered skill is named twice, and answers false', async () => {

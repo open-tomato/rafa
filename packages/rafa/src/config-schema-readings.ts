@@ -293,4 +293,14 @@
  * `learning.adapter`: numbers, never null, none a `CommandLineSetting`.
  * Why a confidence outside 0.3..0.9 and an `after` below 1 are refused
  * is `config-sections.ts`'s to say.
+ *
+ * `.rafa/specs/rafa-1435-spec-learning-hypothesis-synthesised.md` adds
+ * two keys under `learning.hypothesis`, neither null nor a
+ * `CommandLineSetting`. `retractAfter` defaults to 5: a hypothesis
+ * nothing matches for five loop runs is retracted, and a finding that
+ * matches it later still converts it, so a short window loses nothing.
+ * `retractUnit` takes `loops` alone, its default. The spec names
+ * `stretches` too, refused until a stretch add-on exists to count them.
+ * What each value may be is `core/config/learning-hypothesis.ts`'s to
+ * say.
  */

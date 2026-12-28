@@ -23,6 +23,7 @@ import { parseInstinct, writeInstinct } from '../../schema/instinct.js';
 
 import {
   earliestHeldMember,
+  payloadDescription,
   toHeldInstinct,
   toHeldRecord,
   toHeldRecords,
@@ -145,6 +146,16 @@ describe('toHeldRecord', () => {
     expect(record.sources).not.toBe(instinct.sources);
   });
 
+  test('carries hypothesis and the retracted status when the file has them', () => {
+    const instinct = heldInstinct({ hypothesis: { run: 'backfill-1' }, status: 'retracted' });
+
+    const record = toHeldRecord(instinct);
+
+    expect(record).toMatchObject({ hypothesis: { run: 'backfill-1' }, status: 'retracted' });
+    expect(record.hypothesis).not.toBe(instinct.hypothesis);
+    expect(toHeldRecord(heldInstinct({ hypothesis: { run: 'backfill-1' } })).status).toBe('active');
+  });
+
   test('carries none of the file\'s descriptive fields as record keys', () => {
     const record = toHeldRecord(heldInstinct({ projectId: '8f2c1a9d3e4b' }));
 
@@ -180,6 +191,18 @@ describe('toHeldRecords', () => {
     const records = toHeldRecords([first, second]);
 
     expect(records.map((record) => record.status)).toEqual(['active', 'active']);
+  });
+
+  test('counts no set-aside record as an action, and keeps its own status', () => {
+    const live = heldInstinct({ id: 'live' });
+    const made = heldInstinct({ id: 'made', action: 'Copy node_modules.', hypothesis: { run: 'backfill-1' } });
+    const gone = heldInstinct({ id: 'gone', action: 'Fork again.', hypothesis: { run: 'backfill-1' }, status: 'retracted' });
+    const rival = heldInstinct({ id: 'rival', action: 'Symlink node_modules.' });
+    const read = (held: Instinct[]): string[] => toHeldRecords(held).map((record) => record.status);
+
+    expect(read([live, made, gone])).toEqual(['active', 'active', 'retracted']);
+    // The control: a live rival flags the lesson, and still neither of the two.
+    expect(read([live, made, gone, rival])).toEqual(['flagged', 'active', 'retracted', 'flagged']);
   });
 
   test('answers the flagged pair a merge produced once the pair is written and read back', () => {
@@ -241,8 +264,34 @@ describe('earliestHeldMember', () => {
     expect(found?.id).toBe('a-newer');
   });
 
+  test('answers a set-aside record its own file alone, and a lesson no set-aside one', () => {
+    const oldest = heldInstinct({ id: 'made-1', hypothesis: { run: 'backfill-1' }, createdAt: '2026-01-01T00:00:00Z' });
+    const second = heldInstinct({ id: 'made-2', hypothesis: { run: 'backfill-2' }, createdAt: '2026-01-02T00:00:00Z' });
+    const held = [oldest, second, newer];
+
+    expect(earliestHeldMember(toHeldRecord(second), held)?.id).toBe('made-2');
+    expect(earliestHeldMember(toHeldRecord(newer), held)?.id).toBe('a-newer');
+    expect(earliestHeldMember(toHeldRecord(newer), [oldest, second])).toBeNull();
+    expect(earliestHeldMember(toHeldRecord(second), [oldest, newer])).toBeNull();
+  });
+
   test('answers null when no held instinct is a member', () => {
     expect(earliestHeldMember(toHeldRecord(newer), [])).toBeNull();
+  });
+});
+
+describe('payloadDescription', () => {
+  test('answers the earliest live record\'s for a lesson, and its own for a hypothesis', () => {
+    const early = { ...toHeldRecord(heldInstinct({ id: 'early', createdAt: '2026-09-01T10:00:00Z' })), description: heldInstinct({ cause: 'early' }) };
+    const late = { ...toHeldRecord(heldInstinct({ id: 'late' })), description: heldInstinct({ cause: 'late' }) };
+    const made = {
+      ...toHeldRecord(heldInstinct({ id: 'made', hypothesis: { run: 'backfill-1' }, createdAt: '2026-01-01T00:00:00Z' })),
+      description: heldInstinct({ cause: 'made' }),
+    };
+
+    expect(payloadDescription(late, [made, late, early])?.cause).toBe('early');
+    expect(payloadDescription(made, [late, early, made])?.cause).toBe('made');
+    expect(payloadDescription(late, [made])).toBeUndefined();
   });
 });
 
@@ -377,6 +426,8 @@ describe('toHeldInstinct', () => {
       promotedTo: 'context/verification.md',
       projectId: '8f2c1a9d3e4b',
       evidence: [{ plan: 'p', task: 't', session: 's-1', outcome: 'done' }],
+      hypothesis: { run: 'backfill-1' },
+      status: 'retracted',
     });
 
     const written = toHeldInstinct(toHeldRecord(instinct), [instinct])!;
@@ -385,6 +436,13 @@ describe('toHeldInstinct', () => {
     expect(written).toEqual(instinct);
     expect(reread.issues).toEqual([]);
     expect(reread.instinct).toEqual(instinct);
+  });
+
+  test('writes neither hypothesis nor a status for a flagged lesson', () => {
+    const written = toHeldInstinct({ ...toHeldRecord(heldInstinct()), status: 'flagged' }, [heldInstinct()])!;
+
+    expect(Object.keys(written)).not.toContain('hypothesis');
+    expect(Object.keys(written)).not.toContain('status');
   });
 
   test('changes neither the record nor the held set', () => {

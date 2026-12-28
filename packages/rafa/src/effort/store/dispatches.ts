@@ -26,6 +26,7 @@
  * | `lessons_offered` | the ids of the lessons its prompt offered, a JSON array, or NULL when not recorded |
  * | `collected_at` | the write's time, ISO 8601 |
  * | `origin_store`, `origin_seq` | the store's origin and the row's own `seq`, NULL in both when unminted (`origins.ts`) |
+ * | `run_id` | the id of the loop run the session was dispatched under, or NULL when not recorded |
  *
  * `seq` comes first, the append order, as in every table of the store. The
  * five value columns follow `DECLARATION_KEYS`, whose sixth key, `skills`,
@@ -43,8 +44,10 @@
  *
  * The table sits in the SQLite store's file, created by the seventh entry
  * of `SQLITE_MIGRATIONS`, whichever backend the `store` setting selects;
- * the tenth added the last three columns. A write always has its one row,
- * and passes `writeSqliteStore` a count of one, as `reports.ts` does.
+ * the tenth added `resolver` and the two offered lists, `row-origins` the
+ * origin pair and `dispatches-run-id` the run id. A write always has its
+ * one row, and passes `writeSqliteStore` a count of one, as `reports.ts`
+ * does.
  *
  * ## What was offered
  *
@@ -80,6 +83,17 @@
  * opened through `withSqliteStore` for a read, so its schema is brought
  * forward, or refused, as `sqlite.ts` says a read's is.
  *
+ * {@link countRunsAfter} opens the store the same way, once for all the
+ * instants it is asked about, and answers how many loop runs dispatched a
+ * session after each. A run is a distinct `run_id`, so its dispatches
+ * count once between them, and a row with NULL there counts as no run. A
+ * dispatch collected at the instant itself is not after it. The two are
+ * compared as instants, never as text: `collected_at` is UTC with
+ * milliseconds, and the instant asked about may carry an offset. An
+ * instant that is not an ISO 8601 date and time with `Z` or an offset is
+ * refused before the store is opened, since one without is read in the
+ * machine's own zone.
+ *
  * ## What is refused
  *
  * Everything this writer is handed comes from code, the dispatch and the
@@ -88,6 +102,7 @@
  *
  *   - A session id that is not a non-empty string, a plan stub that is not
  *     a non-blank string or null, and a task line that is not a string.
+ *   - A run id that is not a non-blank string, null or left out.
  *   - A declaration that is neither null nor an object, whose block is
  *     blank, whose agent, model or effort is not a non-blank string or
  *     null, whose budget is not null or a finite number above zero, or
@@ -149,6 +164,8 @@ export interface DispatchWrite {
   readonly skillsOffered?: readonly string[] | null;
   /** The ids of the lessons the prompt offered, `[]` for none; left out or null when not recorded. */
   readonly lessonsOffered?: readonly string[] | null;
+  /** The id of the loop run the session was dispatched under; left out or null when not recorded. */
+  readonly runId?: string | null;
 }
 
 /** The one value a write generates. */
@@ -184,10 +201,10 @@ const INSERT_DISPATCH = `
   INSERT INTO dispatches (
     session_id, plan_stub, task_line,
     declaration, agent, model, effort, budget_usd, tools,
-    flags, resolver, skills_offered, lessons_offered, collected_at,
+    flags, resolver, skills_offered, lessons_offered, collected_at, run_id,
     ${STAMPED_COLUMNS}
   )
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${stampedValues('dispatches')})
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${stampedValues('dispatches')})
   ON CONFLICT (session_id) DO NOTHING
 `;
 
@@ -270,6 +287,7 @@ function checkDeclaration(declaration: unknown): void {
 function checkWrite(write: DispatchWrite): void {
   checkText('session id', write.sessionId, false);
   checkText('plan stub', write.planStub, true);
+  checkText('run id', write.runId ?? null, true);
   const taskLine: unknown = write.taskLine;
   if (typeof taskLine !== 'string' || LONE_SURROGATE.test(taskLine)) {
     throw refusedWrite(`has task line ${describeValue(taskLine)}, not a string SQLite text can hold`);
@@ -311,6 +329,7 @@ export function writeDispatch(
     offeredJson(write.skillsOffered),
     offeredJson(write.lessonsOffered),
     collectedAt,
+    write.runId ?? null,
   ];
 
   const appended = writeSqliteStore(
@@ -404,4 +423,44 @@ export function readSessionAgents(repoRoot: string): SessionAgent[] {
     (db) => db.query<{ session_id: string; agent: string }, []>(SELECT_AGENTS).all(),
   );
   return rows.map((row) => ({ sessionId: row.session_id, agent: row.agent }));
+}
+
+/** An ISO 8601 date and time with `Z` or an offset, the shape a lesson's `created_at` is held to. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** The time `instant` names, in milliseconds. Throws when it names none, or none a zone settles. */
+function instantTime(instant: unknown): number {
+  const at = typeof instant === 'string' && ISO_INSTANT.test(instant)
+    ? Date.parse(instant)
+    : Number.NaN;
+  if (!Number.isNaN(at)) return at;
+  throw new Error(`effort store: cannot count runs after ${describeValue(instant)}, not an ISO 8601 instant with Z or an offset`);
+}
+
+/** Each recorded run's newest dispatch. `collected_at` has one spelling, so its newest text is its newest time. */
+const SELECT_LAST_OF_RUNS = `
+  SELECT MAX(collected_at) AS last_at
+  FROM dispatches
+  WHERE run_id IS NOT NULL
+  GROUP BY run_id
+`;
+
+/**
+ * How many loop runs dispatched a session after each of `instants`, in
+ * the order they were handed, from one open of the store.
+ *
+ * Answers a zero for each, opening and creating nothing, when the store
+ * file does not exist. Throws, having opened nothing, when an instant
+ * cannot be read, and when the store exists and cannot be. See the module
+ * note.
+ */
+export function countRunsAfter(repoRoot: string, instants: readonly string[]): number[] {
+  const times = instants.map(instantTime);
+  const path = sqliteStorePath(repoRoot);
+  if (times.length === 0 || !existsSync(path)) return times.map(() => 0);
+
+  // A run has a dispatch after an instant exactly when its newest one is.
+  const rows = withSqliteStore(path, 'read', false, (db) => db.query<{ last_at: string }, []>(SELECT_LAST_OF_RUNS).all());
+  const lastTimes = rows.map((row) => Date.parse(row.last_at));
+  return times.map((time) => lastTimes.filter((last) => last > time).length);
 }

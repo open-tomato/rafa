@@ -43,7 +43,10 @@
  * the `HOME` a process started with (measured on bun 1.3.14: setting
  * `process.env.HOME` in the process left `homedir()` unchanged); that
  * child, which runs no preload, calls the root's `registerCoreAdapters`
- * before it reads the registry. The `github`
+ * before it reads the registry. The hypothesis cases plant their loop
+ * runs in a store under the same fresh root, and read the status the
+ * hypothesis is held under off its file; the limit the runs reach is the
+ * control of the three that retract nothing. The `github`
  * tracker cases hand that adapter the recorded fake as its `gh` runner
  * and read what it filed off the fake. No case runs the runner the
  * adapter makes when its context names none, which spawns the real
@@ -107,12 +110,14 @@ import {
   registerConfigSections,
   restoreConfigSections,
 } from '@open-tomato/rafa/core/config';
+import { writeDispatch } from '@open-tomato/rafa/store/dispatches';
 import { scratchHomeEnv } from '@open-tomato/rafa/tests/scratch-home-env';
 import { draftFixture } from '@open-tomato/rafa-board/adapters/tracker/contract';
 import { createFakeGh } from '@open-tomato/rafa-board/adapters/tracker/github-fake';
 import { parseLocalIssue } from '@open-tomato/rafa-board/adapters/tracker/local';
 import { parseSpecReview } from '@open-tomato/rafa-board/board/spec-review';
 import { actionHash } from '@open-tomato/rafa-inventory/learning/index';
+import { parseInstinct } from '@open-tomato/rafa-inventory/schema/instinct';
 
 import { CORE_ADAPTERS, registerCoreAdapters } from './adapter-registry.js';
 
@@ -561,6 +566,66 @@ describe('the core adapter registry', () => {
     // Control: the floor the record meets answers it.
     expect(await pull({ learningBlessMinConfidence: 0.6 })).toEqual(['user-1']);
     expect(existsSync(root)).toBe(false);
+  });
+
+  describe('the local learning adapter, holding a hypothesis its store counts loop runs after', () => {
+    /** A hypothesis made up before every dispatch {@link plantRuns} stores. */
+    const MADE_UP: DescribedInstinctRecord = {
+      ...DESCRIBED_INSTINCT,
+      id: 'made-up',
+      confidence: 0.3,
+      hypothesis: { run: 'backfill-1' },
+      description: { ...DESCRIBED_INSTINCT.description!, source: 'demoted', evidence: [{ run: 'backfill-1' }] },
+    };
+
+    /** Stores one dispatch under each of `runIds`, all after {@link MADE_UP}. */
+    function plantRuns(root: string, runIds: readonly string[]): void {
+      for (const runId of runIds) {
+        writeDispatch(root, {
+          sessionId: `session-of-${runId}`,
+          planStub: null,
+          taskLine: 'Do it',
+          declaration: null,
+          flags: [],
+          runId,
+        }, { now: () => new Date('2026-09-20T10:00:00.000Z') });
+      }
+    }
+
+    /**
+     * The status the hypothesis is held under after a push on another
+     * trigger, through an adapter made with `context` over a store
+     * holding two loop runs.
+     */
+    async function statusAfterPush(context: Partial<AdapterContext>): Promise<string> {
+      const root = freshRoot('learning-hypothesis');
+      const adapter = CORE_ADAPTER_REGISTRY.resolve('learning', 'local');
+      const made = { repoRoot: root, home: freshRoot('learning-hypothesis-home') };
+      await adapter.create(made).push({ source_id: 'backfill-1', instincts: [MADE_UP] });
+      plantRuns(root, ['run-1', 'run-2']);
+
+      await adapter.create({ ...made, ...context }).push({
+        source_id: 'session-1',
+        instincts: [{ ...DESCRIBED_INSTINCT, trigger: 'another trigger' }],
+      });
+
+      const { instinct, issues } = parseInstinct(readFileSync(join(root, '.rafa', 'instincts', 'made-up.md'), 'utf8'));
+      expect(issues).toEqual([]);
+      expect(instinct?.hypothesis).toEqual({ run: 'backfill-1' });
+      return instinct?.status ?? 'active';
+    }
+
+    it.each<[string, Partial<AdapterContext>]>([
+      ['with no limit in its context', {}],
+      ['at disabled', { learningHypothesisRetractAfter: 'disabled' }],
+      ['at a limit the runs have not reached', { learningHypothesisRetractAfter: 3 }],
+    ])('retracts nothing %s', async (_name, context) => {
+      expect(await statusAfterPush(context)).toBe('active');
+    });
+
+    it('retracts it at the limit its context names, counted in the store under its root', async () => {
+      expect(await statusAfterPush({ learningHypothesisRetractAfter: 2 })).toBe('retracted');
+    });
   });
 
   it('refuses a local learning adapter with no floor when no section registered one, naming the registry', () => {

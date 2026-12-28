@@ -83,6 +83,9 @@ const PUSH_REFUSAL = 'local learning: refused to store a push: ';
 /** The trigger every record here is on, unless a case says otherwise. */
 const TRIGGER = 'a test fails under the full suite and passes alone';
 
+/** What marks a record as a hypothesis. */
+type Hypothesis = NonNullable<InstinctRecord['hypothesis']>;
+
 /** The action every record here takes, unless a case says otherwise. */
 const ACTION = 'find the file that runs before it and the state it leaves';
 
@@ -510,6 +513,20 @@ describe('push', () => {
     expect(readFileSync(join(dir, 'lesson-a.md'), 'utf8')).not.toContain('not a');
   });
 
+  it('keeps a hypothesis and the retracted status in the result and the log, with its run alone', async () => {
+    const dir = freshDir('hypothesis-fields');
+    const hypothesis = { run: 'backfill-1', extra: 'not a port field' } as Hypothesis;
+    const pushed = lesson({ status: 'retracted', hypothesis });
+
+    const result = await localLearning(dir).push(payload([pushed]));
+
+    const kept = { ...lesson({ status: 'retracted' }), hypothesis: { run: 'backfill-1' } };
+    expect(result.decisions[0]!.incoming).toEqual(bare(kept));
+    expect(result.decisions[0]!.incoming.hypothesis).not.toBe(hypothesis);
+    expect(logOf(dir)[0]!.incoming).toEqual(kept);
+    expect(pushed.hypothesis).toBe(hypothesis);
+  });
+
   const refusals: [label: string, handed: unknown, problem: string][] = [
     ['a payload that is null', null, 'the payload is null, expected a mapping'],
     ['an empty source', { source_id: '', instincts: [] }, 'source_id is "" in the payload, expected a non-empty string'],
@@ -529,7 +546,13 @@ describe('push', () => {
     ['a promoted_to that is a number', payload([lesson({ promoted_to: 3 as unknown as string })]), 'promoted_to is 3 in instincts[0], expected a string when present'],
     ['an artifact that is null', payload([lesson({ artifact: null as unknown as string })]), 'artifact is null in instincts[0], expected a string when present'],
     ['a quiet signal', payload([lesson({ signal: 'quiet' as InstinctRecord['signal'] })]), 'signal is "quiet" in instincts[0], expected one of: loud, silent'],
-    ['a retired status', payload([lesson({ status: 'retired' as InstinctRecord['status'] })]), 'status is "retired" in instincts[0], expected one of: active, flagged'],
+    ['a retired status', payload([lesson({ status: 'retired' as InstinctRecord['status'] })]), 'status is "retired" in instincts[0], expected one of: active, flagged, retracted'],
+    ['a hypothesis that is a string', payload([lesson({ hypothesis: 'run-1' as unknown as Hypothesis })]), 'hypothesis is "run-1" in instincts[0], expected a mapping with a non-blank run when present'],
+    ['a hypothesis that is null', payload([lesson({ hypothesis: null as unknown as Hypothesis })]), 'hypothesis is null in instincts[0], expected a mapping with a non-blank run when present'],
+    ['a hypothesis with no run', payload([lesson({ hypothesis: {} as Hypothesis })]), 'hypothesis is a mapping in instincts[0], expected a mapping with a non-blank run when present'],
+    ['a hypothesis whose run is a number', payload([lesson({ hypothesis: { run: 3 as unknown as string } })]), 'hypothesis is a mapping in instincts[0], expected a mapping with a non-blank run when present'],
+    ['a hypothesis with an empty run', payload([lesson({ hypothesis: { run: '' } })]), 'hypothesis is a mapping in instincts[0], expected a mapping with a non-blank run when present'],
+    ['a hypothesis with a run of spaces alone', payload([lesson({ hypothesis: { run: ' \t ' } })]), 'hypothesis is a mapping in instincts[0], expected a mapping with a non-blank run when present'],
     ['no updated_at', payload([{ ...lesson(), updated_at: undefined } as unknown as InstinctRecord]), 'updated_at is undefined in instincts[0], expected a string'],
     ['an action_hash not of its action', payload([lesson({ action_hash: 'a'.repeat(64) })]), `action_hash is "${'a'.repeat(64)}" in instincts[0], expected the sha256 of its trimmed, lower-cased action`],
     ['a description that is a list', payload([lesson({ description: [] as unknown as HeldDescription })]), 'instincts[0].description is a list, expected a mapping'],
@@ -563,6 +586,8 @@ describe('push', () => {
       lesson({ id: 'mixed-case', trigger: 't7', action: `  ${ACTION.toUpperCase()} `, action_hash: actionHash(ACTION) }),
       lesson({ id: 'no-evidence', trigger: 't8', description: { ...DESCRIPTION, source: 'imported', evidence: [] } }),
       lesson({ id: 'project', trigger: 't9', description: { ...DESCRIPTION, projectId: '0123456789ab' } }),
+      lesson({ id: 'hypothesis', trigger: 't10', hypothesis: { run: 'r' } }),
+      lesson({ id: 'retracted', trigger: 't11', status: 'retracted', hypothesis: { run: 'r' } }),
     ];
 
     const result = await learning.push(payload(accepted));

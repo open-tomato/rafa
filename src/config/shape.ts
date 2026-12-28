@@ -103,6 +103,8 @@ import type {
   InjectMode,
   LessonSwitch,
   OutputMode,
+  RetractAfter,
+  RetractUnit,
   RouteTarget,
   SkillResolverName,
   StoreBackend,
@@ -265,6 +267,10 @@ export interface ConfigShape extends
     readonly promote: {
       readonly after: number;
       readonly minConfidence: number;
+    };
+    readonly hypothesis: {
+      readonly retractAfter: RetractAfter;
+      readonly retractUnit: RetractUnit;
     };
   };
   /** The `output` keys. */

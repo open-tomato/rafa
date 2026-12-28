@@ -139,6 +139,8 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['learningBlessMinConfidence', 'learning.bless.minConfidence'],
   ['learningPromoteAfter', 'learning.promote.after'],
   ['learningPromoteMinConfidence', 'learning.promote.minConfidence'],
+  ['learningHypothesisRetractAfter', 'learning.hypothesis.retractAfter'],
+  ['learningHypothesisRetractUnit', 'learning.hypothesis.retractUnit'],
   ['outputMode', 'output.mode'],
   ['prerequisitesRequired', 'prerequisites.required'],
   ['prerequisitesOptional', 'prerequisites.optional'],
@@ -634,6 +636,7 @@ describe('SECTIONS', () => {
       'issues.vocabulary',
       'learning',
       'learning.bless',
+      'learning.hypothesis',
       'learning.promote',
       'logger',
       'loop',
@@ -718,7 +721,7 @@ describe('knownKeysAbove', () => {
       'learning.promote',
       ['after', 'minConfidence'],
     ]);
-    expect(knownKeysAbove('learning.blessed')).toEqual(['learning', ['adapter', 'bless', 'promote']]);
+    expect(knownKeysAbove('learning.blessed')).toEqual(['learning', ['adapter', 'bless', 'promote', 'hypothesis']]);
     expect(knownKeysAbove('tiers.lessons')).toEqual(['tiers', ['rafa', 'skills', 'agents']]);
     expect(knownKeysAbove('task.resolver')).toEqual(['task', ['skills', 'lessons']]);
     expect(knownKeysAbove('triage.similarity.thresholds')).toEqual([

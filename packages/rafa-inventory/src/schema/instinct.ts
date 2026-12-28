@@ -57,6 +57,7 @@
  * which spawns git and answers null rather than throwing.
  */
 
+import type { HypothesisFields } from './instinct-hypothesis.js';
 import type { InstinctRecord } from '@open-tomato/rafa/ports';
 import type { FindingKind, FindingSignal } from '@open-tomato/rafa/report/parse';
 
@@ -65,6 +66,8 @@ import { readFrontmatterDocument, renderFrontmatter } from '@open-tomato/rafa/sc
 import { PROJECT_ID_LENGTH, PROJECT_ID_PATTERN } from '@open-tomato/rafa/schema/project-id';
 
 import { actionHash } from '../learning/identity.js';
+
+import { checkHypothesisFields, hypothesisFields } from './instinct-hypothesis.js';
 
 export type { ProjectIdSeams } from '@open-tomato/rafa/schema/project-id';
 
@@ -184,6 +187,8 @@ export const INSTINCT_KEY_ORDER = [
   'source',
   'evidence',
   'promoted_to',
+  'hypothesis',
+  'status',
   'created_at',
   'updated_at',
 ] as const;
@@ -216,6 +221,8 @@ export type InstinctIssueCode =
   | 'invalid-project-id'
   /** `promoted_to` that is blank, absolute, or climbs out of the repository. */
   | 'invalid-promoted-to'
+  /** A `status` other than `retracted`; see `./instinct-hypothesis.ts`. */
+  | 'unknown-status'
   /** A timestamp that is not an ISO 8601 instant, or names no real time. */
   | 'invalid-timestamp'
   /** No evidence under {@link EVIDENCE_REQUIRED_SOURCE}. */
@@ -240,6 +247,7 @@ export const INSTINCT_ISSUE_CODES: readonly InstinctIssueCode[] = [
   'invalid-usage-count',
   'invalid-project-id',
   'invalid-promoted-to',
+  'unknown-status',
   'invalid-timestamp',
   'missing-evidence',
   'missing-section',
@@ -265,10 +273,11 @@ export type InstinctEvidence = Readonly<Record<string, string | number | boolean
 /**
  * A record that passed every check, with the underscored keys given
  * camelCase names, every optional value defaulted, and the action
- * hashed. Building one is the only way to get an {@link actionHash}
+ * hashed. `hypothesis` and `status` alone have no default: each is left
+ * out when the file has none, as {@link HypothesisFields} says. Building one is the only way to get an {@link actionHash}
  * that is certainly the file's.
  */
-export interface Instinct {
+export interface Instinct extends HypothesisFields {
   /** `id`, a slug unique within its scope directory. */
   readonly id: string;
   /** `trigger`, the situation the action belongs to. */
@@ -619,6 +628,7 @@ export function checkInstinctFrontmatter(
     ...requiredChoice(data, 'source', INSTINCT_SOURCES, 'unknown-source'),
     ...checkEvidence(data),
     ...checkPromotedTo(data),
+    ...checkHypothesisFields(data),
     ...checkTimestamp(data, 'created_at'),
     ...checkTimestamp(data, 'updated_at'),
     ...checkStoredHash(data),
@@ -737,6 +747,7 @@ function buildInstinct(
     promotedTo: typeof data['promoted_to'] === 'string'
       ? data['promoted_to']
       : null,
+    ...hypothesisFields(data),
     createdAt: data['created_at'] as string,
     updatedAt: data['updated_at'] as string,
     action,
@@ -748,8 +759,8 @@ function buildInstinct(
 /**
  * `instinct` as the frontmatter mapping a file carries: the keys of
  * {@link INSTINCT_KEY_ORDER} in that order, with `artifact`,
- * `project_id`, `promoted_to` and an empty `sources` or `evidence` left
- * out rather than written blank, and no `action_hash`.
+ * `project_id`, `promoted_to`, `hypothesis`, `status` and an empty
+ * `sources` or `evidence` left out rather than written blank, and no `action_hash`.
  */
 export function instinctFrontmatter(instinct: Instinct): Record<string, unknown> {
   const written: Record<string, unknown> = {
@@ -764,6 +775,7 @@ export function instinctFrontmatter(instinct: Instinct): Record<string, unknown>
     source: instinct.source,
     created_at: instinct.createdAt,
     updated_at: instinct.updatedAt,
+    ...hypothesisFields(instinct),
   };
 
   if (instinct.artifact !== null) written['artifact'] = instinct.artifact;
@@ -807,9 +819,10 @@ export function writeInstinct(instinct: Instinct, newline = '\n'): string {
 
 /**
  * `instinct` as a record of the Learning port, with the port's required
- * fields and `artifact`. `status` is `active` because a record is only
- * flagged by a merge that found a rival action, which is the port's
- * decision and never the file's.
+ * fields, `artifact` and `hypothesis`. `status` is the file's `retracted`
+ * or `active`, never `flagged`, because a record is only flagged by a
+ * merge that found a rival action, which is the port's decision and never
+ * the file's.
  *
  * `kind`, `domain`, `scope`, `project_id`, `source`, `evidence` and the
  * cause stay behind in the file, which remains the record of where the
@@ -836,6 +849,7 @@ export function toLearningRecord(instinct: Instinct): InstinctRecord {
     status: 'active',
     created_at: instinct.createdAt,
     updated_at: instinct.updatedAt,
+    ...hypothesisFields(instinct),
   };
 
   return instinct.artifact === null

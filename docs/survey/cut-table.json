@@ -2894,6 +2894,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/learning-hypothesis-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/lesson-push-e2e.test.ts",
       "upwardEdgesIn": 0
     },
@@ -4174,8 +4179,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 234,
-        "test": 174,
+        "source": 235,
+        "test": 176,
         "testSupport": 9
       },
       "files": [
@@ -4286,6 +4291,8 @@
         "packages/rafa/src/core/config/default-routing.ts",
         "packages/rafa/src/core/config/index.test.ts",
         "packages/rafa/src/core/config/index.ts",
+        "packages/rafa/src/core/config/learning-hypothesis.test.ts",
+        "packages/rafa/src/core/config/learning-hypothesis.ts",
         "packages/rafa/src/core/config/load.test.ts",
         "packages/rafa/src/core/config/load.ts",
         "packages/rafa/src/core/config/merge-method.test.ts",
@@ -4391,6 +4398,7 @@
         "packages/rafa/src/effort/store/copy.ts",
         "packages/rafa/src/effort/store/development-build.test.ts",
         "packages/rafa/src/effort/store/development-build.ts",
+        "packages/rafa/src/effort/store/dispatches-run-id-migration.test.ts",
         "packages/rafa/src/effort/store/dispatches.test.ts",
         "packages/rafa/src/effort/store/dispatches.ts",
         "packages/rafa/src/effort/store/effort-levels.test.ts",
@@ -4600,7 +4608,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 419
+        "packages/rafa/": 422
       },
       "folders": [
         "packages/rafa/"
@@ -4615,13 +4623,15 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 56,
-        "test": 49,
+        "source": 59,
+        "test": 52,
         "testSupport": 0
       },
       "files": [
         "packages/rafa-inventory/src/adapters/learning/held.test.ts",
         "packages/rafa-inventory/src/adapters/learning/held.ts",
+        "packages/rafa-inventory/src/adapters/learning/hypothesis-push.test.ts",
+        "packages/rafa-inventory/src/adapters/learning/hypothesis-push.ts",
         "packages/rafa-inventory/src/adapters/learning/local.ts",
         "packages/rafa-inventory/src/agents/roster.ts",
         "packages/rafa-inventory/src/agents/vendorable.ts",
@@ -4680,6 +4690,8 @@
         "packages/rafa-inventory/src/inventory/trees.ts",
         "packages/rafa-inventory/src/learning/bless.test.ts",
         "packages/rafa-inventory/src/learning/bless.ts",
+        "packages/rafa-inventory/src/learning/hypothesis.test.ts",
+        "packages/rafa-inventory/src/learning/hypothesis.ts",
         "packages/rafa-inventory/src/learning/identity.test.ts",
         "packages/rafa-inventory/src/learning/identity.ts",
         "packages/rafa-inventory/src/learning/index.test.ts",
@@ -4694,6 +4706,8 @@
         "packages/rafa-inventory/src/report/lessons.test.ts",
         "packages/rafa-inventory/src/report/lessons.ts",
         "packages/rafa-inventory/src/schema/failure-strings.ts",
+        "packages/rafa-inventory/src/schema/instinct-hypothesis.test.ts",
+        "packages/rafa-inventory/src/schema/instinct-hypothesis.ts",
         "packages/rafa-inventory/src/schema/instinct.test.ts",
         "packages/rafa-inventory/src/schema/instinct.ts",
         "packages/rafa-inventory/src/schema/provenance.test.ts",
@@ -4727,7 +4741,7 @@
         "src/tiers/resolve.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-inventory/": 104,
+        "packages/rafa-inventory/": 110,
         "src/bundled/": 0,
         "src/inventory/": 0,
         "src/schema/": 0,
@@ -6375,7 +6389,7 @@
       "edges": [],
       "fileCounts": {
         "source": 179,
-        "test": 655,
+        "test": 656,
         "testSupport": 25
       },
       "files": [
@@ -7005,6 +7019,7 @@
         "src/tests/learning-adapter.test.ts",
         "src/tests/learning-boundary.test.ts",
         "src/tests/learning-contract.test.ts",
+        "src/tests/learning-hypothesis-integration.test.ts",
         "src/tests/lesson-push-e2e.test.ts",
         "src/tests/linked-worktree-contact-spawned.test.ts",
         "src/tests/linked-worktree-sites-spawned.test.ts",
