@@ -12,6 +12,11 @@
  * {@link nextQuestion} and {@link commandWords} live here for that
  * reason and `src/commands/next.ts` takes them from here.
  *
+ * The question is written once, as {@link nextRunQuestion}: the question
+ * `next.run` of the port (`packages/rafa/src/ports/question.ts`), which
+ * the ending asks (`./ending.ts`). {@link nextQuestion} is its plain text,
+ * for `rafa next`, whose chain puts it through a line prompter.
+ *
  * ## One reading, and no chain
  *
  * The state is read ONCE. `rafa next` reads it again after every
@@ -38,9 +43,8 @@
  *    {@link NextStepHint.line} with `kind` `question` and prints
  *    nothing: a `[y/N]` written to a stream nobody reads an answer
  *    from is a line that lies about what happens next. The caller
- *    puts it through the prompter it already asks its own questions
- *    with, and carries {@link NextStepHint.state} into
- *    `runAction` on a yes.
+ *    asks {@link nextRunQuestion} of {@link NextStepHint.state}, and
+ *    carries that state into `runAction` on a yes.
  *  - Without one — a loop task, a pipe, a CI step — there is no
  *    question to put, so the hint is the rafa COMMAND that does it,
  *    said through the caller's output as the message
@@ -51,6 +55,8 @@
  *    draws. In json mode the record holds the summary alone, with no
  *    name or data under `fields`: a program reading the stream gets the
  *    bytes it got before the line was a message ({@link hintOutput}).
+ *    {@link sayNextCommand} says it, here and in `./ending.ts`, whose
+ *    asker may find nobody to ask after the terminal was read as there.
  *
  * Either way it names a rafa command and never a tool: every action of
  * the table IS a registered command (`./actions.ts`), and the states
@@ -111,7 +117,7 @@ import type { NextInvocation } from './actions.js';
 import type { NextSourceSeams } from './sources.js';
 import type { NextState } from './state.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
-import type { Message, Output } from '@open-tomato/rafa/ports';
+import type { Message, Output, Question } from '@open-tomato/rafa/ports';
 
 import { HINT_FLAG } from '@open-tomato/rafa/core/command';
 import { line, marked, plainLine, sayTo } from '@open-tomato/rafa/core/output';
@@ -140,9 +146,22 @@ function capitalised(text: string): string {
   return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
 }
 
-/** The question one proposal is put as, spelled `[y/N]` and ending in a space to type after. */
+/**
+ * The question `next.run`: whether to run the step `state` proposes. It
+ * has no flag, since the command printed when nobody answers is the way
+ * to say yes without a terminal.
+ */
+export function nextRunQuestion(state: NextState): Question {
+  return Object.freeze<Question>({
+    id: 'next.run',
+    kind: 'confirm',
+    text: line(`${capitalised(state.proposal)}? `, marked('choice', '[y/N]'), ' '),
+  });
+}
+
+/** The plain text of {@link nextRunQuestion}, spelled `[y/N]` and ending in a space to type after. */
 export function nextQuestion(state: NextState): string {
-  return `${capitalised(state.proposal)}? [y/N] `;
+  return plainLine(nextRunQuestion(state).text);
 }
 
 /** What the hint's message holds: the action proposed, and the command that does it. */
@@ -229,6 +248,13 @@ function hintOutput({ output, outputMode }: RafaContext): Output {
     : output;
 }
 
+/** Says the command that runs the step `state` proposes, once, and answers the hint that names it as said. */
+export function sayNextCommand(context: RafaContext, state: NextState, invocation: NextInvocation): NextStepHint {
+  const message = hintMessage(state, invocation);
+  sayTo(hintOutput(context), message);
+  return Object.freeze({ kind: 'command', state, invocation, line: message.summary });
+}
+
 /** The one state, read over sources opened in the configured relationships mode (`./relations-mode.ts`). */
 async function readOnce(context: RafaContext, seams: NextSourceSeams): Promise<NextState> {
   const relations = await openNextRelations(context, seams);
@@ -277,9 +303,7 @@ export async function nextStepHint(
       return Object.freeze({ kind: 'question', state, invocation, line: nextQuestion(state) });
     }
 
-    const message = hintMessage(state, invocation);
-    sayTo(hintOutput(context), message);
-    return Object.freeze({ kind: 'command', state, invocation, line: message.summary });
+    return sayNextCommand(context, state, invocation);
   } catch {
     return null;
   }

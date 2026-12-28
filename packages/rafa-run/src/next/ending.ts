@@ -20,9 +20,25 @@
  * reads the state, and nothing in it opens a prompter or calls a
  * command.
  *
+ * ## Who is asked
+ *
+ * The question is {@link nextRunQuestion}, `next.run`, asked through
+ * `askThrough` (`packages/rafa/src/core/command/ask.ts`). It goes to the
+ * active asker, the one the dispatcher runs the command with, or to a line
+ * prompter over the seams when `isTerminal` or `openPrompter` was handed
+ * in. In json mode each of them asks on stderr, so stdout stays NDJSON.
+ * Any answer but yes runs nothing, and so does a question turned away with
+ * Escape: it is spelled `[y/N]` and the default is no.
+ *
+ * `./hint.ts` reads whether there is a terminal before the question is
+ * put. An asker that finds nobody to ask past that reading leaves the run
+ * what one with no terminal gets: the command, printed once by
+ * {@link sayNextCommand}, with nothing run. The question has no flag, and
+ * no result names it: the ending command's json is its own.
+ *
  * ## A yes runs the step, through the same call `rafa next` makes
  *
- * The question is the one `rafa next` would put ({@link nextQuestion}),
+ * The question is the one `rafa next` would put (`nextQuestion`),
  * so answering it has to do what `rafa next` does with a yes: run the
  * state's action by calling the registered command that does it
  * ({@link runAction}). Printing a question and then doing nothing with
@@ -76,14 +92,13 @@
  * the chain ends once, with the chain's reading, rather than twice.
  */
 import type { NextHintSeams, NextStepHint } from './hint.js';
-import type { RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
+import type { Asker, Prompter, RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { Output } from '@open-tomato/rafa/ports';
 
-import { createLinePrompter } from '@open-tomato/rafa/core/command';
-import { answeredYes } from '@open-tomato/rafa/start/branch-decision';
+import { activeAsker, askThrough, createLinePrompter, linePromptAsker } from '@open-tomato/rafa/core/command';
 
 import { runAction } from './actions.js';
-import { nextStepHint } from './hint.js';
+import { nextRunQuestion, nextStepHint, sayNextCommand } from './hint.js';
 
 /**
  * The output an action writes through: the caller's, with `result`
@@ -116,18 +131,27 @@ export const DEFAULT_ENDING_SEAMS: NextEndingSeams = Object.freeze({});
 
 /** What one ending came to. */
 export interface NextEnding {
-  /** The hint it was read off: the question put, or the command printed. */
+  /** The hint it ended with: the question put, or the command printed. */
   readonly hint: NextStepHint;
-  /** Whether the question was put. */
+  /** Whether the question was put to somebody. */
   readonly asked: boolean;
   /** Whether the step was run. */
   readonly ran: boolean;
 }
 
+/** Whatever asks the question: a line prompter over the seams when either was given, else the active asker. */
+function askerOf({ isTerminal, openPrompter }: NextEndingSeams): Asker {
+  if (isTerminal === undefined && openPrompter === undefined) return activeAsker();
+  return linePromptAsker({
+    isTerminal: isTerminal ?? ((): boolean => process.stdin.isTTY === true),
+    openPrompter: openPrompter ?? ((): Prompter => createLinePrompter(process.stdin, process.stderr)),
+  });
+}
+
 /**
  * Ends the command by naming the one step that follows: the rafa
- * command printed where there is no terminal, and the question put and
- * the step run on a yes where there is one.
+ * command printed where there is nobody to ask, and the question put and
+ * the step run on a yes where there is somebody.
  *
  * Answers null, having said nothing, wherever {@link nextStepHint}
  * does: `--no-hint`, a state proposing no command, a reading that
@@ -141,14 +165,12 @@ export async function endWithNextStep(
   if (hint === null) return null;
   if (hint.kind !== 'question') return Object.freeze({ hint, asked: false, ran: false });
 
-  const open = seams.openPrompter ?? ((): Prompter => createLinePrompter(process.stdin, process.stderr));
-  const prompter = open();
-  let taken: boolean;
-  try {
-    taken = answeredYes(await prompter.ask(hint.line));
-  } finally {
-    prompter.close();
+  const question = nextRunQuestion(hint.state);
+  const outcome = await askThrough(askerOf(seams), { questions: [question] });
+  if (outcome.outcome === 'unanswered') {
+    return Object.freeze({ hint: sayNextCommand(context, hint.state, hint.invocation), asked: false, ran: false });
   }
+  const taken = outcome.outcome === 'answered' && outcome.answers[question.id] === true;
   if (!taken) return Object.freeze({ hint, asked: true, ran: false });
 
   await runAction({ ...context, output: actionOutput(context.output) }, hint.state);

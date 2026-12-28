@@ -1,8 +1,10 @@
 /**
  * Tests for the ending the six commands finish with (`./ending.ts`):
  * the line a run with no terminal is left, the question a terminal is
- * put, the step a yes runs, the hint's own two-second timeout, and the
- * wrapper the two phase 0 commands of the six are ended by.
+ * put, the step a yes runs, the hint's own two-second timeout, the
+ * wrapper the two phase 0 commands of the six are ended by, and
+ * `next.run` as a question of the port: what each outcome of an active
+ * asker ends as.
  *
  * Every case drives the `readState` seam, so none reaches git, `gh`,
  * the board or a provider, and the state each is read off is a
@@ -57,24 +59,36 @@
  * `src/index.test.ts`, which spells the imports each command module
  * takes.
  */
-import type { CommandRegistry, RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
-import type { Output } from '@open-tomato/rafa/ports';
+import type { Asker, CommandRegistry, RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
+import type { AskOutcome, Output, Questionnaire } from '@open-tomato/rafa/ports';
 import type { NextEndingSeams } from '@open-tomato/rafa-run/next/ending';
 import type { NextState } from '@open-tomato/rafa-run/next/state';
 
-import { describe, expect, it } from 'bun:test';
+import { Readable } from 'node:stream';
+
+import { describe, expect, it, spyOn } from 'bun:test';
 
 import { createCommandRegistry } from '@open-tomato/rafa/cli/registry';
-import { CommandExit, HINT_FLAG, HINT_FLAG_SPEC } from '@open-tomato/rafa/core/command';
+import {
+  CommandExit,
+  createLinePrompter,
+  HINT_FLAG,
+  HINT_FLAG_SPEC,
+  linePromptAsker,
+  runWithAsker,
+} from '@open-tomato/rafa/core/command';
+import { plainLine } from '@open-tomato/rafa/core/output';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import issueReady from '@open-tomato/rafa-board/commands/issue/ready';
 import prMerge from '@open-tomato/rafa-pr/commands/pr/merge';
 import prTriage from '@open-tomato/rafa-pr/commands/pr/triage';
 import prWait from '@open-tomato/rafa-pr/commands/pr/wait';
 import { DEFAULT_ENDING_SEAMS, endingWith, endWithNextStep } from '@open-tomato/rafa-run/next/ending';
+import { nextQuestion, nextRunQuestion } from '@open-tomato/rafa-run/next/hint';
 
 import loopStart from '../../../commands/loop/start.js';
 import planCreate from '../../../commands/plan/create.js';
+import { dispatchCaptured, eventsOf } from '../../cli-capture.js';
 
 /** The base every state that names one is read against. */
 const BASE = 'main';
@@ -480,5 +494,156 @@ describe('the six commands that end with it', () => {
       .filter((command) => command.flags.some((flag) => flag.name === HINT_FLAG));
 
     expect(others.map((command) => command.name)).toEqual([]);
+  });
+});
+
+describe('next.run, the question', () => {
+  /** The line a run nobody answered is left. */
+  const PRINTED = `👉 Next: merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --yes`;
+
+  /** The question put to nobody, as an asker answers it. */
+  const UNANSWERED: AskOutcome = { outcome: 'unanswered', question: nextRunQuestion(STATES.green) };
+
+  /** The payload of the command that ends. */
+  const RESULT = { merged: true };
+
+  /** An asker ending every questionnaire as `outcome`, keeping each one it is handed in `asked`. */
+  function askerFor(outcome: AskOutcome, asked: Questionnaire[]): Asker {
+    return {
+      ask: (questionnaire) => {
+        asked.push(questionnaire);
+        return Promise.resolve(outcome);
+      },
+    };
+  }
+
+  /**
+   * Runs `body` with standard input reading as a terminal or not, and
+   * answers what it wrote to the process's stderr, which is where a line
+   * prompter of the system's own writes its question.
+   */
+  async function withStdin(isTTY: boolean, body: () => Promise<unknown>): Promise<string> {
+    const real = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+    const written: string[] = [];
+    const stderr = spyOn(process.stderr, 'write').mockImplementation((chunk: string | Uint8Array) => {
+      written.push(String(chunk));
+      return true;
+    });
+    Object.defineProperty(process.stdin, 'isTTY', { value: isTTY, configurable: true });
+    try {
+      await body();
+    } finally {
+      stderr.mockRestore();
+      if (real === undefined) Reflect.deleteProperty(process.stdin, 'isTTY');
+      else Object.defineProperty(process.stdin, 'isTTY', real);
+    }
+    return written.join('');
+  }
+
+  /** What one ending under an active asker left. */
+  interface AskedRun {
+    readonly run: Awaited<ReturnType<typeof dispatchCaptured>>;
+    readonly ending: Awaited<ReturnType<typeof endWithNextStep>>;
+    /** Every questionnaire the asker was handed. */
+    readonly asked: readonly Questionnaire[];
+    /** The words of each step that ran. */
+    readonly ran: readonly (readonly string[])[];
+    /** What reached the process's own stderr. */
+    readonly prompted: string;
+  }
+
+  /**
+   * Dispatches a command that gives a result and ends with the hint, with
+   * neither terminal seam, under `asker`. The asker is set inside the
+   * command's `run`, since the dispatcher sets its own around it.
+   */
+  async function dispatched(asker: Asker, words: readonly string[], isTTY: boolean): Promise<Omit<AskedRun, 'asked'>> {
+    const seen: Seen[] = [];
+    let ending: AskedRun['ending'] = null;
+    const ends: RafaCommand = {
+      ...recording([], 'plan', 'create'),
+      run: async (context) => {
+        context.output.result(RESULT);
+        ending = await runWithAsker(asker, () => endWithNextStep(context, {
+          readState: () => Promise.resolve(STATES.green),
+          expire: () => new Promise<void>(() => undefined),
+        }));
+      },
+    };
+    let run: AskedRun['run'] = { exitCode: null, stdout: '', stderr: '' };
+    const prompted = await withStdin(isTTY, async () => {
+      run = await dispatchCaptured(['plan', 'create', ...words], SUBJECTS, [recording(seen, 'pr', 'merge'), ends]);
+    });
+    return { run, ending, ran: seen.map(({ argv }) => argv), prompted };
+  }
+
+  /** {@link dispatched} under an asker that ends as `outcome`. */
+  async function askedBy(outcome: AskOutcome, words: readonly string[] = [], isTTY = true): Promise<AskedRun> {
+    const asked: Questionnaire[] = [];
+    return { ...await dispatched(askerFor(outcome, asked), words, isTTY), asked };
+  }
+
+  it.each([STATES.green, STATES.ready])('has an id, no flag, and the words of nextQuestion with [y/N] marked, for $id', (state) => {
+    const question = nextRunQuestion(state);
+
+    expect([question.id, question.kind]).toEqual(['next.run', 'confirm']);
+    expect(question).not.toHaveProperty('flag');
+    expect(plainLine(question.text)).toBe(nextQuestion(state));
+    expect(question.text.parts.filter(({ mark }) => mark !== undefined)).toEqual([{ text: '[y/N]', mark: 'choice' }]);
+  });
+
+  it('goes to the active asker where no terminal seam was given, and runs the step on a yes', async () => {
+    const { run, ending, asked, ran, prompted } = await askedBy({ outcome: 'answered', answers: { 'next.run': true } });
+
+    expect(asked).toEqual([{ questions: [nextRunQuestion(STATES.green)] }]);
+    expect(ran).toEqual([[`${PR}`, '--yes']]);
+    expect([ending?.hint.kind, ending?.asked, ending?.ran]).toEqual(['question', true, true]);
+    expect([run.exitCode, run.stderr, prompted]).toEqual([0, '', '']);
+    expect(run.stdout).not.toContain('👉');
+  });
+
+  it.each<[string, AskOutcome]>([
+    ['a no', { outcome: 'answered', answers: { 'next.run': false } }],
+    ['a question turned away', { outcome: 'declined' }],
+  ])('runs nothing and prints no command on %s from the active asker', async (_name, outcome) => {
+    const { run, ending, asked, ran, prompted } = await askedBy(outcome);
+
+    expect([asked.length, ran, prompted]).toEqual([1, [], '']);
+    expect([ending?.hint.kind, ending?.asked, ending?.ran]).toEqual(['question', true, false]);
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).not.toContain('👉');
+  });
+
+  it('reads the question on the stderr it watches when a prompter is opened there, the control of the cases above', async () => {
+    const asker = linePromptAsker({
+      isTerminal: () => true,
+      openPrompter: () => createLinePrompter(Readable.from(['n\n']), process.stderr),
+    });
+    const { ran, prompted } = await dispatched(asker, [], true);
+
+    expect(prompted).toContain(nextQuestion(STATES.green));
+    expect(ran).toEqual([]);
+  });
+
+  it('prints the command once and runs nothing when the active asker finds nobody to ask', async () => {
+    const { run, ending, asked, ran, prompted } = await askedBy(UNANSWERED);
+
+    expect(run.stdout.split('\n').filter((text) => text === PRINTED)).toHaveLength(1);
+    expect([run.exitCode, run.stderr, asked.length, ran, prompted]).toEqual([0, '', 1, [], '']);
+    expect(ending).toMatchObject({ hint: { kind: 'command', line: PRINTED, state: STATES.green }, asked: false, ran: false });
+  });
+
+  it('adds nothing to the json of the command it ends, which stays that of a run with no terminal', async () => {
+    const unanswered = await askedBy(UNANSWERED, ['--output=json']);
+    const piped = await askedBy(UNANSWERED, ['--output=json'], false);
+    // A log event is stamped by the real clock, so the two runs are compared without their times.
+    const timeless = ({ run }: AskedRun): unknown[] => eventsOf(run.stdout).map((event) => ({ ...event, ts: '' }));
+
+    expect([unanswered.asked.length, piped.asked.length]).toEqual([1, 0]);
+    expect([unanswered.run.exitCode, piped.run.exitCode]).toEqual([0, 0]);
+    expect(timeless(unanswered)).toEqual(timeless(piped));
+    expect(timeless(unanswered)).toContainEqual({ type: 'result', ok: true, data: RESULT, ts: '' });
+    expect(unanswered.run.stdout).not.toContain('next.run');
+    expect(unanswered.run.stdout.split(PRINTED)).toHaveLength(2);
   });
 });
