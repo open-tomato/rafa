@@ -3524,6 +3524,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/release-coupled/commands/release/settle-tag-failed.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/release-coupled/commands/release/settle-workspace.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6437,7 +6442,7 @@
       "edges": [],
       "fileCounts": {
         "source": 188,
-        "test": 672,
+        "test": 673,
         "testSupport": 26
       },
       "files": [
@@ -7211,6 +7216,7 @@
         "src/tests/release-coupled/commands/release/publish.test.ts",
         "src/tests/release-coupled/commands/release/settle-lock.test.ts",
         "src/tests/release-coupled/commands/release/settle-project.test.ts",
+        "src/tests/release-coupled/commands/release/settle-tag-failed.test.ts",
         "src/tests/release-coupled/commands/release/settle-workspace.test.ts",
         "src/tests/release-coupled/commands/release/settle.test.ts",
         "src/tests/release-coupled/commands/release/status-fragments.test.ts",
