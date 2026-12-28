@@ -5777,8 +5777,8 @@
         }
       ],
       "fileCounts": {
-        "source": 110,
-        "test": 127,
+        "source": 111,
+        "test": 128,
         "testSupport": 0
       },
       "files": [
@@ -5836,6 +5836,8 @@
         "packages/rafa-run/src/next/state-no-checks.test.ts",
         "packages/rafa-run/src/next/state.test.ts",
         "packages/rafa-run/src/next/state.ts",
+        "packages/rafa-run/src/output/live.test.ts",
+        "packages/rafa-run/src/output/live.ts",
         "packages/rafa-run/src/output/messages.en.ts",
         "packages/rafa-run/src/output/messages.test.ts",
         "packages/rafa-run/src/output/messages.ts",
@@ -6021,7 +6023,7 @@
         "src/suite/run-recheck-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-run/": 168,
+        "packages/rafa-run/": 170,
         "src/commands/claim/": 2,
         "src/start/": 29,
         "src/suite/": 2
