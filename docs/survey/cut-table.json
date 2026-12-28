@@ -4179,8 +4179,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 235,
-        "test": 176,
+        "source": 236,
+        "test": 177,
         "testSupport": 9
       },
       "files": [
@@ -4335,6 +4335,8 @@
         "packages/rafa/src/core/loop/sessions.ts",
         "packages/rafa/src/core/loop/suite-failure.ts",
         "packages/rafa/src/core/output/active.ts",
+        "packages/rafa/src/core/output/host.test.ts",
+        "packages/rafa/src/core/output/host.ts",
         "packages/rafa/src/core/output/index.ts",
         "packages/rafa/src/core/output/line.test.ts",
         "packages/rafa/src/core/output/line.ts",
@@ -4608,7 +4610,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 422
+        "packages/rafa/": 424
       },
       "folders": [
         "packages/rafa/"
