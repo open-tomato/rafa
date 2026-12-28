@@ -38,10 +38,10 @@
  * opened under `--yes`, so "the question was skipped" is measured.
  */
 import type { CapturedRun, PlantedProject } from '../../../cli-capture.js';
-import type { RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
+import type { Asker, RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
 import type { SessionRecord } from '@open-tomato/rafa/core/loop';
 import type { EndingSeams, RafaServices } from '@open-tomato/rafa/core/services';
-import type { CliEvent } from '@open-tomato/rafa/ports';
+import type { AskOutcome, CliEvent, Questionnaire } from '@open-tomato/rafa/ports';
 import type { PullRequestsDouble } from '@open-tomato/rafa/pr/pull-requests-double';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 import type { MergeSeams } from '@open-tomato/rafa-pr/commands/pr/merge';
@@ -60,6 +60,8 @@ import { join } from 'node:path';
 
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 
+import { runWithAsker } from '@open-tomato/rafa/core/command';
+import { plainLine } from '@open-tomato/rafa/core/output';
 import { RAFA_PACKAGE_NAME } from '@open-tomato/rafa/core/runtime';
 import { activeServices, registerServices, restoreServices } from '@open-tomato/rafa/core/services';
 import { createPullRequestsDouble } from '@open-tomato/rafa/pr/pull-requests-double';
@@ -67,7 +69,7 @@ import { SPEC_BLOCKED_LABEL } from '@open-tomato/rafa-board/board/blocked';
 import { BOARDS_LIST_ARGS } from '@open-tomato/rafa-board/board/boards';
 import { epicTickSentence } from '@open-tomato/rafa-board/board/epic-tick';
 import { BOARD_LISTING_LIMIT, boardListingCommand } from '@open-tomato/rafa-board/board/roadmap-board';
-import { createPrMergeCommand, summaryLine } from '@open-tomato/rafa-pr/commands/pr/merge';
+import { createPrMergeCommand, MERGE_QUESTION, summaryLine } from '@open-tomato/rafa-pr/commands/pr/merge';
 import { MERGED_STAGE_LABELS } from '@open-tomato/rafa-pr/commands/pr/merge-labels';
 import { noBoardListsLine } from '@open-tomato/rafa-pr/commands/pr/merge-tick';
 import { PR_USAGE } from '@open-tomato/rafa-pr/commands/pr/pr-context';
@@ -1385,5 +1387,142 @@ describe('the command itself', () => {
       'rafa pr merge 41 --keep-branch',
       'rafa pr merge 41 --method=rebase --output=json',
     ]);
+  });
+});
+
+describe('pr.merge, the question', () => {
+  /** What a refusal names in json when nobody answered. */
+  const QUESTION = { id: 'pr.merge', flag: '--yes' };
+
+  /** The whole refusal of a merge nobody can answer for, as text mode writes it on stderr. */
+  const REFUSED = [
+    '❌ rafa pr merge asks before merging, and standard input is no terminal.',
+    `   ${summaryLine(detail(), 'squash')}`,
+    'Merge it without the question with --yes.',
+  ].join('\n');
+
+  /** The error of the terminal result event. */
+  function errorOf(events: readonly CliEvent[]): unknown {
+    return (events.at(-1) as { error?: unknown }).error;
+  }
+
+  /** Runs `body` with standard input reading as a terminal, and puts the real reading back. */
+  async function onTerminal<T>(body: () => Promise<T>): Promise<T> {
+    const real = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+    Object.defineProperty(process.stdin, 'isTTY', { value: true, configurable: true });
+    try {
+      return await body();
+    } finally {
+      if (real === undefined) Reflect.deleteProperty(process.stdin, 'isTTY');
+      else Object.defineProperty(process.stdin, 'isTTY', real);
+    }
+  }
+
+  /** What a merge asked through the active asker left. */
+  interface AskedRun {
+    readonly run: CapturedRun;
+    /** Every questionnaire the asker was handed. */
+    readonly asked: readonly Questionnaire[];
+    /** Every call the provider was sent. */
+    readonly sent: readonly string[];
+  }
+
+  /**
+   * Runs the merge on a terminal with neither terminal seam, under an
+   * active asker that ends every questionnaire as `outcome`. The asker is
+   * set inside the command's `run`, since the dispatcher sets its own
+   * around it.
+   */
+  async function askedBy(outcome: AskOutcome, words: readonly string[] = []): Promise<AskedRun> {
+    const stub = stubPulls();
+    const project = freshProject();
+    const seams: MergeSeams = { ...caseSeams(stub.pulls, project).seams, isTerminal: undefined, openPrompter: undefined };
+    const asked: Questionnaire[] = [];
+    const asker: Asker = {
+      ask: (questionnaire) => {
+        asked.push(questionnaire);
+        return Promise.resolve(outcome);
+      },
+    };
+    const merge = createPrMergeCommand(seams);
+    const command: RafaCommand = { ...merge, run: (context) => runWithAsker(asker, () => merge.run(context)) };
+    const run = await onTerminal(() => dispatchInProject(['pr', 'merge', '41', ...words, NO_HINT], SUBJECTS, [command], project));
+    return { run, asked, sent: stub.sent() };
+  }
+
+  it('reads Merge? [y/N] with a space behind it, the [y/N] marked as a choice', () => {
+    expect(plainLine(MERGE_QUESTION.text)).toBe('Merge? [y/N] ');
+    expect(MERGE_QUESTION.text.parts.filter(({ mark }) => mark !== undefined)).toEqual([{ text: '[y/N]', mark: 'choice' }]);
+  });
+
+  it('is named with its flag in json, exit 1, when there is no terminal to ask on', async () => {
+    const project = freshProject();
+    const seams = caseSeams(stubPulls().pulls, project, { terminal: false });
+    const { run, events } = await ran(seams.seams, project, ['41', '--output=json']);
+
+    expect(run.exitCode).toBe(1);
+    expect(errorOf(events)).toMatchObject({ code: 'command_exit', message: REFUSED, question: QUESTION });
+    expect(events.map(({ type }) => type)).toEqual(['start', 'result']);
+  });
+
+  it('leaves the refusal in text mode as it was, byte for byte, with stdout empty', async () => {
+    const project = freshProject();
+    const { run } = await ran(caseSeams(stubPulls().pulls, project, { terminal: false }).seams, project, ['41']);
+
+    expect(run).toEqual({ exitCode: 1, stdout: '', stderr: `${REFUSED}\n` });
+  });
+
+  it('goes to the active asker where no terminal seam was given, and merges on a yes', async () => {
+    const { run, asked, sent } = await askedBy({ outcome: 'answered', answers: { 'pr.merge': true } });
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(asked).toEqual([{ questions: [MERGE_QUESTION] }]);
+    expect(sent).toContain('merge 41 squash');
+  });
+
+  it('is answered ahead by --yes, which calls no asker', async () => {
+    const { run, asked, sent } = await askedBy({ outcome: 'declined' }, ['--yes']);
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(asked).toEqual([]);
+    expect(sent).toContain('merge 41 squash');
+  });
+
+  it.each<[string, AskOutcome]>([
+    ['a no', { outcome: 'answered', answers: { 'pr.merge': false } }],
+    ['a question turned away', { outcome: 'declined' }],
+  ])('merges nothing on %s from the active asker, and ends 0 saying so', async (_name, outcome) => {
+    const { run, asked, sent } = await askedBy(outcome);
+
+    expect(run).toEqual({ exitCode: 0, stdout: `${summaryLine(detail(), 'squash')}\nNothing was merged.\n`, stderr: '' });
+    expect(asked).toHaveLength(1);
+    expect(sent).toEqual(['get 41', 'checks 41']);
+  });
+
+  it('refuses with the same words and question when the active asker finds nobody to ask', async () => {
+    const unanswered: AskOutcome = { outcome: 'unanswered', question: MERGE_QUESTION };
+    const text = await askedBy(unanswered);
+    const json = await askedBy(unanswered, ['--output=json']);
+
+    expect(text.run).toEqual({ exitCode: 1, stdout: `${summaryLine(detail(), 'squash')}\n`, stderr: `${REFUSED}\n` });
+    expect(json.run.exitCode).toBe(1);
+    expect(errorOf(eventsOf(json.run.stdout))).toMatchObject({ message: REFUSED, question: QUESTION });
+    expect([text.sent, json.sent]).toEqual([['get 41', 'checks 41'], ['get 41', 'checks 41']]);
+  });
+
+  it('is not named by a refusal of the unchecked question', async () => {
+    const pulls = createPullRequestsDouble({
+      get: () => Promise.resolve(detail()),
+      checks: () => Promise.resolve({ rows: [], verdict: 'none' }),
+      workflowCount: () => Promise.resolve(0),
+    }, { refusal: 'the unchecked merge is refused before anything else is sent' });
+    const project = freshProject();
+    const seams = caseSeams(pulls.pulls, project, { terminal: false });
+    const { run, events } = await ran(seams.seams, project, ['41', '--skip-checks', '--output=json']);
+
+    expect(run.exitCode).toBe(1);
+    expect(errorOf(events)).toMatchObject({ message: expect.stringContaining('asks before merging #41 with no checks') });
+    expect(errorOf(events)).not.toHaveProperty('question');
+    expect(run.stdout).not.toContain('pr.merge');
   });
 });
