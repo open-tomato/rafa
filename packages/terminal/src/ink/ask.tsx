@@ -31,7 +31,7 @@ export interface OpenQuestionsOptions extends
 
 /** Questions from the first to the last answer. In between they may leave the terminal and come back as they were. */
 export interface OpenQuestions extends Pick<Panel, 'mount' | 'unmount'> {
-  /** How they ended. It rejects with what a `when` or a `validate` throws. */
+  /** How they ended. It rejects with what a `when`, a `validate` or the function for a changed answer throws. */
   readonly outcome: Promise<AskOutcome>;
   /** Ends them as `unanswered`, if nothing else has ended them. */
   abandon(): void;

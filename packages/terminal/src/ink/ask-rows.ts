@@ -1,8 +1,11 @@
 /**
  * What an open question looks like: its words, what there is to choose from
- * or was typed, and the keys that do something. Each text is one row of the
- * terminal, so whoever draws them knows how tall they are together.
+ * or was typed, and the keys that do something. While a changed answer waits
+ * for Enter or Escape, the list of what it does stands there instead. Each
+ * text is one row of the terminal, so whoever draws them knows how tall they
+ * are together.
  */
+import type { AnswerChange, TouchedQuestion } from '../question-effects.js';
 import type { AskRow, AskState, OpenList, OpenQuestion } from '../questions.js';
 import type { Line, LinePart } from '../types.js';
 
@@ -14,6 +17,14 @@ const NO_POINTER: LinePart = { text: '  ' };
 const GROUP_INDENT: LinePart = { text: '  ' };
 const ON: LinePart = { text: '[x] ' };
 const OFF: LinePart = { text: '[ ] ' };
+
+/** The parts of the list of effects, in the order they are shown: the row above the questions of one, and how the ones left out are counted. */
+const EFFECTS = [
+  { effect: 'removed', heading: 'This change removes the answer to:', counted: 'removed' },
+  { effect: 'ask-again', heading: 'This change asks again:', counted: 'asked again' },
+] as const;
+
+const CHANGE_KEYS = 'Enter change · Esc keep';
 
 /** How the rows are made. */
 export interface AskRowsOptions {
@@ -117,23 +128,73 @@ function keysOf(open: OpenQuestion): string[] {
   }
 }
 
+/** One row of the list of effects: a heading, or a question under it. */
+interface EffectRow {
+  readonly line: Line;
+  /** What becomes of the question the row names, or `null` for a heading. */
+  readonly effect: TouchedQuestion['effect'] | null;
+}
+
+/** Each question a change touches, by its own words, under what becomes of it. */
+function effectRows(touched: readonly TouchedQuestion[]): EffectRow[] {
+  return EFFECTS.flatMap(({ effect, heading }): EffectRow[] => {
+    const questions = touched.filter((other) => other.effect === effect);
+    if (questions.length === 0) return [];
+    return [
+      { line: { parts: [{ text: heading }] }, effect: null },
+      ...questions.map(({ question: { text } }) => ({ line: { parts: [GROUP_INDENT, ...text.parts] }, effect })),
+    ];
+  });
+}
+
+/** The rows of a change that there is `room` for. When some are left out, the last one says how many questions, and what becomes of them. */
+function changeRows({ touched }: AnswerChange, room: number): Line[] {
+  const rows = effectRows(touched);
+  if (rows.length <= room) return rows.map(({ line }) => line);
+  const first = rows.slice(0, Math.max(room - 1, 0));
+  // A heading says nothing with no question below it.
+  const shown = first.at(-1)?.effect === null
+    ? first.slice(0, -1)
+    : first;
+  const counts = EFFECTS.flatMap(({ effect, counted }) => {
+    const count = rows.slice(shown.length).filter((row) => row.effect === effect).length;
+    return count > 0
+      ? [`${count} ${counted}`]
+      : [];
+  });
+  return [...shown.map(({ line }) => line), dimmed(`  … ${counts.join(' · ')}`)];
+}
+
 /**
- * Makes the rows of the question that is open.
+ * Makes the rows of the question that is open, or of the change that waits
+ * for Enter or Escape.
  *
  * The words of the question, its problem and the keys wrap at the width of
  * the window, and so does what is typed. A choice has a row to itself, and
  * cutting that to the width is the drawing's part. A list there is no room
  * for shows the rows around its cursor.
  *
+ * A change lists the questions that lose their answer: those that are
+ * removed, and then those that are asked again. Each of them, and each
+ * heading, has a row to itself as a choice has. When there is no room for
+ * all, the last row of the list counts the questions left out.
+ *
  * @param state - The questions. Once asking has ended there are no rows.
  * @param options - The heading, the size and the colours.
- * @returns The painted rows. There are more than `room` when that is too little for the question with one choice.
+ * @returns The painted rows. There are more than `room` when that is too little for the question with one choice, or for a change with its count alone.
  */
-export function askRows({ open, given }: AskState, { title, columns, room, paint }: AskRowsOptions): string[] {
+export function askRows({ open, given, pending }: AskState, { title, columns, room, paint }: AskRowsOptions): string[] {
   if (!open) return [];
   const wrapped = (line: Line | null | undefined, trim = true): string[] => line
     ? Bun.wrapAnsi(paint(line), columns, { hard: true, trim }).split('\n')
     : [];
+  const heading = title
+    ? [...wrapped(title), '']
+    : [];
+  if (pending) {
+    const keyRows = wrapped(dimmed(CHANGE_KEYS));
+    return [...heading, ...changeRows(pending, room - heading.length - keyRows.length).map(paint), ...keyRows];
+  }
   const keys = [
     ...keysOf(open),
     ...(given.length > 0
@@ -142,9 +203,7 @@ export function askRows({ open, given }: AskState, { title, columns, room, paint
     'Esc cancel',
   ];
   const above = [
-    ...(title
-      ? [...wrapped(title), '']
-      : []),
+    ...heading,
     ...wrapped(questionLine(open)),
     ...wrapped(typedLine(open), false),
   ];

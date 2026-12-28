@@ -61,7 +61,7 @@ Waiting looks like the dot spinner used by `npm`. Progress redraws the way
 | show a line that stays | `print(line)` |
 | show a line that is redrawn in place | `live(id, state)` |
 | end a live line as a kept one | `settle(id, line)` |
-| ask questions, in order | `ask(questionnaire)` |
+| ask questions, in order, and say what a changed answer does | `ask(questionnaire, effects?)` |
 | open a screen of its own, and leave one line | `screen(view, body)` |
 | write a child's own text above the live lines | `echo(text)` |
 | hand the terminal to a child, and take it back | `lend(body)` |
@@ -86,6 +86,14 @@ passed to the main thread.
   and any child still get it. Inside a question it exits 130. Ctrl+Z does the
   same with `SIGTSTP`. With no handler, the program ends by the signal, with
   the cursor shown.
+- A person goes back in a chain of questions with `←`. When `ask` is given
+  `effects`, the renderer calls that function before it makes a change that
+  could reach a later answer, and the function alone says what becomes of each
+  one: `kept`, `ask-again` or `removed`. An answer it does not name is kept.
+  The renderer lists what is removed and asked again, and changes nothing
+  before Enter. Escape keeps every answer as it was. When all are kept, the
+  change is made with no list. Without `effects` there is no list, and the
+  later questions are shown again one by one, each on its old answer.
 - Every live line ends settled. `close()` settles any that remain.
 - A screen starts at the top and leaves exactly the line its body returns as
   `leaves`.
@@ -101,7 +109,8 @@ stdout is no terminal, when `CI` is set to anything but an empty value, `0` or
 - `print`, `settle` and `live` append lines. A `live` line is appended once
   for each text that changed, so no redraw is ever written.
 - `echo` writes the text untouched.
-- `ask` answers `unanswered` with the first question, and never waits.
+- `ask` answers `unanswered` with the first question, and never waits. It never
+  calls `effects`.
 - `screen` prints the `leaves` line only.
 
 Ink is loaded at the first `live`, `ask` or `screen` on a real terminal, and
@@ -112,6 +121,11 @@ Ink is never loaded.
 ## Edge cases
 
 - Ctrl+C inside a question puts the screen back and exits 130.
+- An answer that a change removed, or asks again, is set aside. It fills its
+  question in the next time that opens, and counts again only once it is
+  entered there. A chain that closes before that leaves it out of `answers`.
+- In a window too short for the list of a change, its last row counts the
+  questions left out.
 - Enter pressed during a progress line changes nothing on screen.
 - In a very tall window, a question's frame still fits its content, at the
   top.

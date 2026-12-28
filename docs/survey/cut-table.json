@@ -79,6 +79,11 @@
     },
     {
       "kind": "test",
+      "path": "packages/terminal/src/question-effects.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/questions.test.ts",
       "upwardEdgesIn": 0
     },
@@ -3409,6 +3414,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/questions-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/rafa-block-strip.test.ts",
       "upwardEdgesIn": 0
     },
@@ -4204,8 +4214,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 236,
-        "test": 177,
+        "source": 238,
+        "test": 179,
         "testSupport": 9
       },
       "files": [
@@ -4269,6 +4279,9 @@
         "packages/rafa/src/core/adapters/index.ts",
         "packages/rafa/src/core/adapters/registry.test.ts",
         "packages/rafa/src/core/adapters/registry.ts",
+        "packages/rafa/src/core/command/ask-line.test.ts",
+        "packages/rafa/src/core/command/ask.test.ts",
+        "packages/rafa/src/core/command/ask.ts",
         "packages/rafa/src/core/command/command.test.ts",
         "packages/rafa/src/core/command/command.ts",
         "packages/rafa/src/core/command/confirm.test.ts",
@@ -4560,6 +4573,7 @@
         "packages/rafa/src/ports/learning.ts",
         "packages/rafa/src/ports/log-level.ts",
         "packages/rafa/src/ports/message.ts",
+        "packages/rafa/src/ports/question.ts",
         "packages/rafa/src/ports/spec-review.ts",
         "packages/rafa/src/ports/unresolved-tracker.test.ts",
         "packages/rafa/src/ports/unresolved-tracker.ts",
@@ -4635,7 +4649,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 424
+        "packages/rafa/": 428
       },
       "folders": [
         "packages/rafa/"
@@ -6418,8 +6432,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 185,
-        "test": 665,
+        "source": 188,
+        "test": 672,
         "testSupport": 26
       },
       "files": [
@@ -6438,6 +6452,7 @@
         "packages/terminal/src/package-rules.test.ts",
         "packages/terminal/src/paint.test.ts",
         "packages/terminal/src/plain.test.ts",
+        "packages/terminal/src/question-effects.test.ts",
         "packages/terminal/src/questions.test.ts",
         "packages/terminal/src/rich.test.ts",
         "packages/terminal/src/window.test.ts",
@@ -6466,6 +6481,7 @@
         "src/cli/dispatch-hook.test.ts",
         "src/cli/dispatch-logger-scope.test.ts",
         "src/cli/dispatch-logger.test.ts",
+        "src/cli/dispatch-questions.test.ts",
         "src/cli/dispatch-say.test.ts",
         "src/cli/dispatch-scope.test.ts",
         "src/cli/dispatch-terminal.test.ts",
@@ -6479,6 +6495,10 @@
         "src/cli/help.ts",
         "src/cli/modules.test.ts",
         "src/cli/modules.ts",
+        "src/cli/prompt/asker.test.ts",
+        "src/cli/prompt/asker.ts",
+        "src/cli/prompt/confirm.test.ts",
+        "src/cli/prompt/confirm.ts",
         "src/cli/prompt/multi-select.test.ts",
         "src/cli/prompt/multi-select.ts",
         "src/cli/prompt/page.test.ts",
@@ -6494,6 +6514,9 @@
         "src/cli/render/load-terminal.ts",
         "src/cli/render/open-terminal.test.ts",
         "src/cli/render/open-terminal.ts",
+        "src/cli/render/renderer-asker.test.ts",
+        "src/cli/render/renderer-asker.ts",
+        "src/cli/render/run-in-terminal.test.ts",
         "src/cli/render/run-in-terminal.ts",
         "src/cli/render/terminal-output.test.ts",
         "src/cli/render/terminal-output.ts",
@@ -7162,6 +7185,7 @@
         "src/tests/project-stand-in-spawn.ts",
         "src/tests/prompt-restore.test.ts",
         "src/tests/public-entries.sweep.test.ts",
+        "src/tests/questions-spawned-cli.test.ts",
         "src/tests/rafa-block-strip.test.ts",
         "src/tests/rafa-prompt-phase.test.ts",
         "src/tests/readiness-gate-integration.test.ts",
@@ -7312,7 +7336,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 43
+        "src/cli/": 51
       },
       "folders": [
         "src/cli/"

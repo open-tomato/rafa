@@ -280,7 +280,7 @@ the entry is written as the text output writes it.
 
 ### The renderer's debug lines
 
-The opener writes two debug lines when a terminal was to open
+The openers write two debug lines when a renderer was to open
 (`src/cli/render/open-terminal.ts`). They are written through the text output's
 `debug`, not through the logger, so `logger.level` does not gate them: only the
 verbosity does, and each is written to stdout from verbosity 2.
@@ -292,9 +292,13 @@ verbosity does, and each is written to stdout from verbosity 2.
 - `debug: the terminal renderer did not open; writing plain text: <message>`,
   when `createRenderer` throws. The line carries the message.
 
-Neither is written when the renderer is not wanted: `output.renderer: plain` and
-a stdout that is no terminal both answer null before the renderer loads. The
-close has a third, `debug: terminal close: <message>`, which `runInTerminal`
+For the renderer that asks questions alone, both say `asking through the
+prompts` in the place of `writing plain text`.
+
+Neither is written when the renderer is not wanted: with `output.renderer:
+plain`, or with streams the opener does not draw on, it answers null before the
+renderer loads. The close has a third, `debug: terminal close: <message>`, or
+`debug: questions close: <message>` for questions alone, which `runInTerminal`
 writes on the plain output when the renderer's close throws.
 
 ### Moving a module onto the logger

@@ -91,6 +91,22 @@ describe('messageOf', () => {
   });
 });
 
+describe('endingError given a question', () => {
+  it.each([
+    ['uncoded', UNCODED],
+    ['coded', CODED],
+  ])('adds the question to an %s refusal, and changes nothing else', (_name, found) => {
+    const question = { id: 'pr.merge', flag: '--yes' };
+    expect(endingError('command_exit', 'refused', found, question))
+      .toEqual({ ...endingError('command_exit', 'refused', found), question });
+  });
+
+  it('has no question key when given none, or null', () => {
+    expect(endingError('command_exit', 'refused', UNCODED)).not.toHaveProperty('question');
+    expect(endingError('command_exit', 'refused', UNCODED, null)).not.toHaveProperty('question');
+  });
+});
+
 describe('failure and success', () => {
   it('builds a failure with exit code 1 and the rafa: line', () => {
     expect(failure('no_project', 'no project')).toEqual({

@@ -1,24 +1,25 @@
 /**
- * Tests for the `index.ts` barrel: it exports every name `command.ts`,
- * `confirm.ts`, `define.ts`, `global-flags.ts`, `lazy.ts`,
+ * Tests for the `index.ts` barrel: it exports every name `ask.ts`,
+ * `command.ts`, `confirm.ts`, `define.ts`, `global-flags.ts`, `lazy.ts`,
  * `registry-types.ts`, `running.ts`, `shared-flags.ts`, `spends.ts`,
  * `types.ts` and `version.ts` export, each once, as the same binding,
  * and no other name.
  *
- * The barrel spells its names, so a name added to one of the eleven files
+ * The barrel spells its names, so a name added to one of the twelve files
  * and not to the barrel is a name no file outside `packages/rafa/src/core/` can import.
  * Nothing here is spelled a second time: both sides are read off the
  * modules, the runtime names off their namespaces and the type names
  * with the TypeScript checker, as `packages/rafa/src/core/config/sections.test.ts`
  * reads its barrel.
  *
- * The eleven files hold no name in common, which the second case holds on
+ * The twelve files hold no name in common, which the second case holds on
  * its own: were one name on two files, the barrel could export one of
  * the two bindings only, and the joined list below would hide which.
  *
- * Seventeen names are held by name, so a reading that came back empty, or
+ * Nineteen names are held by name, so a reading that came back empty, or
  * one that saw runtime names alone, fails rather than agreeing with
- * itself: `RafaCommand`, a type of `command.ts`; `Prompter`, a type of
+ * itself: `Asker`, a type of `ask.ts`, and `askThrough`, a function of
+ * it; `RafaCommand`, a type of `command.ts`; `Prompter`, a type of
  * `confirm.ts`; `CommandDefinition`, a type of `define.ts`, and
  * `defineCommand`, a function of it; `GlobalFlag`, a type of `global-flags.ts`, and
  * `GLOBAL_FLAGS`, a value of it; `CommandDeclaration`, a type of `lazy.ts`, and
@@ -36,6 +37,7 @@ import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 
+import * as ask from './ask.js';
 import * as command from './command.js';
 import * as confirm from './confirm.js';
 import * as define from './define.js';
@@ -53,6 +55,7 @@ import * as barrel from './index.js';
 const ROOT = resolve(import.meta.dir, '../../../../..');
 
 const BARREL = 'packages/rafa/src/core/command/index.ts';
+const ASK = 'packages/rafa/src/core/command/ask.ts';
 const COMMAND = 'packages/rafa/src/core/command/command.ts';
 const CONFIRM = 'packages/rafa/src/core/command/confirm.ts';
 const DEFINE = 'packages/rafa/src/core/command/define.ts';
@@ -66,7 +69,7 @@ const TYPES = 'packages/rafa/src/core/command/types.ts';
 const VERSION = 'packages/rafa/src/core/command/version.ts';
 
 /** Every path a case reads the export names of, in the order the cases first name them. */
-const EXPORT_PATHS: readonly string[] = [COMMAND, CONFIRM, DEFINE, GLOBAL_FLAGS, LAZY, REGISTRY_TYPES, RUNNING, SHARED_FLAGS, SPENDS, TYPES, VERSION, BARREL];
+const EXPORT_PATHS: readonly string[] = [ASK, COMMAND, CONFIRM, DEFINE, GLOBAL_FLAGS, LAZY, REGISTRY_TYPES, RUNNING, SHARED_FLAGS, SPENDS, TYPES, VERSION, BARREL];
 
 /**
  * Every export name of each file, types included, sorted. Runs once,
@@ -125,8 +128,9 @@ function onTwo(lists: readonly (readonly string[])[]): string[] {
   return [...new Set(all.filter((name, index) => all.indexOf(name) !== index))].sort();
 }
 
-/** The runtime bindings of the eleven files; the second case holds that no name is lost to the spread. */
+/** The runtime bindings of the twelve files; the second case holds that no name is lost to the spread. */
 const BEHIND: Readonly<Record<string, unknown>> = {
+  ...ask,
   ...command,
   ...confirm,
   ...define,
@@ -145,8 +149,9 @@ describe('the command barrel', () => {
     exportNames = readExportNames(EXPORT_PATHS);
   }, 30_000);
 
-  it('exports the runtime names of the eleven files, each once, and no other', () => {
+  it('exports the runtime names of the twelve files, each once, and no other', () => {
     const expected = [
+      ...Object.keys(ask),
       ...Object.keys(command),
       ...Object.keys(confirm),
       ...Object.keys(define),
@@ -160,6 +165,14 @@ describe('the command barrel', () => {
       ...Object.keys(version),
     ].sort();
 
+    expect(Object.keys(ask)).toEqual([
+      'activeAsker',
+      'askThrough',
+      'defineQuestionnaire',
+      'effectsOfChange',
+      'linePromptAsker',
+      'runWithAsker',
+    ]);
     expect(Object.keys(command)).toContain('CommandExit');
     expect(Object.keys(confirm)).toContain('createLinePrompter');
     expect(Object.keys(define)).toEqual(['defineCommand']);
@@ -174,9 +187,10 @@ describe('the command barrel', () => {
     expect(Object.keys(barrel).sort()).toEqual(expected);
   });
 
-  it('reads eleven files that hold no name in common, type or runtime', () => {
+  it('reads twelve files that hold no name in common, type or runtime', () => {
     const names = storedExportNames();
 
+    expect(names[ASK]?.length).toBeGreaterThan(0);
     expect(names[COMMAND]?.length).toBeGreaterThan(0);
     expect(names[CONFIRM]?.length).toBeGreaterThan(0);
     expect(names[DEFINE]?.length).toBeGreaterThan(0);
@@ -190,6 +204,7 @@ describe('the command barrel', () => {
     expect(names[VERSION]?.length).toBeGreaterThan(0);
     expect(onTwo([['a', 'b'], ['b', 'c'], ['c']])).toEqual(['b', 'c']);
     expect(onTwo([
+      names[ASK] ?? [],
       names[COMMAND] ?? [],
       names[CONFIRM] ?? [],
       names[DEFINE] ?? [],
@@ -213,9 +228,10 @@ describe('the command barrel', () => {
     }
   });
 
-  it('exports the type names of the eleven files with the runtime ones, each once, and no other', () => {
+  it('exports the type names of the twelve files with the runtime ones, each once, and no other', () => {
     const names = storedExportNames();
     const expected = [
+      ...(names[ASK] ?? []),
       ...(names[COMMAND] ?? []),
       ...(names[CONFIRM] ?? []),
       ...(names[DEFINE] ?? []),
@@ -229,6 +245,7 @@ describe('the command barrel', () => {
       ...(names[VERSION] ?? []),
     ].sort();
 
+    expect(names[ASK]).toContain('Asker');
     expect(names[COMMAND]).toContain('RafaCommand');
     expect(names[CONFIRM]).toContain('Prompter');
     expect(names[DEFINE]).toEqual(['Answer', 'CommandDefinition', 'ReportView', 'defineCommand']);
@@ -240,6 +257,7 @@ describe('the command barrel', () => {
     expect(names[SPENDS]).toContain('CommandSpend');
     expect(names[TYPES]).toContain('CliContext');
     expect(names[VERSION]).toContain('versionLine');
+    expect(Object.keys(ask)).not.toContain('Asker');
     expect(Object.keys(command)).not.toContain('RafaCommand');
     expect(Object.keys(confirm)).not.toContain('Prompter');
     expect(Object.keys(define)).not.toContain('CommandDefinition');

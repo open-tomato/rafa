@@ -132,7 +132,7 @@ flowchart TD
     D -- yes --> E[say so, print the hint]
     D -- no --> F{terminal?}
     F -- no --> G[print readings, report unasked, write nothing]
-    F -- yes --> H["❓ Mark #n spec:ready?  ← always, no --yes by design"]
+    F -- yes --> H["❓ Mark #n spec:ready? [y/N]  ← --yes answers it, and skips the question"]
     H -- y --> I[swap needs-work → ready]
 ```
 

@@ -52,18 +52,29 @@
  *
  * ## The question
  *
- * `rafa init` reads an answer only when standard input is a TTY and
- * refuses otherwise, and this follows that shape: the summary line goes
- * through the output, the question goes to stderr through the same
- * {@link Prompter} `init` uses, so a json-mode stdout stays NDJSON, and
- * `--yes` skips it. Without a TTY and without `--yes` the command
- * refuses with exit code 1 rather than waiting on an answer nobody can
- * type, and it refuses BEFORE the summary line is written, so that
- * refusal carries the summary once, indented, and leaves stdout empty.
- * An answer that is not `y` or `yes`, the empty answer included,
- * declines: the question is spelled `[y/N]` and the default is no. A
- * declined merge is not a failure — nothing was merged and nothing was
- * broken — so it ends 0, saying so.
+ * {@link MERGE_QUESTION}, `pr.merge`, is asked through `askThrough`
+ * (`packages/rafa/src/core/command/ask.ts`). `--yes` is its answer given
+ * ahead, so no asker is called under it. Otherwise it goes to the active
+ * asker, the one the dispatcher runs the command with, or to a line
+ * prompter over the seams when `isTerminal` or `openPrompter` was handed
+ * in. In json mode each of them asks on stderr, so stdout stays NDJSON.
+ *
+ * Without a TTY and without `--yes` the command refuses with exit code 1
+ * rather than waiting on an answer nobody can type, and it refuses BEFORE
+ * the summary line is written, so that refusal carries the summary once,
+ * indented, and leaves stdout empty. It names the question too, which json
+ * mode gives as `error.question`: the id, and `--yes` as the flag. An
+ * asker that finds nobody to ask past that reading ends in the same
+ * refusal, after the summary line.
+ *
+ * Any answer but yes declines, and so does a question turned away with
+ * Escape: it is spelled `[y/N]` and the default is no. A declined merge is
+ * not a failure — nothing was merged and nothing was broken — so it ends
+ * 0, saying so.
+ *
+ * The release guard's question, the unchecked one and the unblock reading's
+ * are no part of `pr.merge`. Each opens a line prompter of its own, and a
+ * refusal of the first two names no question.
  *
  * ## `--skip-checks`
  *
@@ -230,9 +241,10 @@ import type { MergeGuardReport } from './merge-guard.js';
 import type { UncheckedMerge, UncheckedMergeReport } from './merge-unchecked.js';
 import type { PrContext, PrSeams, PullSource } from './pr-context.js';
 import type { GitRunner, MergeMethod, PullRequestDetail } from '../../pr/index.js';
-import type { RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
+import type { Asker, RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
 import type { PidProbe } from '@open-tomato/rafa/core/loop';
 import type { EndingSeams } from '@open-tomato/rafa/core/services';
+import type { Question } from '@open-tomato/rafa/ports';
 import type {
   GhRunner,
   RoadmapTickResult,
@@ -240,8 +252,15 @@ import type {
   UnblockReport,
 } from '@open-tomato/rafa-board';
 
-import { CommandExit , createLinePrompter } from '@open-tomato/rafa/core/command';
+import {
+  activeAsker,
+  askThrough,
+  CommandExit,
+  createLinePrompter,
+  linePromptAsker,
+} from '@open-tomato/rafa/core/command';
 import { projectPath } from '@open-tomato/rafa/core/config';
+import { line, marked } from '@open-tomato/rafa/core/output';
 import { activeServices } from '@open-tomato/rafa/core/services';
 import { recordPlanCi } from '@open-tomato/rafa/store/plan-ci';
 import {
@@ -288,7 +307,18 @@ export type { UncheckedMergeReport } from './merge-unchecked.js';
 /** The usage line this action's refusals name. */
 const USAGE = PR_USAGE.merge;
 
-/** The answers that mean yes to the question, which is spelled `[y/N]`. */
+/** The flag that answers {@link MERGE_QUESTION} ahead. */
+const YES_FLAG = '--yes';
+
+/** The question a merge is asked with; see "The question" in the module note. */
+export const MERGE_QUESTION: Question = Object.freeze({
+  id: 'pr.merge',
+  kind: 'confirm',
+  text: line('Merge? ', marked('choice', '[y/N]'), ' '),
+  flag: YES_FLAG,
+});
+
+/** The answers that mean yes to the unblock question, which is spelled `[y/N]`. */
 const YES_ANSWERS: readonly string[] = ['y', 'yes'];
 
 /** How this action reaches git and the terminal, beside what every `pr` action reaches. */
@@ -299,7 +329,7 @@ export interface MergeSeams extends PrSeams {
   readonly gh?: (root: string) => GhRunner;
   /** True when a question can be answered. Standard input being a TTY when left out. */
   readonly isTerminal?: () => boolean;
-  /** Opens the prompter the question is asked through. Called only to ask. */
+  /** Opens the prompter each question is asked through. Called only to ask. */
   readonly openPrompter?: () => Prompter;
   /** How the ending hint reaches the state and the terminal. The system's own when left out. */
   readonly ending?: EndingSeams;
@@ -384,18 +414,23 @@ function terminalOf(seams: MergeSeams): () => boolean {
   return seams.isTerminal ?? ((): boolean => process.stdin.isTTY === true);
 }
 
+/** The refusal of a merge nobody can answer for, naming {@link MERGE_QUESTION} and the flag that answers it. */
+function unansweredRefusal(summary: string): CommandExit {
+  const message = [
+    '❌ rafa pr merge asks before merging, and standard input is no terminal.',
+    `${INDENT}${summary}`,
+    `Merge it without the question with ${YES_FLAG}.`,
+  ].join('\n');
+  return new CommandExit(1, message, { question: { id: MERGE_QUESTION.id, flag: YES_FLAG } });
+}
+
 /**
  * Refuses when there is no terminal to ask on. Read BEFORE the summary
  * line is written, so the refusal carries it once and the run that
  * cannot be answered writes nothing to stdout.
  */
 function requireTerminal(seams: MergeSeams, summary: string): void {
-  if (terminalOf(seams)()) return;
-  throw refusal([
-    '❌ rafa pr merge asks before merging, and standard input is no terminal.',
-    `${INDENT}${summary}`,
-    'Merge it without the question with --yes.',
-  ]);
+  if (!terminalOf(seams)()) throw unansweredRefusal(summary);
 }
 
 /** An answer to a question spelled `[y/N]`: yes for `y` or `yes`, however it is cased and padded. */
@@ -408,14 +443,22 @@ function prompterOf(seams: MergeSeams): () => Prompter {
   return seams.openPrompter ?? ((): Prompter => createLinePrompter(process.stdin, process.stderr));
 }
 
-/** Whether the operator answered the question with yes. */
-async function confirmed(seams: MergeSeams): Promise<boolean> {
-  const prompter = prompterOf(seams)();
-  try {
-    return isYes(await prompter.ask('Merge? [y/N] '));
-  } finally {
-    prompter.close();
-  }
+/** Whatever asks {@link MERGE_QUESTION}: a line prompter over the seams when either was given, else the active asker. */
+function askerOf(seams: MergeSeams): Asker {
+  return seams.isTerminal === undefined && seams.openPrompter === undefined
+    ? activeAsker()
+    : linePromptAsker({ isTerminal: terminalOf(seams), openPrompter: prompterOf(seams) });
+}
+
+/** Whether to merge: `--yes`, or a yes to {@link MERGE_QUESTION}. Refuses when nobody could be asked. */
+async function confirmed(seams: MergeSeams, yes: boolean, summary: string): Promise<boolean> {
+  const { id } = MERGE_QUESTION;
+  const ahead = yes
+    ? { [id]: true }
+    : {};
+  const outcome = await askThrough(askerOf(seams), { questions: [MERGE_QUESTION] }, { ahead });
+  if (outcome.outcome === 'unanswered') throw unansweredRefusal(summary);
+  return outcome.outcome === 'answered' && outcome.answers[id] === true;
 }
 
 /** The `gh` runner the board reads and writes after the merge go through, at the project root. */
@@ -426,8 +469,7 @@ function openGh(pr: PrContext, seams: MergeSeams): GhRunner {
 /**
  * Asks one unblock question through a prompter of its own, or null
  * where there is no terminal to ask on. Opened per question rather
- * than per run, as {@link confirmed} opens one, so a merge that
- * unblocks nothing opens none.
+ * than per run, so a merge that unblocks nothing opens none.
  */
 function unblockAsk(seams: MergeSeams): UnblockAsk | null {
   if (!terminalOf(seams)()) return null;
@@ -567,7 +609,7 @@ async function askToMerge(
     };
     return { go: await confirmUncheckedMerge(unchecked, { warn, openPrompter: seams.openPrompter }), unchecked };
   }
-  return { go: yes || await confirmed(seams), unchecked };
+  return { go: await confirmed(seams, yes, summary), unchecked };
 }
 
 /** Merges the pull request and cleans up after it, reporting each line; see the module note. */

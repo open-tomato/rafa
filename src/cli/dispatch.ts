@@ -154,15 +154,15 @@
  *
  *   - It returns: ok, with the payload it gave, if any.
  *   - It throws `CommandExit` with 0: ok, with that payload. A message is
- *     written as an `info` line, and its `answered` is not read.
+ *     written as an `info` line; `answered` and `question` are not read.
  *   - It throws `CommandExit` with another code: that exit code and the
  *     `command_exit` error. The message, when not empty, is the stderr
  *     line in text mode, written as the command gave it, and the error's
  *     message in json mode, where an empty one reads `exit code <n>`. The
  *     result of its `answered`, when it carries one, is the event's `data`
  *     beside that error, and text mode does not write it; its `draw` is
- *     `defineCommand`'s to read. A payload handed to `result` before the
- *     throw is dropped.
+ *     `defineCommand`'s to read. Its `question` is `error.question`. A
+ *     payload handed to `result` before the throw is dropped.
  *   - It throws anything else: exit code 1, the `command_error` error
  *     with the thrown message, `rafa: <message>` on stderr in text mode,
  *     and the stack as a `debug` line.
@@ -265,7 +265,9 @@
  * in text mode, in a project or outside any, once the hook's line and the
  * deprecation lines are written. When it opens one, the command writes
  * through it, and it is closed before the hook's `after` and the failure's
- * line. `render/run-in-terminal.ts` says how, and what a failure of it does.
+ * line. `render/run-in-terminal.ts` says how, and what a failure of it does,
+ * and which asker every command runs with. {@link DispatchOptions.openQuestions}
+ * is called at a question, for one that text mode asks with no terminal open.
  *
  * ## Deprecation lines
  *
@@ -275,7 +277,8 @@
  */
 import type { Ending } from './ending.js';
 import type { ModuleCommandEntry, ModuleImporter } from './modules.js';
-import type { OpenTerminal } from './render/open-terminal.js';
+import type { OpenQuestions, OpenTerminal } from './render/open-terminal.js';
+import type { RunInTerminalInput } from './render/run-in-terminal.js';
 import type { CommandRoute, HelpRequest, Route, RouteRefusalCode } from './route.js';
 import type { Failure, FailureBoundary } from '../errors/handler.js';
 import type { LoggerResolver } from '@open-tomato/rafa/adapters/logger/active';
@@ -399,6 +402,8 @@ export interface DispatchOptions {
    * none, which writes plain text; see the module note.
    */
   readonly openTerminal?: OpenTerminal;
+  /** Opens the renderer for questions alone. Defaults to none, which leaves them to the prompts. */
+  readonly openQuestions?: OpenQuestions;
 }
 
 /** How an invocation ended: its exit code and its terminal event, written or not. */
@@ -408,10 +413,8 @@ export interface DispatchOutcome {
 }
 
 /** The options with their defaults filled. */
-interface Settings {
+interface Settings extends Pick<RunInTerminalInput, 'open' | 'openQuestions' | 'stdout' | 'stderr'> {
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly stdout: OutputStream;
-  readonly stderr: OutputStream;
   readonly signal: AbortSignal | undefined;
   readonly now: () => Date;
   readonly renderHelp: HelpRenderer;
@@ -421,8 +424,6 @@ interface Settings {
   readonly home: () => string;
   /** The command hook, or null when none was handed in. */
   readonly commandHook: CommandHook | null;
-  /** The opener of the terminal, or null when none was handed in. */
-  readonly openTerminal: OpenTerminal | null;
   /** The config key each module command entry declares, by module name. */
   readonly configKeys: ReadonlyMap<string, string>;
 }
@@ -628,7 +629,7 @@ async function runCommand(
       payload: error.answered === null
         ? null
         : { value: error.answered.answer.result },
-      error: endingError('command_exit', message, found),
+      error: endingError('command_exit', message, found, error.question),
       stderrLine: error.message === ''
         ? null
         : error.message,
@@ -649,8 +650,8 @@ async function drawCommand(
   if (deprecation !== null) settings.stderr.write(`${deprecation}\n`);
   for (const flag of readDeprecatedFlags(route).typed) settings.stderr.write(`${deprecatedFlagLine(route, flag)}\n`);
 
-  const { openTerminal: open, stdout, stderr } = settings;
-  return runInTerminal({ open, base, project, stdout, stderr }, async (context) => runCommand(route, context, registry, project, settings));
+  const { open, openQuestions, stdout, stderr } = settings;
+  return runInTerminal({ open, openQuestions, base, project, stdout, stderr }, async (context) => runCommand(route, context, registry, project, settings));
 }
 
 /**
@@ -771,7 +772,8 @@ export async function dispatch(argv: readonly string[], options: DispatchOptions
     cwd: () => options.cwd ?? process.cwd(),
     home: () => options.home ?? homedir(),
     commandHook: options.commandHook ?? null,
-    openTerminal: options.openTerminal ?? null,
+    open: options.openTerminal ?? null,
+    openQuestions: options.openQuestions ?? null,
     configKeys: new Map((options.modules ?? []).flatMap(({ name, configKey }) => configKey === undefined
       ? []
       : [[name, configKey] as const])),

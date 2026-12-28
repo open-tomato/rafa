@@ -92,7 +92,8 @@ class PlainRenderer implements Renderer {
  *   of `progress` alone prints nothing. `settle` always appends, and `close`
  *   prints nothing, since the last words of each live line are out already.
  * - `ask` answers `unanswered` at once, with the first question that needs
- *   an answer, and `answered` when no question does.
+ *   an answer, and `answered` when no question does. No answer is ever
+ *   changed, so it doesn't call the function in its second argument.
  * - `screen` runs its body with a screen that shows nothing and sends no
  *   key, then prints the line in `leaves` alone.
  * - `echo` writes its text untouched. When it stops in the middle of a row,

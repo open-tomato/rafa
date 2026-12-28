@@ -65,6 +65,11 @@
  * (`define.ts` beside this file) reads `draw`. A refusal given none has
  * `answered` null.
  *
+ * A refusal for want of an answer can name the question nobody answered:
+ * `question` holds its id and the flag that answers it, null when no flag
+ * does, and the dispatcher writes it as the terminal event's
+ * `error.question`. A refusal given none has `question` null.
+ *
  * ## The shape check
  *
  * {@link commandProblem} answers what keeps a value from being a
@@ -104,6 +109,7 @@ import type { Answer } from './define.js';
 import type { CommandRegistry } from './registry-types.js';
 import type { CommandSpend } from './spends.js';
 import type { CliCommand, CliContext, FlagSpec } from './types.js';
+import type { UnansweredQuestion } from '../../ports/question.js';
 import type { DangerousPhrases } from '../config/dangerous.js';
 import type { ProjectFound } from '../config/scope.js';
 
@@ -233,6 +239,8 @@ export interface ExitAnswer {
 export interface CommandExitOptions extends ErrorOptions {
   /** What the command finished before it refused; left out when there is nothing to tell. */
   readonly answered?: ExitAnswer;
+  /** The question nobody answered, when that is why the command refused. */
+  readonly question?: UnansweredQuestion;
 }
 
 /** The highest exit code a process can report. */
@@ -247,8 +255,8 @@ const MAX_EXIT_CODE = 255;
  *
  * `options` goes to `Error` as it is, so a `cause` given there is kept on
  * the refusal: `new CommandExit(3, 'refused', { cause: error })` reads the
- * error back as `exit.cause`. An `answered` given there is kept the same
- * way, as `exit.answered`.
+ * error back as `exit.cause`. An `answered` or a `question` given there is
+ * kept the same way, as `exit.answered` and `exit.question`.
  */
 export class CommandExit extends Error {
   /** The exit code the invocation ends with, from 0 to 255. */
@@ -256,6 +264,9 @@ export class CommandExit extends Error {
 
   /** What the command finished before it refused, or null when none was given. */
   readonly answered: ExitAnswer | null;
+
+  /** The question nobody answered, or null when none was given. */
+  readonly question: UnansweredQuestion | null;
 
   /**
    * Throws a `TypeError` when `exitCode` is not a whole number from 0 to 255,
@@ -271,6 +282,7 @@ export class CommandExit extends Error {
     this.name = 'CommandExit';
     this.exitCode = exitCode;
     this.answered = options?.answered ?? null;
+    this.question = options?.question ?? null;
   }
 }
 

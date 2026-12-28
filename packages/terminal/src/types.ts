@@ -60,6 +60,14 @@ export type AnswerValue = string | boolean | readonly string[];
 /** The answers given so far, each under the `id` of its question. */
 export type Answers = Readonly<Record<string, AnswerValue>>;
 
+/** One earlier question another one depends on. */
+export interface Dependency {
+  /** The id of an earlier question in the same {@link Questionnaire}. */
+  readonly on: string;
+  /** What a change to that question does to an answer that still applies: it stays, or it is asked for again. */
+  readonly onChange: 'keep' | 'ask-again';
+}
+
 /** One question. */
 export interface Question {
   /** The name its answer is stored under, unique within a {@link Questionnaire}. */
@@ -74,6 +82,8 @@ export interface Question {
   readonly initial?: AnswerValue;
   /** The command-line flag that answers this question without a terminal, for the caller to name. */
   readonly flag?: string;
+  /** The earlier questions this one depends on, for the caller's {@link EffectsOfChange} to read. The renderer reads none of it. */
+  readonly dependsOn?: readonly Dependency[];
   /** Whether to ask it, given the answers so far. Left out, it is always asked. */
   readonly when?: (answers: Answers) => boolean;
   /** Reads an answer before it is taken: `null` accepts it, and a sentence says what is wrong and keeps the question open. */
@@ -97,6 +107,25 @@ export type AskOutcome =
   | { readonly outcome: 'answered'; readonly answers: Answers }
   | { readonly outcome: 'declined' }
   | { readonly outcome: 'unanswered'; readonly question: Question };
+
+/**
+ * What a change to an earlier answer does to a later one: it stays, its
+ * question is asked again, or its question no longer applies.
+ */
+export type AnswerEffect = 'kept' | 'ask-again' | 'removed';
+
+/**
+ * Says what giving question `id` the answer `value` does to the answers
+ * after it, before the change is made: one entry for each answered question
+ * after `id`, under its own id. An answer with no entry is kept. The caller
+ * writes it, so the rule is the caller's own.
+ */
+export type EffectsOfChange = (
+  questionnaire: Questionnaire,
+  answers: Answers,
+  id: string,
+  value: unknown,
+) => ReadonlyMap<string, AnswerEffect>;
 
 /** How a screen opens. */
 export interface ScreenView {
@@ -161,10 +190,18 @@ export interface Renderer {
   /**
    * Asks a person the questions, in order. A Ctrl+C there ends the program with exit code 130.
    *
+   * A person can go back and change an answer. With `effects`, the questions
+   * that lose their answer to it are listed first: Enter makes the change,
+   * and Escape keeps everything as it was. An answer lost in this way fills
+   * its question in when that is asked again, and is no part of the outcome
+   * until it is entered there. Answers that are kept are not asked again.
+   *
    * @param questions - What to ask.
-   * @returns How it ended. With nobody to ask it answers `unanswered`, and never waits. It rejects with what a `when` or a `validate` throws.
+   * @param effects - Says what a changed answer does to the ones after it. It is handed `questions` itself. Left out,
+   *   nothing is listed, and every question behind the changed one that still applies is shown again on its answer.
+   * @returns How it ended. With nobody to ask it answers `unanswered`, and never waits. It rejects with what a `when`, a `validate` or `effects` throws.
    */
-  ask(questions: Questionnaire): Promise<AskOutcome>;
+  ask(questions: Questionnaire, effects?: EffectsOfChange): Promise<AskOutcome>;
   /**
    * Opens a screen of its own over the output, and leaves one line behind.
    *

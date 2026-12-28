@@ -51,6 +51,7 @@ config/shape.d.ts
 config/templates.d.ts
 continue-criteria.md
 continue-decision-prompt.md
+core/command/ask.d.ts
 core/command/command.d.ts
 core/command/confirm.d.ts
 core/command/define.d.ts
@@ -173,6 +174,7 @@ ports/index.js
 ports/learning.d.ts
 ports/log-level.d.ts
 ports/message.d.ts
+ports/question.d.ts
 ports/spec-review.d.ts
 ready-<hash>.js
 release-templates/release-bot-fragment.yml

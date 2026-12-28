@@ -201,9 +201,14 @@ const ENTRY_FILE = join(SRC_DIR, 'ports', 'index.ts');
 
 /** The type names the entry exports, sorted as `sort` sorts them. */
 const TYPE_EXPORTS = [
+  'AnswerEffect',
+  'AnswerValue',
+  'Answers',
   'ApiExchange',
   'AppendResult',
+  'AskOutcome',
   'BlessedBundle',
+  'Choice',
   'CliEvent',
   'CliEventLog',
   'CliEventNamed',
@@ -211,6 +216,7 @@ const TYPE_EXPORTS = [
   'CliEventStart',
   'CliEventStep',
   'CommitEffortRow',
+  'Dependency',
   'EditableIssue',
   'EffortKeyProjections',
   'EffortRow',
@@ -251,6 +257,8 @@ const TYPE_EXPORTS = [
   'PortType',
   'PortVersions',
   'PreflightResult',
+  'Question',
+  'Questionnaire',
   'SameActionGroup',
   'SessionEffortRow',
   'SessionMode',
@@ -268,6 +276,7 @@ const TYPE_EXPORTS = [
   'TrackerKind',
   'TrackerPortVersion',
   'TransitionResult',
+  'UnansweredQuestion',
 ];
 
 /** Core's leaf that declares the learning records the entry re-exports. */

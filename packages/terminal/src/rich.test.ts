@@ -211,3 +211,16 @@ describe('ask of the rich renderer with nobody to ask', () => {
     await expect(renderer.ask({ questions: [{ ...asked, when }] })).rejects.toThrow('no such answer');
   });
 });
+
+describe('ask of the rich renderer with a function for a changed answer', () => {
+  it.each([['a terminal', true], ['no terminal', false]])('never calls it with nobody to ask, with stdout %s', async (_what, isTTY) => {
+    const { renderer, written } = setup({ stdin: false, isTTY });
+    const asked: Question = { id: 'asked', kind: 'text', text: line('Name?') };
+    const effects = (): never => {
+      throw new Error('called');
+    };
+
+    expect(await renderer.ask({ questions: [asked] }, effects)).toEqual({ outcome: 'unanswered', question: asked });
+    expect(written()).toBe('');
+  });
+});

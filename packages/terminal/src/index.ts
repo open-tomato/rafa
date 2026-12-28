@@ -8,10 +8,13 @@
  */
 export type { PaintOptions } from './paint.js';
 export type {
+  AnswerEffect,
   Answers,
   AnswerValue,
   AskOutcome,
   Choice,
+  Dependency,
+  EffectsOfChange,
   Line,
   LineMark,
   LinePart,
