@@ -14,7 +14,9 @@ packages that publish, so the manifest decides. The root publishes
 `@open-tomato/rafa` as it always has: its `package.json` is public and
 ships `dist` and `NOTICE`, and the root bundles core and every feature
 module it is built from. The build passes each publishable member to
-`bun build` as an external, so the CLI never carries its code;
+`bun build` as an external, so `dist/cli.js` never carries its code. One
+member is also built into a folder of its own, `dist/terminal/`: the
+terminal renderer, which an installed rafa has no other place to load from;
 `context/source.md`'s "Packages under `packages/`" section names the
 externals and the guard that holds them.
 

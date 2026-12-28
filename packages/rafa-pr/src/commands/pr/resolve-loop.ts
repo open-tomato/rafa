@@ -55,6 +55,12 @@
  * writing NDJSON onto the parent's stdout would interleave two event
  * streams in json mode, and a caller forwarding the lines through the
  * command's own output writes them as that mode's log lines instead.
+ *
+ * Its stderr is this process's own, so the operator sees it as the child
+ * writes it. When rafa draws on the terminal, those bytes would break the
+ * drawn lines, so stderr is read beside stdout and each whole line is handed
+ * to the terminal host's `echo` (`core/output/host.ts`). A last line with no
+ * newline gets one, as in `core/loop/claude.ts`.
  */
 import type { TriageClass } from '../../pr/triage/classes.js';
 
@@ -62,6 +68,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
+import { terminalHost } from '@open-tomato/rafa/core/output';
 
 import { pinnedPlanFileName } from '../../pr/plans/load.js';
 
@@ -184,6 +191,7 @@ export async function runResolveLoop(
   seams: ResolveLoopSeams = {},
 ): Promise<ResolveLoopOutcome> {
   const argv = resolveLoopArgv(run.planPath);
+  const host = terminalHost();
   const words = [seams.execPath ?? process.execPath, seams.entry ?? Bun.main, ...argv];
   try {
     const child = Bun.spawn(words, {
@@ -191,9 +199,16 @@ export async function runResolveLoop(
       env: { ...seams.env ?? process.env, RAFA_OUTPUT: CHILD_OUTPUT },
       stdin: 'ignore',
       stdout: 'pipe',
-      stderr: 'inherit',
+      stderr: host === null
+        ? 'inherit'
+        : 'pipe',
     });
-    await forwardLines(child.stdout, run.onLine);
+    await Promise.all([
+      forwardLines(child.stdout, run.onLine),
+      host === null || child.stderr === undefined
+        ? null
+        : forwardLines(child.stderr, (line) => host.echo(`${line}\n`)),
+    ]);
     const exitCode = await child.exited;
     return { ok: exitCode === 0, exitCode, argv, problem: null };
   } catch (error) {

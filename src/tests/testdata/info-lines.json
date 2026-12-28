@@ -66,7 +66,6 @@
   "packages/rafa-run/src/commands/claim/take.ts": 1,
   "packages/rafa-run/src/commands/switch.ts": 1,
   "packages/rafa-run/src/next/actions.ts": 1,
-  "packages/rafa-run/src/next/hint.ts": 1,
   "packages/rafa-run/src/next/hop-action.ts": 2,
   "packages/rafa-run/src/runtime/install.ts": 1,
   "packages/rafa-run/src/start/branch.ts": 4,

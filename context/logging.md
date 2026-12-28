@@ -35,7 +35,9 @@ barrels").
   summary as `message` and the name and data under `fields`; a message
   marked `event` is a named `event` instead. Events draws only a message
   marked `event`, as one `rafa· ` line of its summary, and writes nothing
-  for any other. `live` and `settled` change nothing in text or json.
+  for any other. `live` and `settled` change nothing in plain text or json;
+  on a terminal they draw a live line and settle it, as "A live line and a log
+  line" below says.
 - **How a module adds a catalogue and says a message.** Its English words go
   in one file, `messages.en.ts`, as a `MESSAGES_EN` object keyed by message
   name, with a `{slot}` where a value goes and a `one` and `other` pair for
@@ -258,6 +260,42 @@ listener as measured above, is therefore gated by the module-level
 logger, whatever that invocation loaded. No signal or abort listener
 under `src/` writes through an output or a logger (`context/cli.md` lists
 them).
+
+### A live line and a log line
+
+A live line is one row a terminal redraws in place, shown by `Renderer.live`
+and ended by `settle` (`packages/terminal/src/types.ts`). A log entry written
+while one is up does not go into it. In text mode the console logger writes
+each entry through `info` on the active output
+(`packages/rafa/src/adapters/logger/console.ts`). Inside a command on a
+terminal that output is the terminal's (`src/cli/render/terminal-output.ts`),
+and its `info` is a print: the renderer lands a print above every live line and
+draws the live line again below it. So a warning, a debug line or an `info`
+entry written while a line is up is whole above it, and the live line is never
+cut across. A Claude session's lines take the same route, through the host's
+`echo`.
+
+With no terminal open, nothing is drawn and there is no live line to keep above:
+the entry is written as the text output writes it.
+
+### The renderer's debug lines
+
+The opener writes two debug lines when a terminal was to open
+(`src/cli/render/open-terminal.ts`). They are written through the text output's
+`debug`, not through the logger, so `logger.level` does not gate them: only the
+verbosity does, and each is written to stdout from verbosity 2.
+
+- `debug: the terminal renderer did not load; writing plain text`, when the
+  renderer's module does not load: it is missing, it throws as it loads, or it
+  holds no `createRenderer` function. The line names no cause, because
+  `loadTerminal` keeps none.
+- `debug: the terminal renderer did not open; writing plain text: <message>`,
+  when `createRenderer` throws. The line carries the message.
+
+Neither is written when the renderer is not wanted: `output.renderer: plain` and
+a stdout that is no terminal both answer null before the renderer loads. The
+close has a third, `debug: terminal close: <message>`, which `runInTerminal`
+writes on the plain output when the renderer's close throws.
 
 ### Moving a module onto the logger
 

@@ -42,7 +42,11 @@
  *     `rafa: x [git:no-identity]`, and its hint follows on a line of its
  *     own, `  hint: <hint>`, when it has one. An ending with no stderr
  *     line writes neither. An uncoded failure's line is written as it
- *     is. `--no-hint` never hides the hint line.
+ *     is. `--no-hint` never hides the hint line. The message is red
+ *     when stderr is a terminal and `colourEnabled` allows colour
+ *     there; the bracket and the hint line keep the terminal's own. A
+ *     stderr that is no terminal is never coloured, `FORCE_COLOR` set
+ *     or not, so a captured line holds the message alone.
  *
  * An event that cannot be written, such as a payload `JSON.stringify`
  * refuses, is replaced by the `result_unwritable` failure with exit code
@@ -53,6 +57,8 @@ import type { Failure } from '../errors/handler.js';
 import type { CliContext } from '@open-tomato/rafa/core/command';
 import type { OutputStream } from '@open-tomato/rafa/core/output';
 import type { CliEventResult } from '@open-tomato/rafa/ports';
+
+import { colourEnabled, paint } from '@open-tomato/rafa/adapters/logger/colour';
 
 import { causeOfDispatchCode } from '../errors/handler.js';
 
@@ -177,6 +183,16 @@ function bracketOf(ending: Ending): string {
     : '';
 }
 
+/** Whether `stream` says it is a terminal. */
+export function streamIsTerminal(stream: OutputStream): boolean {
+  return 'isTTY' in stream && stream.isTTY === true;
+}
+
+/** `message` in red when `stderr` is a terminal that shows colour, else as it is; see the module note. */
+function failureText(message: string, stderr: OutputStream, env: CliContext['env']): string {
+  return paint('error', message, 'default', streamIsTerminal(stderr) && colourEnabled(env, true));
+}
+
 /**
  * Writes an ending's terminal event, or in text mode what a person reads
  * of it. In events mode a failed ending is one `rafa· error` line on
@@ -195,7 +211,7 @@ export function writeEnding(ending: Ending, event: CliEventResult, base: CliCont
     return;
   }
   if (ending.stderrLine !== null) {
-    settings.stderr.write(`${ending.stderrLine}${bracketOf(ending)}\n`);
+    settings.stderr.write(`${failureText(ending.stderrLine, settings.stderr, base.env)}${bracketOf(ending)}\n`);
     const hint = ending.error?.hint;
     if (ending.coded && hint !== undefined) settings.stderr.write(`${HINT_LINE_OPENING}${hint}\n`);
   }

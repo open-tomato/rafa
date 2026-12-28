@@ -288,9 +288,25 @@
       "value": "feat/{stub}",
       "source": "default"
     },
+    "outputLanguage": {
+      "value": "en",
+      "source": "default"
+    },
     "outputMode": {
       "value": "json",
       "source": "user"
+    },
+    "outputMotion": {
+      "value": "full",
+      "source": "default"
+    },
+    "outputRenderer": {
+      "value": "auto",
+      "source": "default"
+    },
+    "outputTimestamps": {
+      "value": "time",
+      "source": "default"
     },
     "planDir": {
       "value": ".rafa/plans",

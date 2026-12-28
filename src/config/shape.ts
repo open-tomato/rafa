@@ -103,6 +103,9 @@ import type {
   InjectMode,
   LessonSwitch,
   OutputMode,
+  OutputMotion,
+  OutputRenderer,
+  OutputTimestamps,
   RetractAfter,
   RetractUnit,
   RouteTarget,
@@ -276,6 +279,12 @@ export interface ConfigShape extends
   /** The `output` keys. */
   readonly output: {
     readonly mode: OutputMode;
+    readonly renderer: OutputRenderer;
+    readonly motion: OutputMotion;
+    /** `output.timestamps`: how a printed time is spelled. Nothing reads it yet. */
+    readonly timestamps: OutputTimestamps;
+    /** `output.language`: a language code, such as `en`. */
+    readonly language: string;
   };
   /** The `prerequisites` keys. */
   readonly prerequisites: {

@@ -152,6 +152,7 @@ import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { isPidAlive, readSessions } from '@open-tomato/rafa/core/loop';
+import { lendTerminal } from '@open-tomato/rafa/core/output';
 import { plansDirAt, stubOfPlanFile } from '@open-tomato/rafa/core/plan';
 import { runShellProbe } from '@open-tomato/rafa/preflight/run';
 import { namedSecrets } from '@open-tomato/rafa/triage/filed-text';
@@ -650,14 +651,16 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
   await waitStep(context, { root, n, issue: line.issue, stub, record, log, recheckConfig, checksBound, checksCeiling, plans }, seams);
 }
 
-/** Runs `argv` on this terminal; null when it could not start. */
+/** Runs `argv` on this terminal, lent to it while rafa draws there; null when it could not start. */
 export async function spawnOnTerminal(argv: readonly string[], cwd: string, env: Readonly<Record<string, string>>): Promise<number | null> {
-  try {
-    const child = Bun.spawn([...argv], { cwd, env: { ...env }, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
-    return await child.exited;
-  } catch {
-    return null;
-  }
+  return lendTerminal(async () => {
+    try {
+      const child = Bun.spawn([...argv], { cwd, env: { ...env }, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
+      return await child.exited;
+    } catch {
+      return null;
+    }
+  });
 }
 
 /**

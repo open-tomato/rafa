@@ -96,6 +96,7 @@ core/loop/session-record-parse.d.ts
 core/loop/sessions.d.ts
 core/loop/suite-failure.d.ts
 core/output/active.d.ts
+core/output/host.d.ts
 core/output/line.d.ts
 core/output/say.d.ts
 core/output/stream.d.ts
@@ -184,4 +185,10 @@ schema/tiers.d.ts
 templates/epic-guard.yml
 templates/epic.md
 templates/spec.md
+terminal/THIRD-PARTY-NOTICES.md
+terminal/devtools-<hash>.js
+terminal/index-<hash>.js
+terminal/index-<hash>.js
+terminal/index.js
+terminal/mount-<hash>.js
 utils/shell.d.ts

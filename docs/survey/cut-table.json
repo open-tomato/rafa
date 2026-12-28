@@ -2309,6 +2309,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/core-coupled/core/loop/claude-host.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/core-coupled/core/loop/claude.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2793,6 +2798,11 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test",
+      "path": "src/tests/installed-renderer-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test-support",
       "path": "src/tests/installed-sync-service.ts",
       "upwardEdgesIn": 0
@@ -2975,6 +2985,11 @@
     {
       "kind": "test",
       "path": "src/tests/loop-sync-pull-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/loop-terminal-spawned-cli.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3260,6 +3275,11 @@
     {
       "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/pr-context.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/resolve-loop-host.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -4003,6 +4023,11 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test-support",
+      "path": "src/tests/terminal-host.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test",
       "path": "src/tests/testdata/calibration-store.test.ts",
       "upwardEdgesIn": 0
@@ -4179,8 +4204,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 235,
-        "test": 176,
+        "source": 236,
+        "test": 177,
         "testSupport": 9
       },
       "files": [
@@ -4335,6 +4360,8 @@
         "packages/rafa/src/core/loop/sessions.ts",
         "packages/rafa/src/core/loop/suite-failure.ts",
         "packages/rafa/src/core/output/active.ts",
+        "packages/rafa/src/core/output/host.test.ts",
+        "packages/rafa/src/core/output/host.ts",
         "packages/rafa/src/core/output/index.ts",
         "packages/rafa/src/core/output/line.test.ts",
         "packages/rafa/src/core/output/line.ts",
@@ -4608,7 +4635,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 422
+        "packages/rafa/": 424
       },
       "folders": [
         "packages/rafa/"
@@ -4779,8 +4806,8 @@
         }
       ],
       "fileCounts": {
-        "source": 165,
-        "test": 152,
+        "source": 166,
+        "test": 154,
         "testSupport": 9
       },
       "files": [
@@ -5083,6 +5110,9 @@
         "packages/rafa-board/src/next/relation-readings.test.ts",
         "packages/rafa-board/src/next/relation-readings.ts",
         "packages/rafa-board/src/output/index.ts",
+        "packages/rafa-board/src/output/issue-list-marks.test.ts",
+        "packages/rafa-board/src/output/issue-list-parts.test.ts",
+        "packages/rafa-board/src/output/issue-list-parts.ts",
         "packages/rafa-board/src/output/issue-list-report.test.ts",
         "packages/rafa-board/src/output/issue-list-report.ts",
         "packages/rafa-board/src/output/issue-list-rows.test.ts",
@@ -6388,9 +6418,9 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 179,
-        "test": 656,
-        "testSupport": 25
+        "source": 185,
+        "test": 665,
+        "testSupport": 26
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
@@ -6429,6 +6459,8 @@
         "src/cleanup/settings.ts",
         "src/cli/core/assembleContext.test.ts",
         "src/cli/core/assembleContext.ts",
+        "src/cli/deprecation.test.ts",
+        "src/cli/deprecation.ts",
         "src/cli/describe.test.ts",
         "src/cli/dispatch-answer.test.ts",
         "src/cli/dispatch-hook.test.ts",
@@ -6436,6 +6468,7 @@
         "src/cli/dispatch-logger.test.ts",
         "src/cli/dispatch-say.test.ts",
         "src/cli/dispatch-scope.test.ts",
+        "src/cli/dispatch-terminal.test.ts",
         "src/cli/dispatch.test.ts",
         "src/cli/dispatch.ts",
         "src/cli/ending.test.ts",
@@ -6456,6 +6489,14 @@
         "src/cli/prompt/terminal.ts",
         "src/cli/prompt/text.test.ts",
         "src/cli/prompt/text.ts",
+        "src/cli/render/compat.ts",
+        "src/cli/render/load-terminal.test.ts",
+        "src/cli/render/load-terminal.ts",
+        "src/cli/render/open-terminal.test.ts",
+        "src/cli/render/open-terminal.ts",
+        "src/cli/render/run-in-terminal.ts",
+        "src/cli/render/terminal-output.test.ts",
+        "src/cli/render/terminal-output.ts",
         "src/cli/route.test.ts",
         "src/cli/route.ts",
         "src/cli/spends-roster.test.ts",
@@ -6901,6 +6942,7 @@
         "src/tests/core-coupled/core/config/config.test.ts",
         "src/tests/core-coupled/core/config/dangerous.test.ts",
         "src/tests/core-coupled/core/config/section.test.ts",
+        "src/tests/core-coupled/core/loop/claude-host.test.ts",
         "src/tests/core-coupled/core/loop/claude.test.ts",
         "src/tests/core-coupled/core/output/active.test.ts",
         "src/tests/core-coupled/core/output/index.test.ts",
@@ -6999,6 +7041,7 @@
         "src/tests/info-lines.sweep.test.ts",
         "src/tests/init-board-project-spawned.test.ts",
         "src/tests/init-scope.test.ts",
+        "src/tests/installed-renderer-spawned-cli.test.ts",
         "src/tests/installed-sync-service.ts",
         "src/tests/instinct-list-cli.test.ts",
         "src/tests/inventory-browse.test.ts",
@@ -7036,6 +7079,7 @@
         "src/tests/loop-start-effort-store.test.ts",
         "src/tests/loop-suite-sigint-spawned.test.ts",
         "src/tests/loop-sync-pull-spawned.test.ts",
+        "src/tests/loop-terminal-spawned-cli.test.ts",
         "src/tests/loop-wait-spawned.test.ts",
         "src/tests/loop-wrap-up-claim-lost-spawned.test.ts",
         "src/tests/loop-wrap-up-phase.test.ts",
@@ -7093,6 +7137,7 @@
         "src/tests/pr-coupled/commands/pr/merge.test.ts",
         "src/tests/pr-coupled/commands/pr/open.test.ts",
         "src/tests/pr-coupled/commands/pr/pr-context.test.ts",
+        "src/tests/pr-coupled/commands/pr/resolve-loop-host.test.ts",
         "src/tests/pr-coupled/commands/pr/retarget.test.ts",
         "src/tests/pr-coupled/commands/pr/show-board-text.test.ts",
         "src/tests/pr-coupled/commands/pr/show.test.ts",
@@ -7241,6 +7286,7 @@
         "src/tests/sync-service-package-integration.test.ts",
         "src/tests/task-gate-spawned.test.ts",
         "src/tests/task-report.test.ts",
+        "src/tests/terminal-host.ts",
         "src/tests/testdata/calibration-store.test.ts",
         "src/tests/testdata/calibration-store.ts",
         "src/tests/testdata/calibration-table.ts",
@@ -7266,7 +7312,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 32
+        "src/cli/": 43
       },
       "folders": [
         "src/cli/"
@@ -7332,7 +7378,8 @@
         "src/commands/stretch/item.ts",
         "src/commands/stretch/linked-worktree.test.ts",
         "src/commands/stretch/start.test.ts",
-        "src/commands/stretch/start.ts"
+        "src/commands/stretch/start.ts",
+        "src/commands/stretch/terminal-host.test.ts"
       ],
       "folder": "src/commands/stretch/",
       "importedBy": {

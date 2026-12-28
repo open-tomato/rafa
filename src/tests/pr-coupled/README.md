@@ -44,6 +44,7 @@ package once its coupling is gone, or into the module it really tests.
 | `commands/pr/merge.test.ts` | `src/tests/cli-capture.ts`, `src/tests/ending-probe.ts` |
 | `commands/pr/open.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/pr-context.test.ts` | `src/tests/cli-capture.ts` |
+| `commands/pr/resolve-loop-host.test.ts` | `src/tests/terminal-host.ts`; written here (#1794), not moved |
 | `commands/pr/retarget.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/show.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/triage-config-trust.test.ts` | `src/tests/cli-capture.ts` |

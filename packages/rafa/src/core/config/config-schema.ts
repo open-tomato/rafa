@@ -36,6 +36,9 @@ import type {
   InjectMode,
   LessonSwitch,
   OutputMode,
+  OutputMotion,
+  OutputRenderer,
+  OutputTimestamps,
   Reader,
   RouteTarget,
   SkillResolverName,
@@ -112,6 +115,14 @@ export interface RafaConfig {
   learningHypothesisRetractUnit: RetractUnit;
   /** How commands write their output. `output.mode`. */
   outputMode: OutputMode;
+  /** What draws on a terminal, `auto` by default. `output.renderer`. */
+  outputRenderer: OutputRenderer;
+  /** Whether a drawn line may animate, `full` by default. `output.motion`. */
+  outputMotion: OutputMotion;
+  /** How a printed time is spelled, `time` by default. Nothing reads it yet. `output.timestamps`. */
+  outputTimestamps: OutputTimestamps;
+  /** The code of the language messages are written in, `en` by default. `output.language`. */
+  outputLanguage: string;
   /** Items whose failure halts a run. `prerequisites.required`. */
   prerequisitesRequired: readonly PrerequisiteItem[];
   /** Items whose failure is only named. `prerequisites.optional`. */

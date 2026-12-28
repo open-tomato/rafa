@@ -37,7 +37,20 @@ rafa would not exist in this shape without it.
    Adapted copies of these three agent files from the everything-claude-code
    project are bundled in src/bundled/agents/ to serve rafa's core agent roster.
 
-The MIT License, under which works 2 and 3 are made available:
+5. Ink, React and the packages they need
+   https://github.com/vadimdemedes/ink
+   https://github.com/react/react
+   Copyright (c) Vadym Demedes and Copyright (c) Sindre Sorhus (Ink), and
+   Copyright (c) Meta Platforms, Inc. and affiliates (React). Licensed
+   under the MIT License.
+   rafa draws on a terminal with @open-tomato/terminal, which is built into
+   the `dist/terminal/` directory of this package together with the code of
+   Ink, React and the packages those two need. That directory's
+   THIRD-PARTY-NOTICES.md names each package it holds, with its version, its
+   licence (the MIT License or the ISC License) and the licence text it ships.
+
+The MIT License, under which works 2 to 4, and Ink and React of
+work 5, are made available:
 
    Permission is hereby granted, free of charge, to any person obtaining
    a copy of this software and associated documentation files (the
