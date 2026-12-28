@@ -799,8 +799,11 @@ names come from, and the facade entry is no node.
   hub's `postgres` connector on Drizzle over `Bun.sql` (`drizzle-orm` and
   `drizzle-kit`, its `drizzle.config.ts` beside its `index.ts`); the thirteenth,
   `packages/terminal/` (`@open-tomato/terminal`), the terminal renderer,
-  which imports nothing from rafa and which no rafa code
-  imports yet; and the six feature packages that
+  which imports nothing from rafa and which rafa reaches from `src/cli/render/`
+  alone: `load-terminal.ts` loads it at run time by a specifier held in a
+  variable, and its types come from `packages/terminal/src/types.ts` by a
+  relative `import type`, since the package's name points them at a `dist/` no
+  install builds; and the six feature packages that
   `docs/survey/facade-pile.md` lists as passing, `packages/rafa-effort/`,
   `packages/rafa-inventory/`, `packages/rafa-board/`,
   `packages/rafa-release/`, `packages/rafa-pr/` and `packages/rafa-run/`,

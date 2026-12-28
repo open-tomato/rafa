@@ -16,10 +16,10 @@
  * and its search index are imported by the hub and its connectors and not
  * shipped in the CLI; the service sync strategy is loaded by the hub's
  * users and not shipped in the CLI; and the terminal renderer is a package
- * of its own that no rafa code imports yet. The unit tests in
- * `./source-roots.test.ts` sort every `packages/<name>/` directory into one
- * of the two, so a package added later fails there until it is listed or
- * left out with a reason.
+ * of its own that `src/cli/render/` loads at run time, not shipped in the
+ * CLI. The unit tests in `./source-roots.test.ts` sort every
+ * `packages/<name>/` directory into one of the two, so a package added later
+ * fails there until it is listed or left out with a reason.
  *
  * Every path is repo-relative, with no trailing slash: a sweep joins it
  * under the repository root to walk it, and reports a hit by its
@@ -45,5 +45,5 @@ export const MEMBERS_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze(
   'packages/rafa-hub-postgres': 'the hub\'s postgres connector, loaded by the hub alone, not shipped in the CLI',
   'packages/rafa-index': 'the hub\'s search index, imported by the hub alone, not shipped in the CLI',
   'packages/rafa-sync-service': 'the service sync strategy, loaded by the hub\'s users, not shipped in the CLI',
-  'packages/terminal': 'the terminal renderer, a package of its own that no rafa code imports yet, not shipped in the CLI',
+  'packages/terminal': 'the terminal renderer, a package of its own that src/cli/render/ loads at run time, not shipped in the CLI',
 });
