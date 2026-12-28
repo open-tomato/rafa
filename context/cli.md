@@ -3598,6 +3598,43 @@ if (outcome.outcome === 'unanswered') {
 return outcome.outcome === 'answered' && outcome.answers[CLEAN.id] === true;
 ```
 
+### Messages, reports and live lines
+
+Four moved surfaces say typed messages while they work: `rafa release settle`,
+`rafa pr merge`, the board's progress lines and the loop. A message is built
+in its package's `messages.ts`, its words are in `messages.en.ts`, and it is
+said with `sayTo(output, message)`, which falls back to `info(summary)` on an
+output with no `say`. Its `summary` is the line as it was before the move,
+`text` is what a terminal or a text reader draws, and `data` holds the values
+its sentence names. The line between a message and a log entry is in
+`context/logging.md`, "What goes where".
+
+- **`rafa release settle`.** Its text is `settleReport`
+  (`packages/rafa-release/src/output/settle-report.ts`), drawn from the result's
+  typed fields. The result's `lines`, the same words as strings, is deprecated
+  and stays in json for one release: the report never reads it, and
+  `settle-report.test.ts` holds the two to the same words.
+- **`rafa pr merge`.** Each clean-up step prints `✓ <step>` as it finishes, and
+  a step that fails ends the run with `❌ <step>: failed` and the tail to
+  paste. A failed clean-up exits 1 with the merge left alone. Its json terminal
+  result carries `data` beside `error`: `merged: true`, the `steps` that ran,
+  and the failed one last with `ok: false`. The `error.message` is plain text,
+  with no `❌`.
+- **Live lines.** A message with a `live` id redraws one row on a terminal, and
+  `settled` keeps it as a line. Off a terminal, and in json, it is said as any
+  other message, so a pipe reads its summary. The board's progress is one row
+  on a terminal (`context/board-project.md`, "Progress lines and events"), and
+  each line of piped text is a row of its own. `openLive` and `settleLive`
+  (`packages/rafa-run/src/output/live.ts`) draw on a terminal alone, so a pipe
+  reads the messages the loop says beside them, never their row.
+- **`nextLine`.** `nextLine(command, why?)` builds `↳ next: <command> — <why>`,
+  with the command marked, and light green on a terminal. It is defined in
+  `packages/rafa/src/core/output/line.ts`. The printed hint (`hintMessage` in
+  `packages/rafa-run/src/next/hint.ts`), the proposal of `rafa next` and the
+  closing gate of `epic-end.ts` all use it, and `plainLine` gives a pipe its
+  text. A proposal with no command keeps `👉`, and the `Next:` heading over
+  several steps is unchanged.
+
 ### The output keys
 
 Four `output.*` keys shape what a text command prints. The opener reads

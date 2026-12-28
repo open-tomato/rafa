@@ -31,13 +31,16 @@ barrels").
   quietest first, plus `api`. There is no `info` level.
 - **What each output does with a message.** Text draws the message's `text`
   lines, or its summary as one line, with no prefix; a `detail` message is
-  drawn from verbosity 1. Json writes a `log` record at `info`, with the
-  summary as `message` and the name and data under `fields`; a message
-  marked `event` is a named `event` instead. Events draws only a message
-  marked `event`, as one `rafa· ` line of its summary, and writes nothing
-  for any other. `live` and `settled` change nothing in plain text or json;
-  on a terminal they draw a live line and settle it, as "A live line and a log
-  line" below says.
+  drawn from verbosity 1. So a piped text reader gets a milestone's time,
+  which `text` holds and the summary does not. Json writes a `log` record at
+  `info`, with the summary as `message` and the name and data under `fields`;
+  a message marked `event` is a named `event` instead. Events draws only a
+  message marked `event`, as one `rafa· ` line of its summary, and writes
+  nothing for any other. A loop message never sets `event`: the loop emits
+  its own events beside its text, so a milestone is not printed twice.
+  `live` and `settled` change nothing in plain text or json; on a terminal
+  they draw a live line and settle it, as "A live line and a log line" below
+  says.
 - **How a module adds a catalogue and says a message.** Its English words go
   in one file, `messages.en.ts`, as a `MESSAGES_EN` object keyed by message
   name, with a `{slot}` where a value goes and a `one` and `other` pair for
@@ -280,6 +283,12 @@ cut across. A Claude session's lines take the same route, through the host's
 
 With no terminal open, nothing is drawn and there is no live line to keep above:
 the entry is written as the text output writes it.
+
+A message with a `live` id (`sayLive`, `packages/rafa-run/src/output/live.ts`)
+is said as any other message off a terminal, so a pipe reads its summary as
+one line. `openLive` and `settleLive` are for a terminal alone: off one they
+write nothing, so a pipe never reads the row they draw. What a pipe reads in
+their place is whatever the loop says as messages beside them.
 
 ### The renderer's debug lines
 
