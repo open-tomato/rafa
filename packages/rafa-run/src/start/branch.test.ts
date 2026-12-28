@@ -34,6 +34,7 @@
  */
 import type { BranchOutcome, BranchRequest, BranchSeams } from './branch.js';
 import type { Prompter } from '@open-tomato/rafa/core/command';
+import type { Message } from '@open-tomato/rafa/ports';
 import type { GitResult, GitRunner } from '@open-tomato/rafa-pr/pr/index';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
@@ -706,5 +707,23 @@ describe('a run with no branch checked out', () => {
 
     expect(moved(outcome).route).toBe('switch-local');
     expect(git.ran).toEqual([LOCAL_READ, REMOTE_READ, 'status --porcelain', `switch ${BRANCH}`]);
+  });
+});
+
+describe('the messages of a move', () => {
+  it('name the branch, each step by its id, and where the run ends up', async () => {
+    const said: Message[] = [];
+    setActiveOutput({ ...sinkOutput({}), say: (message) => said.push(message) });
+
+    await offerRunBranch({ repoRoot: '/nowhere', planStub: STUB, base: BASE, anyBranch: false, createBranch: true }, { git: () => world().git });
+
+    expect(said.map(({ name, data }) => [name, data])).toEqual([
+      ['loop.branch-creating', { branch: BRANCH, from: 'origin/main', worktree: false }],
+      ['loop.setup-step-done', { step: 'fetch', label: 'fetch origin main' }],
+      ['loop.setup-step-done', { step: 'read-standing', label: 'read how main stands against origin/main' }],
+      ['loop.setup-step-done', { step: 'fast-forward', label: 'fast-forward main to origin/main' }],
+      ['loop.setup-step-done', { step: 'create', label: `create ${BRANCH} from main` }],
+      ['loop.branch-taken', { branch: BRANCH, worktree: null }],
+    ]);
   });
 });

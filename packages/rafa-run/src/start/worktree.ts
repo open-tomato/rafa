@@ -187,6 +187,7 @@
 import type { RunRoots } from './checkout.js';
 import type { ClaimCatchUpReading } from './claim-catch-up.js';
 import type { Sleep } from './worktree-upstream.js';
+import type { Message } from '@open-tomato/rafa/ports';
 import type { BranchPlan, BranchRoute } from '@open-tomato/rafa/start/branch-decision';
 import type { GitResult, GitRunner, WorktreeEntry } from '@open-tomato/rafa-pr';
 
@@ -194,10 +195,19 @@ import { realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { branchNameFor, localRef, readBranchOffer, REMOTE, remoteTrackingRef } from '@open-tomato/rafa/start/branch-decision';
 import { worktreeDirAt } from '@open-tomato/rafa/start/worktree-dir';
 import { createGitRunner, gitSaid, parseWorktrees } from '@open-tomato/rafa-pr';
+
+import {
+  loopBranchCaughtUp,
+  loopBranchCreating,
+  loopBranchTaken,
+  loopSetupStepDone,
+  loopWorktreeAdding,
+  loopWorktreeReused,
+} from '../output/messages.js';
 
 import { runRootsOf } from './checkout.js';
 import { readClaimCatchUp } from './claim-catch-up.js';
@@ -533,11 +543,11 @@ function readListing(git: GitRunner): readonly WorktreeEntry[] {
     : [];
 }
 
-/** The line the steps open with, naming what is about to happen. */
-function openingLine(route: BranchRoute, plan: BranchPlan): string {
+/** What the steps open with, naming what is about to happen. */
+function openingMessage(route: BranchRoute, { branch, base }: BranchPlan): Message {
   return route === 'create'
-    ? `\n🌿 Creating ${plan.branch} from the latest ${REMOTE}/${plan.base} in its own worktree.`
-    : `\n🌿 Adding a worktree for the existing ${plan.branch}.`;
+    ? loopBranchCreating({ branch, from: `${REMOTE}/${base}`, worktree: true })
+    : loopWorktreeAdding({ branch });
 }
 
 /**
@@ -549,12 +559,9 @@ function reuseExisting(git: GitRunner, branch: string, path: string): WorktreeOu
   const existing = readExisting(readListing(git), branch, path);
   if (existing.kind === 'none') return null;
   if (existing.kind !== 'reuse') throw new CommandExit(1, `\n${existingRefusal(existing, branch, path)}`);
-  activeOutput().info(`\n🌿 Reusing the worktree at ${path}, which already holds ${branch}.`);
+  sayTo(activeOutput(), loopWorktreeReused({ branch, worktree: path }));
   return Object.freeze({ branch, path, route: 'reuse', steps: Object.freeze([]) });
 }
-
-/** How many characters of a commit the catch-up line names, as this repository's own notes do. */
-const SHORT_SHA = 12;
 
 /** `count` commits, worded for a line. */
 function commitCount(count: number): string {
@@ -563,11 +570,15 @@ function commitCount(count: number): string {
     : `${count} commits`;
 }
 
-/** The one line a merged catch-up prints: the commits taken, counted, and their range. */
+/** What a merged catch-up says: the commits taken, counted, and their range. */
+function caughtUpMessage(reading: Extract<ClaimCatchUpReading, { kind: 'catch-up' }>): ReturnType<typeof loopBranchCaughtUp> {
+  const { branch, base, behind, mergeBase, baseTip } = reading;
+  return loopBranchCaughtUp({ branch, base: `${REMOTE}/${base}`, commits: behind, from: mergeBase, to: baseTip });
+}
+
+/** The one line a merged catch-up prints. */
 export function caughtUpLine(reading: Extract<ClaimCatchUpReading, { kind: 'catch-up' }>): string {
-  const range = `${reading.mergeBase.slice(0, SHORT_SHA)}..${reading.baseTip.slice(0, SHORT_SHA)}`;
-  return `${INDENT}Merged ${commitCount(reading.behind)} of ${REMOTE}/${reading.base} (${range}) `
-    + `into ${reading.branch}, which held only claim commits.`;
+  return caughtUpMessage(reading).summary;
 }
 
 /** The one line a branch with work on it prints when it is behind: never merged. */
@@ -628,7 +639,7 @@ export function catchUpExisting(
     inWorktree(['merge', '--abort']);
     throw new CommandExit(1, `\n${mergeRefusal(reading, path, merged)}`);
   }
-  activeOutput().info(caughtUpLine(reading));
+  sayTo(activeOutput(), caughtUpMessage(reading));
   return caughtUp;
 }
 
@@ -684,13 +695,13 @@ export function addRunWorktree(
 
   const plan: BranchPlan = { branch: offer.branch, base: request.base };
   const steps = worktreeSteps(offer.route, plan, path);
-  activeOutput().info(openingLine(offer.route, plan));
+  sayTo(activeOutput(), openingMessage(offer.route, plan));
   for (const step of steps) {
     const result = step.id === 'set-upstream'
       ? setUpstream(git, plan.branch, sleep)
       : git(step.argv.slice(1));
     if (result.ok) {
-      activeOutput().info(`${INDENT}${step.label}: done`);
+      sayTo(activeOutput(), loopSetupStepDone({ step: step.id, label: step.label }));
       continue;
     }
     if (step.id === 'set-upstream') refuseUpstream(git, plan, path, result);
@@ -701,10 +712,10 @@ export function addRunWorktree(
   }
   const outcome = { branch: plan.branch, path, route: offer.route, steps };
   if (offer.route === 'create') {
-    activeOutput().info(`${INDENT}The run is on ${plan.branch} in ${path}.`);
+    sayTo(activeOutput(), loopBranchTaken({ branch: plan.branch, worktree: path }));
     return Object.freeze(outcome);
   }
   const catchUp = catchUpExisting(git, worktreeGit, plan, path);
-  activeOutput().info(`${INDENT}The run is on ${plan.branch} in ${path}.`);
+  sayTo(activeOutput(), loopBranchTaken({ branch: plan.branch, worktree: path }));
   return Object.freeze({ ...outcome, catchUp });
 }

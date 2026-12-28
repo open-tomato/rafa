@@ -241,7 +241,7 @@ import { parseClaimMessage } from '@open-tomato/rafa/claims/record';
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { claimDurationHours, CLAIMS_STALE_DISABLED, DEFAULT_BRANCH_TEMPLATE, messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { planStubFromPath } from '@open-tomato/rafa/core/plan';
 import { branchNameFor, REMOTE } from '@open-tomato/rafa/start/branch-decision';
 import { createGhRunner, createRefreshingGhIssueBoard } from '@open-tomato/rafa-board';
@@ -250,6 +250,7 @@ import { resolvePrProvider } from '@open-tomato/rafa-pr';
 import { holdsClaim, readDeviceStoreId } from '../claims/device.js';
 import { labelInDevelopment } from '../claims/labels.js';
 import { resolveBaseBranch } from '../cleanup/index.js';
+import { loopClaimHeld, loopClaimPushed, loopClaimReSigned } from '../output/messages.js';
 import { isFirstDispatch } from '../preflight/first-dispatch.js';
 
 import { readClaimCatchUp } from './claim-catch-up.js';
@@ -636,9 +637,6 @@ function pushWaiting(readings: Readings, storeId: string, git: GitRunner): RunCl
 /** A run that holds its claim. */
 type OwnedClaim = Extract<RunClaim, { outcome: 'owned' }>;
 
-/** The vias whose line is a warning: the claim stands, on less than a confirmed reading or a landed re-sign. */
-const WARNED_VIAS: readonly OwnedVia[] = ['unconfirmed', 'not-re-signed'];
-
 /** `this device (store <id>)`, then the replaced id the remote's claim names when it names one. */
 function holderWords(claim: OwnedClaim): string {
   const device = `this device (store ${claim.storeId})`;
@@ -647,21 +645,32 @@ function holderWords(claim: OwnedClaim): string {
     : `${device} under store ${claim.replacedId}, an id that store replaced`;
 }
 
-/** The line a run that holds its claim prints; see the module note. */
-export function ownedLine(claim: OwnedClaim): string {
-  const tag = `#${String(claim.issue)}`;
-  const { branch, note, storeId } = claim;
+/**
+ * Says how a run holds its claim, as a message, or as a warning where the
+ * claim stands on less than a confirmed reading or a landed re-sign; see
+ * the module note. A `held` claim is signed with the store's own id: one
+ * read under a replaced id is `re-signed` or one of the two warnings.
+ */
+function sayOwned(claim: OwnedClaim): void {
+  const output = activeOutput();
+  const { issue, branch, note, storeId: store } = claim;
+  const tag = `#${String(issue)}`;
+  const onRemote = `${REMOTE}/${branch}`;
   switch (claim.via) {
     case 'pushed':
-      return `🔒 Pushed the claim on ${tag} to ${REMOTE}/${branch} for store ${storeId}.`;
+      sayTo(output, loopClaimPushed({ issue, branch: onRemote, store }));
+      return;
     case 'held':
-      return `🔒 ${tag} is claimed by ${holderWords(claim)} on ${branch}.`;
+      sayTo(output, loopClaimHeld({ issue, branch, store }));
+      return;
     case 're-signed':
-      return `🔒 Re-signed the claim on ${tag} on ${REMOTE}/${branch} from store ${String(claim.replacedId)}, an id this device's store replaced, to store ${storeId}.`;
+      sayTo(output, loopClaimReSigned({ issue, branch: onRemote, store, replaced: String(claim.replacedId) }));
+      return;
     case 'not-re-signed':
-      return `⚠️  Could not re-sign the claim on ${tag}: ${note}; ${branch} was read as held by ${holderWords(claim)}, so the run goes on.`;
+      output.warn(`⚠️  Could not re-sign the claim on ${tag}: ${note}; ${branch} was read as held by ${holderWords(claim)}, so the run goes on.`);
+      return;
     case 'unconfirmed':
-      return `⚠️  Could not confirm the claim on ${tag}: ${note}; the last fetch left ${branch} held by ${holderWords(claim)}, so the run goes on.`;
+      output.warn(`⚠️  Could not confirm the claim on ${tag}: ${note}; the last fetch left ${branch} held by ${holderWords(claim)}, so the run goes on.`);
   }
 }
 
@@ -736,10 +745,7 @@ export function refuseUnownedClaim(planPath: string, seams: StartPreflightClaim)
     throw new CommandExit(1, openingWith(`this device does not own the claim on #${String(claim.issue)}`, claim.reason));
   }
   if (claim.outcome === 'owned') {
-    const output = activeOutput();
-    const line = ownedLine(claim);
-    if (WARNED_VIAS.includes(claim.via)) output.warn(line);
-    else output.info(line);
+    sayOwned(claim);
     refuseWorkOnClaimBranch(claim, planPath, seams);
   }
   return claim;

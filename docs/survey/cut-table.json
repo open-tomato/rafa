@@ -5797,8 +5797,8 @@
         }
       ],
       "fileCounts": {
-        "source": 117,
-        "test": 130,
+        "source": 119,
+        "test": 131,
         "testSupport": 0
       },
       "files": [
@@ -5862,6 +5862,9 @@
         "packages/rafa-run/src/output/messages-checks.en.ts",
         "packages/rafa-run/src/output/messages-checks.test.ts",
         "packages/rafa-run/src/output/messages-checks.ts",
+        "packages/rafa-run/src/output/messages-setup.en.ts",
+        "packages/rafa-run/src/output/messages-setup.test.ts",
+        "packages/rafa-run/src/output/messages-setup.ts",
         "packages/rafa-run/src/output/messages-task.en.ts",
         "packages/rafa-run/src/output/messages-task.ts",
         "packages/rafa-run/src/output/messages.en.ts",

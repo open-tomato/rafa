@@ -26,7 +26,7 @@
  * fails them. The bytes of a runtime's two streams are read off a process
  * of its own, with a host and with none (`tests/terminal-host.ts`).
  */
-import type { CliEvent, Output } from '@open-tomato/rafa/ports';
+import type { CliEvent, Message, Output } from '@open-tomato/rafa/ports';
 
 import {
   existsSync,
@@ -338,6 +338,19 @@ describe('forwardLine', () => {
 
     expect(answers).toEqual([null, null]);
     expect(seen).toEqual([`emit ${JSON.stringify(event)}`, `info ${broken}`]);
+  });
+});
+
+describe('a line of a runtime that is no event', () => {
+  it('is said as a message that keeps every character, a carriage return included', () => {
+    const { output } = recordingOutput();
+    const said: Message[] = [];
+
+    forwardLine('stray 10%\rstray 100%\r', { ...output, say: (message) => said.push(message) });
+
+    expect(said.map(({ name, summary, data }) => [name, summary, data])).toEqual([
+      ['loop.runtime-line', 'stray 10%\rstray 100%\r', { line: 'stray 10%\rstray 100%\r' }],
+    ]);
   });
 });
 

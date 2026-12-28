@@ -44,3 +44,8 @@ function rowsOf(parts: readonly LinePart[]): readonly Line[] {
 export function messageOfParts<const N extends string, D>(name: N, data: D, parts: readonly LinePart[]): Message<N, D> {
   return { name, data, summary: parts.map(({ text }) => text).join(''), text: () => rowsOf(parts) };
 }
+
+/** `parts` with a blank row above them, for a message that stands apart from the line before it. */
+export function belowBlank(parts: readonly LinePart[]): readonly LinePart[] {
+  return [{ text: '\n' }, ...parts];
+}

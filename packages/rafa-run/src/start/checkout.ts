@@ -60,9 +60,11 @@ import type { ProjectFound } from '@open-tomato/rafa/project/scope';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { gitToplevel } from '@open-tomato/rafa/project/roots';
 import { mainCheckoutOf } from '@open-tomato/rafa/project/worktree-root';
+
+import { loopCheckoutNamed } from '../output/messages.js';
 
 /**
  * The project's two roots as the dispatcher found them: `root`, the
@@ -134,5 +136,5 @@ export function resolveRunDirs(project: string | RunRoots, seams: RunDirsSeams =
  */
 export function announceRunDirs(dirs: RunDirs): void {
   if (dirs.checkout === dirs.projectRoot) return;
-  activeOutput().info(`🌿 Running in the checkout ${dirs.checkout}; plans, runs, the store and the local config layer are read under ${dirs.projectRoot}.`);
+  sayTo(activeOutput(), loopCheckoutNamed({ checkout: dirs.checkout, stateRoot: dirs.projectRoot }));
 }
