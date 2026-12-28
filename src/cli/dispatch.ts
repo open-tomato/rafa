@@ -259,6 +259,14 @@
  * and a failed `after` leaves its exit code and terminal event as they
  * were. With no hook handed in, nothing is called.
  *
+ * ## The terminal
+ *
+ * {@link DispatchOptions.openTerminal} is called for a command that runs
+ * in text mode, in a project or outside any, once the hook's line and the
+ * deprecation lines are written. When it opens one, the command writes
+ * through it, and it is closed before the hook's `after` and the failure's
+ * line. `render/run-in-terminal.ts` says how, and what a failure of it does.
+ *
  * ## Deprecation lines
  *
  * What a deprecated command, alias or flag writes to stderr, and how a
@@ -267,6 +275,7 @@
  */
 import type { Ending } from './ending.js';
 import type { ModuleCommandEntry, ModuleImporter } from './modules.js';
+import type { OpenTerminal } from './render/open-terminal.js';
 import type { CommandRoute, HelpRequest, Route, RouteRefusalCode } from './route.js';
 import type { Failure, FailureBoundary } from '../errors/handler.js';
 import type { LoggerResolver } from '@open-tomato/rafa/adapters/logger/active';
@@ -295,6 +304,7 @@ import { deprecatedFlagLine, deprecationLine, readDeprecatedFlags } from './depr
 import { endingError, failure, finish, messageOf, success } from './ending.js';
 import { undeclaredFlags, unknownFlagHint, unknownFlagMessage } from './flag-refusal.js';
 import { loadModuleCommands } from './modules.js';
+import { runInTerminal } from './render/run-in-terminal.js';
 import { ROUTE_REFUSALS, routeLine } from './route.js';
 
 export type { DeprecatedFlagReading, DeprecatedFlagTyped } from './deprecation.js';
@@ -384,6 +394,11 @@ export interface DispatchOptions {
    * Defaults to none; see the module note.
    */
   readonly commandHook?: CommandHook;
+  /**
+   * Opens the terminal a command is drawn on, in text mode. Defaults to
+   * none, which writes plain text; see the module note.
+   */
+  readonly openTerminal?: OpenTerminal;
 }
 
 /** How an invocation ended: its exit code and its terminal event, written or not. */
@@ -406,6 +421,8 @@ interface Settings {
   readonly home: () => string;
   /** The command hook, or null when none was handed in. */
   readonly commandHook: CommandHook | null;
+  /** The opener of the terminal, or null when none was handed in. */
+  readonly openTerminal: OpenTerminal | null;
   /** The config key each module command entry declares, by module name. */
   readonly configKeys: ReadonlyMap<string, string>;
 }
@@ -575,10 +592,6 @@ async function runCommand(
   project: ProjectFound | null,
   settings: Settings,
 ): Promise<Ending> {
-  const deprecation = deprecationLine(route);
-  if (deprecation !== null) settings.stderr.write(`${deprecation}\n`);
-  for (const flag of readDeprecatedFlags(route).typed) settings.stderr.write(`${deprecatedFlagLine(route, flag)}\n`);
-
   const guarded = guardOutput(base.output, base.outputMode);
   const contextWith = (moduleConfig: unknown): RafaContext => Object.freeze({
     ...base,
@@ -627,6 +640,22 @@ async function runCommand(
       coded: found.coded,
     };
   }
+}
+
+/** Writes a command's deprecation lines, then runs it on the terminal it is drawn on, if any; see the module note. */
+async function drawCommand(
+  route: CommandRoute,
+  base: CliContext,
+  registry: CommandRegistry,
+  project: ProjectFound | null,
+  settings: Settings,
+): Promise<Ending> {
+  const deprecation = deprecationLine(route);
+  if (deprecation !== null) settings.stderr.write(`${deprecation}\n`);
+  for (const flag of readDeprecatedFlags(route).typed) settings.stderr.write(`${deprecatedFlagLine(route, flag)}\n`);
+
+  const { openTerminal: open, stdout, stderr } = settings;
+  return runInTerminal({ open, base, project, stdout, stderr }, async (context) => runCommand(route, context, registry, project, settings));
 }
 
 /**
@@ -697,12 +726,12 @@ async function settleCommand(
   const hook = base.outputMode === 'text'
     ? settings.commandHook
     : null;
-  if (hook === null || project === null) return runCommand(route, base, registry, project, settings);
+  if (hook === null || project === null) return drawCommand(route, base, registry, project, settings);
 
   const line = await callHook('before', async () => hook.before(route, project), base);
   if (line !== null) settings.stderr.write(`${line}\n`);
   try {
-    return await runCommand(route, base, registry, project, settings);
+    return await drawCommand(route, base, registry, project, settings);
   } finally {
     await callHook('after', async () => hook.after(route, project), base);
   }
@@ -747,6 +776,7 @@ export async function dispatch(argv: readonly string[], options: DispatchOptions
     cwd: () => options.cwd ?? process.cwd(),
     home: () => options.home ?? homedir(),
     commandHook: options.commandHook ?? null,
+    openTerminal: options.openTerminal ?? null,
     configKeys: new Map((options.modules ?? []).flatMap(({ name, configKey }) => configKey === undefined
       ? []
       : [[name, configKey] as const])),
