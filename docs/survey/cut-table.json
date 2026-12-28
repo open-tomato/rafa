@@ -4616,13 +4616,15 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 58,
-        "test": 51,
+        "source": 59,
+        "test": 52,
         "testSupport": 0
       },
       "files": [
         "packages/rafa-inventory/src/adapters/learning/held.test.ts",
         "packages/rafa-inventory/src/adapters/learning/held.ts",
+        "packages/rafa-inventory/src/adapters/learning/hypothesis-push.test.ts",
+        "packages/rafa-inventory/src/adapters/learning/hypothesis-push.ts",
         "packages/rafa-inventory/src/adapters/learning/local.ts",
         "packages/rafa-inventory/src/agents/roster.ts",
         "packages/rafa-inventory/src/agents/vendorable.ts",
@@ -4732,7 +4734,7 @@
         "src/tiers/resolve.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-inventory/": 108,
+        "packages/rafa-inventory/": 110,
         "src/bundled/": 0,
         "src/inventory/": 0,
         "src/schema/": 0,

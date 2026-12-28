@@ -152,19 +152,22 @@ Three files under `.rafa/instincts/`:
 
 1. **`<id>.md` files** — One per held instinct, the held set. The
    reviewable form. Carries YAML frontmatter plus `## Action` and
-   `## Cause` sections. Read by `rafa instinct check|list|show`.
+   `## Cause` sections. A hypothesis's names its run under `hypothesis:`,
+   and a retracted one adds `status: retracted`. Read by `rafa instinct check|list|show`.
 
 2. **`instincts.ndjson`** — The push log. One `PushLogLine` per merge
-   decision, in the payload's order, holding:
+   decision, in the payload's order, then one per hypothesis the push
+   retracted, holding:
    - `source_id` — The pushing session.
    - `rule` — Which merge rule applied, or `same-action-group` when a
      `new-trigger` or `same-action` decision left its record `active`
      beside a record its group counts, taking its action on another trigger
      (`group-rule.ts`, read over the held set after the push), or
      `bug-fix-pair` for every decision of a bug-fix pair's push
-     (`bug-fix-push.ts`).
+     (`bug-fix-push.ts`), or `hypothesis-retracted` for a retraction
+     (`hypothesis-push.ts`).
    - `incoming` — The record as it was pushed, with its `description` if
-     any.
+     any, or a retracted hypothesis as it was held.
    - `produced` — The ids the trigger is now held as after this decision.
    - `discarded` — The ids a higher-confidence action displaced.
    - `pair` — On a `bug-fix-pair` line only: `{ ref, filed_by }`, the
@@ -180,13 +183,15 @@ Three files under `.rafa/instincts/`:
 
 `~/.rafa/instincts/` is read by a pull and never written. A pull gives
 the project's blessed records, then the user scope's for triggers the
-project does not hold.
+project holds no lesson on. A hypothesis there keeps no user lesson out.
 
 ### How a push works
 
-1. Payload is checked, held set read.
+1. Payload is checked, held set read. When the adapter was given both
+   retraction settings and an unretracted hypothesis is held, the loop
+   runs since each are counted (`hypothesis-push.ts`).
 2. `merge` runs, settling each trigger the payload touches.
-3. Every trigger's records are written as `<id>.md` files, old ones on that trigger removed.
+3. Every such trigger's records are written as `<id>.md` files, old ones on that trigger removed, and a hypothesis retracted on any trigger is written too.
 4. Push log is appended.
 5. Flags are read to exclude flagged records from every later pull.
 
@@ -197,6 +202,7 @@ A push is refused, with nothing written, when:
 - Two produced records would write to one `<id>.md`.
 - A file would overwrite an unreadable one or one holding another
   trigger.
+- The loop runs since a held hypothesis were to be counted and cannot be.
 
 ## The wrap-up's promotion check
 

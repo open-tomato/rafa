@@ -9,9 +9,10 @@
  * own fails too.
  *
  * `pool.ts` is read by `merge.ts` and `groups.ts`, and `hypothesis.ts`
- * by `merge.ts`. Neither's runtime names are in the entry or this list:
- * they are reached through the modules that read them, and the entry
- * takes only the type `MergeOptions` from `hypothesis.ts`.
+ * by `merge.ts` and the `local` adapter. Neither's runtime names are in
+ * the entry or this list: they are reached through the modules that read
+ * them, and the entry takes only the type `MergeOptions` from
+ * `hypothesis.ts`.
  */
 import { describe, expect, it } from 'bun:test';
 

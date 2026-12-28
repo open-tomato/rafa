@@ -86,8 +86,11 @@ export interface TakenAside {
   readonly rules: ReadonlyMap<InstinctRecord, MergeRule>;
 }
 
-/** Whether a record is kept out of the settle: a hypothesis, or `retracted`. */
-function isSetAside(record: InstinctRecord): boolean {
+/**
+ * Whether a record is kept out of the settle: a hypothesis, or
+ * `retracted`. The local adapter reads a held file by it too.
+ */
+export function isSetAside(record: Partial<Pick<InstinctRecord, 'hypothesis' | 'status'>>): boolean {
   return record.hypothesis !== undefined || record.status === 'retracted';
 }
 
