@@ -3224,6 +3224,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/merge-cleanup-failed.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/merge-driven.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6455,7 +6460,7 @@
       "edges": [],
       "fileCounts": {
         "source": 188,
-        "test": 674,
+        "test": 675,
         "testSupport": 26
       },
       "files": [
@@ -7170,6 +7175,7 @@
         "src/tests/pr-coupled/commands/pr/current.test.ts",
         "src/tests/pr-coupled/commands/pr/list-forecast.test.ts",
         "src/tests/pr-coupled/commands/pr/list.test.ts",
+        "src/tests/pr-coupled/commands/pr/merge-cleanup-failed.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-driven.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-guard.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-loop-holder.test.ts",

@@ -32,6 +32,7 @@ package once its coupling is gone, or into the module it really tests.
 | `commands/pr/current.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/list-forecast.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/list.test.ts` | `src/tests/cli-capture.ts` |
+| `commands/pr/merge-cleanup-failed.test.ts` | `src/tests/cli-capture.ts`; written here (#1796), not moved |
 | `commands/pr/merge-driven.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/merge-guard.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/merge-loop-holder.test.ts` | `src/tests/cli-capture.ts` |
