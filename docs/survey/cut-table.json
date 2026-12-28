@@ -4205,7 +4205,7 @@
       "edges": [],
       "fileCounts": {
         "source": 238,
-        "test": 178,
+        "test": 179,
         "testSupport": 9
       },
       "files": [
@@ -4269,6 +4269,7 @@
         "packages/rafa/src/core/adapters/index.ts",
         "packages/rafa/src/core/adapters/registry.test.ts",
         "packages/rafa/src/core/adapters/registry.ts",
+        "packages/rafa/src/core/command/ask-line.test.ts",
         "packages/rafa/src/core/command/ask.test.ts",
         "packages/rafa/src/core/command/ask.ts",
         "packages/rafa/src/core/command/command.test.ts",
@@ -4638,7 +4639,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 427
+        "packages/rafa/": 428
       },
       "folders": [
         "packages/rafa/"

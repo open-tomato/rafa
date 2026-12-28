@@ -16,6 +16,8 @@
  *     answers given ahead, then an `Asker`, then nobody;
  *     `defineQuestionnaire`, the check one passes when it is built;
  *     `effectsOfChange`, what a changed answer does to the later ones;
+ *     `linePromptAsker`, the asker over the line prompter;
+ *     `activeAsker` and `runWithAsker`, the asker a command asks through;
  *     and the port's `UnansweredQuestion` again, as a type;
  *   - `command.ts`: `RafaCommand`, the `RafaContext` it runs with,
  *     `CommandExit` with the `ExitAnswer` it can carry, the routing words
@@ -65,9 +67,10 @@
  * from `command.ts`, and `messageOf` from the same config file; the
  * module a lazy command loads is the caller's `load()`, imported when
  * the command runs, never by `lazy.ts` itself.
- * `ask.ts` takes `CommandExit` from `command.ts` and `describeValue` from
- * the same config file, and names the question port with `import type`;
- * `command.ts` names `ask.ts` in no way.
+ * `ask.ts` takes `CommandExit` from `command.ts`, the two prompters from
+ * `confirm.ts`, `describeValue` from the same config file and `plainLine`
+ * from `packages/rafa/src/core/output/line.ts`, and names the question
+ * port with `import type`; `command.ts` names `ask.ts` in no way.
  * `define.ts` takes `CommandExit` from `command.ts`, and `plainLine` and
  * `sayTo` from `line.ts` and `say.ts` of `packages/rafa/src/core/output/`,
  * which import no file of this folder; `command.ts` names it back with
@@ -135,7 +138,7 @@
  * them exports is here once, as the same binding, and no other name is
  * here.
  */
-export type { AskOptions, Asker, UnansweredQuestion } from './ask.js';
+export type { AskOptions, Asker, LinePromptSeams, UnansweredQuestion } from './ask.js';
 export type {
   CommandDeprecation,
   CommandExample,
@@ -169,7 +172,14 @@ export type {
   FlagSpec,
 } from './types.js';
 
-export { askThrough, defineQuestionnaire, effectsOfChange } from './ask.js';
+export {
+  activeAsker,
+  askThrough,
+  defineQuestionnaire,
+  effectsOfChange,
+  linePromptAsker,
+  runWithAsker,
+} from './ask.js';
 export {
   COMMAND_OUTPUTS,
   CommandExit,

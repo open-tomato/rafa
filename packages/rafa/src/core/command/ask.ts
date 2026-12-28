@@ -1,7 +1,9 @@
 /**
  * Asking a {@link Questionnaire}: the check it passes when it is built, the
  * order each question is settled in, and what a changed answer does to the
- * answers behind it.
+ * answers behind it. Beside them stand the asker over the line prompter,
+ * {@link linePromptAsker}, and the asker a command asks through,
+ * {@link activeAsker}.
  *
  * ## The order
  *
@@ -39,7 +41,18 @@
  * A `dependsOn` that names no earlier question is a mistake in the code and
  * throws a `TypeError`. An answer given ahead that its question does not
  * take is a mistake on the line and throws a `CommandExit` of code 1.
+ *
+ * ## The active asker
+ *
+ * {@link runWithAsker} runs a function with an asker in an async scope of
+ * its own, an `AsyncLocalStorage` (`node:async_hooks`), as
+ * `packages/rafa/src/core/output/active.ts` holds the output. So two runs
+ * that overlap in one process each read their own asker, whichever ends
+ * first. Outside every scope {@link activeAsker} answers one asker, the
+ * line prompter over standard input and standard error, and nothing sets
+ * another there.
  */
+import type { Prompter } from './confirm.js';
 import type {
   AnswerEffect,
   Answers,
@@ -50,9 +63,13 @@ import type {
   Questionnaire,
 } from '../../ports/question.js';
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { describeValue } from '../config/config-sections.js';
+import { plainLine } from '../output/line.js';
 
 import { CommandExit } from './command.js';
+import { createLinePrompter, lazyPrompter } from './confirm.js';
 
 export type { UnansweredQuestion } from '../../ports/question.js';
 
@@ -63,6 +80,14 @@ export interface Asker {
    * With nobody to ask it answers `unanswered`, and never waits.
    */
   readonly ask: (questionnaire: Questionnaire) => Promise<AskOutcome>;
+}
+
+/** What {@link linePromptAsker} asks over: the process's own streams, or a test's. */
+export interface LinePromptSeams {
+  /** Whether somebody is there to answer. Read each time there is a question to ask. */
+  readonly isTerminal: () => boolean;
+  /** Opens the prompter, which the asker closes. */
+  readonly openPrompter: () => Prompter;
 }
 
 /** What {@link askThrough} takes beside the questions. */
@@ -341,4 +366,70 @@ export async function askThrough(
   if (outcome.outcome === 'declined') return outcome;
   const { question } = outcome;
   return { outcome: 'unanswered', question: questions.find(({ id }) => id === question.id) ?? question };
+}
+
+/**
+ * An asker that puts each question to a line prompter, for `confirm`
+ * questions alone. It writes the question's plain text as it stands and
+ * reads the line typed: `y` and `yes`, trimmed and in any case, are true,
+ * and everything else is false, an empty line and the end of the input
+ * included. So it never answers `declined`, and it reads neither `initial`
+ * nor `validate`.
+ *
+ * The prompter is opened at the first question, serves the whole
+ * questionnaire and is closed however asking ends. With no terminal
+ * nothing is opened, and the outcome is `unanswered` with the first
+ * question that applies.
+ *
+ * @param seams - The terminal check and the opener of the prompter.
+ * @returns The asker. Its `ask` rejects with a `TypeError`, before anything is asked, when there is a terminal and
+ *   a question of the questionnaire is no `confirm`.
+ */
+export function linePromptAsker(seams: LinePromptSeams): Asker {
+  const ask = async ({ questions }: Questionnaire): Promise<AskOutcome> => {
+    const first = questions.find((question) => applies(question, () => undefined));
+    if (first === undefined) return { outcome: 'answered', answers: {} };
+    if (!seams.isTerminal()) return { outcome: 'unanswered', question: first };
+
+    const other = questions.find(({ kind }) => kind !== 'confirm');
+    if (other !== undefined) {
+      throw new TypeError(`linePromptAsker: question ${JSON.stringify(other.id)} is a ${other.kind}, and only a confirm can be asked here`);
+    }
+
+    const prompter = lazyPrompter(seams.openPrompter);
+    let answers: Answers = {};
+    try {
+      for (const question of questions) {
+        if (!applies(question, (id) => answerIn(answers, id))) continue;
+        answers = { ...answers, [question.id]: await prompter.ask(plainLine(question.text)) };
+      }
+    } finally {
+      prompter.close();
+    }
+    return { outcome: 'answered', answers };
+  };
+  return { ask };
+}
+
+/** The asker of each run {@link runWithAsker} has in flight, by async scope. */
+const scopes = new AsyncLocalStorage<Asker>();
+
+/** The asker active outside every scope. It reads the process's streams only when it is asked. */
+const DEFAULT_ASKER: Asker = linePromptAsker({
+  isTerminal: () => process.stdin.isTTY === true,
+  openPrompter: () => createLinePrompter(process.stdin, process.stderr),
+});
+
+/** The asker to ask through: the one of the scope this is read in, else the line prompter over stdin and stderr. */
+export function activeAsker(): Asker {
+  return scopes.getStore() ?? DEFAULT_ASKER;
+}
+
+/**
+ * Runs `run` with `asker` as the active asker, in an async scope of its
+ * own, and answers what `run` answers. {@link activeAsker} reads it inside
+ * `run` and whatever that awaits, and nowhere after it.
+ */
+export function runWithAsker<T>(asker: Asker, run: () => T): T {
+  return scopes.run(asker, run);
 }

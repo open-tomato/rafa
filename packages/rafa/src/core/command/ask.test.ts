@@ -1,6 +1,7 @@
 /**
  * Tests for `ask.ts`: `defineQuestionnaire`, `effectsOfChange` and
- * `askThrough`.
+ * `askThrough`. The line prompter's asker and the active asker are tested
+ * in `ask-line.test.ts`.
  *
  * {@link scriptedAsker} stands in for whatever asks a person. It walks the
  * questions as an asker does, each `when` given every answer so far, as

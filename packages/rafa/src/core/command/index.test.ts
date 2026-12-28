@@ -165,7 +165,14 @@ describe('the command barrel', () => {
       ...Object.keys(version),
     ].sort();
 
-    expect(Object.keys(ask)).toEqual(['askThrough', 'defineQuestionnaire', 'effectsOfChange']);
+    expect(Object.keys(ask)).toEqual([
+      'activeAsker',
+      'askThrough',
+      'defineQuestionnaire',
+      'effectsOfChange',
+      'linePromptAsker',
+      'runWithAsker',
+    ]);
     expect(Object.keys(command)).toContain('CommandExit');
     expect(Object.keys(confirm)).toContain('createLinePrompter');
     expect(Object.keys(define)).toEqual(['defineCommand']);
