@@ -2989,6 +2989,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/loop-terminal-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/loop-wait-spawned.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6411,7 +6416,7 @@
       "edges": [],
       "fileCounts": {
         "source": 185,
-        "test": 664,
+        "test": 665,
         "testSupport": 26
       },
       "files": [
@@ -7071,6 +7076,7 @@
         "src/tests/loop-start-effort-store.test.ts",
         "src/tests/loop-suite-sigint-spawned.test.ts",
         "src/tests/loop-sync-pull-spawned.test.ts",
+        "src/tests/loop-terminal-spawned-cli.test.ts",
         "src/tests/loop-wait-spawned.test.ts",
         "src/tests/loop-wrap-up-claim-lost-spawned.test.ts",
         "src/tests/loop-wrap-up-phase.test.ts",
