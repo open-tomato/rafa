@@ -6427,8 +6427,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 187,
-        "test": 668,
+        "source": 188,
+        "test": 671,
         "testSupport": 26
       },
       "files": [
@@ -6476,6 +6476,7 @@
         "src/cli/dispatch-hook.test.ts",
         "src/cli/dispatch-logger-scope.test.ts",
         "src/cli/dispatch-logger.test.ts",
+        "src/cli/dispatch-questions.test.ts",
         "src/cli/dispatch-say.test.ts",
         "src/cli/dispatch-scope.test.ts",
         "src/cli/dispatch-terminal.test.ts",
@@ -6508,6 +6509,9 @@
         "src/cli/render/load-terminal.ts",
         "src/cli/render/open-terminal.test.ts",
         "src/cli/render/open-terminal.ts",
+        "src/cli/render/renderer-asker.test.ts",
+        "src/cli/render/renderer-asker.ts",
+        "src/cli/render/run-in-terminal.test.ts",
         "src/cli/render/run-in-terminal.ts",
         "src/cli/render/terminal-output.test.ts",
         "src/cli/render/terminal-output.ts",
@@ -7326,7 +7330,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 47
+        "src/cli/": 51
       },
       "folders": [
         "src/cli/"

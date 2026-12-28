@@ -43,7 +43,8 @@
  * (`src/status/hook.ts`), which `src/tests/cli-capture.ts` does not, so
  * an in-process test prints no notice and writes no snapshot. It hands
  * in `openTerminal` (`src/cli/render/open-terminal.ts`) as well, which
- * draws a command's text on a real terminal. It sets
+ * draws a command's text on a real terminal, and `openQuestions` beside
+ * it, which draws the questions alone when stdout is sent elsewhere. It sets
  * `process.exitCode` rather than calling `process.exit`, so nothing a
  * command wrote is truncated mid-flush.
  *
@@ -75,7 +76,7 @@ import { islandWarningsAt } from '@open-tomato/rafa/project/islands';
 import { registerCoreAdapters } from './adapter-registry.js';
 import { dispatch } from './cli/dispatch.js';
 import { renderHelp } from './cli/help.js';
-import { openTerminal } from './cli/render/open-terminal.js';
+import { openQuestions, openTerminal } from './cli/render/open-terminal.js';
 import { createRosterRegistry } from './commands/index.js';
 import { registerCoreConfigSections } from './config-registry.js';
 import { registerCoreServices } from './service-registry.js';
@@ -96,5 +97,6 @@ const { exitCode } = await dispatch(process.argv.slice(2), {
   warnings: [...modules.warnings, ...islandWarningsAt(process.cwd(), { home: homedir() })],
   commandHook: createStatusHook(),
   openTerminal,
+  openQuestions,
 });
 process.exitCode = exitCode;

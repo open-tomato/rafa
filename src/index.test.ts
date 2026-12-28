@@ -552,7 +552,7 @@ const CLI_IMPORTS: ImportList = [
   ['./adapter-registry.js', ['registerCoreAdapters']],
   ['./cli/dispatch.js', ['dispatch']],
   ['./cli/help.js', ['renderHelp']],
-  ['./cli/render/open-terminal.js', ['openTerminal']],
+  ['./cli/render/open-terminal.js', ['openQuestions', 'openTerminal']],
   ['./commands/index.js', ['createRosterRegistry']],
   ['./config-registry.js', ['registerCoreConfigSections']],
   ['./service-registry.js', ['registerCoreServices']],
