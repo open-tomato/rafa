@@ -72,7 +72,7 @@ describe('the two lines', () => {
 
     expect(lines).toEqual([
       `📍 #${PR} is open on \`feat/rafa-63\`, green and merges into \`${BASE}\`.`,
-      `👉 merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --${YES_FLAG}`,
+      `↳ next: rafa pr merge ${PR} --${YES_FLAG} — merge #${PR} into \`${BASE}\``,
     ]);
   });
 

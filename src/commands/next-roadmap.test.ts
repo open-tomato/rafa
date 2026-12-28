@@ -195,7 +195,7 @@ describe('the words the loop steps run with under --roadmap', () => {
       'plan create --next --roadmap',
       `loop start --plan=${PLAN_PATH} --create-branch --roadmap`,
     ]);
-    expect(roadmap.log).toContain(`👉 start the loop on \`rafa-70\` — rafa loop start --plan=${PLAN_PATH} --create-branch --roadmap`);
+    expect(roadmap.log).toContain(`↳ next: rafa loop start --plan=${PLAN_PATH} --create-branch --roadmap — start the loop on \`rafa-70\``);
   });
 
   it('adds --roadmap to resume, and leaves the hop step with no command', async () => {
@@ -382,8 +382,8 @@ describe('rafa next --roadmap, dispatched', () => {
     const roadmap = await dispatchNext(['--roadmap', '--dry-run']);
     const plain = await dispatchNext(['--dry-run']);
 
-    expect(roadmap.stdout).toContain(`👉 create the plan for #${String(LINE)} — rafa plan create --next --roadmap\n`);
-    expect(plain.stdout).toContain(`👉 create the plan for #${String(LINE)} — rafa plan create --next\n`);
+    expect(roadmap.stdout).toContain(`↳ next: rafa plan create --next --roadmap — create the plan for #${String(LINE)}\n`);
+    expect(plain.stdout).toContain(`↳ next: rafa plan create --next — create the plan for #${String(LINE)}\n`);
     expect(roadmap.stdout.replace(' --roadmap', '')).toBe(plain.stdout);
     expect([roadmap.exitCode, plain.exitCode]).toEqual([0, 0]);
   });
@@ -407,7 +407,7 @@ describe('rafa next --roadmap, dispatched', () => {
     const claimAhead = await dispatchNext(['--roadmap', '--claim-ahead', '--dry-run']);
     const roadmap = await dispatchNext(['--roadmap', '--dry-run']);
 
-    expect(claimAhead.stdout).toContain(`👉 create the plan for #${String(LINE)} — rafa plan create --next --roadmap --claim-ahead\n`);
+    expect(claimAhead.stdout).toContain(`↳ next: rafa plan create --next --roadmap --claim-ahead — create the plan for #${String(LINE)}\n`);
     expect(claimAhead.stdout.replace(' --claim-ahead', '')).toBe(roadmap.stdout);
     expect([claimAhead.exitCode, roadmap.exitCode]).toEqual([0, 0]);
   });

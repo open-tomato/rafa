@@ -809,7 +809,7 @@ describe('the ending it names the next step with', () => {
 
     expect([asked.run.exitCode, unasked.run.exitCode]).toEqual([0, 0]);
     expect([loop.reads(), loop.asked()]).toEqual([1, []]);
-    expect([printed.reads(), unasked.run.stdout.includes('Next:')]).toEqual([1, false]);
+    expect([printed.reads(), unasked.run.stdout.includes('↳ next: ')]).toEqual([1, false]);
     expect(`${asked.run.stdout}${asked.run.stderr}`.toLowerCase()).not.toContain('start the loop');
     expect(merge.asked()).toEqual([ENDING_QUESTION]);
   });
@@ -826,7 +826,7 @@ describe('the ending it names the next step with', () => {
 
     expect([redRun.exitCode, noneRun.exitCode]).toEqual([1, 1]);
     expect([refused.reads(), unreported.reads()]).toEqual([0, 0]);
-    expect([redRun.stdout, noneRun.stdout].join('')).not.toContain('Next:');
+    expect([redRun.stdout, noneRun.stdout].join('')).not.toContain('↳ next: ');
   });
 
   it('reads nothing and prints nothing under --no-hint, which the green run does both of', async () => {
@@ -843,7 +843,7 @@ describe('the ending it names the next step with', () => {
       ['41'],
     );
 
-    expect([off.reads(), quiet.run.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([off.reads(), quiet.run.stdout.includes('↳ next: ')]).toEqual([0, false]);
     expect([on.reads(), loud.run.stdout.includes(ENDING_LINE)]).toEqual([1, true]);
   });
 });

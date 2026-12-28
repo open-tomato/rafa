@@ -1262,7 +1262,7 @@ describe('the ending it names the next step with', () => {
     const quiet = await ran({ ...declined.seams, ending: declinedProbe.seams }, declinedProject, ['41']);
     const loud = await ran({ ...taken.seams, ending: takenProbe.seams }, takenProject, ['41']);
 
-    expect([declinedProbe.reads(), quiet.run.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([declinedProbe.reads(), quiet.run.stdout.includes('↳ next: ')]).toEqual([0, false]);
     expect([takenProbe.reads(), loud.run.stdout.includes(ENDING_LINE)]).toEqual([1, true]);
   });
 
@@ -1273,7 +1273,7 @@ describe('the ending it names the next step with', () => {
     const { run } = await ran({ ...seams.seams, ending: probe.seams }, project, ['41', NO_HINT]);
 
     expect(run.exitCode).toBe(0);
-    expect([probe.reads(), run.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([probe.reads(), run.stdout.includes('↳ next: ')]).toEqual([0, false]);
   });
 });
 

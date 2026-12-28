@@ -103,7 +103,7 @@ const PLANTED: NextState = {
 };
 
 /** The line {@link PLANTED} is printed as where there is no terminal. */
-const HINT = '👉 Next: merge #41 into `main` — rafa pr merge 41 --yes';
+const HINT = '↳ next: rafa pr merge 41 --yes — merge #41 into `main`';
 
 /** The two ways a defined command is registered: as it stands, and loaded when run. */
 const REGISTRATIONS = [

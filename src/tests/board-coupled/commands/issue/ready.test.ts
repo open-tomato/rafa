@@ -1147,7 +1147,7 @@ describe('the ending it names the next step with', () => {
       plant(),
     );
 
-    expect([declined.reads(), quiet.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([declined.reads(), quiet.stdout.includes('↳ next: ')]).toEqual([0, false]);
     expect([marked.reads(), loud.stdout.includes(ENDING_LINE)]).toEqual([1, true]);
   });
 
@@ -1163,7 +1163,7 @@ describe('the ending it names the next step with', () => {
     const outcome = await dispatchInProject(['issue', 'ready', '57'], SUBJECTS, [command], plant());
 
     expect(outcome.stdout).toContain('was not added');
-    expect([probe.reads(), outcome.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([probe.reads(), outcome.stdout.includes('↳ next: ')]).toEqual([0, false]);
   });
 
   it('reads nothing and prints nothing under --no-hint', async () => {
@@ -1173,7 +1173,7 @@ describe('the ending it names the next step with', () => {
     const outcome = await dispatchInProject(['issue', 'ready', '57', NO_HINT], SUBJECTS, [command], plant());
 
     expect(outcome.exitCode).toBe(0);
-    expect([probe.reads(), outcome.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([probe.reads(), outcome.stdout.includes('↳ next: ')]).toEqual([0, false]);
   });
 
   it('reads nothing under --dry-run, on a checked issue or one already carrying spec:ready', async () => {
@@ -1195,7 +1195,7 @@ describe('the ending it names the next step with', () => {
 
     expect([first.exitCode, second.exitCode]).toEqual([0, 0]);
     expect([checked.reads(), already.reads()]).toEqual([0, 0]);
-    expect(first.stdout.includes('Next:') || second.stdout.includes('Next:')).toBe(false);
+    expect(first.stdout.includes('↳ next: ') || second.stdout.includes('↳ next: ')).toBe(false);
   });
 
   it('declares the flag that turns it off beside --yes, which skips the marking question alone', () => {

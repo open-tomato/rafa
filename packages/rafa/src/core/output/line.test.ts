@@ -9,7 +9,7 @@ import type { Line } from '../../ports/message.js';
 
 import { describe, expect, it } from 'bun:test';
 
-import { issueRef, line, marked, plainLine, statusMark } from './line.js';
+import { issueRef, line, marked, nextLine, plainLine, statusMark } from './line.js';
 
 describe('line', () => {
   it('joins strings and a marked part into one plain line', () => {
@@ -83,5 +83,26 @@ describe('the part helpers', () => {
   it('marks text, with a link only when one is given', () => {
     expect(marked('branch', 'main')).toStrictEqual({ text: 'main', mark: 'branch' });
     expect(marked('file', 'a.ts', 'file:///a.ts')).toStrictEqual({ text: 'a.ts', mark: 'file', href: 'file:///a.ts' });
+  });
+});
+
+describe('nextLine', () => {
+  it('marks the command and puts why after a dash', () => {
+    const next = nextLine('rafa pr merge 41 --yes', 'merge #41 into main');
+
+    expect(plainLine(next)).toBe('↳ next: rafa pr merge 41 --yes — merge #41 into main');
+    expect(next.parts).toStrictEqual([
+      { text: '↳ next: ' },
+      { text: 'rafa pr merge 41 --yes', mark: 'command' },
+      { text: ' — merge #41 into main' },
+    ]);
+  });
+
+  it('ends at the command, with no dash, when no why is given', () => {
+    expect(plainLine(nextLine('rafa release tag'))).toBe('↳ next: rafa release tag');
+  });
+
+  it('stays on one row when why holds a line break', () => {
+    expect(plainLine(nextLine('rafa next', 'one\ntwo'))).toBe('↳ next: rafa next — one two');
   });
 });

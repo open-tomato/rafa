@@ -302,7 +302,7 @@ describe('rafa next --dry-run and rafa plan create --next --dry-run, over the ep
 
       const expected = [
         `📍 #${String(ISSUE)} is next on the roadmap and carries \`${SPEC_READY_LABEL}\`.`,
-        `👉 create the plan for #${String(ISSUE)} — rafa plan create --next`,
+        `↳ next: rafa plan create --next — create the plan for #${String(ISSUE)}`,
         `⏹ --${NEXT_DRY_RUN_FLAG}: nothing ran.`,
       ].join('\n') + '\n';
 

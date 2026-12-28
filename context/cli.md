@@ -3566,7 +3566,10 @@ as `--yes`. A `Questionnaire` is the questions asked together, in order.
   - `next.run` asks `next.run`, `<proposal>? [y/N]`, with no flag
     (`nextRunQuestion`, `packages/rafa-run/src/next/hint.ts`). Nobody runs
     nothing: the ending prints the `rafa next` command to type, and no
-    result names the question, so json is the ending command's own.
+    result names the question, so json is the ending command's own. The
+    line is `↳ next: <command> — <why>`, which `nextLine`
+    (`packages/rafa/src/core/output/line.ts`) builds for every line that
+    names one next command.
 - **How a command adds a question.** It declares the `Question`, asks
   through `askThrough` with the flag's answer ahead, and reads the outcome.
   A refusal for want of an answer names the question with `CommandExit`'s
