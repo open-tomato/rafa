@@ -1556,9 +1556,11 @@ rows and its record under `.rafa/runs/` share one id.
 `countRunsAfter` answers, for each of several instants in one open of the store,
 how many distinct runs dispatched a session after it. It compares instants and
 not text, since a lesson's `created_at` may carry an offset; a dispatch at the
-instant itself is not after it, and no store file answers zeros.
+instant itself is not after it, and no store file answers zeros. The
+learning adapter's `elapsedSince` is this count (`src/adapter-registry.ts`).
 `dispatches-run-id-migration.test.ts` holds the column to a store
-an older runtime left. The hub mirrors it in
+an older runtime left. The id travels with its row as one of the row's
+columns, and the hub's wire table mirrors it in
 `packages/rafa-hub-postgres/src/schema.ts`. Adding it moved the same three
 expectations of `store/dispatches.test.ts` the paragraph below names,
 `SHIPPED_SHAPES` in `src/tests/core-coupled/effort/store/migrations.test.ts`,
