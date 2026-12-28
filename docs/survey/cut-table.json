@@ -2024,6 +2024,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/board-progress-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/board-switch-status-cli.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6463,7 +6468,7 @@
       "edges": [],
       "fileCounts": {
         "source": 188,
-        "test": 675,
+        "test": 676,
         "testSupport": 26
       },
       "files": [
@@ -6937,6 +6942,7 @@
         "src/tests/board-coupled/refs/reading.test.ts",
         "src/tests/board-coupled/refs/verify.test.ts",
         "src/tests/board-imports.sweep.test.ts",
+        "src/tests/board-progress-spawned-cli.test.ts",
         "src/tests/board-switch-status-cli.test.ts",
         "src/tests/board-sync-spawned.test.ts",
         "src/tests/board-trust-integration.test.ts",
