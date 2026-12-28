@@ -5395,8 +5395,8 @@
         }
       ],
       "fileCounts": {
-        "source": 87,
-        "test": 85,
+        "source": 88,
+        "test": 86,
         "testSupport": 2
       },
       "files": [
@@ -5430,6 +5430,8 @@
         "packages/rafa-pr/src/commands/pr/merge-project.test.ts",
         "packages/rafa-pr/src/commands/pr/merge-project.ts",
         "packages/rafa-pr/src/commands/pr/merge-refuse.ts",
+        "packages/rafa-pr/src/commands/pr/merge-result.test.ts",
+        "packages/rafa-pr/src/commands/pr/merge-result.ts",
         "packages/rafa-pr/src/commands/pr/merge-say.test.ts",
         "packages/rafa-pr/src/commands/pr/merge-say.ts",
         "packages/rafa-pr/src/commands/pr/merge-tick.test.ts",
@@ -5576,7 +5578,7 @@
         "src/triage/own-check.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-pr/": 144,
+        "packages/rafa-pr/": 146,
         "src/commands/pr/": 4,
         "src/pr/": 2,
         "src/triage/": 2

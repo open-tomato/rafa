@@ -332,6 +332,9 @@ and passed.
    that fails, a second pull that fails, or a pull that fails with any
    other text is a clean-up failure as any failed step is: exit code 1,
    the merge left alone, the tail from the pull listed to paste.
+   In json mode that failure carries `data` beside its `error`: the merge's
+   result as far as it got, `merged: true` with the `steps` that ran, the
+   failed one last with `ok: false`.
 5. Tick the roadmap and print what is ready.
 6. Run the unblock reading over every open issue labelled `spec:blocked` whose
    `Blocked by:` line names an issue this PR closes, asking `#<n> was blocked by

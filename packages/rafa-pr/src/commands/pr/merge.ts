@@ -113,6 +113,17 @@
  * probed and on which remote; this module calls them in that order and
  * nothing else.
  *
+ * ## What a failure after the merge carries
+ *
+ * From the moment the provider has merged, a refusal of this command, a
+ * failed clean-up step's above all, carries the {@link PrMergeResult}
+ * built so far as its `answered`, with `merged: true` and the steps that
+ * ran. Json mode gives it as `data` beside `error`; the printed lines and
+ * the exit code are the refusal's own. The step the ending runs on a yes
+ * is part of that, so its refusal carries the merge's result too. A
+ * refusal ahead of the merge carries nothing. How is
+ * `./merge-result.ts`'s, which builds the result.
+ *
  * ## `--keep-branch`
  *
  * The clean-up never deletes a trunk: a head branch that is `pr.base`,
@@ -242,13 +253,10 @@
  * not be read; the release guard's refusals; a
  * provider that would not merge; and a clean-up step that failed.
  */
-import type { MergeStepReport } from './merge-cleanup.js';
-import type { FollowUp } from './merge-followups.js';
-import type { FreedReport } from './merge-freed.js';
-import type { MergeGuardReport } from './merge-guard.js';
+import type { MergeRecord, PrMergeResult } from './merge-result.js';
 import type { CommandReport } from './merge-say.js';
-import type { UncheckedMerge, UncheckedMergeReport } from './merge-unchecked.js';
-import type { PrContext, PrSeams, PullSource } from './pr-context.js';
+import type { UncheckedMerge } from './merge-unchecked.js';
+import type { PrContext, PrSeams } from './pr-context.js';
 import type { GitRunner, MergeMethod, PullRequestDetail } from '../../pr/index.js';
 import type { Asker, RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
 import type { PidProbe } from '@open-tomato/rafa/core/loop';
@@ -305,6 +313,7 @@ import { guardBeforeMerge } from './merge-guard.js';
 import { unlabelMergedClaim } from './merge-labels.js';
 import { refreshProjectAfterMerge } from './merge-project.js';
 import { refuseFromGit } from './merge-refuse.js';
+import { carryingResult, recordMerge, stoppedMerge } from './merge-result.js';
 import { reportTo } from './merge-say.js';
 import { tickRoadmapAfterMerge } from './merge-tick.js';
 import { commentIfUnchecked, confirmUncheckedMerge, readUncheckedMerge, uncheckedReport } from './merge-unchecked.js';
@@ -320,6 +329,9 @@ import {
 
 /** One clean-up step that ran; `./merge-cleanup.ts` reports it, and the result carries it. */
 export type { MergeStepReport } from './merge-cleanup.js';
+
+/** What the command answers with; `./merge-result.ts` builds it. */
+export type { PrMergeResult } from './merge-result.js';
 
 /** What `--skip-checks` read and posted; `./merge-unchecked.ts` makes it, and the result carries it. */
 export type { UncheckedMergeReport } from './merge-unchecked.js';
@@ -361,44 +373,6 @@ export interface MergeSeams extends PrSeams {
 
 /** The seams the registered command runs with: the system's own, every one. */
 export const DEFAULT_MERGE_SEAMS: MergeSeams = Object.freeze({});
-
-/** What json mode gives as the terminal result's `data`. */
-export interface PrMergeResult {
-  readonly number: number;
-  /** `argument` when `<n>` named it, `branch` when the checked-out branch did. */
-  readonly source: PullSource;
-  /** The head branch, which the clean-up deletes unless it keeps it; see {@link PrMergeResult.kept}. */
-  readonly branch: string;
-  /** The base branch, which the clean-up switches to and pulls. */
-  readonly base: string;
-  readonly method: MergeMethod;
-  /** The line the question was asked under. */
-  readonly summary: string;
-  /** True when the provider merged it. */
-  readonly merged: boolean;
-  /** True when the question was answered with anything but yes. */
-  readonly declined: boolean;
-  /** What the provider said about the merge, empty when it said nothing. */
-  readonly detail: string;
-  /** Each clean-up step that ran or was skipped, in order; empty for a declined merge. */
-  readonly steps: readonly MergeStepReport[];
-  /** Why the clean-up kept the head branch on both sides, or null when it deleted it or nothing merged. */
-  readonly kept: string | null;
-  /** The follow-ups that apply, settle last; empty when neither does. */
-  readonly followUps: readonly FollowUp[];
-  /** What the tick of the first board in `roadmapTicks` came to, the default board's when it was ticked; null when none was. */
-  readonly roadmapTick: RoadmapTickResult | null;
-  /** What the tick of every board listing a closed issue came to, or null when the pull request closes no issue. */
-  readonly roadmapTicks: readonly RoadmapTickResult[] | null;
-  /** What the unblock reading came to, or null when the pull request closes no issue or the mode is `native`. */
-  readonly unblocked: UnblockReport | null;
-  /** What the freed-issue reading came to under `native`, null when it closes no issue; left out in `labels`. */
-  readonly freed?: FreedReport | null;
-  /** What `--skip-checks` read and posted, or null when the flag was not given. */
-  readonly unchecked: UncheckedMergeReport | null;
-  /** What the release guard answered and how the merge met it, or null where the release does not run. */
-  readonly guard: MergeGuardReport | null;
-}
 
 /** A refusal of this action with exit code 1. */
 function refusal(lines: readonly string[]): CommandExit {
@@ -619,6 +593,66 @@ async function askToMerge(
   return { go: await confirmed(seams, yes, summary), unchecked };
 }
 
+/** What {@link finishMerge} works from: the merge the provider just made, and what the line and the project gave it. */
+interface MergedRun {
+  readonly context: RafaContext;
+  readonly seams: MergeSeams;
+  readonly pr: PrContext;
+  readonly git: GitRunner;
+  readonly report: CommandReport;
+  readonly detail: PullRequestDetail;
+  readonly method: MergeMethod;
+  readonly unchecked: UncheckedMerge | null;
+  readonly keepBranch: boolean;
+}
+
+/**
+ * Everything after the provider merged, in the order the module note
+ * gives, each thing added to `record` as soon as it is known, so a
+ * refusal on the way carries what came before it.
+ */
+async function finishMerge(run: MergedRun, record: MergeRecord): Promise<void> {
+  const { context, seams, pr, git, report, detail, method, unchecked, keepBranch } = run;
+  const { info, say, warn } = report;
+  say(prMerged({ number: detail.number, base: detail.baseRefName, method }));
+  const commentUrl = await commentIfUnchecked(pr.pulls, detail.number, unchecked, report);
+  record.add({ unchecked: uncheckedReport(unchecked, commentUrl) });
+  const roadmapTicks = await reportTick(report, pr, seams, detail);
+  record.add({ roadmapTick: roadmapTicks?.[0] ?? null, roadmapTicks });
+  await unlabelMergedClaim({
+    headRefName: detail.headRefName,
+    branchTemplate: pr.branchTemplate,
+    board: createGhIssueBoard({ gh: openGh(pr, seams) }),
+    warn,
+  });
+
+  record.add(cleanUpAfterMerge(git, detail, { base: pr.base, keep: pr.cleanupKeep, keepBranch }, report));
+  const board = await reportAfterCleanUp(report, pr, seams, detail);
+  record.add(board);
+  await refreshProjectAfterMerge({
+    body: detail.body,
+    config: pr.projectRefresh,
+    openGh: () => openGh(pr, seams),
+    unblocked: board.unblocked,
+    warn,
+    retry: commandRetrySeams(context.output, context.outputMode),
+  });
+  const followUps = reportFollowUps(
+    {
+      root: pr.project.root,
+      stateRoot: pr.project.stateRoot,
+      home: pr.project.home,
+      base: detail.baseRefName,
+      release: pr.versionGuard,
+      isAlive: seams.isAlive,
+    },
+    git,
+    info,
+    say,
+  );
+  record.add({ followUps });
+}
+
 /** Merges the pull request and cleans up after it, reporting each line; see the module note. */
 export async function runMerge(context: RafaContext, seams: MergeSeams): Promise<PrMergeResult> {
   const yes = readBooleanFlag(context.flags, 'yes', USAGE);
@@ -630,7 +664,7 @@ export async function runMerge(context: RafaContext, seams: MergeSeams): Promise
   const git = (seams.git ?? createGitRunner)(pr.project.root);
   const method = wanted ?? pr.mergeMethod;
   const report = reportTo(context.output);
-  const { info, say, warn } = report;
+  const { say, warn } = report;
 
   const pick = await pickPullRequest(pr, asked, USAGE);
   const detail = await onProvider(`read pull request #${pick.number}`, () => pr.pulls.get(pick.number));
@@ -663,82 +697,29 @@ export async function runMerge(context: RafaContext, seams: MergeSeams): Promise
   const answer: MergeAnswer = guard.go
     ? await askToMerge(report, pr, seams, { number: detail.number, summary, yes, skipChecks, base: detail.baseRefName, git })
     : { go: false, unchecked: null };
-  // What the run answers if it stops here, and the base of what it answers if it does not.
-  const answered: PrMergeResult = {
+  const stopped = stoppedMerge({
     number: detail.number,
     source: pick.source,
     branch: detail.headRefName,
     base: detail.baseRefName,
     method,
     summary: summary.summary,
-    merged: false,
-    declined: true,
-    detail: '',
-    steps: [],
-    kept: null,
-    followUps: [],
-    roadmapTick: null,
-    roadmapTicks: null,
-    unblocked: null,
     unchecked: uncheckedReport(answer.unchecked, null),
     guard: guard.report,
-  };
+  });
   if (!answer.go) {
     say(prNotMerged());
-    return answered;
+    return stopped;
   }
 
   const outcome = await onProvider(`merge #${detail.number}`, () => pr.pulls.merge(detail.number, method));
   if (!outcome.merged) {
     throw refusal([`❌ ${pr.pulls.kind} would not merge #${detail.number}: ${outcome.detail}`]);
   }
-  say(prMerged({ number: detail.number, base: detail.baseRefName, method }));
-  const commentUrl = await commentIfUnchecked(pr.pulls, detail.number, answer.unchecked, report);
-  const roadmapTicks = await reportTick(report, pr, seams, detail);
-  await unlabelMergedClaim({
-    headRefName: detail.headRefName,
-    branchTemplate: pr.branchTemplate,
-    board: createGhIssueBoard({ gh: openGh(pr, seams) }),
-    warn,
-  });
-
-  const { steps, kept } = cleanUpAfterMerge(git, detail, { base: pr.base, keep: pr.cleanupKeep, keepBranch }, report);
-  const board = await reportAfterCleanUp(report, pr, seams, detail);
-  await refreshProjectAfterMerge({
-    body: detail.body,
-    config: pr.projectRefresh,
-    openGh: () => openGh(pr, seams),
-    unblocked: board.unblocked,
-    warn,
-    retry: commandRetrySeams(context.output, context.outputMode),
-  });
-  const followUps = reportFollowUps(
-    {
-      root: pr.project.root,
-      stateRoot: pr.project.stateRoot,
-      home: pr.project.home,
-      base: detail.baseRefName,
-      release: pr.versionGuard,
-      isAlive: seams.isAlive,
-    },
-    git,
-    info,
-    say,
-  );
-
-  return {
-    ...answered,
-    merged: true,
-    declined: false,
-    detail: outcome.detail,
-    steps,
-    kept,
-    followUps,
-    roadmapTick: roadmapTicks?.[0] ?? null,
-    roadmapTicks,
-    ...board,
-    unchecked: uncheckedReport(answer.unchecked, commentUrl),
-  };
+  const record = recordMerge({ ...stopped, merged: true, declined: false, detail: outcome.detail });
+  const { unchecked } = answer;
+  await carryingResult(record, () => finishMerge({ context, seams, pr, git, report, detail, method, unchecked, keepBranch }, record));
+  return record.result();
 }
 
 /** The command, reaching the provider, git and the terminal through `seams`; see the module note. */
@@ -749,7 +730,8 @@ export function createPrMergeCommand(seams: MergeSeams = DEFAULT_MERGE_SEAMS): R
       const merged = await runMerge(context, seams);
       if (context.outputMode === 'json') context.output.result(merged);
       // A declined merge left the project where it was; see the module note.
-      if (merged.merged) await activeServices().endWithNextStep(context, seams.ending);
+      if (!merged.merged) return;
+      await carryingResult(recordMerge(merged), () => activeServices().endWithNextStep(context, seams.ending));
     },
   };
   return Object.freeze(command);

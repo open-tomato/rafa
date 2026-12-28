@@ -21,6 +21,11 @@
  * re-pushes: the pull request IS merged by then, and the clean-up is
  * housekeeping the operator can finish by hand.
  *
+ * The refusal is a {@link CleanUpRefusal}, which holds the report of each
+ * step up to and including the one that failed, `ok: false` on that one,
+ * and why the head branch is kept when it is. `./merge-result.ts` puts
+ * them in the result a failed merge carries; nothing of them is printed.
+ *
  * ## The one step tried twice
  *
  * A step carrying a `retry` (`pull-base` alone, `cleanUpSteps`' module
@@ -212,6 +217,17 @@ export interface CleanUpOutcome {
   readonly kept: string | null;
 }
 
+/** The refusal of a clean-up at the step that failed, exit code 1, with what the clean-up came to; see the module note. */
+export class CleanUpRefusal extends CommandExit {
+  /** Each step that ran or was skipped, the failed one last, and why the head branch is kept when it is. */
+  readonly cleanUp: CleanUpOutcome;
+
+  constructor(message: string, cleanUp: CleanUpOutcome) {
+    super(1, message);
+    this.cleanUp = cleanUp;
+  }
+}
+
 /** What the clean-up reads off the merged pull request. */
 export type MergedPull = Pick<PullRequestDetail, 'number' | 'headRefName' | 'baseRefName'>;
 
@@ -319,6 +335,8 @@ function quotedLines(said: string): readonly string[] {
 export interface CleanUpShape {
   readonly kept?: boolean;
   readonly baseHeldAt?: string | null;
+  /** Why the head branch is kept, for the refusal of a step that fails; null when left out. */
+  readonly keptWhy?: string | null;
 }
 
 /** What one step's run answered: the last result git gave, and whether the step was tried twice. */
@@ -354,13 +372,14 @@ export function runCleanUp(
   say?: SayMessage,
 ): readonly MergeStepReport[] {
   const report: MergeReport = { info, say };
+  const { keptWhy = null, ...planned } = shape;
   const steps = cleanUpSteps({
     branch: merged.headRefName,
     base: merged.baseRefName,
     remote: REMOTE,
     localBranchPresent: present.local,
     remoteBranchPresent: present.remote,
-    ...shape,
+    ...planned,
   });
   const reports: MergeStepReport[] = [];
   for (const step of steps) {
@@ -375,12 +394,12 @@ export function runCleanUp(
       sayMerge(report, prStepDone({ step: step.id, label: step.label }));
       continue;
     }
-    throw new CommandExit(1, [
+    throw new CleanUpRefusal([
       `❌ ${step.label}: failed`,
       ...quotedLines(gitSaid(result)),
       `#${merged.number} is merged, and the merge is left alone. Run the rest yourself:`,
       ...remainingFrom(steps, step.id).map((left) => `${INDENT}${commandLine(left)}`),
-    ].join('\n'));
+    ].join('\n'), { steps: reports, kept: keptWhy });
   }
   return reports;
 }
@@ -401,7 +420,7 @@ export function cleanUpAfterMerge(
   const kept = keptBecause(git, merged.headRefName, settings);
   const baseHeldAt = baseHeldElsewhere(git, merged.baseRefName, report.warn);
   if (kept !== null) {
-    const steps = runCleanUp(git, merged, { local: false, remote: false }, report.info, { kept: true, baseHeldAt }, report.say);
+    const steps = runCleanUp(git, merged, { local: false, remote: false }, report.info, { kept: true, keptWhy: kept, baseHeldAt }, report.say);
     sayMerge(report, prBranchKept({
       base: merged.baseRefName,
       branch: merged.headRefName,
