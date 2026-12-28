@@ -73,6 +73,7 @@ import { activeAdapterRegistry, PORT_VERSIONS, registerAdapters } from '@open-to
 import { activeDefaults } from '@open-tomato/rafa/core/config';
 import { describeValue, STORE_BACKENDS } from '@open-tomato/rafa/core/config/sections';
 import { createTextOutput } from '@open-tomato/rafa/core/output';
+import { countRunsAfter } from '@open-tomato/rafa/store/dispatches';
 import { openNdjsonStore } from '@open-tomato/rafa/store/ndjson';
 import { openSqliteStore } from '@open-tomato/rafa/store/sqlite';
 
@@ -174,10 +175,13 @@ export const CORE_ADAPTERS: readonly AnyAdapter[] = [
       repoRoot,
       home = homedir(),
       learningBlessMinConfidence = registeredBlessMinConfidence(),
+      learningHypothesisRetractAfter,
     }) => createLocalLearning({
       instinctsDir: localInstinctsDir(repoRoot),
       home,
       minConfidence: learningBlessMinConfidence,
+      retractAfter: learningHypothesisRetractAfter,
+      elapsedSince: (instants) => countRunsAfter(repoRoot, instants),
     }),
   },
   {

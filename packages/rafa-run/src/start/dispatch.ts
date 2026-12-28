@@ -102,7 +102,7 @@ import type { DocTaskPlace } from './doc-task.js';
 import type { TaskHandout } from './handout.js';
 import type { TypeCheckRecipe } from './type-step.js';
 import type { AdapterRegistry } from '@open-tomato/rafa/core/adapters';
-import type { ClaudeSettingSource, InjectMode, SkillResolverName } from '@open-tomato/rafa/core/config/sections';
+import type { ClaudeSettingSource, InjectMode, RetractAfter, SkillResolverName } from '@open-tomato/rafa/core/config/sections';
 import type { CapturedSession, CapturedSpawnOptions, CapturingSpawner } from '@open-tomato/rafa/core/loop';
 import type { TaskDeclaration } from '@open-tomato/rafa/core/plan';
 import type { InjectionRequest, PlanInjection } from '@open-tomato/rafa/plan/inject';
@@ -775,6 +775,8 @@ export interface TaskLearning {
   readonly home: string;
   /** The run's `learning.bless.minConfidence`. */
   readonly blessMinConfidence: number;
+  /** The run's `learning.hypothesis.retractAfter`. The adapter retracts no hypothesis when left out. */
+  readonly retractAfter?: RetractAfter;
   /** Where the kind is resolved. `CORE_ADAPTER_REGISTRY` when left out. */
   readonly registry?: AdapterRegistry;
 }

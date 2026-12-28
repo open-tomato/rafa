@@ -622,6 +622,7 @@ export default async function start(args: string[], repoRoot: string, stateRoot:
       kind: runConfig.config.learningAdapter,
       home: homedir(),
       blessMinConfidence: runConfig.config.learningBlessMinConfidence,
+      retractAfter: runConfig.config.learningHypothesisRetractAfter,
     };
 
     // What each task is handed beside the plan: the skills the run's

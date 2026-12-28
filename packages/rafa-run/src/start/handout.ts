@@ -89,8 +89,8 @@ export const EMPTY_RESOLUTION: Resolution = { loadedTiers: [], items: [], collis
 
 /**
  * The run's Learning adapter at `repoRoot`: the kind resolved in its
- * registry, made at the run's home and bless floor. Throws when no
- * adapter has the kind or it cannot be made.
+ * registry, made at the run's home, bless floor and retraction limit.
+ * Throws when no adapter has the kind or it cannot be made.
  */
 export function taskLearningAdapter(learning: TaskLearning, repoRoot: string): Learning {
   const registry = learning.registry ?? CORE_ADAPTER_REGISTRY;
@@ -98,6 +98,7 @@ export function taskLearningAdapter(learning: TaskLearning, repoRoot: string): L
     repoRoot,
     home: learning.home,
     learningBlessMinConfidence: learning.blessMinConfidence,
+    learningHypothesisRetractAfter: learning.retractAfter,
   });
 }
 

@@ -129,7 +129,9 @@
  * left out or names no backend. The `local` learning adapter's floor
  * defaults to the registered `learning.bless.minConfidence`, and its
  * `create` throws, naming `src/config-registry.ts`, when no section
- * registered one. Each output `create` makes a new output,
+ * registered one. It later added `learningHypothesisRetractAfter`, which
+ * has no default: left out, that adapter retracts no hypothesis. Each
+ * output `create` makes a new output,
  * so a `json` output's one terminal result belongs to the command it was
  * made for. Each tracker `create` makes a new tracker, so the reason a
  * `local` tracker records is the one its own context named, and the
@@ -152,6 +154,7 @@ import type {
   SyncRefsMode,
   SyncSkewMode,
 } from '../config/config-sections.js';
+import type { RetractAfter } from '../config/learning-hypothesis.js';
 import type { GhRunner } from '../git/gh-runner.js';
 import type { CapturingSpawner } from '../loop/claude.js';
 import type { OutputStream } from '../output/stream.js';
@@ -267,6 +270,13 @@ export interface AdapterContext {
    * config default when left out.
    */
   readonly learningBlessMinConfidence?: number;
+  /**
+   * How many loop runs the `local` learning adapter keeps an unmatched
+   * hypothesis for: the run's resolved
+   * `learning.hypothesis.retractAfter`. Read by it alone; it retracts
+   * none when left out.
+   */
+  readonly learningHypothesisRetractAfter?: RetractAfter;
   /**
    * The project's resolved `store` backend. Read by the `file` sync
    * strategy alone, which is refused without one.
