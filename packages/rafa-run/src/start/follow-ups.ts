@@ -62,8 +62,8 @@
  * the next wrap-up of the plan files them again.
  *
  * Every line goes through the active output (`core/output/active.ts`):
- * what was written and the print through `info`, a failure through
- * `warn`.
+ * what was written and the print as messages
+ * (`output/messages-follow-up.ts`), a failure through `warn`.
  */
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
 import type { IssueDraft, IssueRef, OpenIssue, Tracker } from '@open-tomato/rafa/ports';
@@ -74,17 +74,25 @@ import type { ResolveTrackerOptions, TrackerResolution } from '@open-tomato/rafa
 import { homedir } from 'node:os';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { escapeBlockerText } from '@open-tomato/rafa/core/plan';
 import { readBugRoutesForPlan } from '@open-tomato/rafa/store/bug-routes';
 import { namedSecrets, redactSecrets, TRIAGE_MODULE } from '@open-tomato/rafa/triage/filed-text';
 import { localPathRedactor } from '@open-tomato/rafa/triage/local-paths';
 import { resolveTracker } from '@open-tomato/rafa-board';
 
-/** What every line this module prints opens with, after its indent. */
+import {
+  loopFollowUpsAdded,
+  loopFollowUpsHeld,
+  loopFollowUpsLine,
+  loopFollowUpsOpened,
+  loopFollowUpsUntracked,
+} from '../output/messages.js';
+
+/** What every warning this module prints opens with, after its indent. */
 const LINE_PREFIX = 'Follow-ups: ';
 
-/** The indent every printed line takes, as the dispatch indents its own. */
+/** The indent every warning takes, as the dispatch indents its own. */
 const INDENT = '   ';
 
 /** The sentence a new issue's body holds under the marker, above its lines. */
@@ -263,18 +271,6 @@ export interface FollowUpsSeams {
   readonly home?: string;
 }
 
-/** How a line names an issue: its URL, or its kind and id when it has none. */
-function refName(ref: IssueRef): string {
-  return ref.url ?? `${ref.kind} issue ${ref.externalId}`;
-}
-
-/** `1 line` or `<n> lines`. */
-function lineCount(count: number): string {
-  return count === 1
-    ? '1 line'
-    : `${String(count)} lines`;
-}
-
 /** Says what became of the lines; see the module note. */
 function tell(result: FollowUpsResult, redact: (text: string) => string): void {
   const out = activeOutput();
@@ -282,17 +278,17 @@ function tell(result: FollowUpsResult, redact: (text: string) => string): void {
     case 'none':
       return;
     case 'created':
-      out.info(`${INDENT}${LINE_PREFIX}opened ${refName(result.ref)}, ${result.title}, with ${lineCount(result.lines.length)}.`);
+      sayTo(out, loopFollowUpsOpened({ issue: result.ref, title: result.title, count: result.lines.length }));
       return;
     case 'appended':
-      out.info(`${INDENT}${LINE_PREFIX}added ${lineCount(result.lines.length)} to ${refName(result.ref)}, ${result.title}.`);
+      sayTo(out, loopFollowUpsAdded({ issue: result.ref, title: result.title, count: result.lines.length }));
       return;
     case 'held':
-      out.info(`${INDENT}${LINE_PREFIX}${refName(result.ref)}, ${result.title}, already holds every line.`);
+      sayTo(out, loopFollowUpsHeld({ issue: result.ref, title: result.title }));
       return;
     case 'printed':
-      out.info(`📝 ${result.title}, with no tracker to hold them (${result.reason}):`);
-      for (const line of result.lines) out.info(`${INDENT}${line}`);
+      sayTo(out, loopFollowUpsUntracked({ title: result.title, reason: result.reason }));
+      for (const line of result.lines) sayTo(out, loopFollowUpsLine({ line }));
       return;
     case 'failed':
       out.warn(`${INDENT}${LINE_PREFIX}the follow-up issue was not written, and the next wrap-up tries again: ${redact(result.problem)}`);
