@@ -3274,6 +3274,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/resolve-loop-host.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/retarget.test.ts",
       "upwardEdgesIn": 0
     },
@@ -4010,6 +4015,11 @@
     {
       "kind": "test",
       "path": "src/tests/task-report.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/terminal-host.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -6401,8 +6411,8 @@
       "edges": [],
       "fileCounts": {
         "source": 185,
-        "test": 663,
-        "testSupport": 25
+        "test": 664,
+        "testSupport": 26
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
@@ -7118,6 +7128,7 @@
         "src/tests/pr-coupled/commands/pr/merge.test.ts",
         "src/tests/pr-coupled/commands/pr/open.test.ts",
         "src/tests/pr-coupled/commands/pr/pr-context.test.ts",
+        "src/tests/pr-coupled/commands/pr/resolve-loop-host.test.ts",
         "src/tests/pr-coupled/commands/pr/retarget.test.ts",
         "src/tests/pr-coupled/commands/pr/show-board-text.test.ts",
         "src/tests/pr-coupled/commands/pr/show.test.ts",
@@ -7266,6 +7277,7 @@
         "src/tests/sync-service-package-integration.test.ts",
         "src/tests/task-gate-spawned.test.ts",
         "src/tests/task-report.test.ts",
+        "src/tests/terminal-host.ts",
         "src/tests/testdata/calibration-store.test.ts",
         "src/tests/testdata/calibration-store.ts",
         "src/tests/testdata/calibration-table.ts",
@@ -7357,7 +7369,8 @@
         "src/commands/stretch/item.ts",
         "src/commands/stretch/linked-worktree.test.ts",
         "src/commands/stretch/start.test.ts",
-        "src/commands/stretch/start.ts"
+        "src/commands/stretch/start.ts",
+        "src/commands/stretch/terminal-host.test.ts"
       ],
       "folder": "src/commands/stretch/",
       "importedBy": {

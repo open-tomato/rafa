@@ -1,5 +1,6 @@
 import type { InstallOutcome, InstallSeams } from './install.js';
 import type { SessionRecord } from '@open-tomato/rafa/core/loop';
+import type { TerminalHost } from '@open-tomato/rafa/core/output';
 
 import {
   chmodSync,
@@ -19,6 +20,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 
+import { runWithTerminalHost } from '@open-tomato/rafa/core/output';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import {
@@ -818,5 +820,68 @@ describe('a clean run', () => {
 
     expect((await installRuntime(run.seams)).kind).toBe('done');
     expect(run.warnings.join('\n')).toContain('nonesuch');
+  });
+});
+
+/** A host that keeps what `read` answers as each lent body begins, and once it has ended. */
+function recordingHost<T>(read: () => T): { readonly host: TerminalHost; readonly lent: { readonly before: T; readonly after: T }[] } {
+  const lent: { readonly before: T; readonly after: T }[] = [];
+  const host: TerminalHost = {
+    echo: () => {},
+    lend: async (body) => {
+      const before = read();
+      try {
+        return await body();
+      } finally {
+        lent.push({ before, after: read() });
+      }
+    },
+  };
+  return { host, lent };
+}
+
+describe('the build beside a terminal host', () => {
+  it('runs inside lend, and nothing else of the install does', async () => {
+    const world = plantWorld();
+    const run = harness(world, cleanBuild);
+    const { host, lent } = recordingHost(() => [run.builds.length, existsSync(world.runtimeDir)]);
+
+    const outcome = await runWithTerminalHost(host, () => installRuntime(run.seams));
+
+    expectDone(outcome);
+    expect(lent).toEqual([{ before: [0, false], after: [1, false] }]);
+  });
+
+  it('gives the terminal back after a build that fails or throws, with the outcome it has with no host', async () => {
+    const world = plantWorld();
+    const builds = [
+      (): number => 3,
+      (): number => {
+        throw new Error('no bun here');
+      },
+    ];
+    for (const build of builds) {
+      const run = harness(world, build);
+      const { host, lent } = recordingHost(() => run.builds.length);
+
+      const drawn = await runWithTerminalHost(host, () => installRuntime(run.seams));
+      const alone = await installRuntime(run.seams);
+
+      expect(lent).toEqual([{ before: 0, after: 1 }]);
+      expect(run.builds).toHaveLength(2);
+      expect(drawn).toMatchObject({ kind: 'failed', stage: 'build' });
+      expect(alone).toEqual(drawn);
+    }
+  });
+
+  it('is not reached, and nothing is lent, when the install is refused', async () => {
+    const world = plantWorld();
+    plantRuntime(world);
+    const run = harness(world, cleanBuild);
+    const { host, lent } = recordingHost(() => null);
+
+    expect((await runWithTerminalHost(host, () => installRuntime(run.seams))).kind).toBe('refused');
+
+    expect(lent).toEqual([]);
   });
 });

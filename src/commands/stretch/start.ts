@@ -113,6 +113,7 @@ import { configFilePath } from '@open-tomato/rafa/core/config';
 import { DEFAULT_BASE_BRANCH, messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner, gitSaid } from '@open-tomato/rafa/core/git';
 import { readSessions } from '@open-tomato/rafa/core/loop';
+import { lendTerminal } from '@open-tomato/rafa/core/output';
 
 import { ConfigSetRefusal, withConfigSetting } from '../../config-set.js';
 import {
@@ -584,15 +585,22 @@ function spawnStep(argv: readonly string[], cwd: string): StepRun | null {
   }
 }
 
-/** Runs `argv` on this terminal, ignoring an interrupt the session itself answers; null when it could not start. */
+/**
+ * Runs `argv` on this terminal, lent to it while rafa draws there, ignoring
+ * an interrupt the session itself answers; null when it could not start.
+ */
 async function spawnSession(argv: readonly string[], cwd: string): Promise<number | null> {
   const ignoreInterrupt = (): void => {};
   process.on('SIGINT', ignoreInterrupt);
   try {
-    const child = Bun.spawn([...argv], { cwd, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
-    return await child.exited;
-  } catch {
-    return null;
+    return await lendTerminal(async () => {
+      try {
+        const child = Bun.spawn([...argv], { cwd, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
+        return await child.exited;
+      } catch {
+        return null;
+      }
+    });
   } finally {
     process.off('SIGINT', ignoreInterrupt);
   }

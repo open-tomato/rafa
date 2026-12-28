@@ -50,7 +50,7 @@ package once its coupling is gone, or into the module it really tests.
 | `start/release-stage.test.ts` | `src/tests/release-stage-fixtures.ts` |
 | `start/run-checkout.test.ts` | `src/config-registry.ts` |
 | `start/run-config.test.ts` | `src/tests/cli-capture.ts` |
-| `start/runtime.test.ts` | `src/tests/cli-capture.ts` |
+| `start/runtime.test.ts` | `src/tests/cli-capture.ts`, `src/tests/terminal-host.ts` |
 | `start/stale-docs.test.ts` | `src/commands/docs/plan.ts` |
 | `start/triage-inherited.test.ts` | `src/config-registry.ts` |
 | `start/triage-kind-routes.test.ts` | `src/config-registry.ts` |

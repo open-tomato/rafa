@@ -15,7 +15,7 @@
  * `TerminalHost`, `line.ts` exports one, `LineInput`,
  * `translate.ts` exports four, `Catalogue`, `Pattern`, `Slot` and
  * `Translate`, and `stream.ts` exports one and nothing else, the interface
- * `OutputStream`. So the checker's list is the namespaces' seventeen runtime
+ * `OutputStream`. So the checker's list is the namespaces' eighteen runtime
  * names and those eight. `packages/rafa/src/core/config/load.ts`,
  * which exports the type `ConfigRoots`, is read beside them as the
  * control that the checker's reading sees a type name at all.

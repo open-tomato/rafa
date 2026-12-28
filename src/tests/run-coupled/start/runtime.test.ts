@@ -20,6 +20,11 @@
  * which is the control showing the refusal came first. One case sends
  * SIGINT to the run once its runtime has started, and reads that the run
  * waited for the runtime and ended with its exit code.
+ *
+ * The cases beside a terminal host read the runtime's record as the
+ * terminal is lent and once it is back, so a runtime run outside `lend`
+ * fails them. The bytes of a runtime's two streams are read off a process
+ * of its own, with a host and with none (`tests/terminal-host.ts`).
  */
 import type { CliEvent, Output } from '@open-tomato/rafa/ports';
 
@@ -40,7 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { setActiveOutput } from '@open-tomato/rafa/core/output';
+import { runWithActiveOutput, runWithTerminalHost, setActiveOutput } from '@open-tomato/rafa/core/output';
 import { scratchHomeEnv } from '@open-tomato/rafa/tests/scratch-home-env';
 import {
   forwardLine,
@@ -55,6 +60,7 @@ import {
 import { NOTHING_DISPATCHED } from '@open-tomato/rafa-run/start/session';
 
 import { expectExit, plantScratchRepo, plantStandInClaude, runRafa } from '../../cli-capture.js';
+import { driveSpawn, recordingHost } from '../../terminal-host.js';
 
 /** A temporary directory of this file's own. */
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-runtime-')));
@@ -496,4 +502,73 @@ describe('rafa loop start --runtime, spawned', () => {
     expect(run.stderr).not.toContain('Plan file not found');
     expect(recordOf(dir)).toBeNull();
   }, SPAWN_TIMEOUT);
+});
+
+describe('runFromSelectedRuntime beside a terminal host', () => {
+  /** A world with a runtime ending with `exitCode`, and the run that names it from a text-mode output of its own. */
+  function plantRun(exitCode: number): { readonly dir: string; readonly run: () => Promise<boolean> } {
+    const { scope, home, project } = plantWorld();
+    const dir = join(scope, 'beside');
+    plantRuntime(dir, exitCode);
+    const run = (): Promise<boolean> => runWithActiveOutput(recordingOutput().output, 'text', () => runFromSelectedRuntime({
+      args: ['--runtime=../beside'],
+      root: project,
+      cwd: project,
+      home,
+      env: {},
+    }));
+    return { dir, run };
+  }
+
+  it('runs the runtime inside lend, from its start to its end', async () => {
+    const { dir, run } = plantRun(0);
+    const { host, record } = recordingHost(() => recordOf(dir)?.argv ?? null);
+
+    expect(await runWithTerminalHost(host, run)).toBe(true);
+
+    expect(record).toEqual({ echoed: [], lent: [{ before: null, after: ['start'] }] });
+  });
+
+  it('takes the terminal back from a runtime that fails, and throws its exit code', async () => {
+    const { dir, run } = plantRun(3);
+    const { host, record } = recordingHost(() => recordOf(dir)?.argv ?? null);
+
+    const exit = await rejectionOf(() => runWithTerminalHost(host, run));
+
+    expect([exit.exitCode, exit.message]).toEqual([3, '']);
+    expect(record.lent).toEqual([{ before: null, after: ['start'] }]);
+  });
+
+  for (const drawn of [false, true]) {
+    it(`leaves the runtime this process's streams ${drawn
+      ? 'beside a host'
+      : 'with no host'}`, async () => {
+      const { scope, home, project } = plantWorld();
+      const dir = join(scope, 'streams');
+      mkdirSync(dir);
+      writeFileSync(join(dir, 'cli.js'), [
+        'await Bun.write(Bun.stdout, Buffer.from(\'out \\xff\\r\\nout cut\', \'latin1\'));',
+        'await Bun.write(Bun.stderr, Buffer.from(\'err \\xfe\\r\\nerr cut\', \'latin1\'));',
+        '',
+      ].join('\n'), 'utf8');
+
+      const read = await driveSpawn({
+        dir: scope,
+        module: fileURLToPath(import.meta.resolve('@open-tomato/rafa-run/start/runtime')),
+        call: `subject.runFromSelectedRuntime(${JSON.stringify({ args: [`--runtime=${dir}`], root: project, cwd: project, home })})`,
+        drawn,
+      });
+
+      // The line before the runtime's own is this process saying where it runs.
+      expect(read.stdout.slice(read.stdout.indexOf('\n') + 1)).toBe('out \xff\r\nout cut');
+      expect(read).toMatchObject({
+        stderr: 'err \xfe\r\nerr cut',
+        answer: true,
+        echoed: [],
+        lent: drawn
+          ? 1
+          : 0,
+      });
+    }, SPAWN_TIMEOUT);
+  }
 });

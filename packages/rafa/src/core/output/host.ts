@@ -42,3 +42,15 @@ export function terminalHost(): TerminalHost | null {
 export function runWithTerminalHost<T>(host: TerminalHost, run: () => T): T {
   return hosts.run(host, run);
 }
+
+/**
+ * Runs `body`, which starts a child that inherits the terminal, and answers
+ * what it answers: inside the host's `lend`, or on its own when nothing is
+ * drawn. A child whose output is read uses the host's `echo` instead.
+ */
+export function lendTerminal<T>(body: () => Promise<T>): Promise<T> {
+  const host = terminalHost();
+  return host === null
+    ? body()
+    : host.lend(body);
+}

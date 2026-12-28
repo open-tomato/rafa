@@ -1,12 +1,13 @@
 /**
  * Tests for `host.ts`: which terminal host is read inside a scope, beside
- * another one, and once it has ended.
+ * another one, and once it has ended, and how `lendTerminal` runs a body
+ * with it and without one.
  */
 import type { TerminalHost } from './host.js';
 
 import { describe, expect, it } from 'bun:test';
 
-import { runWithTerminalHost, terminalHost } from './host.js';
+import { lendTerminal, runWithTerminalHost, terminalHost } from './host.js';
 
 /** A host that draws nothing, a new object on each call so two are told apart. */
 function fakeHost(): TerminalHost {
@@ -88,5 +89,52 @@ describe('the terminal host', () => {
     });
     await expect(rejected).rejects.toThrow('stopped');
     expect(terminalHost()).toBeNull();
+  });
+});
+
+/** A host that keeps what `read` answers as each lent body begins, and once it has ended. */
+function recordingHost<T>(read: () => T): { readonly host: TerminalHost; readonly lent: { readonly before: T; readonly after: T }[] } {
+  const lent: { readonly before: T; readonly after: T }[] = [];
+  const host: TerminalHost = {
+    echo: () => {},
+    lend: async (body) => {
+      const before = read();
+      try {
+        return await body();
+      } finally {
+        lent.push({ before, after: read() });
+      }
+    },
+  };
+  return { host, lent };
+}
+
+describe('lendTerminal', () => {
+  it('runs its body inside lend when there is a host, and answers what the body answers', async () => {
+    const seen: string[] = [];
+    const { host, lent } = recordingHost(() => seen.join());
+
+    const answer = await runWithTerminalHost(host, () => lendTerminal(async () => {
+      await Promise.resolve();
+      seen.push('ran');
+      return 7;
+    }));
+
+    expect(answer).toBe(7);
+    expect(lent).toEqual([{ before: '', after: 'ran' }]);
+  });
+
+  it('lets a rejection through once the host has the terminal back', async () => {
+    const { host, lent } = recordingHost(() => null);
+
+    await expect(runWithTerminalHost(host, () => lendTerminal(() => Promise.reject(new Error('child failed')))))
+      .rejects.toThrow('child failed');
+
+    expect(lent).toHaveLength(1);
+  });
+
+  it('runs its body on its own when nothing is drawn', async () => {
+    expect(await lendTerminal(async () => 7)).toBe(7);
+    await expect(lendTerminal(() => Promise.reject(new Error('child failed')))).rejects.toThrow('child failed');
   });
 });

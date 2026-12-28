@@ -59,7 +59,8 @@
  * among the words a wrapped command is handed (`commands/wrap.ts`).
  *
  *   - **text**: the child's streams are this process's, so its bytes reach
- *     the terminal as it writes them. Exit code 0 is a success; any other
+ *     the terminal as it writes them. When rafa draws on that terminal, it
+ *     is lent to the child until it has ended (`core/output/host.ts`). Exit code 0 is a success; any other
  *     is thrown as `CommandExit` with that code and no message, the child
  *     having written its own.
  *   - **json**: the child's stdout is read line by line
@@ -86,7 +87,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput, activeOutputMode } from '@open-tomato/rafa/core/output';
+import { activeOutput, activeOutputMode, lendTerminal } from '@open-tomato/rafa/core/output';
 import { RUNTIME_SUBDIR } from '@open-tomato/rafa/core/runtime';
 
 import { argValue } from './run-config.js';
@@ -319,19 +320,7 @@ async function runRuntime(entry: string, words: readonly string[], run: RuntimeR
   const ignoreInterrupt = (): void => {};
   process.on('SIGINT', ignoreInterrupt);
   try {
-    const child = Bun.spawn([run.execPath, entry, ...RUNTIME_COMMAND, ...words], {
-      cwd: run.cwd,
-      env: { ...run.env, RAFA_OUTPUT: run.mode },
-      stdin: 'inherit',
-      stdout: run.mode === 'json'
-        ? 'pipe'
-        : 'inherit',
-      stderr: 'inherit',
-    });
-    const result = child.stdout instanceof ReadableStream
-      ? await forwardStream(child.stdout, activeOutput())
-      : null;
-    const exitCode = await child.exited;
+    const { exitCode, result } = await lendTerminal(() => spawnRuntime(entry, words, run));
     throwFailure(entry, exitCode, run.mode, result);
   } catch (error) {
     if (error instanceof CommandExit) throw error;
@@ -339,6 +328,27 @@ async function runRuntime(entry: string, words: readonly string[], run: RuntimeR
   } finally {
     process.off('SIGINT', ignoreInterrupt);
   }
+}
+
+/** Spawns `entry` on this process's streams, its stdout read in json mode, and answers how it ended. */
+async function spawnRuntime(
+  entry: string,
+  words: readonly string[],
+  run: RuntimeRun,
+): Promise<{ readonly exitCode: number; readonly result: CliEventResult | null }> {
+  const child = Bun.spawn([run.execPath, entry, ...RUNTIME_COMMAND, ...words], {
+    cwd: run.cwd,
+    env: { ...run.env, RAFA_OUTPUT: run.mode },
+    stdin: 'inherit',
+    stdout: run.mode === 'json'
+      ? 'pipe'
+      : 'inherit',
+    stderr: 'inherit',
+  });
+  const result = child.stdout instanceof ReadableStream
+    ? await forwardStream(child.stdout, activeOutput())
+    : null;
+  return { exitCode: await child.exited, result };
 }
 
 /** Throws a runtime's failure as its `CommandExit`, and returns for its success; see the module note. */
