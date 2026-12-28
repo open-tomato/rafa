@@ -16,19 +16,25 @@
  *
  * ## It asks, unless the line says `--yes`
  *
- * The question is
- * {@link readyQuestion}, `Mark #<n> spec:ready? [y/N] `, put through the
- * {@link Prompter} `rafa init`, `pr merge` and `issue unblock` read an
- * answer with, so a json-mode stdout stays NDJSON. An answer that is
- * not `y` or `yes` declines, the empty answer and an input that ended
- * included ({@link lazyPrompter}): the question is spelled `[y/N]`.
+ * The question is {@link issueReadyQuestion}, `issue.ready`, which reads
+ * `Mark #<n> spec:ready? [y/N] `. It is asked through `askThrough`
+ * (`packages/rafa/src/core/command/ask.ts`), of the active asker, the one
+ * the dispatcher runs the command with, or of a line prompter over the
+ * seams when `isTerminal` or `openPrompter` was handed in. In json mode
+ * each of them asks on stderr, so stdout stays NDJSON. Any answer but yes
+ * declines, and so does a question turned away with Escape: it is spelled
+ * `[y/N]` and the default is no.
  *
  * Without a terminal and without `--yes` nothing is asked and nothing
  * is written. The two readings are printed anyway and the run reports
  * `unasked`, with the line naming the command to run where an answer
  * can be typed — printing the result and refusing to label is what the
  * spec asks for, and refusing the whole command would make it fail
- * inside a script over a label a person has to choose to add.
+ * inside a script over a label a person has to choose to add. The report
+ * of such a run alone holds {@link ReadyReport.unanswered}, the question's
+ * id with `--yes` as its flag, so a program reading the json result knows
+ * what to send. The terminal is read before the question is put, and an
+ * asker that finds nobody to ask past that reading ends the same way.
  *
  * `--yes` ({@link ReadyOptions.yes}) is the answer typed on the line
  * instead: the run makes every check below in the same order and, once
@@ -154,24 +160,33 @@
  * GitHub arrives through the {@link GhRunner} seam, `git` through
  * {@link ReadySeams.openGit} — it reads only the repository label a
  * trust sentence names (`boardRepoLabel`) — and the terminal and the
- * prompter through the remaining two seams. So every case in
- * `./ready.test.ts` drives a recorded runner and a scripted prompter,
- * and none of them reaches GitHub, spawns `gh` or `git`, or waits on an
- * answer.
+ * prompter through two more seams, or the asker of the scope the run is
+ * made in. So every case in
+ * `src/tests/board-coupled/commands/issue/ready.test.ts` drives a recorded
+ * runner and a scripted answer, and none of them reaches GitHub, spawns
+ * `gh` or `git`, or waits on an answer.
  */
 import type { GhRunner } from '../../adapters/tracker/github.js';
 import type { IssueBoard } from '../../board/issue-board.js';
 import type { SpecIssue, SpecIssueReader } from '../../board/issue.js';
 import type { BoardIssue } from '../../board/roadmap-board.js';
 import type { BoardTrust, TrustReading, TrustSource } from '../../board/trust.js';
-import type { RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
+import type { Asker, Prompter, RafaCommand, RafaContext, UnansweredQuestion } from '@open-tomato/rafa/core/command';
 import type { BoardRelationshipMode } from '@open-tomato/rafa/core/config/sections';
 import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { EndingSeams } from '@open-tomato/rafa/core/services';
+import type { Question } from '@open-tomato/rafa/ports';
 
-import { CommandExit , createLinePrompter, lazyPrompter } from '@open-tomato/rafa/core/command';
+import {
+  activeAsker,
+  askThrough,
+  CommandExit,
+  createLinePrompter,
+  linePromptAsker,
+} from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
+import { line, marked, plainLine } from '@open-tomato/rafa/core/output';
 import { activeServices } from '@open-tomato/rafa/core/services';
 
 import { createGhRunner, moduleOfLabels, typeOfLabels } from '../../adapters/tracker/github.js';
@@ -207,7 +222,7 @@ export type ReadyStatus =
   | 'marked'
   /** The question was answered no, so nothing was written. */
   | 'declined'
-  /** There was no terminal to ask on, so nothing was written. */
+  /** There was nobody to ask, so nothing was written. */
   | 'unasked'
   /** The issue already carries `spec:ready`, so there was nothing to add. */
   | 'already'
@@ -229,10 +244,12 @@ export interface ReadyReport {
   readonly checked: string;
   /** The sentence the outcome is printed as. */
   readonly message: string;
+  /** The question nobody answered, on an `unasked` report alone. */
+  readonly unanswered?: UnansweredQuestion;
 }
 
-/** Puts the one question and answers whether it was said yes to. */
-export type ReadyAsk = (question: string) => Promise<boolean>;
+/** Puts the one question and answers whether it was said yes to, or null when nobody was there to answer. */
+export type ReadyAsk = (question: string) => Promise<boolean | null>;
 
 /** What {@link runIssueReady} reads and writes through. */
 export interface ReadyOptions {
@@ -269,9 +286,27 @@ export interface ReadyOptions {
   readonly relationships?: BoardRelationshipMode;
 }
 
-/** The one question, as the spec spells it. */
+/** The id of the one question, whichever issue it names. */
+const READY_QUESTION_ID = 'issue.ready';
+
+/** The question nobody answered, as an `unasked` report names it. */
+const READY_UNANSWERED = Object.freeze({
+  id: READY_QUESTION_ID,
+  flag: `--${READY_YES_FLAG}`,
+}) satisfies UnansweredQuestion;
+
+/** The one question; see "It asks, unless the line says `--yes`" in the module note. */
+export function issueReadyQuestion(issue: number): Question {
+  return Object.freeze<Question>({
+    ...READY_UNANSWERED,
+    kind: 'confirm',
+    text: line(`Mark #${String(issue)} ${SPEC_READY_LABEL}? `, marked('choice', '[y/N]'), ' '),
+  });
+}
+
+/** The plain text of {@link issueReadyQuestion}, as the spec spells it. */
 export function readyQuestion(issue: number): string {
-  return `Mark #${String(issue)} ${SPEC_READY_LABEL}? [y/N] `;
+  return plainLine(issueReadyQuestion(issue).text);
 }
 
 /**
@@ -304,7 +339,7 @@ export function completeLine(issue: number): string {
   return `#${String(issue)} fills every heading the spec template asks for, with no placeholder left`;
 }
 
-/** The sentence a run with no terminal to ask on is reported with. */
+/** The sentence a run with nobody to ask is reported with. */
 function unaskedMessage(issue: number): string {
   const number = String(issue);
   return `#${number} is ready to mark; there is no terminal to ask on, so ${SPEC_READY_LABEL} was not added.`
@@ -357,6 +392,18 @@ function readyReport(
   });
 }
 
+/** The report of a run with nobody to ask, the one that names the question left unanswered. */
+function unaskedReport(
+  issue: number,
+  reading: TrustReading,
+  lines: { readonly trust: string; readonly checked: string },
+): ReadyReport {
+  return Object.freeze({
+    ...readyReport(issue, 'unasked', reading, { ...lines, message: unaskedMessage(issue) }),
+    unanswered: READY_UNANSWERED,
+  });
+}
+
 /**
  * The issue `options` names, read off the board, checked, asked about
  * and labelled on a yes, or labelled with no question under
@@ -393,10 +440,11 @@ export async function runIssueReady(options: ReadyOptions): Promise<ReadyReport>
     });
   }
   if (options.yes !== true) {
-    if (ask === null) {
-      return readyReport(issue, 'unasked', reading, { ...lines, message: unaskedMessage(issue) });
-    }
-    if (!await ask(readyQuestion(issue))) {
+    const answer = ask === null
+      ? null
+      : await ask(readyQuestion(issue));
+    if (answer === null) return unaskedReport(issue, reading, lines);
+    if (!answer) {
       return readyReport(issue, 'declined', reading, {
         ...lines,
         message: `#${String(issue)} was left unmarked`,
@@ -489,10 +537,31 @@ export interface ReadySeams {
 /** The seams the registered command runs with: the system's own, every one. */
 export const DEFAULT_READY_SEAMS: ReadySeams = Object.freeze({});
 
+/** Whether a question can be answered: the seam's answer, or whether standard input is a TTY. */
+function terminalOf(seams: ReadySeams): () => boolean {
+  return seams.isTerminal ?? ((): boolean => process.stdin.isTTY === true);
+}
+
+/** Whatever asks {@link issueReadyQuestion}: a line prompter over the seams when either was given, else the active asker. */
+function askerOf(seams: ReadySeams): Asker {
+  if (seams.isTerminal === undefined && seams.openPrompter === undefined) return activeAsker();
+  return linePromptAsker({
+    isTerminal: terminalOf(seams),
+    openPrompter: seams.openPrompter ?? ((): Prompter => createLinePrompter(process.stdin, process.stderr)),
+  });
+}
+
+/** Asks {@link issueReadyQuestion} of `asker`: true for a yes, false for a no or a question turned away, null for nobody. */
+async function askReady(asker: Asker, issue: number): Promise<boolean | null> {
+  const outcome = await askThrough(asker, { questions: [issueReadyQuestion(issue)] });
+  if (outcome.outcome === 'unanswered') return null;
+  return outcome.outcome === 'answered' && outcome.answers[READY_QUESTION_ID] === true;
+}
+
 /**
  * Runs the marking a line asks for: the line, the project's
  * `trust.authors`, the repository label off `origin`, and the
- * question through the prompter when there is a terminal and the line
+ * question through {@link askerOf} when there is a terminal and the line
  * typed neither `--yes` nor `--dry-run`. `--yes` with `--dry-run` is a
  * refusal with exit code 1, read before anything is opened. Its board refreshes the issue it labels on the
  * project (`../../board/project/issue-board-refresh.ts`), each line the
@@ -514,8 +583,6 @@ export async function markIssueReady(context: RafaContext, seams: ReadySeams): P
   });
   const openGh = seams.openGh ?? ((dir: string): GhRunner => createGhRunner({ cwd: dir }));
   const openGit = seams.openGit ?? createGitRunner;
-  const isTerminal = seams.isTerminal ?? ((): boolean => process.stdin.isTTY === true);
-  const openPrompter = seams.openPrompter ?? ((): Prompter => createLinePrompter(process.stdin, process.stderr));
 
   const gh = openGh(project.root);
   const trust = ghBoardTrust({
@@ -523,25 +590,20 @@ export async function markIssueReady(context: RafaContext, seams: ReadySeams): P
     trustedAuthors: config.trustAuthors,
     repo: boardRepoLabel(openGit(project.root)),
   });
-  const prompter = lazyPrompter(openPrompter);
-  try {
-    return await runIssueReady({
-      gh,
-      issue,
-      trust,
-      board: createRefreshingGhIssueBoard({ gh, config, warn: (line) => {
-        context.output.warn(line);
-      } }),
-      relationships: config.boardRelationships,
-      yes,
-      dryRun,
-      ask: isTerminal()
-        ? prompter.ask
-        : null,
-    });
-  } finally {
-    prompter.close();
-  }
+  return runIssueReady({
+    gh,
+    issue,
+    trust,
+    board: createRefreshingGhIssueBoard({ gh, config, warn: (warning) => {
+      context.output.warn(warning);
+    } }),
+    relationships: config.boardRelationships,
+    yes,
+    dryRun,
+    ask: terminalOf(seams)()
+      ? () => askReady(askerOf(seams), issue)
+      : null,
+  });
 }
 
 /** Writes what a report came to as the three lines a person reads. */

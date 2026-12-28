@@ -2,7 +2,9 @@
  * Tests for `rafa issue ready` (`ready.ts`): the two readings it
  * prints, the order they run in, the question it puts, the one label
  * swap, the run without a terminal, `--yes`, `--dry-run`, the line refusals, the
- * declared flags and the `describe` entry.
+ * declared flags, the `describe` entry, and `issue.ready` as a question
+ * of the port: what a report names when nobody answered it, and what each
+ * outcome of an active asker ends as.
  *
  * Every case drives a fake of its own — a recorded `gh` runner, a
  * scripted answer, a recording board — so no case reaches GitHub,
@@ -58,9 +60,10 @@
  *    template-gap and prompter cases hold the same silence beside a
  *    control that writes.
  */
-import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
+import type { Asker, RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { EndingSeams, RafaServices } from '@open-tomato/rafa/core/services';
+import type { AskOutcome, Questionnaire } from '@open-tomato/rafa/ports';
 import type { GhResult, GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 import type { SpecIssue, SpecIssueReader } from '@open-tomato/rafa-board/board/issue';
 import type { IssueBoard } from '@open-tomato/rafa-board/board/issue-board';
@@ -74,7 +77,8 @@ import { join } from 'node:path';
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 
 import { describeRegistry } from '@open-tomato/rafa/cli/describe';
-import { CommandExit } from '@open-tomato/rafa/core/command';
+import { CommandExit, runWithAsker } from '@open-tomato/rafa/core/command';
+import { plainLine } from '@open-tomato/rafa/core/output';
 import { activeServices, registerServices, restoreServices } from '@open-tomato/rafa/core/services';
 import { SPEC_NEEDS_WORK_LABEL } from '@open-tomato/rafa-board/board/gate';
 import { SPEC_LABEL } from '@open-tomato/rafa-board/board/issue';
@@ -82,6 +86,7 @@ import { SPEC_READY_LABEL } from '@open-tomato/rafa-board/board/readiness';
 import {
   completeLine,
   createIssueReadyCommand,
+  issueReadyQuestion,
   READY_USAGE,
   readyQuestion,
   requireOneEpic,
@@ -1322,5 +1327,161 @@ describe('the describe entry', () => {
       aliases: [],
     });
     expect(ready?.examples.map((example) => example.cmd)).toContain('rafa issue ready 57 --dry-run');
+  });
+});
+
+describe('issue.ready, the question', () => {
+  /** What a report names when nobody answered. */
+  const UNANSWERED = { id: 'issue.ready', flag: '--yes' };
+
+  /** The three lines of a run with nobody to ask, as text mode writes them. */
+  const UNASKED = `#57 was opened by maintainer, who has write access to ${REPO}\n`
+    + '#57 fills every heading the spec template asks for, with no placeholder left\n'
+    + '#57 is ready to mark; there is no terminal to ask on, so spec:ready was not added.'
+    + ' Run rafa issue ready 57 where an answer can be typed\n';
+
+  /** A project of this block's own, one per run. */
+  const plant = (): ReturnType<typeof plantProject> => plantProject(mkdtempSync(join(tempBase, 'question-')));
+
+  /** The data of the one result event a json run wrote. */
+  function dataOf(stdout: string): unknown {
+    const results = eventsOf(stdout).filter((event) => event.type === 'result');
+    expect(results).toHaveLength(1);
+    return results[0]?.data;
+  }
+
+  /** Whether an edit was sent, which is the one write. */
+  function edited(gh: ReturnType<typeof dispatchedGh>): boolean {
+    return gh.calls().some((args) => args[0] === 'issue' && args[1] === 'edit');
+  }
+
+  /** Runs the command over the two terminal seams, the prompter answering `answer`. */
+  async function seamed(terminal: boolean, answer: string, words: readonly string[]): ReturnType<typeof dispatchInProject> {
+    const command = createIssueReadyCommand({
+      openGh: () => dispatchedGh().run,
+      openGit: () => fakeGit,
+      isTerminal: () => terminal,
+      openPrompter: () => ({ say: () => undefined, ask: () => Promise.resolve(answer), close: () => undefined }),
+    });
+    return dispatchInProject(['issue', 'ready', '57', ...words, NO_HINT], SUBJECTS, [command], plant());
+  }
+
+  /** Runs `body` with standard input reading as a terminal or not, and puts the real reading back. */
+  async function withStdin<T>(isTTY: boolean, body: () => Promise<T>): Promise<T> {
+    const real = Object.getOwnPropertyDescriptor(process.stdin, 'isTTY');
+    Object.defineProperty(process.stdin, 'isTTY', { value: isTTY, configurable: true });
+    try {
+      return await body();
+    } finally {
+      if (real === undefined) Reflect.deleteProperty(process.stdin, 'isTTY');
+      else Object.defineProperty(process.stdin, 'isTTY', real);
+    }
+  }
+
+  /** What a run asked through the active asker left. */
+  interface AskedRun {
+    readonly run: Awaited<ReturnType<typeof dispatchInProject>>;
+    /** Every questionnaire the asker was handed. */
+    readonly asked: readonly Questionnaire[];
+    readonly wrote: boolean;
+  }
+
+  /**
+   * Runs the command with neither terminal seam, under an active asker that
+   * ends every questionnaire as `outcome`. The asker is set inside the
+   * command's `run`, since the dispatcher sets its own around it.
+   */
+  async function askedBy(outcome: AskOutcome, words: readonly string[] = [], isTTY = true): Promise<AskedRun> {
+    const gh = dispatchedGh();
+    const asked: Questionnaire[] = [];
+    const asker: Asker = {
+      ask: (questionnaire) => {
+        asked.push(questionnaire);
+        return Promise.resolve(outcome);
+      },
+    };
+    const ready = createIssueReadyCommand({ openGh: () => gh.run, openGit: () => fakeGit });
+    const command: RafaCommand = { ...ready, run: (context) => runWithAsker(asker, () => ready.run(context)) };
+    const run = await withStdin(isTTY, () => dispatchInProject(['issue', 'ready', '57', ...words, NO_HINT], SUBJECTS, [command], plant()));
+    return { run, asked, wrote: edited(gh) };
+  }
+
+  it('reads as readyQuestion spells it, the [y/N] marked as a choice', () => {
+    const question = issueReadyQuestion(57);
+
+    expect(question).toMatchObject({ ...UNANSWERED, kind: 'confirm' });
+    expect(plainLine(question.text)).toBe('Mark #57 spec:ready? [y/N] ');
+    expect(question.text.parts.filter(({ mark }) => mark !== undefined)).toEqual([{ text: '[y/N]', mark: 'choice' }]);
+  });
+
+  it('is named with its flag in the json result of an unasked run, which exits 0', async () => {
+    const run = await seamed(false, 'y', ['--output=json']);
+
+    expect(run.exitCode).toBe(0);
+    expect(dataOf(run.stdout)).toMatchObject({ status: 'unasked', unanswered: UNANSWERED });
+  });
+
+  it('leaves the text of an unasked run as it was, byte for byte', async () => {
+    expect(await seamed(false, 'y', [])).toEqual({ exitCode: 0, stdout: UNASKED, stderr: '' });
+  });
+
+  it.each<[string, string, readonly string[]]>([
+    ['marked', 'y', []],
+    ['declined', 'n', []],
+    ['checked', 'y', ['--dry-run']],
+  ])('is not named by a %s result', async (status, answer, words) => {
+    const run = await seamed(true, answer, [...words, '--output=json']);
+    const data = dataOf(run.stdout);
+
+    expect(run.exitCode).toBe(0);
+    expect(data).toMatchObject({ status });
+    expect(data).not.toHaveProperty('unanswered');
+  });
+
+  it('is not named by a --dry-run result with no terminal either', async () => {
+    const data = dataOf((await seamed(false, 'y', ['--dry-run', '--output=json'])).stdout);
+
+    expect(data).toMatchObject({ status: 'checked' });
+    expect(data).not.toHaveProperty('unanswered');
+  });
+
+  it('goes to the active asker where no terminal seam was given, and marks on a yes', async () => {
+    const { run, asked, wrote } = await askedBy({ outcome: 'answered', answers: { 'issue.ready': true } });
+
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(asked).toEqual([{ questions: [issueReadyQuestion(57)] }]);
+    expect(wrote).toBe(true);
+  });
+
+  it.each<[string, AskOutcome]>([
+    ['a no', { outcome: 'answered', answers: { 'issue.ready': false } }],
+    ['a question turned away', { outcome: 'declined' }],
+  ])('ends as declined on %s from the active asker, naming no question', async (_name, outcome) => {
+    const { run, asked, wrote } = await askedBy(outcome, ['--output=json']);
+    const data = dataOf(run.stdout);
+
+    expect([run.exitCode, asked.length, wrote]).toEqual([0, 1, false]);
+    expect(data).toMatchObject({ status: 'declined', message: '#57 was left unmarked' });
+    expect(data).not.toHaveProperty('unanswered');
+  });
+
+  it('ends as unasked, with the same words and question, when the active asker finds nobody to ask', async () => {
+    const outcome: AskOutcome = { outcome: 'unanswered', question: issueReadyQuestion(57) };
+    const text = await askedBy(outcome);
+    const json = await askedBy(outcome, ['--output=json']);
+
+    expect(text.run).toEqual({ exitCode: 0, stdout: UNASKED, stderr: '' });
+    expect(json.run.exitCode).toBe(0);
+    expect(dataOf(json.run.stdout)).toMatchObject({ status: 'unasked', unanswered: UNANSWERED });
+    expect([text.asked.length, json.asked.length, text.wrote, json.wrote]).toEqual([1, 1, false, false]);
+  });
+
+  it('calls no asker where standard input is no terminal, nor under --yes', async () => {
+    const yes: AskOutcome = { outcome: 'answered', answers: { 'issue.ready': true } };
+    const piped = await askedBy(yes, [], false);
+    const flagged = await askedBy({ outcome: 'declined' }, ['--yes']);
+
+    expect([piped.run.stdout, piped.asked, piped.wrote]).toEqual([UNASKED, [], false]);
+    expect([flagged.run.exitCode, flagged.asked, flagged.wrote]).toEqual([0, [], true]);
   });
 });

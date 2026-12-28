@@ -32,9 +32,9 @@
  * reading over `askLine`, whether the line typed means yes: `y` or `yes`,
  * trimmed and in any case, the reading every `[y/N]` question in rafa
  * makes. Anything else declines, the empty answer and the null of an
- * input that ended included. `issue ready`, `issue unblock`, `next`,
- * `cleanup` and `plan create`'s three offers ask through `ask`, and
- * `epic defer` and `epic promote` through `askLine`. `linePromptAsker`
+ * input that ended included. `issue unblock`, `next`, `cleanup` and
+ * `plan create`'s three offers ask through `ask`, and `epic defer`
+ * and `epic promote` through `askLine`. `linePromptAsker`
  * (`ask.ts`) asks each question of a questionnaire through `ask` too.
  */
 import type { Readable } from 'node:stream';
