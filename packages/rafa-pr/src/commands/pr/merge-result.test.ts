@@ -274,7 +274,7 @@ describe('a refusal of rafa pr merge after the provider merged', () => {
       `   git push origin --delete ${BRANCH}`,
       '   git fetch --prune',
     ].join('\n'));
-    expect(lines.slice(-2)).toEqual(['Merged #41 into main (squash).', 'switch to main: done']);
+    expect(lines.slice(-2)).toEqual(['Merged #41 into main (squash).', '✓ switch to main']);
     expect([result.merged, result.declined, result.detail]).toEqual([true, false, 'what the provider said']);
     expect(result.steps.map(({ id, ok }) => [id, ok])).toEqual([['switch-base', true], ['pull-base', false]]);
     expect(result.kept).toBeNull();

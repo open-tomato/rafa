@@ -202,7 +202,7 @@ describe('a clean-up whose second step fails', () => {
     expect(run.stdout).toBe([
       SUMMARY,
       'Merged #41 into main (squash).',
-      'switch to main: done',
+      '✓ switch to main',
       '',
     ].join('\n'));
     expect(run.stderr).toBe(`${FAILED}\n`);

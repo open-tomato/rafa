@@ -320,11 +320,11 @@ describe('the question answered y, and the clean-up observed in git', () => {
     expect(run.lines[0]).toBe(summaryLine(detail(), 'squash'));
     expect(stub.sent()).toEqual([`get ${NUMBER}`, `checks ${NUMBER}`, `merge ${NUMBER} squash`]);
     expect(run.lines).toContain(`Merged #${NUMBER} into ${BASE} (squash).`);
-    expect(run.lines).toContain(`switch to ${BASE}: done`);
-    expect(run.lines).toContain(`pull ${BASE}, fast-forward only: done`);
-    expect(run.lines).toContain(`delete the local branch ${BRANCH}: done`);
-    expect(run.lines).toContain(`delete origin/${BRANCH}: done`);
-    expect(run.lines).toContain('prune deleted remote branches: done');
+    expect(run.lines).toContain(`✓ switch to ${BASE}`);
+    expect(run.lines).toContain(`✓ pull ${BASE}, fast-forward only`);
+    expect(run.lines).toContain(`✓ delete the local branch ${BRANCH}`);
+    expect(run.lines).toContain(`✓ delete origin/${BRANCH}`);
+    expect(run.lines).toContain('✓ prune deleted remote branches');
     expect(run.lines.at(-1)).toBe(`${BASE} is checked out and pulled, and ${BRANCH} is gone locally and on origin.`);
 
     // Each step, read back from real git rather than from the report above.
@@ -352,12 +352,12 @@ describe('a head branch pushed from elsewhere, with no local branch here', () =>
     const run = await ran(repo, stub.pulls, [String(NUMBER)]);
 
     expect([run.exitCode, run.stderr]).toEqual([0, '']);
-    expect(run.lines).toContain(`pull ${BASE}, fast-forward only: done`);
+    expect(run.lines).toContain(`✓ pull ${BASE}, fast-forward only`);
     expect(run.lines).toContain(
       `delete the local branch ${BRANCH}: skipped — no local branch ${BRANCH}; nothing to delete`,
     );
-    expect(run.lines).toContain(`delete origin/${BRANCH}: done`);
-    expect(run.lines).toContain('prune deleted remote branches: done');
+    expect(run.lines).toContain(`✓ delete origin/${BRANCH}`);
+    expect(run.lines).toContain('✓ prune deleted remote branches');
     expect(run.lines.at(-1)).toBe(
       `${BASE} is checked out and pulled, and ${BRANCH} is gone on origin; there was no local branch to delete.`,
     );
@@ -408,7 +408,7 @@ describe('a failure injected after the merge', () => {
     // The merge itself did happen — it is the git clean-up after it that failed.
     expect(stub.sent()).toContain(`merge ${NUMBER} squash`);
     expect(run.lines).toContain(`Merged #${NUMBER} into ${BASE} (squash).`);
-    expect(run.lines).toContain(`switch to ${BASE}: done`);
+    expect(run.lines).toContain(`✓ switch to ${BASE}`);
 
     // Left alone, in git: the switch ran, and nothing after `pull-base` did.
     expect(git(repo.work, repo.home, 'rev-parse', '--abbrev-ref', 'HEAD').stdout).toBe(BASE);

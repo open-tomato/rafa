@@ -175,11 +175,11 @@ describe('runCleanUp', () => {
     ]);
     expect(reports.every((report) => report.ok && !report.skipped && !report.retried)).toBe(true);
     expect(info.lines).toEqual([
-      'switch to main: done',
-      'pull main, fast-forward only: done',
-      'delete the local branch feat/x: done',
-      'delete origin/feat/x: done',
-      'prune deleted remote branches: done',
+      '✓ switch to main',
+      '✓ pull main, fast-forward only',
+      '✓ delete the local branch feat/x',
+      '✓ delete origin/feat/x',
+      '✓ prune deleted remote branches',
     ]);
   });
 
@@ -267,9 +267,9 @@ describe('runCleanUp, the pull tried once more', () => {
       ['prune-remotes', true, false],
     ]);
     expect(info.lines.slice(0, 3)).toEqual([
-      'switch to main: done',
+      '✓ switch to main',
       'pull main, fast-forward only: retrying after git fetch origin main',
-      'pull main, fast-forward only: done',
+      '✓ pull main, fast-forward only',
     ]);
   });
 

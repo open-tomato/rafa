@@ -443,8 +443,8 @@ describe('the steps of the create route', () => {
     await offerRunBranch(request({ createBranch: true }), seamsOver(git.git));
 
     expect(lines[0]).toContain(`Creating ${BRANCH} from the latest origin/${BASE}.`);
-    expect(lines.join('\n')).toContain('fetch origin main: done');
-    expect(lines.join('\n')).toContain(`create ${BRANCH} from ${BASE}: done`);
+    expect(lines.join('\n')).toContain('✓ fetch origin main');
+    expect(lines.join('\n')).toContain(`✓ create ${BRANCH} from ${BASE}`);
     expect(lines.at(-1)).toContain(`The run is on ${BRANCH}.`);
   });
 
@@ -674,8 +674,8 @@ describe('a run with no branch checked out', () => {
 
     expect(lines[0]).toContain(`Creating ${BRANCH} from the latest origin/${BASE}.`);
     expect(lines.slice(1)).toEqual([
-      '   fetch origin main: done',
-      `   create ${BRANCH} from origin/${BASE}: done`,
+      '   ✓ fetch origin main',
+      `   ✓ create ${BRANCH} from origin/${BASE}`,
       `   The run is on ${BRANCH}.`,
     ]);
   });

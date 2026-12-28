@@ -7,6 +7,8 @@
  * `@open-tomato/rafa-pr`, which prints the same line in `rafa plan risk`.
  * `loop.worktree-setup-output` and `loop.runtime-line` pass on what a
  * child process wrote.
+ *
+ * `{mark}` is the sign a finished step opens with.
  */
 
 /** The words of the setup group. */
@@ -33,7 +35,7 @@ export const MESSAGES_SETUP_EN = {
   'loop.preflight-reminders': '📌 {file} names {steps} step(s) the preflight does not check:',
   'loop.preflight-started': '🛫 Preflight: checking {items} prerequisite item(s) under run {run}.',
   'loop.runtime-started': '🔁 Running the loop from {entry}, as `--runtime={runtime}` names; this process waits for it.',
-  'loop.setup-step-done': '   {step}: done',
+  'loop.setup-step-done': '   {mark} {step}',
   'loop.shared-checkout': 'ℹ️  This run commits in this checkout: edits made here during the run go into its task commits. {flag} keeps them apart.',
   'loop.worktree-adding': '🌿 Adding a worktree for the existing {branch}.',
   'loop.worktree-base-origin-head': '🌿 The worktree\'s base is {base}, read from origin/HEAD (the default when it names none), not {startedOn}, which the run was started on.',

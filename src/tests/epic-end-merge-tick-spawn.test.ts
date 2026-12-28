@@ -506,11 +506,11 @@ describe('a project with no epic: rafa next and rafa pr merge print byte-identic
       summaryLine(detail as never, 'squash'),
       `Merged #${String(PR_NUMBER)} into main (squash).`,
       tickSentence({ roadmap: ROADMAP_ISSUE, status: 'ticked', ticked: [ISSUE], already: [], absent: [], attempts: 1, problem: '' }),
-      'switch to main: done',
-      'pull main, fast-forward only: done',
-      `delete the local branch ${BRANCH}: done`,
-      `delete origin/${BRANCH}: done`,
-      'prune deleted remote branches: done',
+      '✓ switch to main',
+      '✓ pull main, fast-forward only',
+      `✓ delete the local branch ${BRANCH}`,
+      `✓ delete origin/${BRANCH}`,
+      '✓ prune deleted remote branches',
       `main is checked out and pulled, and ${BRANCH} is gone locally and on origin.`,
     ].join('\n') + '\n';
 

@@ -8,7 +8,8 @@
  * of one line, the indentation it opens with included. The line on a merged
  * branch is two patterns, one after the other: where the base was pulled
  * (`pr.base-here`, `pr.base-elsewhere`), then what became of the branch,
- * which opens with its own punctuation.
+ * which opens with its own punctuation. `{mark}` is the sign a finished
+ * step opens with.
  *
  * The lines another module writes whole are not here: the two ticks', the
  * freed loop worktree's, the untracked paths', the release guard's and the
@@ -23,7 +24,7 @@ export const MESSAGES_EN = {
   'pr.not-merged': 'Nothing was merged.',
   'pr.commented': 'Commented on {pull} that it was merged with no checks: {url}',
   'pr.no-board': 'no open {label} board lists {issues}, so nothing was ticked.',
-  'pr.step-done': '{step}: done',
+  'pr.step-done': '{mark} {step}',
   'pr.step-skipped': '{step}: skipped — {why}',
   'pr.step-retried': '{step}: retrying after {command}',
   'pr.base-here': '{base} is checked out and pulled',

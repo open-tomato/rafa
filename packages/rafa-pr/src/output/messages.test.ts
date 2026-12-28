@@ -2,7 +2,8 @@
  * Tests for the pr package's messages (`output/messages.ts`): one row per
  * string `rafa pr merge` printed before its messages were typed, written
  * out here in full and not built from the catalogue or from the function
- * that wrote it then. Each row is held to three things: the string is the
+ * that wrote it then. The one row worded anew since is a finished step's,
+ * `✓ <step>`. Each row is held to three things: the string is the
  * message's summary, the lines the message draws are that summary row by
  * row, and its data holds the fields it names and no other.
  */
@@ -112,7 +113,7 @@ const ROWS: readonly Row[] = [
 
   // The clean-up's steps.
   [
-    'switch to main: done',
+    '✓ switch to main',
     prStepDone({ step: 'switch-base', label: 'switch to main', ...EXTRA }),
     'pr.step-done',
     { step: 'switch-base', label: 'switch to main' },
@@ -269,6 +270,17 @@ describe('what the lines mark', () => {
       { text: 'feat/x', mark: 'branch' },
       { text: 'main', mark: 'branch' },
     ]);
+  });
+
+  it('marks the sign of a finished step as an ok status, and gives a skipped or retried one no sign', () => {
+    const step = { step: 'switch-base', label: 'switch to main' } as const;
+    const statuses = [
+      prStepDone(step),
+      prStepSkipped({ ...step, why: 'main is checked out' }),
+      prStepRetried({ ...step, command: 'git fetch origin main' }),
+    ].map((message) => messageLines(message).flatMap(({ parts }) => parts.filter(({ mark }) => mark === 'status')));
+
+    expect(statuses).toEqual([[{ text: '✓', mark: 'status', tone: 'ok' }], [], []]);
   });
 
   it('marks the command of a follow-up', () => {

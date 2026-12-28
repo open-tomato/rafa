@@ -16,7 +16,7 @@
  */
 import type { LinePart, Message } from '@open-tomato/rafa/ports';
 
-import { issueRef, marked } from '@open-tomato/rafa/core/output';
+import { issueRef, marked, statusMark } from '@open-tomato/rafa/core/output';
 
 import { belowBlank, messageOfParts, words } from './message-parts.js';
 
@@ -61,7 +61,7 @@ export type SetupStep = { readonly step: string; readonly label: string };
 /** A step of taking the branch or of adding the worktree finished. */
 export function loopSetupStepDone(data: SetupStep): Message<'loop.setup-step-done', SetupStep> {
   const { step, label } = data;
-  return messageOfParts('loop.setup-step-done', { step, label }, words('loop.setup-step-done', { step: label }));
+  return messageOfParts('loop.setup-step-done', { step, label }, words('loop.setup-step-done', { mark: statusMark('ok', '✓'), step: label }));
 }
 
 /** The branch a run is on, and its worktree's path, null when it runs in the checkout it was started in. */

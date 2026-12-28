@@ -571,8 +571,8 @@ describe('addRunWorktree over a stubbed git', () => {
     expect(git.ranIn).toContain(`${ROOT}: ${SET_UPSTREAM}`);
     expect(lines).toEqual([
       `\n🌿 Adding a worktree for the existing ${BRANCH}.`,
-      `   add the worktree for ${BRANCH} at ${PATH}: done`,
-      `   set the upstream of ${BRANCH} to origin/${BRANCH}: done`,
+      `   ✓ add the worktree for ${BRANCH} at ${PATH}`,
+      `   ✓ set the upstream of ${BRANCH} to origin/${BRANCH}`,
       `   The run is on ${BRANCH} in ${PATH}.`,
     ]);
   });
@@ -693,7 +693,7 @@ describe('addRunWorktree setting the upstream of a branch only the remote has', 
     expect(outcome.route).toBe('switch-remote');
     expect(git.ran).toEqual([...UP_TO_ADD, ...tries(3), ...CURRENT_READS]);
     expect(git.ran).not.toContain(REMOVE);
-    expect(lines).toContain(`   set the upstream of ${BRANCH} to origin/${BRANCH}: done`);
+    expect(lines).toContain(`   ✓ set the upstream of ${BRANCH} to origin/${BRANCH}`);
     expect(lines.at(-1)).toBe(`   The run is on ${BRANCH} in ${PATH}.`);
   });
 
@@ -776,7 +776,7 @@ describe('addRunWorktree catching an existing branch up', () => {
     expect(warnings).toEqual([]);
     expect(lines).toEqual([
       `\n🌿 Adding a worktree for the existing ${BRANCH}.`,
-      `   add the worktree for ${BRANCH} at ${PATH}: done`,
+      `   ✓ add the worktree for ${BRANCH} at ${PATH}`,
       `   The run is on ${BRANCH} in ${PATH}.`,
     ]);
   });

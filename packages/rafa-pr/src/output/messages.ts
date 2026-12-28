@@ -19,7 +19,7 @@ import type { MergeMethod, MergeStepId } from '../pr/index.js';
 import type { Line, LinePart, Message } from '@open-tomato/rafa/ports';
 import type { EpicTickResult, RoadmapTickResult, UnblockOutcome } from '@open-tomato/rafa-board';
 
-import { createTranslator, issueRef, line, marked, plainLine } from '@open-tomato/rafa/core/output';
+import { createTranslator, issueRef, line, marked, plainLine, statusMark } from '@open-tomato/rafa/core/output';
 import { epicTickSentence, NATIVE_MODE, ROADMAP_LABEL, tickSentence } from '@open-tomato/rafa-board';
 
 import { MESSAGES_EN } from './messages.en.js';
@@ -116,7 +116,7 @@ export function prStepDone(data: {
   readonly label: string;
 }): Message<'pr.step-done', { step: MergeStepId; label: string }> {
   const { step, label } = data;
-  return messageOfLines('pr.step-done', { step, label }, line(words('pr.step-done', { step: label })));
+  return messageOfLines('pr.step-done', { step, label }, line(words('pr.step-done', { mark: statusMark('ok', '✓'), step: label })));
 }
 
 /** A clean-up step that had nothing to do, and why. */

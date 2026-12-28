@@ -3,7 +3,8 @@
  * (`output/messages-setup.ts`): each message's summary is the string
  * printed before messages were typed, written out here in full and not
  * built from the catalogue, the lines it draws are that summary row by
- * row, and its data holds the values the sentence names and no other.
+ * row, and its data holds the values the sentence names and no other. The
+ * one string worded anew since is a finished step's, `✓ <step>`.
  *
  * The two messages that pass on what a child process wrote are read over
  * text holding carriage returns, blank rows, tabs and colour codes.
@@ -78,7 +79,7 @@ const PLACES: readonly Row[] = [
   ],
   [
     'loop.setup-step-done',
-    '   fast-forward main to origin/main: done',
+    '   ✓ fast-forward main to origin/main',
     loopSetupStepDone({ step: 'fast-forward', label: 'fast-forward main to origin/main', ...EXTRA }),
     { step: 'fast-forward', label: 'fast-forward main to origin/main' },
   ],
@@ -265,6 +266,15 @@ describe.each([...PLACES, ...READINGS])('the setup message %s, %j', (name, print
     expect(message.detail).toBeUndefined();
     expect(message.live).toBeUndefined();
     expect(message.settled).toBeUndefined();
+  });
+});
+
+describe('a finished step', () => {
+  it('keeps its indent ahead of the sign, which is marked as an ok status', () => {
+    const [drawn] = messageLines(loopSetupStepDone({ step: 'fetch', label: 'fetch origin main' }));
+
+    expect(drawn?.parts.map(({ text }) => text).join('')).toBe('   ✓ fetch origin main');
+    expect(drawn?.parts.filter(({ mark }) => mark !== undefined)).toEqual([{ text: '✓', mark: 'status', tone: 'ok' }]);
   });
 });
 

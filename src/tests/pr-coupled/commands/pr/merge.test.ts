@@ -659,8 +659,8 @@ describe('the clean-up', () => {
       'fetch --prune',
     ]);
     expect(lines).toContain(`Merged #41 into ${BASE} (squash).`);
-    expect(lines).toContain(`switch to ${BASE}: done`);
-    expect(lines).toContain(`delete origin/${BRANCH}: done`);
+    expect(lines).toContain(`✓ switch to ${BASE}`);
+    expect(lines).toContain(`✓ delete origin/${BRANCH}`);
     expect(lines.at(-1)).toBe(`${BASE} is checked out and pulled, and ${BRANCH} is gone locally and on origin.`);
   });
 
@@ -1123,7 +1123,7 @@ describe('the unblock reading after the clean-up', () => {
     };
 
     expect(at('Follow-ups:')).toBeGreaterThan(at(`Removed ${SPEC_BLOCKED_LABEL} from #12`));
-    expect(at(`Removed ${SPEC_BLOCKED_LABEL} from #12`)).toBeGreaterThan(at('prune deleted remote branches: done'));
+    expect(at(`Removed ${SPEC_BLOCKED_LABEL} from #12`)).toBeGreaterThan(at('✓ prune deleted remote branches'));
   });
 
   it('is never reached by a clean-up step that failed, which leaves the label alone', async () => {
