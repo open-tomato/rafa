@@ -3338,8 +3338,8 @@ terminal (`openTerminal`, called for a command that runs in text mode; see
   every line NDJSON. Text mode writes neither event. `writeEnding` in
   `src/cli/ending.ts` writes a failed ending in the mode the invocation runs
   in. In json mode the terminal `result` carries it, its `error` holding
-  `code`, `message` and the `cause`, `hint`, `module` and `action` members set
-  out in the result error codes bullet below, and nothing goes to stderr. When
+  `code`, `message` and the `cause`, `hint`, `module`, `action` and `question`
+  members set out in the result error codes bullet below, and nothing goes to stderr. When
   the `CommandExit` thrown carries an `answered`, the answer's `result` is the
   event's `data` beside that `error`, never its `facts` nor the lines its
   report draws; a failure with none, and any other throw, has no `data` key,
@@ -3468,7 +3468,10 @@ terminal (`openTerminal`, called for a command that runs in text mode; see
   failure or for a command that ran, the coded error's, else the command's
   subject and action. A refusal made before any command ran carries them only
   from a coded error (`unknown_flag` is one, and carries the command it
-  refused); an uncoded failure of a command that ran carries the command's own
+  refused); an uncoded failure of a command that ran carries the command's own.
+  `question` is there only when the `CommandExit` thrown carries one: the
+  `{ id, flag }` of the question nobody answered, `flag` null when none answers
+  it, and text and events mode write nothing of it
   (`CliEventResult`, `packages/rafa/src/ports/index.ts`).
 - **A text command draws on a terminal, when there is one.** `runInTerminal`
   (`src/cli/render/run-in-terminal.ts`) runs after the deprecation lines are

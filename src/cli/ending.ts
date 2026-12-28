@@ -25,6 +25,11 @@
  * `CommandExit` it threw. Its event then holds `data` beside `error`. A
  * failure with no payload has no `data` key.
  *
+ * A `command_exit` whose `CommandExit` names the `question` nobody
+ * answered carries it as `error.question`, its id and its flag, null when
+ * no flag answers it. A failure given none has no such key. It is data
+ * for a program: text and events mode write nothing of it.
+ *
  * What is written, by mode:
  *
  *   - **json**: the terminal event, as NDJSON through the context's
@@ -56,7 +61,7 @@ import type { DispatchErrorCode, DispatchOutcome } from './dispatch.js';
 import type { Failure } from '../errors/handler.js';
 import type { CliContext } from '@open-tomato/rafa/core/command';
 import type { OutputStream } from '@open-tomato/rafa/core/output';
-import type { CliEventResult } from '@open-tomato/rafa/ports';
+import type { CliEventResult, UnansweredQuestion } from '@open-tomato/rafa/ports';
 
 import { colourEnabled, paint } from '@open-tomato/rafa/adapters/logger/colour';
 
@@ -77,6 +82,8 @@ export interface EndingError {
   readonly module?: string;
   /** A coded error's action, or the action of the command that ran. */
   readonly action?: string;
+  /** The question nobody answered, when the command refused for want of its answer. */
+  readonly question?: UnansweredQuestion;
 }
 
 /** How a route settled, before its terminal event is built. */
@@ -116,9 +123,15 @@ export function messageOf(error: unknown): string {
  * thrown. Its `cause` is `found`'s when `found` is coded, else
  * {@link causeOfDispatchCode}'s for `code`. Its `module` and `action`
  * are `found`'s when it names them, so a caller hands an uncoded
- * `found` in only where a command ran; see the module note.
+ * `found` in only where a command ran; see the module note. `question` is
+ * the one a refusal named as unanswered, or null, which leaves the key out.
  */
-export function endingError(code: DispatchErrorCode, message: string, found: Failure | null): EndingError {
+export function endingError(
+  code: DispatchErrorCode,
+  message: string,
+  found: Failure | null,
+  question: UnansweredQuestion | null = null,
+): EndingError {
   const coded = found?.coded === true;
   const cause = coded
     ? found.cause
@@ -141,6 +154,9 @@ export function endingError(code: DispatchErrorCode, message: string, found: Fai
     ...(action === null
       ? {}
       : { action }),
+    ...(question === null
+      ? {}
+      : { question }),
   };
 }
 

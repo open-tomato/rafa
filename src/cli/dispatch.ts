@@ -154,15 +154,15 @@
  *
  *   - It returns: ok, with the payload it gave, if any.
  *   - It throws `CommandExit` with 0: ok, with that payload. A message is
- *     written as an `info` line, and its `answered` is not read.
+ *     written as an `info` line; `answered` and `question` are not read.
  *   - It throws `CommandExit` with another code: that exit code and the
  *     `command_exit` error. The message, when not empty, is the stderr
  *     line in text mode, written as the command gave it, and the error's
  *     message in json mode, where an empty one reads `exit code <n>`. The
  *     result of its `answered`, when it carries one, is the event's `data`
  *     beside that error, and text mode does not write it; its `draw` is
- *     `defineCommand`'s to read. A payload handed to `result` before the
- *     throw is dropped.
+ *     `defineCommand`'s to read. Its `question` is `error.question`. A
+ *     payload handed to `result` before the throw is dropped.
  *   - It throws anything else: exit code 1, the `command_error` error
  *     with the thrown message, `rafa: <message>` on stderr in text mode,
  *     and the stack as a `debug` line.
@@ -628,7 +628,7 @@ async function runCommand(
       payload: error.answered === null
         ? null
         : { value: error.answered.answer.result },
-      error: endingError('command_exit', message, found),
+      error: endingError('command_exit', message, found, error.question),
       stderrLine: error.message === ''
         ? null
         : error.message,

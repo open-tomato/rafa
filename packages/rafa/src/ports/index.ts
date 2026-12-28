@@ -125,6 +125,7 @@
 import type { BlessedBundle, MergeResult, SyncPayload } from './learning.js';
 import type { LogLevel } from './log-level.js';
 import type { Message } from './message.js';
+import type { UnansweredQuestion } from './question.js';
 import type { SpecReviewReading } from './spec-review.js';
 import type { MergeResult as StoreMergeResult } from '../effort/store/merge-store.js';
 
@@ -602,12 +603,14 @@ export interface CliEventLog {
  * beside `error`.
  *
  * `error.code` is the dispatcher's own code (`command_exit`,
- * `no_project`, …) and `error.message` the failure's words. The four
+ * `no_project`, …) and `error.message` the failure's words. Four
  * optional members say what the failure was beside them (#952): `cause`
  * is a `<family>:<leaf>` cause code on every failure the dispatcher
  * writes; `hint` is a coded error's next step, when it has one; `module`
  * and `action` name where a coded error was thrown, or the command that
- * ran for an uncoded failure of one.
+ * ran for an uncoded failure of one. The fifth, `question`, is there when
+ * the command refused because nobody answered a question: its id and the
+ * flag that answers it.
  */
 export interface CliEventResult {
   type: 'result';
@@ -620,6 +623,7 @@ export interface CliEventResult {
     hint?: string;
     module?: string;
     action?: string;
+    question?: UnansweredQuestion;
   };
   ts: string;
 }

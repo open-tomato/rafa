@@ -118,6 +118,24 @@ describe('CommandExit', () => {
   });
 });
 
+describe('CommandExit given a question', () => {
+  it.each(['--yes', null])('keeps the question nobody answered, its flag as %p', (flag) => {
+    const question = { id: 'pr.merge', flag };
+
+    const exit = new CommandExit(1, 'refused', { question });
+
+    expect(exit.question).toBe(question);
+    expect(exit.answered).toBeNull();
+  });
+
+  it.each([
+    ['no options', undefined],
+    ['a cause alone', { cause: new Error('underneath') }],
+  ])('carries no question when given %s', (_title, options) => {
+    expect(new CommandExit(1, 'refused', options).question).toBeNull();
+  });
+});
+
 describe('routing words and spellings', () => {
   it.each(['loop', 'self-update', 'x1', 'module-exec'])('accepts %p as a routing word', (word) => {
     expect(isRoutingWord(word)).toBe(true);

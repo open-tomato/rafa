@@ -3,7 +3,8 @@
  * (`packages/rafa/src/core/command/define.ts`) run through the dispatcher
  * (`dispatch.ts`): what reaches stdout and stderr for an answer, for a
  * failed answer and for a report that throws, as the command stands,
- * behind `lazyCommand` and behind run's `endingWith`.
+ * behind `lazyCommand` and behind run's `endingWith`, and for a refusal
+ * that names the question nobody answered.
  *
  * What `defineCommand` does with a context of its own is `define.test.ts`'s,
  * and how any command ends is `dispatch.test.ts`'s. Every case here
@@ -16,7 +17,7 @@
  * That line is also the control that the wrapper ran.
  */
 import type { DispatchOutcome } from './dispatch.js';
-import type { CommandDeclaration, CommandDefinition, RafaCommand } from '@open-tomato/rafa/core/command';
+import type { CommandDeclaration, CommandDefinition, CommandExitOptions, RafaCommand } from '@open-tomato/rafa/core/command';
 import type { OutputStream } from '@open-tomato/rafa/core/output';
 import type { NextState } from '@open-tomato/rafa-run/next/state';
 
@@ -25,6 +26,7 @@ import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:
 import { createCommandRegistry } from '@open-tomato/rafa/cli/registry';
 import { CommandExit, defineCommand, lazyCommand } from '@open-tomato/rafa/core/command';
 import { issueRef, line } from '@open-tomato/rafa/core/output';
+import { RafaError } from '@open-tomato/rafa/errors/rafa-error';
 import { endingWith } from '@open-tomato/rafa-run/next/ending';
 
 import { dispatch } from './dispatch.js';
@@ -131,7 +133,7 @@ interface Run {
 }
 
 /** Dispatches `command` in `mode`, with streams of its own and an empty environment. */
-async function runTidy(command: RafaCommand, mode: 'text' | 'json'): Promise<Run> {
+async function runTidy(command: RafaCommand, mode: 'text' | 'json' | 'events'): Promise<Run> {
   const registry = createCommandRegistry({
     subjects: [{ name: 'branch', summary: 'branches' }],
     commands: [command],
@@ -238,5 +240,73 @@ describe('a defined command ending with the next step', () => {
     expect(ran.stdout).toBe(jsonRun(SUCCEEDED, [hinted]));
     expect(ran.stderr).toBe('');
     expect(ran.outcome.exitCode).toBe(0);
+  });
+});
+
+describe('a refusal naming the question nobody answered, dispatched', () => {
+  /** The words the refusal is thrown with. */
+  const WORDS = 'nobody can answer';
+
+  /** The coded error a coded refusal is caused by. */
+  const CODED_CAUSE = new RafaError({ code: 'git:no-identity', message: 'no identity', action: 'commit', hint: 'set user.name' });
+
+  /** A command refusing with `options`, declared for all three outputs. */
+  const refusing = (options?: CommandExitOptions): RafaCommand => defineCommand({
+    ...SUCCESS,
+    outputs: ['text', 'json', 'events'],
+    run: async () => {
+      throw new CommandExit(1, WORDS, options);
+    },
+  });
+
+  /** The json result of the refusal, its `error` ending with `tail`. */
+  const refused = (tail: string): string => jsonRun(`{"type":"result","ok":false,"error":{"code":"command_exit","message":"${WORDS}","cause":"cli:command-exit","module":"branch","action":"tidy"${tail}},"ts":"${TS}"}`);
+
+  it.each([
+    ['its flag', { id: 'pr.merge', flag: '--yes' }, ',"question":{"id":"pr.merge","flag":"--yes"}'],
+    ['a null flag', { id: 'next.run', flag: null }, ',"question":{"id":"next.run","flag":null}'],
+  ])('writes the question in json with %s', async (_name, question, tail) => {
+    const ran = await runTidy(refusing({ question }), 'json');
+
+    expect(ran.stdout).toBe(refused(tail));
+    expect(ran.stderr).toBe('');
+    expect(ran.outcome.exitCode).toBe(1);
+  });
+
+  it('has no question key in json when none was given', async () => {
+    const ran = await runTidy(refusing(), 'json');
+
+    expect(ran.stdout).toBe(refused(''));
+    expect(ran.outcome.result.error).not.toHaveProperty('question');
+  });
+
+  it('keeps the question beside a coded failure and beside what the command finished', async () => {
+    const question = { id: 'pr.merge', flag: '--yes' };
+    const answered = { answer: { result: { removed: [13] }, facts }, draw: false };
+    const ran = await runTidy(refusing({ question, answered, cause: CODED_CAUSE }), 'json');
+
+    expect(ran.outcome.result).toEqual({
+      type: 'result',
+      ok: false,
+      data: { removed: [13] },
+      error: { code: 'command_exit', message: WORDS, cause: 'git:no-identity', hint: 'set user.name', module: 'unknown', action: 'commit', question },
+      ts: TS,
+    });
+  });
+
+  it.each([
+    ['text', 'an uncoded', undefined, '', `${WORDS}\n`],
+    ['text', 'a coded', CODED_CAUSE, '', `${WORDS} [git:no-identity]\n  hint: set user.name\n`],
+    ['events', 'an uncoded', undefined, `rafa· error            ${WORDS}\n`, ''],
+    ['events', 'a coded', CODED_CAUSE, `rafa· error            ${WORDS} [git:no-identity]\n`, ''],
+  ] as const)('writes the same bytes in %s for %s refusal with a question as without one', async (mode, _name, cause, stdout, stderr) => {
+    const without = await runTidy(refusing({ cause }), mode);
+    const named = await runTidy(refusing({ cause, question: { id: 'pr.merge', flag: '--yes' } }), mode);
+
+    for (const ran of [without, named]) {
+      expect(ran.stdout).toBe(stdout);
+      expect(ran.stderr).toBe(stderr);
+      expect(ran.outcome.exitCode).toBe(1);
+    }
   });
 });
