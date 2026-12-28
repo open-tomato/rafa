@@ -42,7 +42,7 @@
  * step has no case: the outcome it would reach is not known yet. JSON
  * mode carries the steps as the result's `next` list
  * ({@link ReleaseStepEntry}); the nothing sentence is a line, not a
- * step, so its `next` is empty.
+ * step, so its `next` is empty and the result's `closing` carries its case.
  */
 import type { ReleaseSettleResult } from './settle.js';
 import type { ReleaseCase, ReleaseStep, ReleaseStepEntry } from './step-cases.js';
@@ -208,11 +208,14 @@ export function settleNext(ending: SettleEnding, skills: boolean): readonly Rele
   return ending.steps.map((step) => stepEntry(step, skills));
 }
 
-/** `result` with `ending` appended to its lines and carried as its `next` list. */
+/** `result` with `ending` appended to its lines, its steps carried as `next` and its sentence's case as `closing`. */
 export function withSettleEnding(result: ReleaseSettleResult, ending: SettleEnding, skills: boolean): ReleaseSettleResult {
   return {
     ...result,
     lines: [...result.lines, ...renderSettleEnding(ending, skills)],
     next: settleNext(ending, skills),
+    ...ending.sentence === null
+      ? {}
+      : { closing: { case: ending.sentence.case, skill: caseSkill(ending.sentence.case, skills) } },
   };
 }

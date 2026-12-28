@@ -6041,8 +6041,8 @@
         }
       ],
       "fileCounts": {
-        "source": 58,
-        "test": 51,
+        "source": 61,
+        "test": 52,
         "testSupport": 0
       },
       "files": [
@@ -6078,6 +6078,10 @@
         "packages/rafa-release/src/docs/open-lines.ts",
         "packages/rafa-release/src/docs/release-issue.ts",
         "packages/rafa-release/src/next/epic-end.ts",
+        "packages/rafa-release/src/output/index.ts",
+        "packages/rafa-release/src/output/messages.en.ts",
+        "packages/rafa-release/src/output/settle-report.test.ts",
+        "packages/rafa-release/src/output/settle-report.ts",
         "packages/rafa-release/src/project/lock.test.ts",
         "packages/rafa-release/src/project/lock.ts",
         "packages/rafa-release/src/release/audit.test.ts",
@@ -6157,7 +6161,7 @@
         "src/release/fold-spawned.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-release/": 94,
+        "packages/rafa-release/": 98,
         "src/commands/release/": 3,
         "src/release/": 1
       },

@@ -362,7 +362,8 @@ The merge and the tag run on the release branch, so they are placed at the
 checkout holding it (`readBranchHolder`); with no holder, or a holder whose
 path is gone, they follow a `git switch <branch>` step at the project root.
 `rafa pr wait` and the dry run's settle are placed at the project root. JSON
-mode carries the steps as `next`, and the sentence's `next` is empty.
+mode carries the steps as `next`, and the sentence's `next` is empty, its case
+and skill carried as `closing`.
 
 ### Receipt rule and adoption boundary
 

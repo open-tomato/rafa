@@ -56,7 +56,6 @@
   "packages/rafa-release/src/commands/release/fragment.ts": 1,
   "packages/rafa-release/src/commands/release/list.ts": 1,
   "packages/rafa-release/src/commands/release/publish.ts": 2,
-  "packages/rafa-release/src/commands/release/settle.ts": 1,
   "packages/rafa-release/src/commands/release/status.ts": 1,
   "packages/rafa-release/src/commands/release/tag.ts": 1,
   "packages/rafa-release/src/commands/release/workflows.ts": 1,

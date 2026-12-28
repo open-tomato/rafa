@@ -248,6 +248,31 @@ describe('the subpath reading', () => {
     ]);
   });
 
+  test('the facades with an output entry are board and release, each mapped to its output folder', () => {
+    const entries = FACADE_NAMES.flatMap((name) => {
+      const manifest = JSON.parse(readFileSync(join(REPO_ROOT, 'packages', `rafa-${name}`, 'package.json'), 'utf8')) as {
+        readonly exports: Readonly<Record<string, string>>;
+      };
+      const entry = manifest.exports['./output'];
+      return entry === undefined
+        ? []
+        : [`${name}: ${entry}`];
+    });
+
+    expect(entries).toEqual(['board: ./src/output/index.ts', 'release: ./src/output/index.ts']);
+  });
+
+  test('control: release\'s output entry is accepted, and a file behind it is refused', () => {
+    const planted = [
+      'import { settleReport } from \'@open-tomato/rafa-release/output\';',
+      'import { settleReport as deep } from \'@open-tomato/rafa-release/output/settle-report\';',
+    ].join('\n');
+
+    expect(subpathRefusals('src/planted.ts', planted)).toEqual([
+      'src/planted.ts:2: @open-tomato/rafa-release/output/settle-report',
+    ]);
+  });
+
   test('the exception names exactly the two lazy loaders, each with its reason', () => {
     expect([...LAZY_SUBPATH_FILES.keys()]).toEqual(['src/commands/roadmap.ts', 'src/commands/plan/ready-offer.ts']);
     for (const reason of LAZY_SUBPATH_FILES.values()) {
