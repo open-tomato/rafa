@@ -97,6 +97,7 @@
  * `./merge.ts` should post it straight after the merge rather than
  * behind the local clean-up, which can fail and would silently drop it.
  */
+import type { MergeReport } from './merge-say.js';
 import type { GitRunner, PullRequestComment, PullRequests } from '../../pr/index.js';
 import type { BaseWorkflowReading, UncheckedCase, UncheckedReading } from '../../pr/unchecked.js';
 import type { Prompter } from '@open-tomato/rafa/core/command';
@@ -104,8 +105,11 @@ import type { Prompter } from '@open-tomato/rafa/core/command';
 import { CommandExit , createLinePrompter } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 
+import { prCommented } from '../../output/messages.js';
 import { readUnchecked } from '../../pr/unchecked.js';
 import { workflowsRunOnPullRequestsInto } from '../../pr/workflow-triggers.js';
+
+import { sayMerge } from './merge-say.js';
 
 /** The indent a refusal's quoted lines carry, as `./merge.ts` indents them. */
 const INDENT = '   ';
@@ -334,18 +338,18 @@ export function uncheckedReport(unchecked: UncheckedMerge | null, commentUrl: st
 
 /**
  * Posts the unchecked-merge comment where `--skip-checks` was given and
- * says so through `report.info`; its URL, or null without the flag or
+ * says so through `report`; its URL, or null without the flag or
  * where it would not post. Never throws.
  */
 export async function commentIfUnchecked(
   pulls: PullRequests,
   number: number,
   unchecked: UncheckedMerge | null,
-  report: { readonly info: (message: string) => void; readonly warn: (message: string) => void },
+  report: MergeReport & { readonly warn: (message: string) => void },
 ): Promise<string | null> {
   if (unchecked === null) return null;
   const posted = await postUncheckedComment(pulls, number, unchecked, report.warn);
   if (posted === null) return null;
-  report.info(`Commented on #${number} that it was merged with no checks: ${posted.url}`);
+  sayMerge(report, prCommented({ number, url: posted.url }));
   return posted.url;
 }

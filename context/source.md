@@ -859,8 +859,9 @@ names come from, and the facade entry is no node.
   tests outside it that take names the facade does not export, and
   `src/tests/facade-subpaths.sweep.test.ts` holds that no non-test file takes a
   subpath other than the named entries `commands` and `output`; the
-  `"./output"` of board and of release maps to `./src/output/index.ts`, the
-  reports of its commands. Its `tsconfig.json` is composite, references core and each feature
+  `"./output"` of board, of pr and of release maps to `./src/output/index.ts`:
+  the reports of board's and release's commands, and the messages of
+  `rafa pr merge`. Its `tsconfig.json` is composite, references core and each feature
   package it depends on, and `check-types` runs `tsc --build`. Its `bunfig.toml`
   preloads `test-preload.ts`, which registers core's section and nothing of the
   root, since no package may import the root. Effort's move (pass 4b) differed

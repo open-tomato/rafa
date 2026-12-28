@@ -3239,6 +3239,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/merge-messages.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/merge-native.test.ts",
       "upwardEdgesIn": 0
     },
@@ -5390,8 +5395,8 @@
         }
       ],
       "fileCounts": {
-        "source": 83,
-        "test": 83,
+        "source": 87,
+        "test": 85,
         "testSupport": 2
       },
       "files": [
@@ -5425,6 +5430,8 @@
         "packages/rafa-pr/src/commands/pr/merge-project.test.ts",
         "packages/rafa-pr/src/commands/pr/merge-project.ts",
         "packages/rafa-pr/src/commands/pr/merge-refuse.ts",
+        "packages/rafa-pr/src/commands/pr/merge-say.test.ts",
+        "packages/rafa-pr/src/commands/pr/merge-say.ts",
         "packages/rafa-pr/src/commands/pr/merge-tick.test.ts",
         "packages/rafa-pr/src/commands/pr/merge-tick.ts",
         "packages/rafa-pr/src/commands/pr/merge-unchecked.test.ts",
@@ -5457,6 +5464,10 @@
         "packages/rafa-pr/src/commands/pr/wait.ts",
         "packages/rafa-pr/src/docs/task-reading.test.ts",
         "packages/rafa-pr/src/docs/task-reading.ts",
+        "packages/rafa-pr/src/output/index.ts",
+        "packages/rafa-pr/src/output/messages.en.ts",
+        "packages/rafa-pr/src/output/messages.test.ts",
+        "packages/rafa-pr/src/output/messages.ts",
         "packages/rafa-pr/src/plan/risk.test.ts",
         "packages/rafa-pr/src/plan/risk.ts",
         "packages/rafa-pr/src/plan/risk/accounts.test.ts",
@@ -5565,7 +5576,7 @@
         "src/triage/own-check.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-pr/": 138,
+        "packages/rafa-pr/": 144,
         "src/commands/pr/": 4,
         "src/pr/": 2,
         "src/triage/": 2
@@ -6442,7 +6453,7 @@
       "edges": [],
       "fileCounts": {
         "source": 188,
-        "test": 673,
+        "test": 674,
         "testSupport": 26
       },
       "files": [
@@ -7160,6 +7171,7 @@
         "src/tests/pr-coupled/commands/pr/merge-driven.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-guard.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-loop-holder.test.ts",
+        "src/tests/pr-coupled/commands/pr/merge-messages.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-native.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-plan-ci.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-settle.test.ts",

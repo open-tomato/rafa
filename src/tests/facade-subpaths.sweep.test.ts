@@ -49,8 +49,9 @@ const FACADE_NAMES: readonly string[] = ['board', 'effort', 'inventory', 'pr', '
 /**
  * The subpaths a non-test file may take a facade by, each a named entry of
  * the `exports` of a facade that has one: `commands`, the feature object,
- * and `output`, the reports of the commands that answer with data. A file
- * behind an entry, `output/<file>`, is not one.
+ * and `output`, the reports of the commands that answer with data and the
+ * messages of the ones that say what they do. A file behind an entry,
+ * `output/<file>`, is not one.
  */
 const ALLOWED_SUBPATHS: readonly string[] = ['commands', 'output'];
 
@@ -248,7 +249,7 @@ describe('the subpath reading', () => {
     ]);
   });
 
-  test('the facades with an output entry are board and release, each mapped to its output folder', () => {
+  test('the facades with an output entry are board, pr and release, each mapped to its output folder', () => {
     const entries = FACADE_NAMES.flatMap((name) => {
       const manifest = JSON.parse(readFileSync(join(REPO_ROOT, 'packages', `rafa-${name}`, 'package.json'), 'utf8')) as {
         readonly exports: Readonly<Record<string, string>>;
@@ -259,7 +260,7 @@ describe('the subpath reading', () => {
         : [`${name}: ${entry}`];
     });
 
-    expect(entries).toEqual(['board: ./src/output/index.ts', 'release: ./src/output/index.ts']);
+    expect(entries).toEqual(['board: ./src/output/index.ts', 'pr: ./src/output/index.ts', 'release: ./src/output/index.ts']);
   });
 
   test('control: release\'s output entry is accepted, and a file behind it is refused', () => {
@@ -270,6 +271,17 @@ describe('the subpath reading', () => {
 
     expect(subpathRefusals('src/planted.ts', planted)).toEqual([
       'src/planted.ts:2: @open-tomato/rafa-release/output/settle-report',
+    ]);
+  });
+
+  test('control: pr\'s output entry is accepted, and a file behind it is refused', () => {
+    const planted = [
+      'import { prMerged } from \'@open-tomato/rafa-pr/output\';',
+      'import { prMerged as deep } from \'@open-tomato/rafa-pr/output/messages\';',
+    ].join('\n');
+
+    expect(subpathRefusals('src/planted.ts', planted)).toEqual([
+      'src/planted.ts:2: @open-tomato/rafa-pr/output/messages',
     ]);
   });
 

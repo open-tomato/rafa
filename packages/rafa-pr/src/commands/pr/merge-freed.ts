@@ -39,8 +39,10 @@
  *
  * Nothing when the merge freed nothing, as an empty unblock reading is
  * silence. Otherwise {@link freedHeaderLine}, which opens with
- * {@link NATIVE_MODE} as every native-mode no-op line does, then one
+ * board's `NATIVE_MODE` as every native-mode no-op line does, then one
  * indented line per freed issue, lowest number first, naming its title.
+ * Each is a typed message (`prFreed` and `prFreedIssue`,
+ * `packages/rafa-pr/src/output/messages.ts`), said through `./merge-say.ts`.
  *
  * ## Why every failure is a warning
  *
@@ -49,19 +51,20 @@
  * repository `gh` will not name and a listing it will not answer are each one
  * {@link freedProblemLine} warning, and `pr merge` keeps its exit code.
  */
+import type { MergeReport } from './merge-say.js';
 import type { BoardIssue, GhRunner } from '@open-tomato/rafa-board';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { plural } from '@open-tomato/rafa/core/plan';
 import {
-  NATIVE_MODE,
   closedIssuesIn,
   createGhBoardListing,
   readBoardRepository,
   selectBoardRelations,
 } from '@open-tomato/rafa-board';
 
-import { INDENT } from './merge-cleanup.js';
+import { prFreed, prFreedIssue } from '../../output/messages.js';
+
+import { sayMerge } from './merge-say.js';
 
 /** What every warning this module writes names the reading as. */
 const READING = 'the freed-issue reading';
@@ -85,20 +88,13 @@ export interface FreedReport {
 }
 
 /** What {@link freedAfterMerge} is asked. */
-export interface MergeFreedOptions {
+export interface MergeFreedOptions extends MergeReport {
   /** The merged pull request's body, which the closing keywords are read out of. */
   readonly body: string;
   /** Runs the `gh` calls the reading sends: the repository and the listing. */
   readonly gh: GhRunner;
-  /** Where the freed issues are printed. */
-  readonly info: (message: string) => void;
   /** Where a reading that could not run says so. */
   readonly warn: (message: string) => void;
-}
-
-/** `#20, #21`. */
-function named(issues: readonly number[]): string {
-  return issues.map((issue) => `#${String(issue)}`).join(', ');
 }
 
 /** What a reading that could not run says. */
@@ -106,18 +102,14 @@ export function freedProblemLine(problem: string): string {
   return `${READING} did not run: ${problem}`;
 }
 
-/** The line printed above the freed issues; see the module note. */
+/** The text of the line above the freed issues; see the module note. */
 export function freedHeaderLine(closed: readonly number[], freed: number): string {
-  return `${NATIVE_MODE}: the merge freed ${plural(freed, 'issue')}, whose blockers GitHub cleared when`
-    + ` ${named(closed)} closed, so nothing was written:`;
+  return prFreed({ closed, count: freed }).summary;
 }
 
-/** The line printed for one freed issue. */
+/** The text of the line for one freed issue. */
 export function freedIssueLine(issue: FreedIssue): string {
-  const title = issue.title.trim();
-  return title === ''
-    ? `${INDENT}#${String(issue.number)}`
-    : `${INDENT}#${String(issue.number)} ${title}`;
+  return prFreedIssue({ issue: issue.number, title: issue.title }).summary;
 }
 
 /** The report for `closed`, freezing what it holds. */
@@ -136,13 +128,13 @@ async function readFreed(gh: GhRunner, closed: readonly number[]): Promise<reado
 }
 
 /**
- * The open issues the merged pull request freed, printed through `info`
+ * The open issues the merged pull request freed, said through `options`
  * with no write sent; or null, having sent nothing, when it closes no
  * issue. A reading that could not run is one `warn` and a report
  * carrying the problem. Never throws: see the module note.
  */
 export async function freedAfterMerge(options: MergeFreedOptions): Promise<FreedReport | null> {
-  const { body, gh, info, warn } = options;
+  const { body, gh, warn } = options;
   const closed = Object.freeze([...new Set(closedIssuesIn(body))]);
   if (closed.length === 0) return null;
 
@@ -156,8 +148,8 @@ export async function freedAfterMerge(options: MergeFreedOptions): Promise<Freed
   }
 
   if (freed.length > 0) {
-    info(freedHeaderLine(closed, freed.length));
-    for (const issue of freed) info(freedIssueLine(issue));
+    sayMerge(options, prFreed({ closed, count: freed.length }));
+    for (const { number, title } of freed) sayMerge(options, prFreedIssue({ issue: number, title }));
   }
   return report(closed, freed, null);
 }
