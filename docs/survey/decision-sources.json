@@ -4441,9 +4441,9 @@
       "sources": [
         {
           "kind": "context",
-          "line": 52,
+          "line": 62,
           "ref": "context/learning.md",
-          "section": "The merge rules: four cases for one trigger"
+          "section": "The merge rules: five cases for one trigger"
         }
       ],
       "text": "A discarded action stays in the push log, never deleted from it.",
@@ -4454,9 +4454,9 @@
       "sources": [
         {
           "kind": "context",
-          "line": 65,
+          "line": 94,
           "ref": "context/learning.md",
-          "section": "The merge rules: four cases for one trigger"
+          "section": "The merge rules: five cases for one trigger"
         }
       ],
       "text": "This replaces the sentence that read \"The merge never depends on push order\".",

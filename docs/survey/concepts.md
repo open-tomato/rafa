@@ -369,7 +369,7 @@ Coverage: 1577 of 1577 tracked files read (src/ and packages/*/src/).
 | Lore | bold | `context/terminology.md` |
 | Marking a spec ready | heading | `context/workflow.md` |
 | Merge requires the SQLite backend. | bold | `context/effort-store.md` |
-| The merge rules: four cases for one trigger | heading | `context/learning.md` |
+| The merge rules: five cases for one trigger | heading | `context/learning.md` |
 | Minting a new origin is always safe; missing a copy is not. | bold | `context/effort-store.md` |
 | Moving between modes | bold | `context/workflow.md` |
 | Neither roster walks the filesystem. | bold | `context/cli.md` |

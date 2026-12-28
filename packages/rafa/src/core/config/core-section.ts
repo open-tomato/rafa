@@ -13,9 +13,9 @@
  * `config-readers.ts` holds `mapOf` and the named readers the settings
  * below are read through: `directory`, `trackerKind`, `tierPins` and
  * `routeTable`. `learning-hypothesis.ts` holds the two
- * `learning.hypothesis` readers. The sixteen section files `config-schema-*.ts`, all under
- * `packages/rafa/src/`, hold the other packages' settings; core names none
- * of them here.
+ * `learning.hypothesis` readers. The eighteen section files
+ * `config-schema-*.ts`, all under `packages/rafa/src/`, hold the other
+ * packages' settings; core names none of them here.
  *
  * ## The schema
  *
