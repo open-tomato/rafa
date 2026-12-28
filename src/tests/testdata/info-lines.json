@@ -10,8 +10,6 @@
   "addons/rafa-d2c/src/commands/seed.ts": 2,
   "addons/rafa-d2c/src/commands/shared.ts": 2,
   "packages/rafa-board/src/board/gate.ts": 6,
-  "packages/rafa-board/src/board/project/progress.ts": 1,
-  "packages/rafa-board/src/board/project/project-runner.ts": 1,
   "packages/rafa-board/src/board/refs-gate.ts": 5,
   "packages/rafa-board/src/board/snapshot-settle.ts": 3,
   "packages/rafa-board/src/board/spec-source-roadmap.ts": 18,

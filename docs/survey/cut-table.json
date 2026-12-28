@@ -4835,8 +4835,8 @@
         }
       ],
       "fileCounts": {
-        "source": 166,
-        "test": 154,
+        "source": 167,
+        "test": 156,
         "testSupport": 9
       },
       "files": [
@@ -4977,6 +4977,7 @@
         "packages/rafa-board/src/board/project/port.test.ts",
         "packages/rafa-board/src/board/project/port.ts",
         "packages/rafa-board/src/board/project/progress-fake.ts",
+        "packages/rafa-board/src/board/project/progress-messages.test.ts",
         "packages/rafa-board/src/board/project/progress.test.ts",
         "packages/rafa-board/src/board/project/progress.ts",
         "packages/rafa-board/src/board/project/project-fake.test.ts",
@@ -5147,6 +5148,8 @@
         "packages/rafa-board/src/output/issue-list-rows.test.ts",
         "packages/rafa-board/src/output/issue-list-rows.ts",
         "packages/rafa-board/src/output/messages.en.ts",
+        "packages/rafa-board/src/output/messages.test.ts",
+        "packages/rafa-board/src/output/messages.ts",
         "packages/rafa-board/src/refs/check-command.test.ts",
         "packages/rafa-board/src/refs/check-command.ts",
         "packages/rafa-board/src/refs/extract-relations.test.ts",
@@ -5171,7 +5174,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 317,
+        "packages/rafa-board/": 320,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,

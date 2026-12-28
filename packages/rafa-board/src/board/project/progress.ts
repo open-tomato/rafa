@@ -30,8 +30,10 @@
  * `progressSeconds: false` drops the progress lines and the wait lines;
  * the start and end lines stay.
  *
- * No line is redrawn in place, so the lines read the same in a terminal
- * and in a loop's log. Each line's {@link ProgressLine.data} is the
+ * On a terminal rafa draws on, a phase is one row: each line takes the
+ * place of the one before it, and the end line stays. In piped text, a
+ * loop's log included, each line is a row of its own. The throttle picks
+ * the same lines for both. Each line's {@link ProgressLine.data} is the
  * `progress` event's data for json mode: the phase, the step, done,
  * total and elapsed milliseconds, plus the refused count on the end
  * line and the wait on the wait line.
@@ -56,10 +58,12 @@
  * A command renders the lines through {@link commandProgressFeed}, the
  * feed `rafa init --board --project` (`src/commands/init.ts`) and
  * `rafa board sync` (`packages/rafa-board/src/commands/board/sync.ts`) hand on: its sink,
- * {@link progressSink}, writes each line to the command's output as one
- * `info` line in text mode, with no `warn: ` prefix, and as one named
- * {@link PROGRESS_EVENT} event in json mode, whose summary is the line
- * and whose data is {@link ProgressLine.data}. The lines print as the
+ * {@link progressSink}, says each line to the command's output as one
+ * `boardProgress` message in text mode
+ * (`packages/rafa-board/src/output/messages.ts`), with no `warn: `
+ * prefix, and emits it as one named {@link PROGRESS_EVENT} event in json
+ * mode, whose summary is the line and whose data is
+ * {@link ProgressLine.data}. The lines print as the
  * phases run, ahead of the command's own closing lines or its terminal
  * result. The clock and the event stamp are the command's seams, the
  * system's own when left out.
@@ -67,6 +71,13 @@
 import type { BoardProjectProgressSeconds } from '@open-tomato/rafa/config-schema-board-project';
 import type { OutputMode } from '@open-tomato/rafa/core/config/sections';
 import type { CliEventNamed, Output } from '@open-tomato/rafa/ports';
+
+import { plainLine, sayTo } from '@open-tomato/rafa/core/output';
+
+import { MESSAGES_EN } from '../../output/messages.en.js';
+import { boardProgress, pauseLine, progressDrawn } from '../../output/messages.js';
+
+export { formatElapsed } from '../../output/messages.js';
 
 /** The name of the json event a progress line is emitted as. */
 export const PROGRESS_EVENT = 'progress';
@@ -77,9 +88,9 @@ export const PROGRESS_PHASES: Readonly<{
   readonly facts: 'reading facts';
   readonly writes: 'writing fields';
 }> = Object.freeze({
-  adds: 'adding issues',
-  facts: 'reading facts',
-  writes: 'writing fields',
+  adds: MESSAGES_EN['progress.adds'],
+  facts: MESSAGES_EN['progress.facts'],
+  writes: MESSAGES_EN['progress.writes'],
 } as const);
 
 /** One phase that prints progress. */
@@ -88,8 +99,8 @@ export type ProgressPhase = keyof typeof PROGRESS_PHASES;
 /** Which line of a phase a line is. */
 export type ProgressStep = 'start' | 'progress' | 'end' | 'wait';
 
-/** The json `progress` event's data for one line. */
-export interface ProgressEventData {
+/** The json `progress` event's data for one line. A type literal, since a message refuses an interface as its data. */
+export type ProgressEventData = {
   readonly phase: ProgressPhase;
   readonly step: ProgressStep;
   readonly done: number;
@@ -100,7 +111,7 @@ export interface ProgressEventData {
   readonly refused?: number;
   /** The pause about to be waited, in milliseconds; only on the wait line. */
   readonly waitMs?: number;
-}
+};
 
 /** One line a phase prints: its text and its event's data. */
 export interface ProgressLine {
@@ -169,23 +180,15 @@ const SILENT_PHASE: PhaseFeed = Object.freeze({
 });
 
 const MS_PER_SECOND = 1000;
-const SECONDS_PER_MINUTE = 60;
-const SECONDS_PER_HOUR = 3600;
-
-/** Elapsed milliseconds as the lines spell them: `40s`, `6m 40s`, `1h 2m 5s`. */
-export function formatElapsed(elapsedMs: number): string {
-  const seconds = Math.floor(Math.max(0, elapsedMs) / MS_PER_SECOND);
-  const hours = Math.floor(seconds / SECONDS_PER_HOUR);
-  const minutes = Math.floor((seconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE);
-  const rest = seconds % SECONDS_PER_MINUTE;
-  if (hours > 0) return `${String(hours)}h ${String(minutes)}m ${String(rest)}s`;
-  if (minutes > 0) return `${String(minutes)}m ${String(rest)}s`;
-  return `${String(rest)}s`;
-}
 
 /** The text of a wait line: `pausing 2 s between writes (board.project.writePauseMs)`, the seconds rounded up. */
 export function waitLine(waitMs: number): string {
-  return `pausing ${String(Math.ceil(Math.max(0, waitMs) / MS_PER_SECOND))} s between writes (board.project.writePauseMs)`;
+  return plainLine(pauseLine(waitMs));
+}
+
+/** The line of one step of a phase: its data, and the text the data reads as. */
+function lineOf(data: ProgressEventData): ProgressLine {
+  return { text: plainLine(progressDrawn(data)), data };
 }
 
 /** The json event of one line, stamped `now`. */
@@ -205,8 +208,6 @@ export function progressEvent(line: ProgressLine, now: Date): CliEventNamed {
  * before it counts from the opening.
  */
 export function phaseReporter(options: PhaseReporterOptions): PhaseReporter {
-  const label = PROGRESS_PHASES[options.phase];
-  const total = String(options.total);
   const gapMs = options.progressSeconds === false
     ? null
     : options.progressSeconds * MS_PER_SECOND;
@@ -226,7 +227,7 @@ export function phaseReporter(options: PhaseReporterOptions): PhaseReporter {
     start: () => {
       startedAt = options.now();
       lastLineAt = startedAt;
-      return { text: `${label}: ${total}`, data: base('start', 0, startedAt) };
+      return lineOf(base('start', 0, startedAt));
     },
     advance: (done) => {
       doneSoFar = done;
@@ -234,20 +235,12 @@ export function phaseReporter(options: PhaseReporterOptions): PhaseReporter {
       const at = options.now();
       if (at - lastLineAt < gapMs) return undefined;
       lastLineAt = at;
-      const data = base('progress', done, at);
-      return { text: `${label}: ${String(done)}/${total}, ${formatElapsed(data.elapsedMs)}`, data };
+      return lineOf(base('progress', done, at));
     },
-    end: ({ done, refused }) => {
-      const data = { ...base('end', done, options.now()), refused };
-      return {
-        text: `${label}: ${String(done)}/${total}, ${String(refused)} refused, ${formatElapsed(data.elapsedMs)}`,
-        data,
-      };
-    },
+    end: ({ done, refused }) => lineOf({ ...base('end', done, options.now()), refused }),
     wait: (waitMs) => {
       if (gapMs === null || waitMs < gapMs) return undefined;
-      const data = { ...base('wait', doneSoFar, options.now()), waitMs };
-      return { text: waitLine(waitMs), data };
+      return lineOf({ ...base('wait', doneSoFar, options.now()), waitMs });
     },
   };
 }
@@ -277,14 +270,14 @@ export function openPhase(feed: ProgressFeed | undefined, phase: ProgressPhase, 
 }
 
 /**
- * Writes each line to `output`: one `info` line in text mode, one
+ * Hands each line to `output`: one message said in text mode, one
  * {@link PROGRESS_EVENT} event stamped `stamp()` in json mode. See the
  * module note.
  */
 export function progressSink(output: Output, mode: OutputMode, stamp: () => Date = () => new Date()): ProgressSink {
   return (line) => {
     if (mode === 'json') output.emit(progressEvent(line, stamp()));
-    else output.info(line.text);
+    else sayTo(output, boardProgress(line));
   };
 }
 
