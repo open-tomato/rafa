@@ -455,7 +455,7 @@ describe('the sqlite connector\'s index half', () => {
       expect(inodeOf(indexPath)).not.toBe(indexBefore);
       expect(byText.hits.map(keyOf)).toEqual([`findings:${A}/1`]);
       expect(byVector.hits.map(keyOf)).toEqual([`findings:${A}/1`]);
-      expect(Object.keys(byVector.hits[0] ?? {}).sort()).toEqual(['origin', 'score', 'table']);
+      expect(Object.keys(byVector.hits[0] ?? {}).sort()).toEqual(['date', 'kind', 'origin', 'score', 'table', 'text']);
     });
 
     it('attaches the store again after a new store file is renamed over it, as a merge does', async () => {

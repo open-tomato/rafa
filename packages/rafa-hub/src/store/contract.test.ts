@@ -56,7 +56,7 @@ import { join } from 'node:path';
 
 import { QUOTABLE_ROWS, quoteOf } from '@open-tomato/rafa/store/quotable-rows';
 import { createLoaderState } from '@open-tomato/rafa-index/loader';
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 
 import { HUB_CONNECTORS } from './connectors.js';
 import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
@@ -87,6 +87,16 @@ interface IndexSetup {
 }
 
 const POSTGRES = postgresGate(process.env);
+
+/**
+ * The limit of a case, and of a hook, that names none. A Postgres contract
+ * case makes schemas of its own and runs close to bun's 5 s default; one
+ * that passes it leaves its query running while its schemas are dropped,
+ * which fails the run again outside any test.
+ */
+const CONTRACT_CASE_TIMEOUT_MS = 60_000;
+
+setDefaultTimeout(CONTRACT_CASE_TIMEOUT_MS);
 
 /** The `postgres` index setup; its URL is empty, and nothing of it is called, while the gate is closed. */
 const POSTGRES_INDEX = postgresIndexSetup(POSTGRES.open
