@@ -109,14 +109,14 @@ const TWO_PROJECTS = [
   { id: 'b'.repeat(40), name: 'beta', repository: 'open-tomato/beta', storePath: 'beta/rafa-hub.sqlite' },
 ] as const;
 
-/** Writes a hub config listing {@link TWO_PROJECTS}, with their stores' directories made; answers its path. */
-function writeTwoProjectConfig(): string {
+/** Writes a hub config listing {@link TWO_PROJECTS} and listening on `port`, with their stores' directories made; answers its path. */
+function writeTwoProjectConfig(port = 7373): string {
   const entries = TWO_PROJECTS.map(({ id, name, repository, storePath }) => {
     mkdirSync(join(root, dirname(storePath)), { recursive: true });
     return `    - id: ${id}\n      name: ${name}\n      repository: ${repository}\n      storePath: ${storePath}\n`;
   });
   const path = join(root, 'hub.yaml');
-  writeFileSync(path, `hub:\n  port: 7373\n  projects:\n${entries.join('')}`);
+  writeFileSync(path, `hub:\n  port: ${String(port)}\n  projects:\n${entries.join('')}`);
   return path;
 }
 
@@ -189,8 +189,32 @@ describe('runHub', () => {
       expect(status.status).toBe(200);
       expect(body.data.version).toBe(HUB_VERSION);
       expect(body.data.migrations.length).toBeGreaterThan(0);
-      expect(github.asked().map((asked) => asked.path)).toEqual(['/user', `/repos/${REPOSITORY}`]);
+      expect(github.asked().map((asked) => asked.path)).toEqual(['/user', '/user/repos?affiliation=owner,collaborator,organization_member&per_page=100&page=1']);
       expect(await Bun.file(join(root, 'store', 'rafa-hub.sqlite')).exists()).toBe(true);
+    } finally {
+      await github.stop();
+    }
+  });
+
+  it('opens to a GitHub caller the listed projects whose repository they hold, and no other', async () => {
+    const [alpha, beta] = TWO_PROJECTS;
+    const github = startStandInGitHub({ [WRITER]: { login: 'writer', roles: { [beta.repository]: 'write' } } });
+    const { log, logged } = collecting();
+    try {
+      const server = await runHub({ [HUB_CONFIG_ENV]: writeTwoProjectConfig(await freePort()) }, { log, githubApi: github.url });
+      if (server === null) throw new Error('the hub refused its config');
+      running = [...running, server];
+      const get = (path: string): Promise<Response> => fetch(`${server.url}${path}`, { headers: { authorization: `Bearer ${WRITER}` } });
+
+      const onAlpha = await get(`${HUB_ROUTES.pull}?device=${DEVICE}&project=${alpha.id}`);
+      const onBeta = await get(`${HUB_ROUTES.pull}?device=${DEVICE}&project=${beta.id}`);
+      const status = await get(HUB_ROUTES.status);
+      const refused = await fetch(`${server.url}${HUB_ROUTES.status}`, { headers: { authorization: 'Bearer ghp_unknown_to_the_stand_in' } });
+
+      expect([onAlpha.status, onBeta.status, status.status, refused.status]).toEqual([403, 200, 200, 401]);
+      expect(await status.json()).toMatchObject({ data: { projects: [{ id: beta.id }] } });
+      expect(await refused.text()).not.toContain('open-tomato/');
+      expect(logged.at(-1)).toMatchObject({ event: 'request', status: 401, detail: `looked for ${alpha.repository}, ${beta.repository}` });
     } finally {
       await github.stop();
     }
@@ -443,12 +467,12 @@ describe('runHub under hub.auth.adapter api-key, with the keys file', () => {
     return { server, logged };
   }
 
-  /** Creates the key `name` through the key routes with the login's basic credentials; answers the plain key. */
+  /** Creates the key `name`, at full on the hub's one project, through the key routes with the login's basic credentials; answers the plain key. */
   async function createKey(server: HubServer, name: string): Promise<string> {
     const response = await fetch(`${server.url}/v1/keys`, {
       method: 'POST',
       headers: { authorization: basic(LOGIN_USER, LOGIN_PASSWORD), 'content-type': 'application/json' },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, projects: [{ project: 'default', level: 'full' }] }),
     });
     const body = await response.json() as { readonly data: { readonly plain: string } };
     if (response.status !== 201) throw new Error(`the create answered ${String(response.status)}`);
@@ -659,11 +683,11 @@ describe('isLoopbackHostname', () => {
 describe('runHub over two listed projects under hub.auth.adapter api-key', () => {
   const KEYED = { RAFA_HUB_BIN_KEY: API_KEY };
 
-  /** Starts the hub over the two-project config, answers it. */
-  async function startTwo(): Promise<HubServer> {
+  /** Starts the hub over the two-project config and `env`, answers it. */
+  async function startTwo(env: Readonly<Record<string, string>> = {}): Promise<HubServer> {
     const config = writeTwoProjectConfig();
     writeFileSync(config, `${readFileSync(config, 'utf8').replace('port: 7373', `port: ${String(await freePort())}`)}  auth:\n    adapter: api-key\n    apiKeys:\n      - RAFA_HUB_BIN_KEY\n`);
-    const server = await runHub({ [HUB_CONFIG_ENV]: config, ...KEYED }, { log: () => undefined, githubApi: 'http://127.0.0.1:9' });
+    const server = await runHub({ [HUB_CONFIG_ENV]: config, ...KEYED, ...env }, { log: () => undefined, githubApi: 'http://127.0.0.1:9' });
     if (server === null) throw new Error('the hub refused its config');
     running = [...running, server];
     return server;
@@ -726,6 +750,25 @@ describe('runHub over two listed projects under hub.auth.adapter api-key', () =>
     expect(body.error).toBe(`rafa-hub: project ${unlisted} is not served here; add it under hub.projects`);
     expect(commitsIn(TWO_PROJECTS[0].storePath)).toBe(0);
     expect(commitsIn(TWO_PROJECTS[1].storePath)).toBe(0);
+  });
+
+  it('offers both projects by name on GET /v1/keys/projects, and a key picked for the second alone opens no other', async () => {
+    const server = await startTwo({ [LOGIN_USER_VARIABLE]: LOGIN_USER, [LOGIN_PASSWORD_VARIABLE]: LOGIN_PASSWORD });
+    const authorization = basic(LOGIN_USER, LOGIN_PASSWORD);
+
+    const offered = await fetch(`${server.url}/v1/keys/projects`, { headers: { authorization } });
+    const created = await fetch(`${server.url}/v1/keys`, {
+      method: 'POST',
+      headers: { authorization, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'laptop', projects: [{ project: TWO_PROJECTS[1].id, level: 'full' }] }),
+    });
+    const { data } = await created.json() as { readonly data: { readonly plain: string } };
+    const toAlpha = await pushTo(server, `&project=${TWO_PROJECTS[0].id}`, data.plain);
+    const toBeta = await pushTo(server, `&project=${TWO_PROJECTS[1].id}`, data.plain);
+
+    expect(await offered.json()).toEqual({ success: true, data: { projects: TWO_PROJECTS.map(({ id, name }) => ({ project: id, name, level: 'full' })) } });
+    expect([toAlpha.status, toBeta.status]).toEqual([403, 200]);
+    expect(commitsIn(TWO_PROJECTS[0].storePath)).toBe(0);
   });
 
   it('names both projects on GET /v1/status', async () => {
@@ -867,7 +910,7 @@ describe('bin.ts as a process', () => {
     const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
 
     expect(code).toBe(1);
-    expect(stderr).toBe('rafa-hub: rebuild index is not a command; usage: rafa-hub (serves the hub), rafa-hub index <builds | rollback <build> [--project=<id>] | rebuild [--full]>, rafa-hub login, rafa-hub health, rafa-hub install [--data-dir=<path>] [--sqlite-library=<path>] [--model=<id> [--model-path=<path>] [--model-dimension=<n>]], or rafa-hub keys <list | create <name> | pause <name> | delete <name>> [--hub=<url>]\n');
+    expect(stderr).toBe('rafa-hub: rebuild index is not a command; usage: rafa-hub (serves the hub), rafa-hub index <builds | rollback <build> [--project=<id>] | rebuild [--full]>, rafa-hub login, rafa-hub health, rafa-hub install [--data-dir=<path>] [--sqlite-library=<path>] [--model=<id> [--model-path=<path>] [--model-dimension=<n>]], or rafa-hub keys <list | projects | create <name> --project=<id>:<level>... | grant <name> --project=<id>:<level> | revoke <name> --project=<id> | pause <name> | delete <name>> [--hub=<url>]\n');
   });
 
   it('runs install, writing the record beside the config file and printing one line', async () => {

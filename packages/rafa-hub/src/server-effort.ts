@@ -1,13 +1,13 @@
 /**
  * The hub's two effort routes, `POST /v1/effort/push` and `GET
  * /v1/effort/pull`, as `server.ts` serves them once the caller is served
- * and the store is open: each reads its query, calls the store and
- * answers the data its success envelope holds with the fields its log
- * line adds. A request it cannot serve throws: `RequestRefused`
- * (`server-query.ts`) for a query or a payload it refuses,
- * {@link ProjectionUnsupported} for a pull the store cannot project, and
- * whatever the store or core's wire codec throws. `server.ts` answers
- * every one of them.
+ * on the project the request acts on (`server-access.ts`) and the store
+ * is open: each reads the rest of its query, calls the store and answers
+ * the data its success envelope holds with the fields its log line adds.
+ * A request it cannot serve throws: `RequestRefused` (`server-query.ts`)
+ * for a query or a payload it refuses, {@link ProjectionUnsupported} for
+ * a pull the store cannot project, and whatever the store or core's wire
+ * codec throws. `server.ts` answers every one of them.
  *
  * ## The payload cap
  *
@@ -31,13 +31,13 @@
  *
  * @module
  */
-import type { HubPullRequest, HubServedProject, HubStore } from './store/port.js';
+import type { HubPullRequest, HubStore } from './store/port.js';
 import type { WireCursor } from '@open-tomato/rafa/store';
 
 import { decodeWirePayload, WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
 
 import { MAX_PAYLOAD_ROWS_KEY } from './config-dangerous.js';
-import { checkContractVersion, readDevice, readProject, RequestRefused } from './server-query.js';
+import { checkContractVersion, readDevice, RequestRefused } from './server-query.js';
 
 /** The query parameters the push route reads; any other is refused. */
 export const PUSH_QUERY: readonly string[] = Object.freeze(['device', 'project', 'contractVersion']);
@@ -56,8 +56,8 @@ export interface EffortRouteContext {
   readonly url: URL;
   readonly request: Request;
   readonly store: HubStore;
-  /** The projects the hub lists, or null on a single-project hub, which serves every project a request names. */
-  readonly listed: readonly HubServedProject[] | null;
+  /** The project the request named, its form, the caller's access and the hub's list all checked, or undefined when it named none. */
+  readonly project: string | undefined;
   /** Starts a rebuild of the index of the project a push named, or queues one; a no-op when the hub rebuilds nothing after a push. Never throws. */
   readonly rebuild: (project: string | undefined) => void;
 }
@@ -162,10 +162,9 @@ function rowCount(tables: Readonly<Record<string, readonly unknown[]>>): number 
  * before the store is called (see the module note), answered with what
  * the store received and added; a push adding rows starts a rebuild.
  */
-export async function servePush({ url, request, store, listed, rebuild }: EffortRouteContext): Promise<EffortServed> {
+export async function servePush({ url, request, store, project, rebuild }: EffortRouteContext): Promise<EffortServed> {
   checkContractVersion(url);
   const device = readDevice(url);
-  const project = readProject(url, listed);
   const payload = decodeWirePayload(await request.text());
   const cap = store.contract().maxPayloadRows;
   const carried = rowCount(payload.tables);
@@ -181,10 +180,9 @@ export async function servePush({ url, request, store, listed, rebuild }: Effort
  * created past `since` (see the module note), projected as the device's
  * `migrations` and the store's capabilities say.
  */
-export async function servePull({ url, store, listed }: EffortRouteContext): Promise<EffortServed> {
+export async function servePull({ url, store, project }: EffortRouteContext): Promise<EffortServed> {
   checkContractVersion(url);
   const device = readDevice(url);
-  const project = readProject(url, listed);
   const since = readCursor(url);
   const page = { device, project, since, ...limitOf(store.contract().maxPayloadRows) };
   const pulled = await store.pull(pullRequestOf(store, page, readMigrations(url)));

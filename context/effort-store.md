@@ -738,7 +738,8 @@ answer names `projects` (`projectQuery` in
 `packages/rafa-sync-service/src/client.ts`; `resolveProject` in `sync.ts`). A
 hub that names none gets no `project` query. A hub that lists projects answers
 a push or a pull naming one it does not list with `404` and a line that names
-the project and `hub.projects` (`packages/rafa-hub/src/server.ts`).
+the project and `hub.projects`, or with the `403` a listed project gets when the
+caller may not sync every listed one (`packages/rafa-hub/src/server-access.ts`).
 
 **The hub refuses a version it does not speak with `409`.** A push or a pull
 naming a `contractVersion` other than `WIRE_CONTRACT_VERSION` gets `409` with

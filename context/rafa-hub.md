@@ -244,3 +244,109 @@ table covers none.
 
 Every device keeps `bun:sqlite`. The hub promises the wire contract, not an
 engine, so a device syncs with a hub on either connector the same way.
+
+## Identity and access
+
+The hub checks each request against the project it acts on before the store is
+asked for anything. The port is `packages/rafa-hub/src/identity/port.ts`: an
+adapter answers `identify(request)` with a served caller or a refusal, and the
+routes are written once behind it. `GET /health` is the one route that asks no
+one. The default adapter is `github` (`identity/github.ts`); `api-key`
+(`identity/api-key.ts`) is the other.
+
+**`may` and `mayOn`.** A served answer holds `may`, the actions the caller may
+take on at least one project, and `mayOn(projectIds)`, the actions on each
+project asked, an empty list where the caller holds nothing. `may` names no
+project and says nothing about whether the hub still lists one, so an action in
+`may` opens no project: only `mayOn` answers for one. `mayOn` answers every id
+it is given, listed or not. `servedAnswer` builds an answer from levels, so an
+adapter decides levels and never lists actions.
+
+**The level table.** `LEVEL_ACTIONS` in `port.ts` is the one table saying what
+each level opens:
+
+| Level  | Actions                                                    |
+| ------ | ---------------------------------------------------------- |
+| `read` | `status.read`, `settings.read`                             |
+| `full` | `status.read`, `effort.push`, `effort.pull`, `settings.read` |
+
+`settings.read` answers `404` here until its route exists, so `read` reaches
+only `/v1/status`. #1462 adds its query action to both rows, `read` and `full`,
+in this table and nowhere else.
+
+**Which project a request acts on.** A route that names a project, the push and
+the pull by the query's `project`, acts on that project, or on the first listed
+one when the request names none. On a single-project hub every request acts on
+`default`, whatever root commit it names. `/v1/status` names no project: it is
+open where the caller may take `status.read` on any listed project.
+
+**The order of the checks.** `server-access.ts` runs them after the identity:
+
+1. The credential: `401` (`unauthenticated`), or the identity's own `403`
+   (`forbidden`, such as an empty readable set) and `503` (`unavailable`).
+2. `400`, for a query name the route does not read, one given twice, or a
+   `project` that is not a root commit sha.
+3. `403`, for a caller who may not take the action on the project the request
+   acts on.
+4. `404`, for a project the hub does not list.
+5. The store and the rest of the query.
+
+The `403` line is the same for a listed and an unlisted project, so it never
+says which projects a hub serves. It names a project only when the request
+named one, so a request naming none is never told the first project's id. A
+caller who may take the action on the named project gets the `404` for an
+unlisted one, since the line tells them nothing new.
+
+**The readable set.** Under `github`, the readable set is the served projects
+whose repository GitHub lists for the caller through ownership, collaboration,
+a team or an organisation. The adapter reads `GET /user/repos` with the
+caller's token alone, a page at a time, and gives `full` on a repository whose
+role is `admin`, `maintain` or `write`, `read` on `triage` or `read`. A public
+repository the caller holds nothing on opens nothing. An empty set is refused
+as `forbidden`. The set does not depend on the project a request names.
+
+**The cache.** `hub.auth.cacheFor` (default `10m`, `false` for none) keeps a
+served answer for that long, keyed by the SHA-256 of the token, never the
+token. Within it a role GitHub has since withdrawn is still served. A refusal
+is never kept: a `forbidden` or `unauthenticated` drops the caller's entry, an
+`unavailable` leaves it. A request GitHub did not answer (a rate limit, a `5xx`,
+a timeout, a `304` sent to no ETag, a body that is not the JSON asked for) is
+`unavailable`, never `403`. Past `cacheFor` the answer serves nobody but is kept
+for 24 hours more, so the login and each page are asked again with their own
+ETag; a `304` does not count against GitHub's rate limit. A project missing
+from a served set is kept with the set.
+
+**The picks table.** `hub_key_projects` in the keys file holds one row per key
+and project: `key_name`, `project` (`*` for every project) and `level`, `read`
+or `full`, the primary key being the pair. Every row the port answers is read
+with its key in one statement. A create writes the key and its picks in one
+transaction. `grant` sets one pick and `revoke` removes one, never the last: a
+key is stopped by a pause or a delete. The store does not know the projects the
+hub lists, so a pick on a project no longer listed stays until revoked.
+
+**The migration.** A keys file with no `hub_key_projects` was written when a key
+opened every project. Its first open makes the table and gives every key there,
+deleted ones included, `*` at `full`, in one immediate transaction that looks
+for the table again once it holds the lock. A file that has the table is never
+filled in, so a key whose picks are gone keeps none. The keys of such a file
+show as every project at `full`. The keys `hub.auth.apiKeys` names hold `*` too.
+Grants never offer `*`.
+
+**Who a login may grant.** `openKeyGrants` in
+`packages/rafa-hub/src/key-grants.ts` is the one place that decides what a
+signed-in user may grant a key. The login knows a user and no project, so every
+user may grant every listed project at `full`. The key routes refuse a pick it
+does not offer, `GET /v1/keys/projects` answers the same list, and the login
+page is handed the same function. Access per person would change this function
+and nowhere else.
+
+**What waits.** None of these has a stub:
+
+- Wider reads and `dangerous.publicRead` wait for #1810.
+- The query action and its routes wait for #1462. Until they exist `read`
+  reaches only `/v1/status`.
+- `rafa hub login` with picks waits for #1493.
+- The check of a pushed row's origin waits for #1634.
+
+Access per person on the hub's login, finer permissions and refreshed tokens
+are left out the same way.

@@ -88,7 +88,7 @@ import { fileURLToPath } from 'node:url';
 import { openSqliteStore } from '@open-tomato/rafa/store';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { DEFAULT_STORE_FILE } from './config.js';
+import { DEFAULT_PROJECT_ID, DEFAULT_STORE_FILE } from './config.js';
 import { openGitHubIdentity } from './identity/github.js';
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
 import { startHubServer } from './server.js';
@@ -487,7 +487,7 @@ function startHub(port: number, githubUrl: string, directory: string): HubServer
     port,
     hostname: '127.0.0.1',
     version: VERSION,
-    identity: openGitHubIdentity({ repository: REPOSITORY, cacheForMs: null, apiBase: githubUrl }),
+    identity: openGitHubIdentity({ projects: [{ id: DEFAULT_PROJECT_ID, repository: REPOSITORY }], cacheForMs: null, apiBase: githubUrl }),
     openStore: () => openSqliteHubStore({ directory, now: () => new Date() }),
   });
 }

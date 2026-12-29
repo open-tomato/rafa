@@ -70,7 +70,7 @@ import { SQLITE_MIGRATIONS } from '@open-tomato/rafa/store/migrations';
 import { writeTrackerRef } from '@open-tomato/rafa/store/tracker-refs';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { DEFAULT_STORE_FILE } from './config.js';
+import { DEFAULT_PROJECT_ID, DEFAULT_STORE_FILE } from './config.js';
 import { openGitHubIdentity } from './identity/github.js';
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
 import { HUB_ROUTES, startHubServer } from './server.js';
@@ -410,7 +410,7 @@ describe('a device pulls before it pushes, and holds the rows in conflict', () =
       port: 0,
       hostname: '127.0.0.1',
       version: VERSION,
-      identity: openGitHubIdentity({ repository: REPOSITORY, cacheForMs: null, apiBase: github.url }),
+      identity: openGitHubIdentity({ projects: [{ id: DEFAULT_PROJECT_ID, repository: REPOSITORY }], cacheForMs: null, apiBase: github.url }),
       openStore,
       log: (entry) => {
         logged.push(entry);

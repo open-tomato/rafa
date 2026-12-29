@@ -21,22 +21,26 @@
  *   - **The key store.** When opened with a {@link HubKeyStore}, a
  *     bearer no bootstrap key equals is looked up in it by its digest
  *     ({@link keyDigest}) on every request, never cached, so a key
- *     created, paused or deleted is answered so from the next request on.
+ *     created, granted a project, paused or deleted is answered so from
+ *     the next request on.
  *
  * ## What it serves
  *
  * A request whose `Authorization` is `Bearer <key>` (the scheme word in
- * any case) is served with every hub action when `<key>` equals the
- * value of one named variable, the caller named by that variable, or
- * the key of a store row neither paused nor deleted, the caller named
- * by the row's name. A served store key is stamped as used
+ * any case) is served when `<key>` equals the value of one named
+ * variable, the caller named by that variable and at `full` on every
+ * project, or the key of a store row neither paused nor deleted, the
+ * caller named by the row's name and at the level each of its picks
+ * gives, a pick on {@link EVERY_PROJECT} on every project, the higher
+ * one winning where two overlap. A served store key is stamped as used
  * ({@link HubKeyStore.stampUse}) before the answer, once per request; a
  * bootstrap key has no row and is stamped nowhere.
  *
  * ## What it refuses
  *
  *   - **`forbidden`:** a paused store key, the message naming the key's
- *     name, so its holder knows which key to ask about. It is not stamped.
+ *     name, so its holder knows which key to ask about, and a store key
+ *     holding no pick, named the same way. Neither is stamped.
  *   - **`unauthenticated`:** every other request: no header, another
  *     scheme, a deleted store key, or a bearer equal to no key, a prefix
  *     of one or one with a character more included. Its message is the
@@ -67,24 +71,21 @@
  * `hub.auth.apiKeys` (and the key list, under a store), the `forbidden`
  * one the key's name alone.
  */
-import type { HubKeyStore } from './key-store.js';
-import type { HubAction, HubIdentity, IdentityAnswer, IdentityRefusalReason } from './port.js';
+import type { HubKey, HubKeyStore } from './key-store.js';
+import type { HubIdentity, IdentityAnswer, IdentityRefusalReason } from './port.js';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { HubConfigError } from '../config.js';
 
-import { keyDigest } from './key-store.js';
-import { HUB_ACTIONS } from './port.js';
+import { EVERY_PROJECT, keyDigest } from './key-store.js';
+import { servedAnswer } from './port.js';
 
 /** The provider a served caller is named under, as `hub.auth.adapter` spells it. */
 export const API_KEY_PROVIDER = 'api-key';
 
 /** How a key is written in `Authorization`: `Bearer`, in any case, then the key. */
 const BEARER = /^bearer +(.+)$/i;
-
-/** A served caller may take every hub action. */
-const EVERY_ACTION: readonly HubAction[] = Object.freeze([...HUB_ACTIONS]);
 
 /** What a refused request is told when no store is open, the same whatever it carried. */
 const UNAUTHENTICATED = 'Send a key that a variable named by hub.auth.apiKeys holds, as Authorization: Bearer.';
@@ -151,15 +152,22 @@ function refused(reason: IdentityRefusalReason, message: string): IdentityAnswer
   return { served: false, refusal: { reason, message } };
 }
 
-/** A served answer, naming `id` under {@link API_KEY_PROVIDER}. */
-function served(id: string): IdentityAnswer {
-  return { served: true, caller: { id, provider: API_KEY_PROVIDER }, may: EVERY_ACTION };
+/** The served answer of the bootstrap key `variable` holds: `full` on every project. */
+function servedBootstrap(variable: string): IdentityAnswer {
+  return servedAnswer({ id: variable, provider: API_KEY_PROVIDER }, 'full');
+}
+
+/** The served answer of the store key `key`, at the levels its picks give. */
+function servedKey(key: HubKey): IdentityAnswer {
+  const levels = new Map(key.projects.map(({ project, level }) => [project, level]));
+  return servedAnswer({ id: key.name, provider: API_KEY_PROVIDER }, levels.get(EVERY_PROJECT) ?? null, levels);
 }
 
 /**
  * The answer `store` gives for `bearer`: served and stamped for a live
- * key, `forbidden` naming a paused one, `unauthenticated` for a deleted
- * or unknown one, and `unavailable` when the store rejected.
+ * key, `forbidden` naming a paused one or one with no pick,
+ * `unauthenticated` for a deleted or unknown one, and `unavailable` when
+ * the store rejected.
  */
 async function storeAnswer(store: HubKeyStore, bearer: string): Promise<IdentityAnswer> {
   try {
@@ -168,8 +176,11 @@ async function storeAnswer(store: HubKeyStore, bearer: string): Promise<Identity
     if (key.paused) {
       return refused('forbidden', `Key ${key.name} is paused, so the hub serves nothing it sends; create another key, or ask whoever runs the hub.`);
     }
+    if (key.projects.length === 0) {
+      return refused('forbidden', `Key ${key.name} opens no project, so the hub serves nothing it sends; ask whoever runs the hub to give it one.`);
+    }
     await store.stampUse(key.name);
-    return served(key.name);
+    return servedKey(key);
   } catch {
     return refused('unavailable', STORE_UNAVAILABLE);
   }
@@ -202,7 +213,7 @@ export function openApiKeyIdentity(options: ApiKeyIdentityOptions): HubIdentity 
     const bearer = BEARER.exec(request.headers.get('authorization') ?? '')?.[1];
     if (bearer === undefined) return refused('unauthenticated', unauthenticated);
     const variable = matchOf(keys, bearer);
-    if (variable !== undefined) return served(variable);
+    if (variable !== undefined) return servedBootstrap(variable);
     if (store === undefined) return refused('unauthenticated', unauthenticated);
     return await storeAnswer(store, bearer);
   };

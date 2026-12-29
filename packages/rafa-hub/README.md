@@ -4,7 +4,9 @@ The rafa hub server syncs effort stores between a team's devices and serves the
 settings every device must share. This package provides `rafa-hub`, a container
 that listens on port 7373 and answers the four routes of the first plan for
 [#325](https://github.com/open-tomato/rafa/issues/325): `/health`, `/v1/status`,
-`/v1/effort/push` and `/v1/effort/pull`.
+`/v1/effort/push` and `/v1/effort/pull`. Under `api-key` it also serves the key
+page at `/login` and the key routes under `/v1/keys`; a login opens those
+alone, never the sync routes.
 
 `rafa-hub` is one package of two under `packages/`; the other is
 `@open-tomato/rafa-sync-service`, the client module that provides the `service`
@@ -93,23 +95,26 @@ reached, so read the logs to see which of the three it was.
 
 ### Login and keys in the container
 
-Under `api-key`, the container's one bootstrap key comes from the environment
+Under `api-key`, the container's bootstrap key comes from the environment
 variable that `hub.auth.apiKeys` names, passed on start as
-`docker run -e RAFA_HUB_KEY=…`. Set the login once, then mint keys, both through
-`docker exec`:
+`docker run -e RAFA_HUB_KEY=…`. It opens every project the hub serves at `full`,
+so it is for the operator's own tools, and no other caller should hold it. Set
+the login once, then mint keys, both through `docker exec`:
 
 ```shell
 docker exec -it <container> rafa-hub login
-docker exec -it <container> rafa-hub keys create laptop --hub=http://127.0.0.1:7373
+docker exec -it <container> rafa-hub keys create laptop --project=default:full --hub=http://127.0.0.1:7373
 ```
 
 `rafa-hub login` asks for a user name, then the password twice, at a terminal.
 Without one, the three lines are read from standard input in that order, so a
 pipe can answer them. `keys create` signs in with `RAFA_HUB_LOGIN_USER` and
 `RAFA_HUB_LOGIN_PASSWORD` when both are set in the command's environment, and
-asks otherwise. It prints the key once. The same login opens the key page at
-`/login` on the hub's address. To set the login at start instead, see
-[`hub.auth.login`](#hubauthlogin).
+asks otherwise. It prints the key once. A key opens its picks and no other
+project. `rafa-hub keys grant` and `rafa-hub keys revoke` change them, as
+[Keys under `api-key`](#keys-under-api-key) describes. The same login opens the
+key page at `/login` on the hub's address. To set the login at start instead,
+see [`hub.auth.login`](#hubauthlogin).
 
 ### `linux/arm64`
 
@@ -204,11 +209,14 @@ runs it.
 
 ### `hub.repository`
 
-The GitHub repository whose permission decides who may sync with the hub, as
-`owner/name`. A caller needs `write`, `maintain` or `admin` on it; `read` and
-`triage` are refused. This key is required unless `hub.projects` is set, and
-refused beside it; there is no default. It is kept as written; GitHub's
-characters are accepted.
+The GitHub repository whose permissions decide who may sync with the hub, as
+`owner/name`, and that the one `default` project names when `hub.projects` is
+left out. A caller holding `write`, `maintain` or `admin` on it holds `full`
+there and may push and pull; one holding `read` or `triage` holds `read`, which
+reaches `/v1/status` alone. This key is required unless `hub.projects` is set,
+and refused beside it; there is no default. It is kept as written, GitHub's
+characters are accepted, and the hub matches GitHub's listing by this name, so a
+renamed repository has to be named by its new name here.
 
 ### `hub.port`
 
@@ -231,9 +239,12 @@ four keys: `id`, the project's root commit sha as 40 lowercase hex characters;
 `id`, or whose `storePath` names one file, are refused. Set, it replaces
 `hub.repository` and `hub.storePath`, and either key beside it is refused.
 
-A push or a pull names its project by `project`, and one naming none is the
-first listed project's. A push or a pull naming a project that is not listed is
-answered `404` with this line:
+A push or a pull names its project by `project`, and one naming none acts on
+the first listed project. The caller's level on the project it names is checked
+first: a caller who holds nothing there, unless it holds every listed
+project, is answered `403`, and that line names the project only when the
+request named one. A project the hub does not list is then answered `404`,
+with this line:
 
 ```text
 rafa-hub: project <id> is not served here; add it under hub.projects
@@ -254,15 +265,18 @@ refused by its position, such as `hub.auth.apiKeys[1]`, and the refusal never
 repeats what was written, in case a key was pasted in place of its name.
 
 Under `api-key`, the hub reads each named variable once, when it starts, and
-serves a request whose `Authorization: Bearer` equals one of their values, or
-one of the keys created through its key routes, which it keeps hashed in
-`rafa-hub.keys.sqlite` in the install record's `dataDir`, the config file's
-directory by default. For one release, a keys file found only beside
-`hub.storePath`, its old place, is opened there with one `keys.old-place`
-warning naming the new place; move it into `dataDir`. If a named variable is
-unset or empty, the hub logs one `config.refused` line naming the variable and exits 1. Under `github`, a push or a pull naming a listed
-project is checked against that project's `repository`. Every other request is
-checked against the first listed project's.
+serves a request whose `Authorization: Bearer` equals one of their values at
+`full` on every project. It also serves a key created through its key routes,
+which it keeps hashed in `rafa-hub.keys.sqlite` in the install record's
+`dataDir`, the config file's directory by default, at the level each of its
+picks gives on that project; a key holding no pick is refused as forbidden. For
+one release, a keys file found only beside `hub.storePath`, its old place, is
+opened there with one `keys.old-place` warning naming the new place; move it
+into `dataDir`. If a named variable is unset or empty, the hub logs one
+`config.refused` line naming the variable and exits 1. Under `github`, the hub
+asks GitHub which listed projects' repositories the caller holds a role on, and
+serves each at the level that role gives, as [Who may sync](#who-may-sync)
+describes.
 
 ### `hub.auth.login`
 
@@ -297,11 +311,19 @@ terminator in front of the hub for any use beyond one machine.
 
 ### `hub.auth.cacheFor`
 
-How long a served token's answer is kept in memory before asking GitHub again.
-Accepts whole digits then `s`, `m` or `h` — for example, `10m` or `24h` — from
-`1m` to `24h`. Defaults to `10m`. Set to `false` to ask GitHub on every request;
-`true` and invalid durations are refused. The unit names `s` (seconds), `m`
-(minutes) and `h` (hours), and fractional durations like `1.5h` are refused.
+Under `github` only, how long a served token's answer is kept in memory before
+asking GitHub again. The answer holds the caller's login and the readable set,
+each project at its level. Within that time a role GitHub has since withdrawn is
+still served. Past it, the answer serves nobody, and it is kept 24 hours more for
+its ETags, so GitHub is asked only whether anything changed; a `304` does not
+count against GitHub's rate limit. A refusal is never kept, and an answer GitHub
+did not give leaves the kept one as it was. The cache is keyed by the token's
+SHA-256 digest, never the token. Accepts whole digits then `s`, `m` or `h` — for
+example, `10m` or `24h` — from `1m` to `24h`. Defaults to `10m`. Set to `false`
+to ask GitHub on every request; `true` and invalid durations are refused. The
+unit names `s` (seconds), `m` (minutes) and `h` (hours), and fractional
+durations like `1.5h` are refused. The key is read under either adapter and
+used under `github` alone.
 
 ### `hub.index.rebuildAfterPush`
 
@@ -719,24 +741,47 @@ before they do. That review has not been done.
 
 ## Who may sync
 
-Under `github`, a caller whose permission on the repository a project's
-`repository` key names is `write`, `maintain` or `admin` may sync with that
-project; `read` and `triage` are refused. With `hub.projects` left out, that is
-`hub.repository`. The hub asks GitHub's public API about the caller's
-permission; no deploy keys or personal access tokens are needed on the hub side.
-The client's token (a GitHub token read with `Bun.secrets`) is sent by each
-device in the `Authorization` header of each request. Under `api-key`, GitHub is
-not asked: a caller is served by holding one of the keys `hub.auth.apiKeys`
-names, or a key the hub's key list holds and has neither paused nor deleted.
+A caller holds a level on each project, `read` or `full`. `full` takes every hub
+action: `status.read`, `effort.push`, `effort.pull` and `settings.read`. `read`
+takes `status.read` and `settings.read`, and never a push or a pull. A request
+acts on the project it names, or on the first listed project when it names none;
+on a single-project hub it is always `default`. A caller holding no level that
+opens the request's action is refused, in the order
+[`hub.projects`](#hubprojects) gives. Until the query routes of
+[#1462](https://github.com/open-tomato/rafa/issues/1462) exist, `read` reaches
+`/v1/status` alone, since `/v1/settings/locked` answers `404` here.
+
+Under `github`, the readable set is the hub's served projects whose repository
+GitHub lists for the caller, as owner, collaborator, or team or organisation
+member. Each one is held at the level its role gives: `full` for `admin`,
+`maintain` and `write`, `read` for `triage` and `read`. A public repository
+opens nothing to a caller who is none of those on it, and a caller whose
+readable set is empty is refused as `forbidden`. The hub asks GitHub's public
+API for these repositories, so no deploy keys or personal access tokens are
+needed on the hub side. The client's token (a GitHub token read with
+`Bun.secrets`) is sent by each device in the `Authorization` header of each
+request.
+
+`/v1/status` names the projects the caller may take `status.read` on, in listed
+order, each by `id` and `name`, and no others. Its rows, devices and migrations
+are those of the first of them, and the contract, its capabilities and its caps
+are the hub's alike for every caller. A caller holding none of the listed
+projects is refused, so the answer never comes with an empty list.
+
+Under `api-key`, GitHub is not asked: a caller is served by the bootstrap key at
+`full` on every project, or by a key of the hub's key list at the levels its
+picks give, as [Keys under `api-key`](#keys-under-api-key) describes.
 
 ## Keys under `api-key`
 
 A key the hub's key list holds is made by the key routes, and the login signs
-the caller into them. Set the login first, then mint keys:
+the caller into them. A key is made with its picks, one level, `read` or `full`,
+on each project it may open, and it opens its picks and no other. Set the login
+first, then mint keys:
 
 ```shell
 rafa-hub login
-rafa-hub keys create laptop
+rafa-hub keys create laptop --project=<id>:full
 ```
 
 `rafa-hub login` asks for a user name and a password at a terminal, twice for
@@ -749,14 +794,53 @@ reaches the hub at `--hub=<url>` or `RAFA_HUB_URL`, and signs in with
 for them otherwise. A hub whose login is `oauth` answers with a line pointing to
 `<url>/login`, where a person signs in through the provider.
 
+The key page at `/login` does the same as the CLI: sign in, see the projects the
+login may grant, select the ones the key opens, and set the level on each.
+
+### Creating, granting, revoking and listing
+
+- **Create.** `rafa-hub keys create <name> --project=<id>:<level>` mints a key
+  with those picks. A create naming no pick is refused, and so is a pick on a
+  project the login may not grant, or a level above the login's highest there.
+- **Grant.** `rafa-hub keys grant <name> --project=<id>:<level>` sets the key's
+  level on one project: a new pick, or a changed level on a pick it holds. A
+  machine that later joins another project is given it this way:
+  `rafa-hub keys grant laptop --project=<id>:full`. A key for a dashboard or a
+  reviewer that only asks questions is made with `:read`.
+- **Revoke.** `rafa-hub keys revoke <name> --project=<id>` removes the
+  key's pick on that project, whether or not the hub still lists it. The last
+  pick is never removed; to stop a key, pause it or delete it.
+- **Who may grant.** The hub's login knows a user and no project, so every user
+  may grant every project the hub lists, at `full`. A pick on every project is
+  never offered: `rafa-hub keys projects` lists what the login may grant.
+- **List.** `rafa-hub keys list` prints each key's state, who created it, its
+  last use and its picks, each `<id>:<level>`, with a pick on every project
+  shown as `every project`.
+
+A key that leaks opens its picks and nothing else. Pause it with
+`rafa-hub keys pause <name>`, create another with picks for its machine, and
+delete the paused key once the machine has moved.
+
+### What existing keys hold after the upgrade
+
+A key made before picks existed keeps working. The first time this release opens
+a key file with no picks in it, every key in that file, deleted ones included,
+gets a pick on every project at `full`, which `rafa-hub keys list` shows as
+`every project`. That is the only fill: a pick removed later stays removed. To
+narrow those keys, create a key with picks for each machine, move the machines
+over, then delete the old key. A hub older than this release ignores the picks,
+so its keys open every project.
+
 Each key's life runs through these states:
 
-- **Created.** `rafa-hub keys create <name>` prints the plain key alone on
-  standard output, the one time anyone sees it. The key is `rafa_` followed by
-  32 random bytes in base64url. The hub keeps only its SHA-256 digest and never
-  logs the key.
-- **Active.** The key serves every hub action. Each request it serves stamps
-  its last use, which `rafa-hub keys list` shows.
+- **Created.** `rafa-hub keys create <name> --project=<id>:<level>`, the flag
+  repeated for each project `rafa-hub keys projects` lists, prints the plain key
+  alone on standard output, the one time anyone sees it. The key is `rafa_`
+  followed by 32 random bytes in base64url. The hub keeps only its SHA-256
+  digest and never logs the key.
+- **Active.** The key serves the level each of its picks gives, on that project
+  alone, and nothing on a project it holds no pick on. Each request it serves
+  stamps its last use, which `rafa-hub keys list` shows.
 - **Paused.** `rafa-hub keys pause <name>` refuses the key as forbidden, with a
   message naming the key's name. This release has no command that unpauses it.
 - **Deleted.** `rafa-hub keys delete <name>` marks the key deleted and keeps its
@@ -767,10 +851,12 @@ A name matches `^[a-z0-9][a-z0-9._-]{0,63}$`. It is unique over every key ever
 created, deleted ones included, so a deleted name is never reused, and it never
 equals a variable `hub.auth.apiKeys` names. `rafa-hub keys list` prints one line
 per key, deleted ones included: its name, its state, who created it and when,
-and its last use, `never` when it has served nothing.
+its last use, `never` when it has served nothing, and its picks.
 
-The key routes are `GET` and `POST /v1/keys`, `POST /v1/keys/<name>/pause` and
-`DELETE /v1/keys/<name>`. The mutating ones need a same-origin `Origin` or none,
+The key routes are `GET` and `POST /v1/keys`, `GET /v1/keys/projects`,
+`POST /v1/keys/<name>/pause`, `DELETE /v1/keys/<name>`,
+`POST /v1/keys/<name>/projects` and
+`DELETE /v1/keys/<name>/projects/<project>`. The mutating ones need a same-origin `Origin` or none,
 which the CLI sends, and a JSON body, so a page on another site cannot drive
 them with the browser's cached basic credentials. Under `github` they answer
 `404`.

@@ -58,7 +58,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { installSyncService, SYNC_SERVICE_NAME, SYNC_SERVICE_PACKAGE } from '../../../src/tests/installed-sync-service.js';
 
-import { DEFAULT_STORE_FILE } from './config.js';
+import { DEFAULT_PROJECT_ID, DEFAULT_STORE_FILE } from './config.js';
 import { openGitHubIdentity } from './identity/github.js';
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
 import { startHubServer } from './server.js';
@@ -276,7 +276,7 @@ describe('two devices converge through a hub the test starts', () => {
       port: 0,
       hostname: '127.0.0.1',
       version: VERSION,
-      identity: openGitHubIdentity({ repository: REPOSITORY, cacheForMs: null, apiBase: github.url }),
+      identity: openGitHubIdentity({ projects: [{ id: DEFAULT_PROJECT_ID, repository: REPOSITORY }], cacheForMs: null, apiBase: github.url }),
       openStore: () => openSqliteHubStore({ directory: hubDir, now: () => new Date() }),
     });
     secretName = `hub-token-${randomUUID()}`;

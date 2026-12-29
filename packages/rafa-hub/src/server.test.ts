@@ -77,9 +77,9 @@ function counted(store: HubStore, calls: Calls): HubStore {
       calls.pull += 1;
       return store.pull(request);
     },
-    status: () => {
+    status: (request) => {
       calls.status += 1;
-      return store.status();
+      return store.status(request);
     },
     close: () => {
       calls.close += 1;
@@ -1267,6 +1267,233 @@ describe('GET /v1/status over two projects', () => {
     const { data } = await envelope(await send(server, 'GET', HUB_ROUTES.status, WRITER));
 
     expect(data).not.toHaveProperty('projects');
+  });
+});
+
+/** The tokens of callers holding levels on the listed projects. */
+const SECOND_ONLY = 'hub-second-only-token-0005';
+const READS_BOTH = 'hub-reads-both-token-0006';
+const HOLDS_EACH = 'hub-holds-each-token-0007';
+const REMOVED_ONLY = 'hub-removed-only-token-0008';
+
+/** A stand-in identity knowing a caller per way of holding {@link LISTED}, and the writer holding every project. */
+function levelsIdentity(): HubIdentity {
+  return openMemoryIdentity({
+    [WRITER]: { id: 'writer', may: HUB_ACTIONS },
+    [SECOND_ONLY]: { id: 'second', levels: { [TWO.id]: 'full' } },
+    [READS_BOTH]: { id: 'reads', levels: { [ONE.id]: 'read', [TWO.id]: 'read' } },
+    [HOLDS_EACH]: { id: 'each', levels: { [ONE.id]: 'full', [TWO.id]: 'full' } },
+    [REMOVED_ONLY]: { id: 'removed', levels: { [UNLISTED]: 'full' } },
+  });
+}
+
+/** Sends a push of one commit or a pull as {@link A} with `token`, `query` appended to the device. */
+function effort(server: HubServer, route: 'push' | 'pull', token: string, query: string): Promise<Response> {
+  return route === 'push'
+    ? send(server, 'POST', `${HUB_ROUTES.push}?device=${A}${query}`, token, encodeWirePayload(payload([commit(A, 1)])))
+    : send(server, 'GET', `${HUB_ROUTES.pull}?device=${A}${query}`, token);
+}
+
+describe('a caller checked against the project a request acts on', () => {
+  for (const route of ['push', 'pull'] as const) {
+    it(`answers 403 for a ${route} naming a project the caller holds nothing on, and serves the one it holds`, async () => {
+      const { server, calls, lines } = startListed({ identity: levelsIdentity() });
+
+      const refused = await effort(server, route, SECOND_ONLY, projectQuery(ONE.id));
+      const reached = calls.push + calls.pull;
+      const served = await effort(server, route, SECOND_ONLY, projectQuery(TWO.id));
+
+      expect(refused.status).toBe(403);
+      expect(await envelope(refused)).toEqual({ success: false, error: `second may not take effort.${route} on project ${ONE.id}.` });
+      expect(reached).toBe(0);
+      expect(served.status).toBe(200);
+      expect(calls[route]).toBe(1);
+      expect(requestLines(lines)[0]).toMatchObject({ level: 'warn', status: 403, caller: 'second', refusal: 'forbidden', error: `second may not take effort.${route} on project ${ONE.id}.` });
+    });
+
+    it(`answers 403 for a ${route} naming no project when the caller does not hold the first, naming no id`, async () => {
+      const { server, calls } = startListed({ identity: levelsIdentity() });
+
+      const refused = await effort(server, route, SECOND_ONLY, '');
+      const served = await effort(server, route, HOLDS_EACH, '');
+      const { error } = await envelope(refused);
+
+      expect(refused.status).toBe(403);
+      expect(error).toBe(`second may not take effort.${route} for a request naming no project.`);
+      for (const { id, name } of LISTED) {
+        expect(error).not.toContain(id);
+        expect(error).not.toContain(name);
+      }
+      expect(served.status).toBe(200);
+      expect(calls[route]).toBe(1);
+    });
+
+    it(`answers a ${route} naming an unlisted project the 403 line a listed one gets`, async () => {
+      const { server } = startListed({ identity: levelsIdentity() });
+
+      const listed = await effort(server, route, SECOND_ONLY, projectQuery(ONE.id));
+      const unlisted = await effort(server, route, SECOND_ONLY, projectQuery(UNLISTED));
+
+      expect([listed.status, unlisted.status]).toEqual([403, 403]);
+      expect((await unlisted.text()).replace(UNLISTED, '<id>')).toBe((await listed.text()).replace(ONE.id, '<id>'));
+    });
+
+    it(`answers 400 for a malformed project on a ${route} before the 403`, async () => {
+      const { server } = startListed({ identity: levelsIdentity() });
+
+      const malformed = await effort(server, route, READS_BOTH, '&project=default');
+      const misspelt = await effort(server, route, READS_BOTH, `&projet=${ONE.id}`);
+      const formed = await effort(server, route, READS_BOTH, projectQuery(ONE.id));
+
+      expect([malformed.status, misspelt.status, formed.status]).toEqual([400, 400, 403]);
+    });
+
+    it(`answers 403 for a ${route} at read, on each project and naming none, and serves its status`, async () => {
+      const { server, calls } = startListed({ identity: levelsIdentity() });
+
+      const statuses = await Promise.all([projectQuery(ONE.id), projectQuery(TWO.id), ''].map(async (query) => (await effort(server, route, READS_BOTH, query)).status));
+
+      expect(statuses).toEqual([403, 403, 403]);
+      expect(calls.push + calls.pull).toBe(0);
+      expect((await send(server, 'GET', HUB_ROUTES.status, READS_BOTH)).status).toBe(200);
+    });
+
+    it(`answers 404 for a ${route} naming an unlisted project to a caller holding every one, or each listed one`, async () => {
+      const { server, calls } = startListed({ identity: levelsIdentity() });
+
+      for (const token of [WRITER, HOLDS_EACH]) {
+        const refused = await effort(server, route, token, projectQuery(UNLISTED));
+        expect(refused.status).toBe(404);
+        expect((await envelope(refused)).error).toBe(NOT_SERVED);
+      }
+      expect(calls.push + calls.pull).toBe(0);
+    });
+
+    it(`answers the 403 and the 404 of a ${route} before the rest of the query is read`, async () => {
+      const { server } = startListed({ identity: levelsIdentity() });
+
+      const forbidden = await effort(server, route, SECOND_ONLY, `${projectQuery(ONE.id)}&contractVersion=2`);
+      const unlisted = await effort(server, route, HOLDS_EACH, `${projectQuery(UNLISTED)}&contractVersion=2`);
+      const held = await effort(server, route, HOLDS_EACH, `${projectQuery(ONE.id)}&contractVersion=2`);
+
+      expect([forbidden.status, unlisted.status, held.status]).toEqual([403, 404, 409]);
+    });
+  }
+
+  it('answers the 400, the 403 and the 404 while the store has not opened, and 503 past them', async () => {
+    const { server } = startListed({ identity: levelsIdentity(), openStore: () => Promise.reject(new Error('locked')) });
+
+    const statuses = [
+      (await effort(server, 'pull', SECOND_ONLY, '&project=default')).status,
+      (await effort(server, 'pull', SECOND_ONLY, projectQuery(ONE.id))).status,
+      (await effort(server, 'pull', HOLDS_EACH, projectQuery(UNLISTED))).status,
+      (await effort(server, 'pull', SECOND_ONLY, projectQuery(TWO.id))).status,
+    ];
+
+    expect(statuses).toEqual([400, 403, 404, 503]);
+  });
+
+  it('writes a refusal\'s logDetail to the request line and never to the answer', async () => {
+    const logDetail = 'no role on open-tomato/secret-repository';
+    const { server, lines } = start({
+      identity: { identify: () => Promise.resolve({ served: false, refusal: { reason: 'forbidden', message: 'ana may not sync with this hub.', logDetail } }) },
+    });
+
+    const response = await send(server, 'GET', HUB_ROUTES.status, WRITER);
+    const body = await response.text();
+
+    expect(response.status).toBe(403);
+    expect(JSON.parse(body)).toEqual({ success: false, error: 'ana may not sync with this hub.' });
+    expect(body).not.toContain('secret-repository');
+    expect(JSON.stringify([...response.headers])).not.toContain('secret-repository');
+    expect(requestLines(lines)[0]).toMatchObject({ status: 403, refusal: 'forbidden', detail: logDetail });
+  });
+
+  it('writes no detail for a refusal holding none', async () => {
+    const { server, lines } = start();
+
+    await send(server, 'GET', HUB_ROUTES.status, READER);
+
+    expect(requestLines(lines)[0]).toMatchObject({ refusal: 'forbidden' });
+    expect(requestLines(lines)[0]).not.toHaveProperty('detail');
+  });
+});
+
+describe('GET /v1/status by the projects a caller holds', () => {
+  it('answers 403 to a caller holding no listed project, asking the store nothing', async () => {
+    const { server, calls } = startListed({ identity: levelsIdentity() });
+
+    const response = await send(server, 'GET', HUB_ROUTES.status, REMOVED_ONLY);
+
+    expect(response.status).toBe(403);
+    expect((await envelope(response)).error).toBe('removed may not take status.read on this hub.');
+    expect(calls.status).toBe(0);
+  });
+
+  it('names the one project held of two, with its rows, devices and migrations', async () => {
+    const { server } = startListed({ identity: levelsIdentity() });
+    await pushTo(server, B, ONE.id, [commit(B, 1)]);
+    const newer = { ...payload([commit(A, 1), commit(A, 2)]), migrations: ['0001-base', '0002-next'] };
+    await send(server, 'POST', `${HUB_ROUTES.push}?device=${A}&project=${TWO.id}`, SECOND_ONLY, encodeWirePayload(newer));
+
+    const second = (await envelope(await send(server, 'GET', HUB_ROUTES.status, SECOND_ONLY))).data;
+    const both = (await envelope(await send(server, 'GET', HUB_ROUTES.status, HOLDS_EACH))).data;
+
+    expect(second?.['projects']).toEqual([{ id: TWO.id, name: TWO.name }]);
+    expect(second?.['rows']).toEqual({ commits: 2 });
+    expect(second?.['devices']).toEqual([{ device: A, lastPushAt: T0 }]);
+    expect(second?.['migrations']).toEqual(['0001-base', '0002-next']);
+    expect(JSON.stringify(second)).not.toContain(ONE.id);
+    expect(both?.['projects']).toEqual([{ id: ONE.id, name: ONE.name }, { id: TWO.id, name: TWO.name }]);
+    expect(both?.['rows']).toEqual({ commits: 1 });
+    expect(both?.['migrations']).toEqual(['0001-base']);
+  });
+});
+
+describe('a single-project hub and a caller\'s level on default', () => {
+  /** The one project of a single-project hub. */
+  const DEFAULT: HubServedProject = { id: 'default', name: 'open-tomato/rafa' };
+
+  /** Starts a single-project hub, recording what its store's status is asked. */
+  function startDefault(asked: unknown[][]): Started {
+    const store = openMemoryHubStore({ directory: '', now: () => new Date(T0), projects: [DEFAULT] });
+    return start({
+      projects: [DEFAULT],
+      identity: openMemoryIdentity({
+        [WRITER]: { id: 'picked', levels: { default: 'full' } },
+        [SECOND_ONLY]: { id: 'elsewhere', levels: { [ONE.id]: 'full' } },
+      }),
+      openStore: () => ({
+        ...store,
+        status: (...args) => {
+          asked.push(args);
+          return store.status(...args);
+        },
+      }),
+    });
+  }
+
+  it('refuses a caller whose level is on the root commit the request names', async () => {
+    const { server } = startDefault([]);
+
+    expect((await effort(server, 'push', SECOND_ONLY, projectQuery(ONE.id))).status).toBe(403);
+    expect((await effort(server, 'pull', SECOND_ONLY, projectQuery(ONE.id))).status).toBe(403);
+    expect((await send(server, 'GET', HUB_ROUTES.status, SECOND_ONLY)).status).toBe(403);
+  });
+
+  it('serves a caller at full on default whatever root commit the request names, asking the store\'s status for no project', async () => {
+    const asked: unknown[][] = [];
+    const { server } = startDefault(asked);
+
+    const pushed = await pushTo(server, A, ONE.id, [commit(A, 1)]);
+    const { data } = await envelope(await send(server, 'GET', HUB_ROUTES.status, WRITER));
+
+    expect(pushed.status).toBe(200);
+    expect(await pulledFrom(server, B, UNLISTED)).toEqual([1]);
+    expect(await pulledFrom(server, B, undefined)).toEqual([1]);
+    expect(data?.['projects']).toEqual([DEFAULT]);
+    expect(data?.['rows']).toEqual({ commits: 1 });
+    expect(asked).toEqual([[]]);
   });
 });
 

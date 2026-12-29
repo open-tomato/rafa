@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { encodeWirePayload, WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
+import { DEFAULT_PROJECT_ID } from './config.js';
 import { openGitHubIdentity } from './identity/github.js';
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
 import { HUB_ROUTES, startHubServer } from './server.js';
@@ -35,6 +36,9 @@ const TEN_MINUTES = 600_000;
 const WRITER = 'ghp_hub_integration_writer_0001';
 const READER = 'ghp_hub_integration_reader_0002';
 const STRANGER = 'ghp_hub_integration_stranger_03';
+
+/** What the identity asks GitHub about one token, the readable set found on the first page. */
+const LOOKUP_PATHS = ['/user', '/user/repos?affiliation=owner,collaborator,organization_member&per_page=100&page=1'];
 
 /** The pushing device's origin, an effort store's `origin_store`. */
 const DEVICE = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -72,17 +76,12 @@ describe('the hub wired whole: SQLite behind GitHub, over a stand-in GitHub', ()
       port: 0,
       hostname: '127.0.0.1',
       version: VERSION,
-      identity: openGitHubIdentity({ repository: REPOSITORY, cacheForMs, apiBase: github.url, now: () => clock }),
+      identity: openGitHubIdentity({ projects: [{ id: DEFAULT_PROJECT_ID, repository: REPOSITORY }], cacheForMs, apiBase: github.url, now: () => clock }),
       openStore: () => openSqliteHubStore({ directory, now: () => new Date() }),
     });
     running = [...running, server];
     return server;
   };
-
-  /** Requests the stand-in has been sent about a repository, `/user` left out. */
-  const repositoriesAsked = (): string[] => github.asked()
-    .filter((asked) => asked.path !== '/user')
-    .map((asked) => asked.path);
 
   beforeEach(() => {
     directory = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-hub-integration-')));
@@ -101,16 +100,25 @@ describe('the hub wired whole: SQLite behind GitHub, over a stand-in GitHub', ()
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it('refuses a read token as forbidden and serves a write token', async () => {
+  it('refuses a read token a push and a pull as forbidden, and serves it the status', async () => {
     const server = startHub();
 
-    const refused = await send(server, 'GET', HUB_ROUTES.status, READER);
-    const served = await send(server, 'GET', HUB_ROUTES.status, WRITER);
+    const push = await send(server, 'POST', `${HUB_ROUTES.push}?device=${DEVICE}`, READER, '{}');
+    const pull = await send(server, 'GET', `${HUB_ROUTES.pull}?device=${DEVICE}`, READER);
+    const status = await send(server, 'GET', HUB_ROUTES.status, READER);
 
-    expect(refused.status).toBe(403);
-    expect((await envelope(refused)).error).toContain(REPOSITORY);
+    expect([push.status, pull.status, status.status]).toEqual([403, 403, 200]);
+    expect((await envelope(push)).error).toBe('reader may not take effort.push for a request naming no project.');
+  });
+
+  it('serves a write token a pull, asking GitHub for the login and one page of its repositories', async () => {
+    const server = startHub();
+
+    const served = await send(server, 'GET', `${HUB_ROUTES.pull}?device=${DEVICE}&since=%7B%7D`, WRITER);
+
     expect(served.status).toBe(200);
     expect((await envelope(served)).success).toBe(true);
+    expect(github.asked().map((asked) => asked.path)).toEqual(LOOKUP_PATHS);
   });
 
   it('does not ask GitHub again about a served token within hub.auth.cacheFor', async () => {
@@ -127,23 +135,23 @@ describe('the hub wired whole: SQLite behind GitHub, over a stand-in GitHub', ()
 
   it('asks GitHub again about a token it refused', async () => {
     const server = startHub(TEN_MINUTES);
-    const first = await send(server, 'GET', HUB_ROUTES.status, READER);
+    const first = await send(server, 'GET', HUB_ROUTES.status, STRANGER);
     const askedOnce = github.asked().length;
 
-    const second = await send(server, 'GET', HUB_ROUTES.status, READER);
+    const second = await send(server, 'GET', HUB_ROUTES.status, STRANGER);
 
     expect([first.status, second.status]).toEqual([403, 403]);
     expect(github.asked().length).toBeGreaterThan(askedOnce);
   });
 
-  it('checks a request naming another repository against hub.repository', async () => {
+  it('refuses a token holding another repository alone, naming hub.repository to nobody', async () => {
     const server = startHub();
 
     const response = await send(server, 'GET', HUB_ROUTES.status, STRANGER, undefined, { 'x-rafa-repository': OTHER_REPOSITORY });
 
     expect(response.status).toBe(403);
-    expect((await envelope(response)).error).toContain(REPOSITORY);
-    expect(new Set(repositoriesAsked())).toEqual(new Set([`/repos/${REPOSITORY}`]));
+    expect((await envelope(response)).error).not.toContain(REPOSITORY);
+    expect(github.asked().map((asked) => asked.path)).toEqual(LOOKUP_PATHS);
   });
 
   it('refuses a push from a newer store, naming the upgrade', async () => {

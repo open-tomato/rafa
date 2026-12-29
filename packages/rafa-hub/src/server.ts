@@ -16,11 +16,12 @@
  *     `migrations` (the same ids), `capabilities` and `maxPayloadRows`,
  *     the payload cap (`null` for none), and `embedding`, the serving
  *     connector's embedding record as `model`, `hash` and `dimension`,
- *     each `null` while `vector` is off. The rows, devices
- *     and migrations are the first served project's, and `projects`
- *     names every project the store serves, each by `id` and `name` in
- *     the order listed, as the store's `status()` answers them; a store
- *     answering none leaves `projects` out.
+ *     each `null` while `vector` is off. `projects` names the listed
+ *     projects where the caller may take `status.read`, each by `id` and
+ *     `name` in the order listed, and the rows, devices and migrations
+ *     are the first of those projects'. A single-project hub answers the
+ *     store's `status()` as it is. A store answering no `projects` leaves
+ *     the field out, and one answering it keeps it for every caller.
  *   - `POST /v1/effort/push?device=<origin>&project=<id>&contractVersion=<n>`
  *     (`effort.push`): the body is a wire payload as core's
  *     `encodeWirePayload` writes it, checked by core's
@@ -35,6 +36,9 @@
  *     they name every id it holds; left out, the pull is answered whole.
  *     Under a cap the answer is one page of at most the cap rows, its
  *     cursor past the last row answered.
+ *
+ * Which project a request acts on, and whether its caller may take the
+ * route's action there, is `server-access.ts`'s.
  *
  * The two effort routes are served by `server-effort.ts`, whose module
  * note gives the cap: the store's `contract().maxPayloadRows`, as
@@ -78,24 +82,28 @@
  *     asked with another method, neither asking the identity port;
  *   - `401` (with `WWW-Authenticate`), `403` and `503` for an identity
  *     refusal of reason `unauthenticated`, `forbidden` and `unavailable`,
- *     its message as the error; `403` too for a served caller whose
- *     actions leave out the route's;
- *   - `503` while the store has not opened;
- *   - `400` for a query or body the route cannot read, a
- *     `contractVersion` that is not a whole number above zero, a
- *     `project` that is not a root commit sha and a `WireFormatError`
- *     from the store included;
+ *     its message as the error;
+ *   - `400` for a query parameter the route does not read or one given
+ *     twice, and for a `project` that is not a root commit sha;
+ *   - `403` for a served caller who may not take the route's action on
+ *     the project the request acts on, or, on `/v1/status`, on any
+ *     listed one. The line is the same for a listed and an unlisted
+ *     project, and names one only when the request did;
  *   - `404` for a push or a pull naming a project the hub does not
- *     serve, its error the store's `HubProjectNotServed` line,
- *     `rafa-hub: project <id> is not served here; add it under
- *     hub.projects`: refused once the query is read, before the body is
- *     read, when the project is not among
+ *     serve, by a caller who may take the action on that project or on
+ *     every listed one, its error the store's `HubProjectNotServed`
+ *     line, `rafa-hub: project <id> is not served here; add it under
+ *     hub.projects`: refused here when the project is not among
  *     {@link HubServerOptions.projects}, and by the store's own refusal
  *     otherwise;
+ *   - `503` while the store has not opened;
+ *   - `400` for the rest of a query or a body the route cannot read, a
+ *     `contractVersion` that is not a whole number above zero, a missing
+ *     `device` and a `WireFormatError` from the store included;
  *   - `409` with `"code": "contract-unsupported"` for a push or a pull
  *     naming a contract version the hub does not speak, its error naming
- *     both versions; refused once the query is read, before the body is
- *     decoded or the store is called;
+ *     both versions; refused before the body is decoded or the store is
+ *     called;
  *   - `413` for a push carrying more rows than the cap, its error naming
  *     the rows, the cap and `dangerous.hub.maxPayloadRows`, refused once
  *     the body is decoded, before the store is called;
@@ -160,9 +168,12 @@
  * {@link jsonLineLog}: `time`, `level`, `event`, then the event's fields.
  * Every request logs one `request` line holding its method, path,
  * status and milliseconds, the caller when the identity port named one,
- * the refusal reason when it refused, the device with its row counts
- * for a push or a pull, the project when the request named one, and
- * the error a `4xx` from the route answered.
+ * the refusal reason when it, or the check of the caller's access,
+ * refused, the device with its row counts for a push or a pull, the
+ * project when the request named one, and the error a `4xx` from the
+ * route answered. A refusal of the identity port saying more to the log
+ * than to the caller (`logDetail`) adds it as `detail`, which no answer
+ * holds.
  * A line never holds a request's headers or its query, so no token
  * reaches the log; of a body it holds only what a wire refusal quotes.
  * An index rebuild logs `index.rebuilt` at `info`, holding its project,
@@ -171,7 +182,8 @@
  * milliseconds, or `index.rebuild-failed` at `error`, holding its project,
  * the error's message and its milliseconds.
  */
-import type { HubAction, HubCaller, HubIdentity, IdentityRefusal, IdentityRefusalReason } from './identity/port.js';
+import type { HubCaller, HubIdentity, IdentityRefusal, IdentityRefusalReason } from './identity/port.js';
+import type { GuardedRoute, RouteAccess } from './server-access.js';
 import type { EffortRouteContext, EffortServed } from './server-effort.js';
 import type { HubKeyRoutes } from './server-keys.js';
 import type { HubLoginRoutes } from './server-login.js';
@@ -180,10 +192,11 @@ import type { SqliteVecAnswer } from './store/sqlite.js';
 
 import { WireFormatError } from '@open-tomato/rafa/store';
 
+import { AccessForbidden, checkAccess } from './server-access.js';
 import { ProjectionUnsupported, PULL_QUERY, PUSH_QUERY, servePull, servePush } from './server-effort.js';
 import { isKeyPath } from './server-keys.js';
 import { isLoginPath } from './server-login.js';
-import { checkQuery, ContractUnsupported, RequestRefused } from './server-query.js';
+import { ContractUnsupported, RequestRefused } from './server-query.js';
 import { HubProjectNotServed, HubUpgradeRequired, servesOneProject } from './store/sqlite.js';
 
 /** The path each route answers on. */
@@ -313,17 +326,14 @@ interface Served {
   readonly fields?: Readonly<Record<string, unknown>>;
 }
 
-/** What a route's handler is handed once the caller is served and the store is open: an effort route's context, with the hub's version. */
-interface RouteContext extends EffortRouteContext {
+/** What a route's handler is handed once the caller's access is checked and the store is open: an effort route's context, with what the check found and the hub's version. */
+interface RouteContext extends EffortRouteContext, RouteAccess {
   readonly version: string;
 }
 
-/** A route behind the identity port. */
-interface Route {
+/** A route behind the identity port, checked against the project its request acts on. */
+interface Route extends GuardedRoute {
   readonly method: 'GET' | 'POST';
-  readonly action: HubAction;
-  /** The query parameters it reads; any other is refused. */
-  readonly query: readonly string[];
   readonly handle: (context: RouteContext) => Promise<Omit<Served, 'caller'>>;
 }
 
@@ -405,23 +415,53 @@ function statusContract(contract: HubContract): Readonly<Record<string, unknown>
   return { ...rest, embedding: embedding ?? NO_EMBEDDING };
 }
 
+/**
+ * `GET /v1/status`: the first of the `held` projects, with `projects`
+ * filtered to them, or the store's own answer when `held` is null, on a
+ * single-project hub. The migrations answered are that project's: the
+ * contract's are the first listed project's, which the caller may not
+ * hold.
+ */
+async function serveStatus({ store, version, held }: RouteContext): Promise<Omit<Served, 'caller'>> {
+  const [first] = held ?? [];
+  const { projects, ...status } = first === undefined
+    ? await store.status()
+    : await store.status({ project: first.id });
+  const named = held === null
+    ? projects
+    : projects?.filter(({ id }) => held.some((project) => project.id === id));
+  return {
+    response: success({
+      version,
+      ...statusContract(store.contract()),
+      ...status,
+      ...named === undefined
+        ? {}
+        : { projects: named },
+    }),
+  };
+}
+
 /** Every route behind the identity port, by path. */
 const ROUTES: Readonly<Record<string, Route>> = Object.freeze({
   [HUB_ROUTES.status]: {
     method: 'GET',
     action: 'status.read',
+    namesProject: false,
     query: [],
-    handle: async ({ store, version }) => ({ response: success({ version, ...await store.status(), ...statusContract(store.contract()) }) }),
+    handle: serveStatus,
   },
   [HUB_ROUTES.push]: {
     method: 'POST',
     action: 'effort.push',
+    namesProject: true,
     query: PUSH_QUERY,
     handle: async (context) => servedOf(await servePush(context)),
   },
   [HUB_ROUTES.pull]: {
     method: 'GET',
     action: 'effort.pull',
+    namesProject: true,
     query: PULL_QUERY,
     handle: async (context) => servedOf(await servePull(context)),
   },
@@ -430,6 +470,7 @@ const ROUTES: Readonly<Record<string, Route>> = Object.freeze({
 /** The answer to a request a route refused, or undefined for an error no route expects. */
 function refusedOf(error: unknown): Response | undefined {
   if (error instanceof RequestRefused) return failure(error.status, error.message);
+  if (error instanceof AccessForbidden) return failure(403, error.message);
   if (error instanceof ContractUnsupported) return contractRefusal(error);
   if (error instanceof HubProjectNotServed) return failure(404, error.message);
   if (error instanceof WireFormatError) return failure(400, error.message);
@@ -608,25 +649,43 @@ async function health(holder: StoreHolder, version: string): Promise<Served> {
     : { response: success({ status: 'ok', version }) };
 }
 
-/** Serves `request` behind the identity port, once its route and method are known. */
+/** What the log line of an identity refusal holds beyond its reason: the refusal's `logDetail`, when it has one. */
+function detailOf({ logDetail }: IdentityRefusal): Readonly<Record<string, string>> {
+  return logDetail === undefined
+    ? {}
+    : { detail: logDetail };
+}
+
+/**
+ * Serves `request` behind the identity port, once its route and method
+ * are known: the caller, then its access to the project the request acts
+ * on, then the store, then the route.
+ */
 async function serveRoute(request: Request, url: URL, route: Route, deps: Deps): Promise<Served> {
   const identified = await deps.identity.identify(request);
-  if (!identified.served) return { response: refusalResponse(identified.refusal), refusal: identified.refusal.reason };
+  if (!identified.served) {
+    const { refusal } = identified;
+    return { response: refusalResponse(refusal), refusal: refusal.reason, fields: detailOf(refusal) };
+  }
 
   const { caller } = identified;
-  if (!identified.may.includes(route.action)) {
-    return { response: failure(403, `${caller.id} may not take ${route.action} on this hub.`), caller, refusal: 'forbidden' };
-  }
-  const held = await deps.holder.acquire();
-  if (held === null) return { response: failure(503, STORE_UNAVAILABLE), caller };
-
   try {
-    checkQuery(url, route.query);
-    return { ...await route.handle({ url, request, store: held.store, rebuild: held.rebuild, version: deps.version, listed: deps.listed }), caller };
+    const access = checkAccess(identified, route, url, deps.listed);
+    const opened = await deps.holder.acquire();
+    if (opened === null) return { response: failure(503, STORE_UNAVAILABLE), caller };
+
+    return { ...await route.handle({ url, request, store: opened.store, rebuild: opened.rebuild, version: deps.version, ...access }), caller };
   } catch (error) {
     const refused = refusedOf(error);
     if (refused === undefined) throw error;
-    return { response: refused, caller, fields: { error: messageOf(error) } };
+    return {
+      response: refused,
+      caller,
+      ...error instanceof AccessForbidden
+        ? { refusal: 'forbidden' }
+        : {},
+      fields: { error: messageOf(error) },
+    };
   }
 }
 

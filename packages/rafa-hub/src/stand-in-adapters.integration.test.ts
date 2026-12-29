@@ -57,7 +57,12 @@ function openKeyIdentity(): HubIdentity {
     if (grant.may.length === 0) {
       return Promise.resolve({ served: false, refusal: { reason: 'forbidden', message: `${grant.id} may not sync with this hub.` } });
     }
-    return Promise.resolve({ served: true, caller: { id: grant.id, provider: KEY_PROVIDER }, may: grant.may });
+    return Promise.resolve({
+      served: true,
+      caller: { id: grant.id, provider: KEY_PROVIDER },
+      may: grant.may,
+      mayOn: (projectIds) => new Map(projectIds.map((id) => [id, grant.may])),
+    });
   };
   return { identify };
 }

@@ -20,13 +20,11 @@
  * ## The identity adapter
  *
  * Under `github` (the default) the repository-permission identity
- * (`identity/github.ts`) asks GitHub's API about each listed project's
- * repository, a push or a pull naming a project by `project` checked
- * against that project's and every other request against the first
- * listed project's (`projectRepositoryResolver`). Under `api-key` the
- * API-key identity (`identity/api-key.ts`) reads the variables
- * `hub.auth.apiKeys` names from the command's environment, once, at
- * start, and looks every other bearer up in the key store.
+ * (`identity/github.ts`) is handed the listed projects, and asks
+ * GitHub's API which of their repositories the caller holds a role on.
+ * Under `api-key` the API-key identity (`identity/api-key.ts`) reads
+ * the variables `hub.auth.apiKeys` names from the command's environment,
+ * once, at start, and looks every other bearer up in the key store.
  *
  * ## The keys file, the login and its routes, under `api-key`
  *
@@ -45,8 +43,9 @@
  * which keeps a set one), logging `login.set` with the user, or
  * `login.incomplete` naming the variable left empty; under `oauth` the
  * provider's, its client secret read now. The key routes and the key
- * page are opened over that login and handed to the server, which
- * answers them `404` under `github`. Stopping the server closes both
+ * page are opened over that login, each handed what its user may grant a
+ * key over the listed projects (`key-grants.ts`), and handed to the
+ * server, which answers them `404` under `github`. Stopping the server closes both
  * stores.
  *
  * The hub serves plain HTTP, so under `basic`, listening on a hostname
@@ -133,9 +132,10 @@
  * ## `rafa-hub login` and `rafa-hub keys`
  *
  * `rafa-hub login` sets the hub's login in the keys file in the install
- * record's `dataDir`, and `rafa-hub keys create|list|pause|delete` drives
- * a hub's key routes at `--hub=<url>` or `RAFA_HUB_URL`; both live in
- * `cli-keys.ts`, whose module note says what each asks and prints.
+ * record's `dataDir`, and `rafa-hub keys
+ * list|projects|create|grant|revoke|pause|delete` drives a hub's key
+ * routes at `--hub=<url>` or `RAFA_HUB_URL`; both live in `cli-keys.ts`,
+ * whose module note says what each asks and prints.
  *
  * ## `rafa-hub install`
  *
@@ -180,7 +180,8 @@ import packageJson from '../package.json';
 import { HEALTH_USAGE, HEALTH_WORD, isHealthCommand, runHealth } from './cli-health.js';
 import { INDEX_USAGE, INDEX_WORD, runIndex } from './cli-index.js';
 import { INSTALL_USAGE, INSTALL_WORD, installCommandOf, runInstall } from './cli-install.js';
-import { isLoginCommand, keysCommandOf, KEYS_USAGE, runKeys, runLogin } from './cli-keys.js';
+import { KEYS_USAGE, keysCommandOf } from './cli-keys-args.js';
+import { isLoginCommand, runKeys, runLogin } from './cli-keys.js';
 import {
   DEFAULT_KEEP_BUILDS,
   DEFAULT_MAX_PAYLOAD_ROWS,
@@ -194,9 +195,10 @@ import { readHubConfig, yamlConfigWarning } from './config-file.js';
 import { HUB_CONFIG_ENV, HubConfigError } from './config.js';
 import { connectHub, hubOpeners, readInstallAtStart, servedProjects, sqliteLibraryAt } from './hub-connect.js';
 import { openApiKeyIdentity } from './identity/api-key.js';
-import { GITHUB_API, openGitHubIdentity, projectRepositoryResolver } from './identity/github.js';
+import { GITHUB_API, openGitHubIdentity } from './identity/github.js';
 import { openSqliteKeyStore, resolveKeysFile } from './identity/key-store.js';
 import { bootstrapLoginFromEnv, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
+import { openKeyGrants } from './key-grants.js';
 import { openBasicLogin } from './login/basic.js';
 import { openOAuthLogin } from './login/oauth.js';
 import { openKeyRoutes } from './server-keys.js';
@@ -339,11 +341,12 @@ async function openLoginRoutesOver(
   const origins = callbackUrl === null
     ? []
     : [callbackUrl];
+  const grants = openKeyGrants(servedProjects(config));
   return {
     login,
     routes: {
-      login: openLoginRoutes({ login, store, log, origins }),
-      keys: openKeyRoutes({ login, store, log, origins }),
+      login: openLoginRoutes({ login, store, grants, log, origins }),
+      keys: openKeyRoutes({ login, store, grants, log, origins }),
     },
   };
 }
@@ -521,8 +524,8 @@ function closingOnStop(server: HubServer, close: () => void): HubServer {
 /**
  * The identity adapter `hub.auth.adapter` picks: `api-key` over the
  * variables `hub.auth.apiKeys` names, read from `env` now, and over
- * `store`, asked on every request; or `github` asking `apiBase` about
- * each listed project's repository.
+ * `store`, asked on every request; or `github` asking `apiBase` which
+ * listed projects' repositories the caller holds a role on.
  *
  * @throws {HubConfigError} Under `api-key`, when a named variable is unset or empty.
  */
@@ -533,7 +536,7 @@ function openIdentity(config: HubConfig, env: Readonly<Record<string, string | u
       : { store } });
   }
 
-  return openGitHubIdentity({ repository: projectRepositoryResolver(config.projects), cacheForMs: config.cacheForMs, apiBase });
+  return openGitHubIdentity({ projects: config.projects, cacheForMs: config.cacheForMs, apiBase });
 }
 
 /**
