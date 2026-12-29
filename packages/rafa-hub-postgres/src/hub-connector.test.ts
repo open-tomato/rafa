@@ -7,7 +7,7 @@
  * answers). Without a database, the cases hold the refusals
  * made before anything connects; where `POSTGRES_URL` is set, each live
  * case opens both halves under a schema prefix of its own and drops only
- * the schema that prefix made and the build it serves. One reopens with
+ * the schemas that prefix made and the builds they name. One reopens with
  * an embedder a hub whose builds were made with none, and reads the
  * re-embed job make vectors of them, within {@link REOPEN_MS}. The last
  * reopen a hub whose builds are put back to the shape before a hit's text:
@@ -28,6 +28,7 @@ import { describe, expect, it } from 'bun:test';
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { reembeddingWhy } from './reembed-job.js';
+import { dropProject } from './testdata/project-drop.js';
 import { COLLECTED_AT, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
@@ -94,7 +95,7 @@ describe('connectPostgresHub, before it connects', () => {
 const url = process.env['POSTGRES_URL']?.trim() ?? '';
 
 describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
-  /** Runs `work` under a fresh schema prefix, dropping after it each of `projects`' schemas and the build that schema serves. `servingBuild` reads the first's when it is named none. */
+  /** Runs `work` under a fresh schema prefix, dropping after it each of `projects`' schemas and the builds it names. `servingBuild` reads the first's when it is named none. */
   async function underPrefix(
     work: (prefix: string, servingBuild: (project?: string) => Promise<string | undefined>, admin: SQL) => Promise<void>,
     projects: readonly string[] = [DEFAULT_PROJECT_ID],
@@ -112,12 +113,7 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
     try {
       await work(prefix, servingBuild, admin);
     } finally {
-      for (const project of projects) {
-        // A case that failed before the schema was made has no pointer to read.
-        const build = await servingBuild(project).catch(() => undefined);
-        if (build !== undefined) await admin.unsafe(`DROP SCHEMA IF EXISTS "${build}" CASCADE`);
-        await admin.unsafe(`DROP SCHEMA IF EXISTS "${projectSchemaName(prefix, project)}" CASCADE`);
-      }
+      for (const project of projects) await dropProject(admin, projectSchemaName(prefix, project));
       await admin.close();
     }
   }

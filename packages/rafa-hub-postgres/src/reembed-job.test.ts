@@ -24,8 +24,8 @@
  * {@link NEXT}, reading one job for each seeded project, within
  * {@link PROJECTS_MS}, and no schema made for the third.
  *
- * Each case drops only the project schemas its prefix made and the build
- * each serves; the builds a swap replaced are dropped by it.
+ * Each case drops only the project schemas its prefix made and the builds
+ * they name; the builds a swap replaced are dropped by it.
  */
 import type { EmbeddingRecord } from './embedding-record.js';
 import type { HubDatabase } from './hub-tables.js';
@@ -42,6 +42,7 @@ import { describeEmbeddingRecord } from './embedding-record.js';
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { reembeddingWhy, reembedFailedWhy, runReembedJob } from './reembed-job.js';
+import { dropProject } from './testdata/project-drop.js';
 import { changeRow, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
@@ -316,7 +317,7 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
     readonly buildMeta: (build: string) => Promise<{ readonly dimension: number | null; readonly precision: string | null }>;
   }
 
-  /** Seeds a project under a fresh prefix, runs `work` over it, then drops the project schema and the build it serves. */
+  /** Seeds a project under a fresh prefix, runs `work` over it, then drops the project schema and the builds it names. */
   async function overSeeded(work: (seeded: Seeded) => Promise<void>): Promise<void> {
     const prefix = `test_reembed_${crypto
       .randomUUID()
@@ -353,10 +354,7 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
       if (seededBuild === undefined) throw new Error('the seeding left no serving build');
       await work({ prefix, seededBuild, servingBuild, storedRecord, buildMeta });
     } finally {
-      // A case that failed before the schema was made has no pointer to read.
-      const build = await servingBuild().catch(() => undefined);
-      if (build !== undefined) await admin.unsafe(`DROP SCHEMA IF EXISTS "${build}" CASCADE`);
-      await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await dropProject(admin, schema);
       await admin.close();
     }
   }
@@ -565,11 +563,7 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
         await store.close();
       }
     } finally {
-      for (const schema of schemas) {
-        const [pointer] = await admin.unsafe<{ build_schema: string }[]>(`SELECT build_schema FROM "${schema}".hub_index_serving`).catch(() => []);
-        if (pointer !== undefined) await admin.unsafe(`DROP SCHEMA IF EXISTS "${pointer.build_schema}" CASCADE`);
-        await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-      }
+      for (const schema of schemas) await dropProject(admin, schema);
       await admin.close();
     }
   }, PROJECTS_MS);

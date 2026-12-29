@@ -8,9 +8,10 @@
  * serves. The collapse keys are read off the serving build, and are none
  * once no build serves.
  * Each reading that must stay is paired with a control that moves it: a
- * push, and an index put on a row table, change the store's identity. It
- * drops only the project schemas that prefix made and the build schemas
- * their opens and rebuilds named.
+ * push, and an index put on a row table, change the store's identity,
+ * where a row in `hub_index_builds` does not. It drops only the project
+ * schemas that prefix made, the builds they name, and those their opens
+ * and rebuilds named, since a case here takes the pointer away.
  */
 import type { WirePayload } from '@open-tomato/rafa/store';
 import type { HubIndex, HubStore, HubStoreContext } from '@open-tomato/rafa-hub-port';
@@ -22,6 +23,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { NO_SERVING_BUILD, postgresIndexProbe, rowTablesChecksum, servingBuildIdentity, servingCollapseKeys } from './index-probe.js';
+import { dropProject } from './testdata/project-drop.js';
 import { findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
@@ -101,7 +103,8 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
   afterEach(async () => {
     await hub?.store.close();
     hub = undefined;
-    for (const name of [...builds.splice(0), schema]) await admin.unsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    for (const name of builds.splice(0)) await admin.unsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    await dropProject(admin, schema);
   });
 
   afterAll(async () => {
@@ -117,6 +120,16 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
       await rebuild(index);
       await rebuild(index);
       await index.search({ mode: 'fts', query: 'parser' });
+
+      expect(await probe.storeIdentity(CONTEXT)).toBe(before);
+    }, CASE_MS);
+
+    it('is held when a build is named in `hub_index_builds`, which it leaves out as it does the pointer', async () => {
+      await open();
+      const before = await probe.storeIdentity(CONTEXT);
+
+      await admin.unsafe(`INSERT INTO "${schema}".hub_index_builds (name, build_schema, made_at, rows, marks, collapse_version, specs_digest)
+        VALUES ('20261126T100000000Z-0-fts', $1, $2, 0, '{}', 1, 'digest')`, [builds.at(-1) ?? '', T0]);
 
       expect(await probe.storeIdentity(CONTEXT)).toBe(before);
     }, CASE_MS);

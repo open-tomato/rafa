@@ -17,7 +17,9 @@
  * schemas of their own, beside a gate case that fails when the connection
  * is refused. Its index setup (`testdata/postgres-index-setup.ts`) holds
  * the extension off by giving no embedder. Both answers of the gate are
- * held by `bun test` spawned on `testdata/postgres-gate.fixture.ts`.
+ * held by `bun test` spawned on `testdata/postgres-gate.fixture.ts`. The
+ * drop each case is cleaned up by is held to take every build a project
+ * names, and no other schema.
  *
  * The index suite's rows are built by `contract-quotables.ts`, whose
  * builders are held on their own: a row per table the registry quotes,
@@ -56,7 +58,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { QUOTABLE_ROWS, quoteOf } from '@open-tomato/rafa/store/quotable-rows';
+import { connectPostgresHub } from '@open-tomato/rafa-hub-postgres';
 import { createLoaderState } from '@open-tomato/rafa-index/loader';
+import { SQL } from 'bun';
 import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 
 import { HUB_CONNECTORS } from './connectors.js';
@@ -69,6 +73,7 @@ import { openMemoryHubStore } from './testdata/memory-store.js';
 import { openNoProjectionHubStore } from './testdata/no-projection-store.js';
 import {
   describePostgresGate,
+  dropSchemas,
   isolatedPostgresStore,
   POSTGRES_GATE_CASE,
   POSTGRES_GATE_SUITE,
@@ -488,6 +493,43 @@ describe('the index contract suite against a broken connector', () => {
       expect(cases.filter((title) => !run.failed.includes(title))).toEqual([]);
     }, INDEX_FIXTURE_CASE_TIMEOUT_MS);
   }
+});
+
+describe.skipIf(!POSTGRES.open)('the drop of a postgres case\'s schemas', () => {
+  it('takes every build the project names, the one that serves among them, and no other schema', async () => {
+    const url = POSTGRES.open
+      ? POSTGRES.url
+      : '';
+    const tail = crypto
+      .randomUUID()
+      .replaceAll('-', '')
+      .slice(0, 8);
+    const prefix = `test_hdrop_${tail}`;
+    const [named, other] = [`index_test_named_${tail}`, `index_test_other_${tail}`];
+    const context = { directory: '/nonexistent', now: () => new Date() };
+    const admin = new SQL(url);
+    try {
+      const { store } = await connectPostgresHub(context, { urlVariable: 'POSTGRES_URL', env: { POSTGRES_URL: url }, schemaPrefix: prefix });
+      await store.close();
+      const [serving] = await admin.unsafe<{ build_schema: string }[]>(`SELECT build_schema FROM "${prefix}_default".hub_index_serving`);
+      for (const name of [named, other]) await admin.unsafe(`CREATE SCHEMA "${name}"`);
+      await admin.unsafe(`INSERT INTO "${prefix}_default".hub_index_builds (name, build_schema, made_at, rows, marks, collapse_version, specs_digest)
+        VALUES ('named', $1, 'now', 0, '{}', 1, 'digest')`, [named]);
+
+      await dropSchemas(url, prefix);
+
+      expect(serving?.build_schema).toStartWith('index_default_');
+      const left = await admin.unsafe<{ nspname: string }[]>(
+        'SELECT nspname FROM pg_namespace WHERE nspname IN ($1, $2, $3, $4)',
+        [`${prefix}_default`, serving?.build_schema ?? '', named, other],
+      );
+      expect(left.map(({ nspname }) => nspname)).toEqual([other]);
+    } finally {
+      await dropSchemas(url, prefix);
+      for (const name of [named, other]) await admin.unsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+      await admin.close();
+    }
+  }, CONTRACT_CASE_TIMEOUT_MS);
 });
 
 /** The fixture a postgres gate run spawns `bun test` on. */

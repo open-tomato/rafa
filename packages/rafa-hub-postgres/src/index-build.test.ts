@@ -6,8 +6,8 @@
  * tables and none on the row tables; a rebuild repoints the project in one transaction
  * and drops the old build, and one that fails changes nothing. Each case
  * opens its store under a schema prefix no other case or run holds, and
- * drops only the project schemas that prefix made and the build schemas
- * its rebuilds named. Without a database, the refusals made before
+ * drops only the project schemas that prefix made and the builds they
+ * name. Without a database, the refusals made before
  * anything connects run over a stand-in database.
  */
 import type { EmbeddingPrecision, EmbeddingRecord } from './embedding-record.js';
@@ -42,6 +42,7 @@ import {
   rebuildProjectIndex,
   servingBuild,
 } from './index-build.js';
+import { dropProject } from './testdata/project-drop.js';
 import { bugRow, changeRow, COLLECTED_AT, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
@@ -160,7 +161,6 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
   let parts: PostgresHubStoreParts | undefined;
   let db: HubDatabase;
   const projectSchemas: string[] = [];
-  const builds: string[] = [];
 
   /** Opens a store under a fresh prefix, recording the schemas its projects make for the drop. */
   async function open(extra: Partial<HubStoreContext> = {}): Promise<PostgresHubStoreParts> {
@@ -176,12 +176,10 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
     return parts;
   }
 
-  /** Rebuilds the project `project` names, recording the build it made for the drop. */
+  /** Rebuilds the project `project` names. */
   async function rebuild(project: string | undefined, extra: Partial<IndexBuildOptions> = {}): Promise<Awaited<ReturnType<typeof rebuildProjectIndex>>> {
     const place = await (parts as PostgresHubStoreParts).placeOf(project);
-    const built = await rebuildProjectIndex({ db, place, request: { project: place.id }, now: () => new Date(T0), ...extra });
-    builds.push(built.schema);
-    return built;
+    return rebuildProjectIndex({ db, place, request: { project: place.id }, now: () => new Date(T0), ...extra });
   }
 
   /** Whether the schema `name` is there, as a connection outside every rebuild sees it. */
@@ -232,7 +230,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
   afterEach(async () => {
     await parts?.store.close();
     parts = undefined;
-    for (const name of [...builds.splice(0), ...projectSchemas.splice(0)]) await admin.unsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    for (const schema of projectSchemas.splice(0)) await dropProject(admin, schema);
   });
 
   afterAll(async () => {
@@ -452,21 +450,24 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
       const schema = projectSchemas[0] ?? '';
       await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite')] }) });
       const first = await rebuild(undefined);
-      let next: Promise<unknown> | undefined;
+      let next: Promise<string> | undefined;
 
       const read = await inProjectSchema(drizzle({ client: admin }), schema, async (tx) => {
         const locked = await servingBuild(tx);
         let swapped = false;
-        next = rebuild(undefined).then(() => { swapped = true; });
+        next = rebuild(undefined).then((built) => {
+          swapped = true;
+          return built.schema;
+        });
         await Bun.sleep(300);
         const [row] = await admin.unsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "${locked?.schema ?? ''}".findings`);
         return { locked: locked?.schema, rows: row?.n, pointer: await pointerOf(schema), swapped };
       });
-      await next;
+      const second = await next;
 
       expect(read).toEqual({ locked: first.schema, rows: 1, pointer: first.schema, swapped: false });
       expect(await exists(first.schema)).toBe(false);
-      expect(await pointerOf(schema)).toBe(builds.at(-1) ?? '');
+      expect(await pointerOf(schema)).toBe(second ?? '');
     }, CASE_MS);
 
     it('runs two rebuilds of one project one after the other, one build left serving', async () => {

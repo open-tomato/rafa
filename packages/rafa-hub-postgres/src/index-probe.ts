@@ -6,12 +6,13 @@
  * one.
  *
  *   - {@link rowTablesChecksum}, the store's identity: a sha256 over every
- *     table of the project's schema but the pointer `hub_index_serving`,
- *     in name order, each as its name, the md5 of its rows' text in sorted
- *     order, and the definition of every index on it. A rebuild must leave
- *     it as it was: a row it wrote, or an index it put on a row table,
- *     changes it. The pointer is left out because a rebuild's swap is the
- *     one write to the project's schema it is meant to make.
+ *     table of the project's schema but the pointer `hub_index_serving` and
+ *     the named builds' `hub_index_builds`, in name order, each as its
+ *     name, the md5 of its rows' text in sorted order, and the definition
+ *     of every index on it. A rebuild must leave it as it was: a row it
+ *     wrote, or an index it put on a row table, changes it. The two are
+ *     left out because they name the builds and the one that serves, which
+ *     is what a rebuild is there to change.
  *   - {@link servingBuildIdentity}, the index's identity: the serving
  *     build's schema, then each of its tables with its relfilenode and its
  *     indexes' names and relfilenodes, in name order; `none` for a
@@ -33,8 +34,11 @@ import { SQL } from 'bun';
 import { KEY_COLUMN, quoted } from './index-build.js';
 import { SCHEMA_NAME } from './migrator.js';
 
-/** The pointer table, the one table of the project's schema the store identity leaves out. */
+/** The pointer table, which names the serving build and which the store identity leaves out. */
 const POINTER_TABLE = 'hub_index_serving';
+
+/** The table of the project's named builds, which the store identity leaves out as it does the pointer. */
+const BUILDS_TABLE = 'hub_index_builds';
 
 /** The index identity of a project no build serves yet. */
 export const NO_SERVING_BUILD = 'none';
@@ -74,8 +78,8 @@ function sha256Of(text: string): string {
 export async function rowTablesChecksum(client: SQL, schema: string): Promise<string> {
   const tables = await client.unsafe<{ table_name: string }[]>(
     `SELECT table_name FROM information_schema.tables
-      WHERE table_schema = $1 AND table_type = 'BASE TABLE' AND table_name <> $2 ORDER BY table_name`,
-    [checkedSchema(schema), POINTER_TABLE],
+      WHERE table_schema = $1 AND table_type = 'BASE TABLE' AND table_name NOT IN ($2, $3) ORDER BY table_name`,
+    [checkedSchema(schema), POINTER_TABLE, BUILDS_TABLE],
   );
   const lines: string[] = [];
   for (const { table_name: table } of tables) {

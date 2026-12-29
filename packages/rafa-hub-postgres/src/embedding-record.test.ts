@@ -11,7 +11,7 @@
  * nothing changed, and a connector opened under another record than the
  * stored one writes it only through its re-embed (`reembed-job.test.ts`
  * holds the job). Each case drops only the project schemas its prefix
- * made and the build schemas its rebuilds named.
+ * made and the builds they name.
  */
 import type { EmbeddingRecord } from './embedding-record.js';
 import type { PostgresHubStoreParts } from './hub-store.js';
@@ -31,6 +31,7 @@ import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { EMBEDDING_COLUMN, rebuildProjectIndex } from './index-build.js';
+import { dropProject } from './testdata/project-drop.js';
 import { changeRow, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
@@ -121,7 +122,6 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
   let parts: PostgresHubStoreParts | undefined;
   let db: HubDatabase;
   const projectSchemas: string[] = [];
-  const builds: string[] = [];
 
   /** A schema prefix no other case or run holds. */
   function freshPrefix(): string {
@@ -143,11 +143,10 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
     return schema;
   }
 
-  /** Rebuilds the project, embedding with `embedder` under `record` when given, recording the build for the drop. */
+  /** Rebuilds the project, embedding with `embedder` under `record` when given. */
   async function rebuild(embedder?: IndexEmbedder, record?: EmbeddingRecord): Promise<string> {
     const place = await (parts as PostgresHubStoreParts).placeOf(undefined);
     const built = await rebuildProjectIndex({ db, place, request: { project: place.id }, now: CONTEXT.now, embedder, record });
-    builds.push(built.schema);
     return built.schema;
   }
 
@@ -203,7 +202,7 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
   afterEach(async () => {
     await parts?.store.close();
     parts = undefined;
-    for (const name of [...builds.splice(0), ...projectSchemas.splice(0)]) await admin.unsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    for (const schema of projectSchemas.splice(0)) await dropProject(admin, schema);
   });
 
   afterAll(async () => {
@@ -267,7 +266,6 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
     const env = { POSTGRES_URL: url };
     const first = await connectPostgresHub(CONTEXT, { urlVariable: 'POSTGRES_URL', env, schemaPrefix: prefix, embedder: recordingEmbedder(), embeddingRecord: RECORD });
     const serving = await pointerOf(schema);
-    builds.push(serving ?? '');
     await first.store.close();
     const full: EmbeddingRecord = { ...RECORD, precision: 'full' };
     const second = await connectPostgresHub(CONTEXT, { urlVariable: 'POSTGRES_URL', env, schemaPrefix: prefix, embedder: recordingEmbedder(), embeddingRecord: full });
@@ -275,7 +273,6 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
       const openedVector = second.index.capabilities().vector;
       const rebuilt = await second.index.rebuild({ project: DEFAULT_PROJECT_ID });
       const reembedded = await pointerOf(schema);
-      builds.push(reembedded ?? '');
 
       expect([openedVector, rebuilt.vector, second.index.capabilities().vector]).toEqual([false, true, true]);
       expect(await storedOf(schema)).toEqual({ ...full });
