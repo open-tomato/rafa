@@ -1,7 +1,7 @@
 /**
  * The repository-permission identity adapter (`github.ts`): the port's
- * contract suite over a stand-in GitHub, then what is the adapter's
- * own. That covers who its readable set refuses and serves, at which
+ * contract suite over a stand-in GitHub and two listed projects, partial
+ * callers included, then what is the adapter's own. That covers who its readable set refuses and serves, at which
  * level on which project, what it asks GitHub and where it sends the
  * token, how long a set is kept and how it is asked for again, that no
  * refusal is kept, and what it answers when GitHub does not. How the
@@ -43,6 +43,7 @@ const WRITER = 'ghp_writer_token_000000000001';
 const READER = 'ghp_reader_token_000000000002';
 const STRANGER = 'ghp_stranger_token_0000000003';
 const UNKNOWN = 'ghp_unknown_token_00000000004';
+const ONE_WRITER = 'ghp_one_writer_token_00000005';
 
 /** Two listed projects, kept in two repositories, in the order GitHub lists them. */
 const PROJECT_ONE = { id: 'a'.repeat(40), repository: 'open-tomato/one' };
@@ -53,17 +54,25 @@ const NO_ROLE = 'stranger is no owner, collaborator or member on a repository th
 
 identityContract('github', () => {
   const github = startStandInGitHub({
-    [WRITER]: { login: 'writer', roles: { [REPOSITORY]: 'write' } },
+    [WRITER]: { login: 'writer', roles: { [PROJECT_ONE.repository]: 'write', [PROJECT_TWO.repository]: 'write' } },
+    [ONE_WRITER]: { login: 'one-writer', roles: { [PROJECT_ONE.repository]: 'write' } },
+    [READER]: { login: 'reader', roles: { [PROJECT_ONE.repository]: 'read' } },
     [STRANGER]: { login: 'stranger', roles: { [OTHER_REPOSITORY]: 'admin' } },
   });
   return {
-    identity: openGitHubIdentity({ projects: PROJECTS, cacheForMs: TEN_MINUTES, apiBase: github.url }),
+    identity: openGitHubIdentity({ projects: [PROJECT_ONE, PROJECT_TWO], cacheForMs: TEN_MINUTES, apiBase: github.url }),
     served: { authorization: `Bearer ${WRITER}` },
     forbidden: { authorization: `Bearer ${STRANGER}` },
     unrecognised: { authorization: `Bearer ${UNKNOWN}` },
+    partial: {
+      held: PROJECT_ONE.id,
+      other: PROJECT_TWO.id,
+      full: { authorization: `Bearer ${ONE_WRITER}` },
+      read: { authorization: `Bearer ${READER}` },
+    },
     close: github.stop,
   };
-});
+}, { partial: true });
 
 /** The reason `answer` was refused for, or `served`. */
 function outcomeOf(answer: IdentityAnswer): string {

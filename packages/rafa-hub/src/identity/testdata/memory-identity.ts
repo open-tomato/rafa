@@ -14,6 +14,9 @@
  * is granted none and so forbidden, and a deleted one is dropped from
  * the table, so it is refused as a token never created is. The table is
  * read afresh on every request and replaced, never changed, by a hook.
+ *
+ * It carries the contract's partial callers too: one at `full` and one at
+ * `read` on the first of two projects, neither holding the second.
  */
 import type { CredentialHeaders, IdentityContractSubject, IdentityLifecycle } from '../contract.js';
 import type { HubAction, HubIdentity, HubLevel, IdentityAnswer, IdentityServed } from '../port.js';
@@ -50,6 +53,18 @@ const FORBIDDEN_TOKEN = 'memory-forbidden-token-0002';
 
 /** A well-formed token the contract subject has never heard of. */
 const UNRECOGNISED_TOKEN = 'memory-unknown-token-0003';
+
+/** The token the contract subject grants `full` on {@link HELD_PROJECT} alone. */
+const FULL_TOKEN = 'memory-full-one-token-0004';
+
+/** The token the contract subject grants `read` on {@link HELD_PROJECT} alone. */
+const READ_TOKEN = 'memory-read-one-token-0005';
+
+/** The project the partial callers hold. */
+const HELD_PROJECT = '1'.repeat(40);
+
+/** The project the partial callers hold nothing on. */
+const OTHER_PROJECT = '2'.repeat(40);
 
 /** How a bearer credential is written in `Authorization`. */
 const BEARER = /^Bearer (\S+)$/;
@@ -103,13 +118,15 @@ function createdToken(name: string): string {
 
 /**
  * A contract subject over a fresh stand-in knowing one served and one
- * forbidden caller, with a lifecycle hook adding, pausing and dropping
- * tokens in its table.
+ * forbidden caller and the two partial ones, with a lifecycle hook adding,
+ * pausing and dropping tokens in its table.
  */
 export function memoryIdentitySubject(): IdentityContractSubject {
   let grants: Readonly<Record<string, MemoryGrant>> = {
     [SERVED_TOKEN]: { id: 'served-caller', may: HUB_ACTIONS },
     [FORBIDDEN_TOKEN]: { id: 'forbidden-caller', may: [] },
+    [FULL_TOKEN]: { id: 'full-caller', levels: { [HELD_PROJECT]: 'full' } },
+    [READ_TOKEN]: { id: 'read-caller', levels: { [HELD_PROJECT]: 'read' } },
   };
   const identity: HubIdentity = { identify: (request) => openMemoryIdentity(grants).identify(request) };
   const lifecycle: IdentityLifecycle = {
@@ -132,5 +149,6 @@ export function memoryIdentitySubject(): IdentityContractSubject {
     forbidden: bearer(FORBIDDEN_TOKEN),
     unrecognised: bearer(UNRECOGNISED_TOKEN),
     lifecycle,
+    partial: { held: HELD_PROJECT, other: OTHER_PROJECT, full: bearer(FULL_TOKEN), read: bearer(READ_TOKEN) },
   };
 }

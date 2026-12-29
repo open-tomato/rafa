@@ -17,9 +17,10 @@
  * factory answers an {@link IdentityContractSubject}: the adapter, and
  * the headers of three callers, one it serves, one it knows and refuses
  * as forbidden, and one it does not recognise, and, for a scheme whose
- * credentials come and go, the hook creating them. An adapter asking a
- * provider (GitHub) starts a stand-in for it here and stops it in
- * `close`.
+ * credentials come and go, the hook creating them, and, for a scheme
+ * whose callers may hold one project and not another, two project ids
+ * and the headers of two such callers. An adapter asking a provider
+ * (GitHub) starts a stand-in for it here and stops it in `close`.
  *
  * ## A scheme with no forbidden caller
  *
@@ -55,6 +56,28 @@
  * is still refused as `unauthenticated` once others are (unknown).
  * Pausing or deleting one credential leaves another served.
  *
+ * ## A scheme with partial callers
+ *
+ * A scheme that answers a level per project, as `github` does from the
+ * repository roles and `api-key` from a key's picks, hands the suite an
+ * {@link IdentityContractPartial} as its subject's `partial` and
+ * registers with `{ partial: true }`, the adapter opened over a hub
+ * serving both of its ids. A scheme with no such caller, every
+ * credential opening every project, leaves both out, and the
+ * per-project cases are not registered. A subject at odds with the
+ * registration fails each case naming the mismatch.
+ *
+ * The identity port answers no HTTP status, so each of these cases hands
+ * the answer to the server's own check (`../server-access.ts`), over the
+ * route and the URL the request carried and the two ids listed, and
+ * reads the status the server would answer. A push and a pull are served
+ * to the caller at `full` on the project it holds; refused `403` on the
+ * other, and when the request names no project and the first listed one
+ * is the other. The caller at `read` is refused `403` on both routes and
+ * served on `/v1/status`, with the project it holds alone. A project
+ * neither id names gets either caller the `403` line a listed one does,
+ * the id aside.
+ *
  * ## What it covers
  *
  * The rules `port.ts` lists: a request with no credential or an
@@ -63,7 +86,8 @@
  * one known action, each once. Each request answered from its own
  * credential, whatever was served before and on whichever hub route,
  * its body left unread, two answers to one credential alike in their
- * caller, `may` and what `mayOn` answers, and no refusal message repeating the credential.
+ * caller, `may` and what `mayOn` answers, whichever project the request
+ * names, and no refusal message repeating the credential.
  * How long a served answer is kept, and what an `unavailable` provider
  * looks like, are the adapter's own and its own suite's.
  *
@@ -71,9 +95,16 @@
  *
  * A fresh subject per case, closed after the case whatever it did.
  */
-import type { HubAction, HubIdentity, IdentityAnswer, IdentityRefusalReason } from './port.js';
+import type { HubAction, HubIdentity, IdentityAnswer, IdentityRefusalReason, IdentityServed } from './port.js';
+import type { GuardedRoute } from '../server-access.js';
+import type { HubServedProject } from '../store/port.js';
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+
+import { DEFAULT_PROJECT_ID } from '../config.js';
+import { AccessForbidden, checkAccess } from '../server-access.js';
+import { RequestRefused } from '../server-query.js';
+import { HubProjectNotServed } from '../store/sqlite.js';
 
 import { HUB_ACTIONS } from './port.js';
 
@@ -97,6 +128,11 @@ export interface IdentityContractSubject {
    * by a subject registered with `{ lifecycle: true }`, left out otherwise.
    */
   readonly lifecycle?: IdentityLifecycle;
+  /**
+   * The callers holding one of two projects; carried by a subject
+   * registered with `{ partial: true }`, left out otherwise.
+   */
+  readonly partial?: IdentityContractPartial;
   /** Stops whatever the subject started; the subject is not used after. */
   readonly close?: () => Promise<void>;
 }
@@ -117,6 +153,23 @@ export interface IdentityLifecycle {
   readonly delete: (name: string) => Promise<void>;
 }
 
+/**
+ * Two projects and the callers holding the first alone, for the
+ * per-project cases. Each id is 40 lowercase hex characters, as a
+ * request's `project` is, and neither is one repeated `f`, which the
+ * suite names as a project no hub lists.
+ */
+export interface IdentityContractPartial {
+  /** The project both callers hold. */
+  readonly held: string;
+  /** A project neither caller holds anything on. */
+  readonly other: string;
+  /** Headers of a caller at `full` on `held`. */
+  readonly full: CredentialHeaders;
+  /** Headers of a caller at `read` on `held`. */
+  readonly read: CredentialHeaders;
+}
+
 /** Makes one fresh subject per case. */
 export type IdentityContractFactory = () => IdentityContractSubject | Promise<IdentityContractSubject>;
 
@@ -132,6 +185,11 @@ export interface IdentityContractOptions {
    * lifecycle cases are registered; false when left out. Needs `forbids`.
    */
   readonly lifecycle?: boolean;
+  /**
+   * Whether the subject names `partial` callers, and so whether the
+   * per-project cases are registered; false when left out.
+   */
+  readonly partial?: boolean;
 }
 
 /** The host every case's requests are sent to; no case opens a connection. */
@@ -144,6 +202,24 @@ const ROUTES: readonly (readonly [string, string])[] = [
   ['GET', '/v1/effort/pull?since=%7B%7D'],
   ['GET', '/v1/settings/locked'],
 ];
+
+/** A route the server's access check guards, with how a request for it is written. */
+interface AskedRoute extends GuardedRoute {
+  readonly method: 'GET' | 'POST';
+  readonly path: string;
+}
+
+/** A push and a pull, the two routes `read` never opens, as `server.ts` guards them. */
+const SYNC_ROUTES: readonly AskedRoute[] = [
+  { method: 'POST', path: '/v1/effort/push', action: 'effort.push', namesProject: true, query: ['project'] },
+  { method: 'GET', path: '/v1/effort/pull?since=%7B%7D', action: 'effort.pull', namesProject: true, query: ['since', 'project'] },
+];
+
+/** `/v1/status`, which names no project, as `server.ts` guards it. */
+const STATUS_ROUTE: AskedRoute = { method: 'GET', path: '/v1/status', action: 'status.read', namesProject: false, query: [] };
+
+/** A project no subject's hub lists: 40 `f`s. */
+const UNLISTED_PROJECT = 'f'.repeat(40);
 
 /** The body a push case sends, which identifying must leave unread. */
 const PUSH_BODY = JSON.stringify({ device: 'contract-device', payload: {} });
@@ -166,6 +242,40 @@ function push(headers: CredentialHeaders = {}): Request {
   return new Request(`${HUB}/v1/effort/push`, { method: 'POST', headers, body: PUSH_BODY });
 }
 
+/** A request for `path` carrying `headers`, naming the project `named` when one is given. */
+function requestFor(method: string, path: string, headers: CredentialHeaders, named?: string): Request {
+  const url = new URL(path, HUB);
+  if (named !== undefined) url.searchParams.set('project', named);
+  const body = method === 'POST'
+    ? PUSH_BODY
+    : null;
+  return new Request(url.href, { method, headers, body });
+}
+
+/** What the server's access check makes of one served request. */
+interface Checked {
+  /** `200` when the check lets the request through, else the status it is refused with. */
+  readonly status: number;
+  /** The `403` line, or null for any other status. */
+  readonly line: string | null;
+  /** The listed projects the route was let through on, none when refused. */
+  readonly held: readonly string[];
+}
+
+/** The server's access check of `served` on `route` at `url`, over a hub listing `listed`. */
+function checkedOf(served: IdentityServed, route: GuardedRoute, url: URL, listed: readonly string[]): Checked {
+  const projects: readonly HubServedProject[] = listed.map((id, index) => ({ id, name: `contract/project-${String(index)}` }));
+  try {
+    const { held } = checkAccess(served, route, url, projects);
+    return { status: 200, line: null, held: (held ?? []).map(({ id }) => id) };
+  } catch (error) {
+    if (error instanceof AccessForbidden) return { status: 403, line: error.message, held: [] };
+    if (error instanceof HubProjectNotServed) return { status: 404, line: null, held: [] };
+    if (error instanceof RequestRefused) return { status: error.status, line: null, held: [] };
+    throw error;
+  }
+}
+
 /** The reason `answer` was refused for, or `served`. */
 function outcomeOf(answer: IdentityAnswer): IdentityRefusalReason | 'served' {
   return answer.served
@@ -177,15 +287,16 @@ function outcomeOf(answer: IdentityAnswer): IdentityRefusalReason | 'served' {
  * The project ids two answers' `mayOn` are compared over: the one a
  * single-project hub acts on, and the form of a listed one's.
  */
-const COMPARED_PROJECTS: readonly string[] = ['default', '0123456789abcdef0123456789abcdef01234567'];
+const COMPARED_PROJECTS: readonly string[] = [DEFAULT_PROJECT_ID, '0123456789abcdef0123456789abcdef01234567'];
 
 /**
  * `answer` as two answers are compared: a served one by its caller, its
- * `may` and what its `mayOn` answers, since two closures are never equal.
+ * `may` and what its `mayOn` answers on `projectIds`, since two closures
+ * are never equal.
  */
-function comparableOf(answer: IdentityAnswer): unknown {
+function comparableOf(answer: IdentityAnswer, projectIds: readonly string[]): unknown {
   if (!answer.served) return answer;
-  return { caller: answer.caller, may: answer.may, mayOn: [...answer.mayOn(COMPARED_PROJECTS)] };
+  return { caller: answer.caller, may: answer.may, mayOn: [...answer.mayOn(projectIds)] };
 }
 
 /** The pieces of each header value long enough to be held secret. */
@@ -209,8 +320,8 @@ const NAMES = {
   kept: 'contract-kept',
 } as const;
 
-/** Why `subject` is at odds with `forbids` or `lifecycle`, or null when it is not. */
-function mismatchOf(subject: IdentityContractSubject, forbids: boolean, lifecycle: boolean): string | null {
+/** Why `subject` is at odds with how it was registered, or null when it is not. */
+function mismatchOf(subject: IdentityContractSubject, { forbids, lifecycle, partial }: Required<IdentityContractOptions>): string | null {
   if (forbids && subject.forbidden === undefined) {
     return 'identity contract: the subject names no forbidden headers; register with { forbids: false } or name them';
   }
@@ -223,7 +334,88 @@ function mismatchOf(subject: IdentityContractSubject, forbids: boolean, lifecycl
   if (!lifecycle && subject.lifecycle !== undefined) {
     return 'identity contract: the subject carries a lifecycle hook; register with { lifecycle: true } or leave it out';
   }
+  if (partial && subject.partial === undefined) {
+    return 'identity contract: the subject names no partial callers under { partial: true }; name them or drop the option';
+  }
+  if (!partial && subject.partial !== undefined) {
+    return 'identity contract: the subject names partial callers; register with { partial: true } or leave them out';
+  }
   return null;
+}
+
+/**
+ * Registers the per-project cases over the subject `open` answers; see
+ * the module note.
+ */
+function perProjectCases(open: () => IdentityContractSubject): void {
+  /** The partial callers, under `partial`, where `open` has held they are named. */
+  const partialOf = (): IdentityContractPartial => {
+    const partial = open().partial;
+    if (partial === undefined) throw new Error('identity contract: no partial callers are open');
+    return partial;
+  };
+
+  /** The server's answer to `headers` on `route` naming `named`, failing the case when the identity refused it. */
+  const ask = async (headers: CredentialHeaders, route: AskedRoute, listed: readonly string[], named?: string): Promise<Checked> => {
+    const request = requestFor(route.method, route.path, headers, named);
+    const answer = await open().identity.identify(request);
+    if (!answer.served) throw new Error(`identity contract: a partial caller was refused: ${answer.refusal.message}`);
+    return checkedOf(answer, route, new URL(request.url), listed);
+  };
+
+  /** The server's answers to a push then a pull of `headers` naming `named`. */
+  const sync = (headers: CredentialHeaders, listed: readonly string[], named?: string): Promise<Checked[]> => Promise.all(
+    SYNC_ROUTES.map((route) => ask(headers, route, listed, named)),
+  );
+
+  /** The statuses of {@link sync}. */
+  const syncStatuses = async (headers: CredentialHeaders, listed: readonly string[], named?: string): Promise<number[]> => (
+    await sync(headers, listed, named)
+  ).map(({ status }) => status);
+
+  describe('a caller holding one project of two', () => {
+    it('serves a caller at full a push and a pull on its project', async () => {
+      const { held, other, full } = partialOf();
+
+      expect(await syncStatuses(full, [held, other], held)).toEqual([200, 200]);
+      expect(await syncStatuses(full, [other, held], held)).toEqual([200, 200]);
+      expect(await syncStatuses(full, [held, other])).toEqual([200, 200]);
+    });
+
+    it('refuses a caller at full a push and a pull on the other project with 403', async () => {
+      const { held, other, full } = partialOf();
+
+      expect(await syncStatuses(full, [held, other], other)).toEqual([403, 403]);
+    });
+
+    it('refuses a caller at full a push and a pull naming no project with 403 when the first listed one is the other', async () => {
+      const { held, other, full } = partialOf();
+
+      expect(await syncStatuses(full, [other, held])).toEqual([403, 403]);
+    });
+
+    it('refuses a caller at read a push and a pull with 403 and serves it /v1/status', async () => {
+      const { held, other, read } = partialOf();
+      const listed = [held, other];
+
+      expect(await syncStatuses(read, listed, held)).toEqual([403, 403]);
+      expect(await syncStatuses(read, listed)).toEqual([403, 403]);
+      expect(await syncStatuses(read, listed, other)).toEqual([403, 403]);
+      expect(await ask(read, STATUS_ROUTE, listed)).toEqual({ status: 200, line: null, held: [held] });
+    });
+
+    it('tells a caller naming an unknown project the line a listed one gets', async () => {
+      const { held, other, full, read } = partialOf();
+      for (const headers of [full, read]) {
+        const listed = await sync(headers, [held, other], other);
+        const unknown = await sync(headers, [held, other], UNLISTED_PROJECT);
+
+        expect(listed.map(({ status }) => status)).toEqual([403, 403]);
+        expect(unknown.map(({ status }) => status)).toEqual([403, 403]);
+        expect(unknown.map(({ line }) => line?.replaceAll(UNLISTED_PROJECT, other) ?? null)).toEqual(listed.map(({ line }) => line));
+      }
+    });
+  });
 }
 
 /**
@@ -236,6 +428,7 @@ function mismatchOf(subject: IdentityContractSubject, forbids: boolean, lifecycl
 export function identityContract(name: string, factory: IdentityContractFactory, options: IdentityContractOptions = {}): void {
   const forbids = options.forbids ?? true;
   const lifecycle = options.lifecycle ?? false;
+  const partial = options.partial ?? false;
   if (lifecycle && !forbids) {
     throw new Error('identity contract: { lifecycle: true } needs a forbidden caller, since a paused credential is one; drop { forbids: false }');
   }
@@ -243,11 +436,18 @@ export function identityContract(name: string, factory: IdentityContractFactory,
     let subject: IdentityContractSubject | undefined;
     const open = (): IdentityContractSubject => {
       if (subject === undefined) throw new Error('identity contract: no subject is open');
-      const mismatch = mismatchOf(subject, forbids, lifecycle);
+      const mismatch = mismatchOf(subject, { forbids, lifecycle, partial });
       if (mismatch !== null) throw new Error(mismatch);
       return subject;
     };
     const identify = (request: Request): Promise<IdentityAnswer> => open().identity.identify(request);
+    /** The projects two answers are compared over, the partial callers' two included. */
+    const comparedProjects = (): readonly string[] => {
+      const callers = open().partial;
+      return callers === undefined
+        ? COMPARED_PROJECTS
+        : [...COMPARED_PROJECTS, callers.held, callers.other];
+    };
     /** The forbidden headers, under `forbids`, where `open` has held they are named. */
     const forbiddenOf = (): CredentialHeaders => open().forbidden ?? {};
     /** The lifecycle hook, under `lifecycle`, where `open` has held it is carried. */
@@ -326,18 +526,27 @@ export function identityContract(name: string, factory: IdentityContractFactory,
         const second = await identify(get('/v1/status', open().served));
 
         expect(first.served).toBe(true);
-        expect(comparableOf(second)).toEqual(comparableOf(first));
+        expect(comparableOf(second, comparedProjects())).toEqual(comparableOf(first, comparedProjects()));
       });
 
-      it('answers the same on every hub route and method', async () => {
-        const { served } = open();
-        const answers = await Promise.all(ROUTES.map(([method, path]) => identify(method === 'POST'
-          ? push(served)
-          : get(path, served))));
+      it('answers the same for each project on every hub route and method, whichever the request names', async () => {
+        const { served, partial: callers } = open();
+        const projectIds = comparedProjects();
+        const partialHeaders = callers === undefined
+          ? []
+          : [callers.full, callers.read];
+        const credentials = [served, ...partialHeaders];
+        // `default` is no root commit, so no request names it.
+        const named = [undefined, ...projectIds.filter((id) => id !== DEFAULT_PROJECT_ID)];
+        for (const headers of credentials) {
+          const answers = await Promise.all(ROUTES.flatMap(([method, path]) => named.map(
+            (project) => identify(requestFor(method, path, headers, project)),
+          )));
 
-        expect(answers.map(outcomeOf)).toEqual(ROUTES.map(() => 'served'));
-        const [first, ...others] = answers.map(comparableOf);
-        expect(others).toEqual(others.map(() => first));
+          expect(answers.map(outcomeOf)).toEqual(answers.map(() => 'served'));
+          const [first, ...others] = answers.map((answer) => comparableOf(answer, projectIds));
+          expect(others).toEqual(others.map(() => first));
+        }
       });
     });
 
@@ -373,6 +582,8 @@ export function identityContract(name: string, factory: IdentityContractFactory,
         expect(await Promise.all(requests.map((request) => request.text()))).toEqual([PUSH_BODY, PUSH_BODY, PUSH_BODY]);
       });
     });
+
+    if (partial) perProjectCases(open);
 
     if (lifecycle) {
       describe('a credential that comes and goes', () => {

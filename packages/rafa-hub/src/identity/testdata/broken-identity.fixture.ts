@@ -19,6 +19,9 @@
  * `forbids: false` run sets too, since the suite refuses the pair. A
  * lifecycle fault changes the subject, its hook and its adapter
  * together, rather than the adapter alone.
+ *
+ * The subject carries the stand-in's partial callers and registers with
+ * `{ partial: true }` unless {@link PARTIAL_ENV} is `false`.
  */
 import type { IdentityContractSubject } from '../contract.js';
 import type { HubIdentity, IdentityAnswer } from '../port.js';
@@ -35,6 +38,9 @@ export const FORBIDS_ENV = 'RAFA_HUB_IDENTITY_FORBIDS';
 
 /** The environment variable that, set to `false`, registers without the lifecycle hook. */
 export const LIFECYCLE_ENV = 'RAFA_HUB_IDENTITY_LIFECYCLE';
+
+/** The environment variable that, set to `false`, registers without the partial callers. */
+export const PARTIAL_ENV = 'RAFA_HUB_IDENTITY_PARTIAL';
 
 /** `identity` with every answer passed through `change`. */
 function mapAnswers(identity: HubIdentity, change: (answer: IdentityAnswer, request: Request) => IdentityAnswer): HubIdentity {
@@ -91,6 +97,27 @@ const FAULTS: Readonly<Record<string, (identity: HubIdentity) => HubIdentity>> =
   },
   'route-bound-on-project': (identity) => mapAnswers(identity, (answer, request) => answer.served && request.method === 'POST'
     ? { ...answer, mayOn: mayOnEvery(['effort.push']) }
+    : answer),
+  'follows-named-project': (identity) => mapAnswers(identity, (answer, request) => {
+    const named = new URL(request.url).searchParams.get('project');
+    if (!answer.served || named === null) return answer;
+    return {
+      ...answer,
+      mayOn: (ids) => new Map(ids.map((id) => [id, id === named
+        ? answer.mayOn([id]).get(id) ?? []
+        : []])),
+    };
+  }),
+  'ignores-project': (identity) => mapAnswers(identity, (answer) => answer.served
+    ? { ...answer, mayOn: mayOnEvery(answer.may) }
+    : answer),
+  'read-pulls': (identity) => mapAnswers(identity, (answer) => answer.served
+    ? {
+      ...answer,
+      mayOn: (ids) => new Map([...answer.mayOn(ids)].map(([id, may]) => [id, may.includes('status.read') && !may.includes('effort.pull')
+        ? [...may, 'effort.pull'] as const
+        : may])),
+    }
     : answer),
   'route-bound': (identity) => mapAnswers(identity, (answer, request) => answer.served && request.method === 'POST'
     ? { ...answer, may: ['effort.push'] }
@@ -218,25 +245,37 @@ const LIFECYCLE_FAULTS: Readonly<Record<string, (subject: IdentityContractSubjec
   'drops-lifecycle': (subject) => ({ ...subject, lifecycle: undefined }),
 };
 
+/** Each fault in what the subject hands over for the per-project cases. */
+const PARTIAL_FAULTS: Readonly<Record<string, (subject: IdentityContractSubject) => IdentityContractSubject>> = {
+  'drops-partial': (subject) => ({ ...subject, partial: undefined }),
+};
+
 const fault = process.env[FAULT_ENV] ?? '';
 const identityFault = FAULTS[fault];
-const subjectFault = LIFECYCLE_FAULTS[fault];
+const subjectFault = LIFECYCLE_FAULTS[fault] ?? PARTIAL_FAULTS[fault];
 const plant = identityFault === undefined
   ? subjectFault
   : (subject: IdentityContractSubject): IdentityContractSubject => ({ ...subject, identity: identityFault(subject.identity) });
 if (plant === undefined) {
-  throw new Error(`${FAULT_ENV} is ${JSON.stringify(fault)}; expected one of ${[...Object.keys(FAULTS), ...Object.keys(LIFECYCLE_FAULTS)].join(', ')}`);
+  throw new Error(`${FAULT_ENV} is ${JSON.stringify(fault)}; expected one of ${[FAULTS, LIFECYCLE_FAULTS, PARTIAL_FAULTS].flatMap((faults) => Object.keys(faults)).join(', ')}`);
 }
 
 const forbids = process.env[FORBIDS_ENV] !== 'false';
 const lifecycle = process.env[LIFECYCLE_ENV] !== 'false';
+const partial = process.env[PARTIAL_ENV] !== 'false';
 
 identityContract(fault, () => {
-  const { forbidden, lifecycle: hook, ...planted } = plant(memoryIdentitySubject());
-  const withForbidden = forbids
-    ? { ...planted, forbidden }
-    : planted;
-  return lifecycle && hook !== undefined
-    ? { ...withForbidden, lifecycle: hook }
-    : withForbidden;
-}, { forbids, lifecycle });
+  const { forbidden, lifecycle: hook, partial: callers, ...planted } = plant(memoryIdentitySubject());
+  return {
+    ...planted,
+    ...forbids
+      ? { forbidden }
+      : {},
+    ...lifecycle && hook !== undefined
+      ? { lifecycle: hook }
+      : {},
+    ...partial && callers !== undefined
+      ? { partial: callers }
+      : {},
+  };
+}, { forbids, lifecycle, partial });

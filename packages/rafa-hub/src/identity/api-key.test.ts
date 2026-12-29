@@ -1,8 +1,9 @@
 /**
  * The API-key identity adapter (`api-key.ts`): the port's contract
  * suite over the bootstrap keys alone, registered with
- * `{ forbids: false }` since every key a variable holds is served, then
- * what is the adapter's own. That covers a bearer near a key refused (a
+ * `{ forbids: false }` since every key a variable holds is served and
+ * with no partial caller since each opens every project, and over a key
+ * store with both, then what is the adapter's own. That covers a bearer near a key refused (a
  * prefix, a character more), a second listed key served, the variables
  * read once when opened, an open refused over a variable unset or
  * empty, and the key store: a live key served under its name and
@@ -56,6 +57,10 @@ identityContract('api-key', () => ({
   unrecognised: { authorization: `Bearer ${UNKNOWN_KEY}` },
 }), { forbids: false });
 
+/** The two projects the store's contract keys are picked over: they hold the first alone. */
+const CONTRACT_HELD = '1'.repeat(40);
+const CONTRACT_OTHER = '2'.repeat(40);
+
 /** Headers carrying `plain` as a bearer. */
 function bearer(plain: string): Readonly<Record<string, string>> {
   return { authorization: `Bearer ${plain}` };
@@ -67,11 +72,14 @@ identityContract('api-key (store)', async () => {
   const served = await store.create('contract-served', 'octocat', EVERY);
   const forbidden = await store.create('contract-forbidden', 'octocat', EVERY);
   await store.pause('contract-forbidden');
+  const full = await store.create('contract-full', 'octocat', [{ project: CONTRACT_HELD, level: 'full' }]);
+  const read = await store.create('contract-read', 'octocat', [{ project: CONTRACT_HELD, level: 'read' }]);
   return {
     identity: openApiKeyIdentity({ variables: [FIRST], env: ENV, store }),
     served: bearer(served.plain),
     forbidden: bearer(forbidden.plain),
     unrecognised: bearer(UNKNOWN_KEY),
+    partial: { held: CONTRACT_HELD, other: CONTRACT_OTHER, full: bearer(full.plain), read: bearer(read.plain) },
     lifecycle: {
       create: async (name) => bearer((await store.create(name, 'octocat', EVERY)).plain),
       pause: async (name) => {
@@ -86,7 +94,7 @@ identityContract('api-key (store)', async () => {
       rmSync(directory, { recursive: true, force: true });
     },
   };
-}, { forbids: true, lifecycle: true });
+}, { forbids: true, lifecycle: true, partial: true });
 
 /** A hub request carrying `authorization`, or none. */
 function hubRequest(authorization?: string): Request {
