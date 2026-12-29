@@ -193,6 +193,48 @@ or a serving build that cannot be copied, starts it from zero
 it are kept, each named by a row of `hub_index_builds` in the project's schema,
 and the oldest past the context's `keepBuilds` are deleted.
 
+**Named builds.** Every rebuild makes a build that is never written again. Its
+name, `<utc stamp>-<rows>-<fts|short hash>`, is made by one function in
+`packages/rafa-index/src/build-name.ts` that both connectors call. The last part
+is `fts` for a build with no vectors, else the short hash of the embedding
+record its vectors were made under. A name a person types is matched against
+the builds held and never joined into a path or a schema name. Two layouts
+hold them. On `sqlite` a build is `<store>.index.<build>.sqlite`, and
+`<store>.index.sqlite` is a hard link to the serving build; a swap renames a
+temporary link over that name in one step, so a build's own file is never
+renamed over the live name. On `postgres` a build is the schema
+`index_<project>_<build>`, with its row in `hub_index_builds`, and
+`hub_index_serving` in the project's schema names the serving one. A rebuild and
+a rollback each repoint it in one transaction. A failed or refused rebuild or
+rollback leaves the serving build as it was, with no file or schema of its own.
+
+**The mark.** A build records, for each quotable table, the highest hub `seq` it
+read there. A delta reads only the rows above those marks. With no kept row above
+them it makes no build, and the serving name is answered.
+
+**Triggers from zero.** A rebuild copies nothing when it is asked for `full`, or
+when there is no index or the index predates builds and so holds no marks, when
+the serving build's vectors were made under another embedding record or only one
+of the two builds holds vectors, when the collapse rule or the table specs have
+changed, and when a table's highest `seq` is below a build's mark, as after a
+store is restored from a backup. A re-embed's build starts from zero whatever
+serves. The triggers are the same on both connectors: `madeAs` and
+`reachesMarks` in `packages/rafa-index/src/delta.ts` answer them.
+
+**Embedding record.** A rollback to a build made under another embedding record
+is refused, naming both records, and changes nothing. A delta never copies across
+records, so a change of model makes the next build from zero, named with the new
+hash.
+
+**The prune.** After a build is made, the builds past
+`dangerous.hub.index.keepBuilds` are deleted, oldest first, the serving build
+never among them. The default is 3, the serving build counted; `unlimited` keeps
+all. Lowering the count deletes nothing until the next build.
+
+**What waits.** Deleting the members that went dead (#1436), the taxonomy digest
+(#1641), the task prefixes (#1811), `GET /v1/index/builds` (#1462) and the build
+named in a receipt (#1459) are not built with named builds. None has a stub.
+
 **Migrations.** The Postgres connector's migrations never enter
 `SQLITE_MIGRATIONS`, the device store's own list. `status().migrations` and
 `contract().migrations` answer the device's wire migration ids that the Postgres

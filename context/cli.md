@@ -3892,3 +3892,27 @@ the same process (#863).
   entry of its document lacks a summary, a description, an example or
   its outputs. A blank string counts as missing: `commandProblem` checks
   shape only, so the registry accepts an empty one.
+
+### `rafa-hub index`: the hub's own commands
+
+- **Three commands, none in rafa's registry.** `rafa-hub index builds`,
+  `rafa-hub index rollback <build> [--project=<id>]` and
+  `rafa-hub index rebuild [--full]` belong to the hub's binary, not to
+  `rafa`. `packages/rafa-hub/src/bin.ts` routes the word `index` to
+  `runIndex` in `cli-index.ts`, so `rafa describe`, the registry and the
+  help list none of them.
+- **Read as the server reads them.** Each reads the install record, then the
+  config `RAFA_HUB_CONFIG` names, opens the connector the same way and closes
+  it. It sends no signal to a running hub, which reads the build now current on
+  its next search.
+- **Exit codes.** 0 once the command did what it was asked. 1 with one line on
+  standard error for a refusal: an argument or flag it does not read, a config
+  or install record refused, a store that does not open, a build no project
+  holds or two hold, a `--project` not served, or a rollback the connector
+  refuses. A rebuild or a listing that fails for one project prints its line,
+  goes on to the next project, and exits 1.
+- **Lines.** `builds` prints one line per build, oldest first, `(current)` after
+  the name of the one searches read. `rollback` prints the build it now serves
+  and how long that lasts. `rebuild` prints one line per project: the build that
+  serves now, whether it was made in full, as a delta or not at all, and the
+  row and vector counts.
