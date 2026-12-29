@@ -7,6 +7,7 @@
  */
 import type { HubOpeners } from './hub-connect.js';
 import type { HubConnected } from './server.js';
+import type { HubStoreContext } from './store/port.js';
 
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -101,6 +102,24 @@ describe('sqliteLibraryAt', () => {
 });
 
 describe('connectHub', () => {
+  it.each([
+    ['sqlite', ''],
+    ['postgres', '  store:\n    engine: postgres\n'],
+  ])('hands the %s opener dangerous.hub.index.keepBuilds in the context: 3 left out, the count written, null for unlimited', async (engine, store) => {
+    const { openers, handed } = recording();
+
+    for (const written of [undefined, '5', 'unlimited']) {
+      const env = envOver(written === undefined
+        ? store
+        : `${store}dangerous:\n  hub:\n    index:\n      keepBuilds: ${written}\n`);
+      const { config } = await readHubConfig(env);
+      await connectHub(config, null, env, openers);
+    }
+
+    const kept = handed.map(([opener, context]) => [opener, (context as HubStoreContext).keepBuilds]);
+    expect(kept).toEqual([[engine, 3], [engine, 5], [engine, null]]);
+  });
+
   it('hands the postgres opener the variable and the environment, and answers its store and index alone', async () => {
     const env = envOver('  store:\n    engine: postgres\n    postgres:\n      urlVariable: HUB_URL\n');
     const { config } = await readHubConfig(env);

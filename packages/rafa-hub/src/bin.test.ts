@@ -207,12 +207,12 @@ describe('runHub', () => {
     expect(logged.some((entry) => entry.event === 'store.unavailable')).toBe(true);
   });
 
-  /** The `config.dangerous` lines a hub started with `dangerous.hub.maxPayloadRows` written as `cap` logs; left out under undefined. */
-  async function dangerousLines(cap: string | undefined): Promise<HubLogEntry[]> {
+  /** The `config.dangerous` lines a hub started with `written` under `dangerous.hub` logs; no section under undefined. */
+  async function dangerousLines(written: string | undefined): Promise<HubLogEntry[]> {
     const { log, logged } = collecting();
-    const extra = cap === undefined
+    const extra = written === undefined
       ? ''
-      : `dangerous:\n  hub:\n    maxPayloadRows: ${cap}\n`;
+      : `dangerous:\n  hub:\n    ${written}\n`;
     const server = await runHub({ [HUB_CONFIG_ENV]: writeConfig(await freePort(), extra) }, { log, githubApi: 'http://127.0.0.1:9', hostname: '127.0.0.1' });
     if (server === null) throw new Error(`the hub refused its config: ${JSON.stringify(logged)}`);
     await server.stop();
@@ -223,7 +223,7 @@ describe('runHub', () => {
     mkdirStore();
 
     for (const [cap, value] of [['unlimited', 'unlimited'], ['50001', '50001']] as const) {
-      const lines = await dangerousLines(cap);
+      const lines = await dangerousLines(`maxPayloadRows: ${cap}`);
       expect(lines).toHaveLength(1);
       expect(lines[0]).toMatchObject({ level: 'warn', key: 'dangerous.hub.maxPayloadRows', value });
       expect(String(lines[0]?.['message'])).toStartWith(`dangerous.hub.maxPayloadRows is ${value}, above the default 50000`);
@@ -233,9 +233,43 @@ describe('runHub', () => {
   it('logs no config.dangerous line for the default, left out or written, or a cap below it', async () => {
     mkdirStore();
 
-    for (const cap of [undefined, '50000', '100']) {
-      expect(await dangerousLines(cap)).toEqual([]);
+    for (const written of [undefined, 'maxPayloadRows: 50000', 'maxPayloadRows: 100']) {
+      expect(await dangerousLines(written)).toEqual([]);
     }
+  });
+
+  it('answers null with a config.refused line naming dangerous.hub.index.keepBuilds when it is 0', async () => {
+    const { log, logged } = collecting();
+    const config = writeConfig(await freePort(), 'dangerous:\n  hub:\n    index:\n      keepBuilds: 0\n');
+
+    const server = await runHub({ [HUB_CONFIG_ENV]: config }, { log });
+
+    expect(server).toBeNull();
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ level: 'error', event: 'config.refused' });
+    expect(String(logged[0]?.['problems'])).toContain('dangerous.hub.index.keepBuilds is 0');
+  });
+
+  it('logs one config.dangerous warning at start for dangerous.hub.index.keepBuilds unlimited or above 3, saying each build is a full copy', async () => {
+    mkdirStore();
+
+    for (const value of ['unlimited', '4']) {
+      const lines = await dangerousLines(`index: { keepBuilds: ${value} }`);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ level: 'warn', key: 'dangerous.hub.index.keepBuilds', value });
+      expect(String(lines[0]?.['message'])).toStartWith(`dangerous.hub.index.keepBuilds is ${value}, above the default 3`);
+      expect(String(lines[0]?.['message'])).toContain('each build is a full copy');
+    }
+  });
+
+  it('logs no config.dangerous line for keepBuilds at its default or below, and one per key when both are above', async () => {
+    mkdirStore();
+
+    for (const kept of ['3', '1']) {
+      expect(await dangerousLines(`index: { keepBuilds: ${kept} }`)).toEqual([]);
+    }
+    const both = await dangerousLines('maxPayloadRows: unlimited\n    index: { keepBuilds: unlimited }');
+    expect(both.map((line) => line['key'])).toEqual(['dangerous.hub.maxPayloadRows', 'dangerous.hub.index.keepBuilds']);
   });
 
   it('answers null with a config.refused line naming dangerous.hub.maxPayloadRows when it is 0', async () => {

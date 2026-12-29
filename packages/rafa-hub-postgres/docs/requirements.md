@@ -11,11 +11,12 @@ setup steps are in [the connector's README](../README.md). The operator's keys
 are in [the hub's README](../../rafa-hub/README.md), under "The Postgres
 engine".
 
-The hub reads five keys for this connector: `hub.store.engine`,
+The hub reads six keys for this connector: `hub.store.engine`,
 `hub.store.postgres.urlVariable`, `hub.index.embedding.model`,
-`hub.index.embedding.precision` and `dangerous.hub.maxPayloadRows`. The URL is
-not a key. It comes from the environment variable that
-`hub.store.postgres.urlVariable` names, `POSTGRES_URL` by default.
+`hub.index.embedding.precision`, `dangerous.hub.maxPayloadRows` and
+`dangerous.hub.index.keepBuilds`. The URL is not a key. It comes from the
+environment variable that `hub.store.postgres.urlVariable` names, `POSTGRES_URL`
+by default.
 
 ## How to read the figures
 
@@ -130,8 +131,10 @@ project at the new build in one step. It copies the serving build's rows and
 vectors and embeds only the rows added since. It makes the indexes again over
 every row, and it makes no build when nothing was added. The older builds are kept, each a full
 copy of its rows and indexes, so the disk an index takes is the cost above times
-the builds kept, and one more while a rebuild runs. No setting says how many to
-keep yet, so every build stays on disk.
+the builds kept, and one more while a rebuild runs.
+`dangerous.hub.index.keepBuilds` says how many to keep, the serving one counted:
+`3` by default, and `unlimited` keeps every one. A rebuild that makes a build
+deletes the oldest past that count, never the serving one.
 
 ## Small-hub settings
 

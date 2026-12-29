@@ -168,8 +168,8 @@ describe('readFunctionValues', () => {
 
 describe('readHubDocument', () => {
   it('reads a .ts module\'s object to the HubConfig its YAML reads to', () => {
-    const yaml = 'hub:\n  repository: open-tomato/rafa\n  port: 7400\ndangerous:\n  hub:\n    maxPayloadRows: 1000';
-    const document = { hub: { repository: 'open-tomato/rafa', port: 7400 }, dangerous: { hub: { maxPayloadRows: 1000 } } } satisfies HubConfigFile;
+    const yaml = 'hub:\n  repository: open-tomato/rafa\n  port: 7400\ndangerous:\n  hub:\n    maxPayloadRows: 1000\n    index:\n      keepBuilds: unlimited';
+    const document = { hub: { repository: 'open-tomato/rafa', port: 7400 }, dangerous: { hub: { maxPayloadRows: 1000, index: { keepBuilds: 'unlimited' } } } } satisfies HubConfigFile;
 
     expect(readHubDocument(document, PATH)).toEqual(parseHubConfig(yaml, PATH));
     expect(readHubDocument(document, PATH).port).toBe(7400);

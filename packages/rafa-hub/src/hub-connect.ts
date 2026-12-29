@@ -95,7 +95,7 @@ export function servedProjects(config: HubConfig): readonly HubServedProject[] {
 
 /**
  * Opens the connector `hub.store.engine` names over `config`'s projects
- * and its payload cap: under `postgres` by `openers.connectPostgres`, its
+ * with its payload cap and its limit of index builds: under `postgres` by `openers.connectPostgres`, its
  * URL read from `env` by the variable `hub.store.postgres.urlVariable`
  * names, and answers its store and index alone, so the `store.opened`
  * line holds no `sqliteVec`; under `sqlite` by `openers.connectSqlite`,
@@ -104,8 +104,14 @@ export function servedProjects(config: HubConfig): readonly HubServedProject[] {
  * answers the connector's `sqliteVec` with them.
  */
 export function connectHub(config: HubConfig, sqliteLibrary: string | null, env: HubEnv, openers: HubOpeners): Promise<HubConnected> {
-  const { storePath, repository, projects, maxPayloadRows } = config;
-  const context: HubStoreContext = { directory: dirname(storePath), now: () => new Date(), projects: servedProjects(config), maxPayloadRows };
+  const { storePath, repository, projects, maxPayloadRows, keepBuilds } = config;
+  const context: HubStoreContext = {
+    directory: dirname(storePath),
+    now: () => new Date(),
+    projects: servedProjects(config),
+    maxPayloadRows,
+    keepBuilds,
+  };
   if (config.storeEngine === 'postgres') {
     const opened = openers.connectPostgres(context, { urlVariable: config.postgresUrlVariable ?? DEFAULT_POSTGRES_URL_VARIABLE, env });
     return opened.then(({ store, index }) => ({ store, index }));

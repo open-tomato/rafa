@@ -184,6 +184,10 @@ export interface HubConfigFile {
     readonly hub?: {
       /** The most rows one push or pull page holds, a whole number from 1 up, or `unlimited`. */
       readonly maxPayloadRows?: number | 'unlimited';
+      readonly index?: {
+        /** The most index builds kept for one project, the serving one counted, a whole number from 1 up, or `unlimited`. */
+        readonly keepBuilds?: number | 'unlimited';
+      };
     };
   };
 }

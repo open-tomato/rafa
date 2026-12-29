@@ -66,6 +66,13 @@
  * pull page that large holds the hub's memory and its request for its
  * whole length. The default and any smaller cap log nothing.
  *
+ * ## The limit of index builds
+ *
+ * `dangerous.hub.index.keepBuilds` reaches the connector's context, so a
+ * rebuild deletes the oldest builds past it. `unlimited` or a count above
+ * the default logs a `config.dangerous` warning of its own, since each
+ * build is a full copy of the project's index on disk.
+ *
  * A config read from YAML, named or as the fallback beside a missing
  * `.ts` file, logs one `config.yaml` warning once the hub listens,
  * naming the `.ts` file to write and rafa 1.0.0, which stops reading
@@ -151,6 +158,7 @@
  * Arguments naming no command print one line on standard error holding
  * {@link HUB_USAGE}, and the command exits 1.
  */
+import type { HubDangerousConfig } from './config-dangerous.js';
 import type { HubConfigLocation } from './config-file.js';
 import type { SqliteLibraryChoice } from './config-store.js';
 import type { HubConfig } from './config.js';
@@ -173,7 +181,15 @@ import { HEALTH_USAGE, HEALTH_WORD, isHealthCommand, runHealth } from './cli-hea
 import { INDEX_USAGE, INDEX_WORD, runIndex } from './cli-index.js';
 import { INSTALL_USAGE, INSTALL_WORD, installCommandOf, runInstall } from './cli-install.js';
 import { isLoginCommand, keysCommandOf, KEYS_USAGE, runKeys, runLogin } from './cli-keys.js';
-import { DEFAULT_MAX_PAYLOAD_ROWS, isDangerousPayloadCap, MAX_PAYLOAD_ROWS_KEY } from './config-dangerous.js';
+import {
+  DEFAULT_KEEP_BUILDS,
+  DEFAULT_MAX_PAYLOAD_ROWS,
+  isDangerousKeepBuilds,
+  isDangerousPayloadCap,
+  KEEP_BUILDS_KEY,
+  MAX_PAYLOAD_ROWS_KEY,
+  UNLIMITED,
+} from './config-dangerous.js';
 import { readHubConfig, yamlConfigWarning } from './config-file.js';
 import { HUB_CONFIG_ENV, HubConfigError } from './config.js';
 import { connectHub, hubOpeners, readInstallAtStart, servedProjects, sqliteLibraryAt } from './hub-connect.js';
@@ -349,24 +365,34 @@ function warnInsecureLogin(login: HubLogin | undefined, hostname: string, log: H
   });
 }
 
-/**
- * Logs one `config.dangerous` warning when `maxPayloadRows` (null for
- * `unlimited`) is no cap or one above {@link DEFAULT_MAX_PAYLOAD_ROWS},
- * and nothing otherwise.
- */
-function warnDangerousPayloadCap(maxPayloadRows: number | null, log: HubLog): void {
-  if (!isDangerousPayloadCap(maxPayloadRows)) return;
-
-  const value = maxPayloadRows === null
-    ? 'unlimited'
-    : String(maxPayloadRows);
+/** Logs one `config.dangerous` warning: the limit at `key` is `limit` (null for `unlimited`), above `byDefault`, so `consequence`. */
+function warnDangerousLimit(key: string, limit: number | null, byDefault: number, consequence: string, log: HubLog): void {
+  const value = limit === null
+    ? UNLIMITED
+    : String(limit);
   log({
     level: 'warn',
     event: 'config.dangerous',
-    key: MAX_PAYLOAD_ROWS_KEY,
+    key,
     value,
-    message: `${MAX_PAYLOAD_ROWS_KEY} is ${value}, above the default ${String(DEFAULT_MAX_PAYLOAD_ROWS)}, so one push or pull page may hold the hub's memory and its request for as long as it runs`,
+    message: `${key} is ${value}, above the default ${String(byDefault)}, so ${consequence}`,
   });
+}
+
+/**
+ * Logs one `config.dangerous` warning for each key of `config`'s
+ * `dangerous` section that is `unlimited` or above its default, and
+ * nothing for the others.
+ */
+function warnDangerousConfig({ maxPayloadRows, keepBuilds }: HubDangerousConfig, log: HubLog): void {
+  if (isDangerousPayloadCap(maxPayloadRows)) {
+    const consequence = 'one push or pull page may hold the hub\'s memory and its request for as long as it runs';
+    warnDangerousLimit(MAX_PAYLOAD_ROWS_KEY, maxPayloadRows, DEFAULT_MAX_PAYLOAD_ROWS, consequence, log);
+  }
+  if (isDangerousKeepBuilds(keepBuilds)) {
+    const consequence = 'the index may fill the disk: each build is a full copy of its project\'s index';
+    warnDangerousLimit(KEEP_BUILDS_KEY, keepBuilds, DEFAULT_KEEP_BUILDS, consequence, log);
+  }
 }
 
 /** Logs one `keys.old-place` warning when the keys file at `place` was found beside `hub.storePath` alone. */
@@ -471,7 +497,7 @@ export async function runHub(env: Readonly<Record<string, string | undefined>>, 
   warnOldKeysFile(keysFile, log);
   warnSqliteLibraryKey(library, log);
   warnInsecureLogin(keyLogin?.login, hostname, log);
-  warnDangerousPayloadCap(config.maxPayloadRows, log);
+  warnDangerousConfig(config, log);
   return opened.length === 0
     ? server
     : closingOnStop(server, closeOpened);
