@@ -6372,7 +6372,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 67,
+        "test": 68,
         "testSupport": 9
       },
       "files": [
@@ -6422,6 +6422,7 @@
         "packages/rafa-hub/src/login/testdata/stand-in-oauth.ts",
         "packages/rafa-hub/src/payload-cap.integration.test.ts",
         "packages/rafa-hub/src/postgres-two-devices.integration.test.ts",
+        "packages/rafa-hub/src/project-access.integration.test.ts",
         "packages/rafa-hub/src/pull-first.integration.test.ts",
         "packages/rafa-hub/src/server-access.test.ts",
         "packages/rafa-hub/src/server-effort.test.ts",
@@ -6486,7 +6487,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 68,
+        "packages/rafa-hub/": 69,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },
