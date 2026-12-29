@@ -149,6 +149,23 @@ Both contract suites run over every connector in that registry, by name:
 stand-in in `contract.test.ts` is no connector: it has no index, and it runs the
 row suite on its own.
 
+**What the index holds.** The index holds the quoted text of four tables,
+`findings`, `blockers`, `changes` and `out_of_scope_bugs`, and of the last one
+only the rows whose `security` is not `1`. It leaves out every other table,
+every row whose quoted text is empty, and the rows with no origin: those written
+before 29 Sep 2026 by a rafa that did not stamp one. Those rows stay in the store
+and travel with push and pull. A hit carries its text, its kind and the date the
+row was collected.
+
+Both connectors take each row's text from core's `quoteOf` and its collapse key
+from core's `strippedText`. Neither restates a row rule in SQL or in code.
+
+An index of the old shape, one with no kind or date beside its text, is rebuilt
+when a connector opens over it: each project's index file on `sqlite`, and the
+first project's serving build on Postgres. On Postgres a search over another
+project's old build is refused, naming `rafa-hub index rebuild`, until that
+project is rebuilt.
+
 Capabilities are measured when a connector opens, and they are never all `true`.
 `fts` is `true`. `graph` is `true` once the store holds `ref_links`. `vector`
 is `true` only when pgvector is loaded, an embedder was given and no served
