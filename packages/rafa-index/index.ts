@@ -8,7 +8,8 @@
  * imports stays a subpath (`@open-tomato/rafa-index/<file>`).
  */
 
-export { checkKeepBuilds } from './src/build-files.js';
+export type { HeldBuild } from './src/build-files.js';
+export { checkKeepBuilds, heldBuilds, pointAtBuild, servingBuild } from './src/build-files.js';
 
 export { buildName, readBuildName, shortHash, specsDigest, stampAfter } from './src/build-name.js';
 
@@ -33,6 +34,7 @@ export { IndexRebuildRefusal, NO_EMBEDDER, rebuildIndex } from './src/rebuild.js
 
 export { fusionSql } from './src/fusion.js';
 
+export type { IndexBuildRecord } from './src/schema.js';
 export { FTS_TABLE, holdsOldIndex, readIndexMeta } from './src/schema.js';
 
 export type { SearchMode } from './src/search.js';

@@ -830,6 +830,8 @@ const PROJECT = 'open-tomato/rafa';
 /** What a stand-in rebuild answers. */
 const REBUILT: IndexRebuildResult = Object.freeze({
   project: PROJECT,
+  build: '20261109T100000000Z-3-fts',
+  made: 'delta',
   stamp: T0,
   rows: 3,
   vectors: 0,
@@ -877,7 +879,9 @@ function standInIndex(outcome: (call: number) => Promise<IndexRebuildResult> = (
       startOf(call).resolve();
       return outcome(call);
     },
-    search: () => Promise.resolve({ hits: [] }),
+    builds: () => Promise.resolve({ builds: [] }),
+    rollback: () => Promise.reject(new Error('no case rolls the stand-in index back')),
+    search: () => Promise.resolve({ build: null, hits: [] }),
     links: () => Promise.resolve({ graph: false, links: [] }),
     capabilities: () => ({ fts: true, vector: false, graph: false }),
   };
@@ -931,6 +935,8 @@ describe('index rebuild after a push', () => {
       level: 'info',
       event: 'index.rebuilt',
       project: PROJECT,
+      build: '20261109T100000000Z-3-fts',
+      made: 'delta',
       rows: 3,
       vectors: 0,
       vector: false,

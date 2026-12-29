@@ -245,7 +245,7 @@ export interface IndexBuild {
   readonly name: string;
   /** The serving build's schema. */
   readonly schema: string;
-  /** The port's answer, frozen. */
+  /** The port's answer, frozen, which holds what was done and the name too. */
   readonly result: IndexRebuildResult;
 }
 
@@ -564,11 +564,13 @@ function addedRows({ tables }: BuildReading): number {
   return tables.reduce((sum, { added }) => sum + added.length, 0);
 }
 
-/** The port's answer for a build holding what `counted` read in it. */
-function resultOf(options: IndexBuildOptions, stamp: string, counted: Counted, plan: VectorPlan | null): IndexRebuildResult {
+/** What a rebuild answers of the build that serves after it, `counted` being what was read in it. */
+function answerOf(options: IndexBuildOptions, build: Omit<IndexBuild, 'result'>, stamp: string, counted: Counted, plan: VectorPlan | null): IndexBuild {
   const { rows, tables, vectors } = counted;
-  return Object.freeze({
+  const result: IndexRebuildResult = Object.freeze({
     project: options.request.project,
+    build: build.name,
+    made: build.made,
     stamp,
     rows,
     vectors,
@@ -578,6 +580,7 @@ function resultOf(options: IndexBuildOptions, stamp: string, counted: Counted, p
       ? options.vectorOff ?? NO_EMBEDDER
       : null,
   });
+  return Object.freeze({ ...build, result });
 }
 
 /** Reads, fills, names and swaps in one build and prunes the oldest, or answers the serving one when there is nothing to add, inside the rebuild's transaction; see the module note. */
@@ -591,7 +594,7 @@ async function buildAndSwap(tx: HubTransaction, options: IndexBuildOptions, buil
   const { copied, marks } = reading;
   if (copied !== null && addedRows(reading) === 0 && !await linksDiffer(tx, place.schema, copied.schema, LINKS_TABLE)) {
     const held = await countBuild(tx, copied.schema, reading, plan !== null);
-    return Object.freeze({ made: 'none', name: copied.name, schema: copied.schema, result: resultOf(options, copied.stamp, held, plan) });
+    return answerOf(options, { made: 'none', name: copied.name, schema: copied.schema }, copied.stamp, held, plan);
   }
   const stamp = await nextBuildStamp(tx, made);
   const madeAt = made.toISOString();
@@ -611,14 +614,10 @@ async function buildAndSwap(tx: HubTransaction, options: IndexBuildOptions, buil
   if (plan !== null && replaces) await replaceEmbeddingRecord(tx, plan.record);
   await swapTo(tx, { madeAt, schema: build, stamp });
   await pruneBuilds(tx, keepBuilds);
-  return Object.freeze({
-    made: copied === null
-      ? 'full'
-      : 'delta',
-    name,
-    schema: build,
-    result: resultOf(options, stamp, counted, plan),
-  });
+  const did: RebuildMade = copied === null
+    ? 'full'
+    : 'delta';
+  return answerOf(options, { made: did, name, schema: build }, stamp, counted, plan);
 }
 
 /**

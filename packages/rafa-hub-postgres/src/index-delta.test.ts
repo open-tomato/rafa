@@ -313,7 +313,7 @@ describe.skipIf(url === '')('the delta, live on POSTGRES_URL', () => {
 
       const again = await rebuild({ ...EMBEDDED, keepBuilds: 1, hooks: { beforeSwap: () => { swapping = true; } } });
 
-      expect(again).toEqual({ ...serving, made: 'none' });
+      expect(again).toEqual({ ...serving, made: 'none', result: { ...serving.result, made: 'none' } });
       expect(again.result.vectors).toBe(4);
       expect([await held(), await pointer(), await contentOf(serving.schema)]).toEqual(before);
       expect([batches, swapping]).toEqual([[], false]);
@@ -414,6 +414,8 @@ describe.skipIf(url === '')('the delta, live on POSTGRES_URL', () => {
       expect([second.made, second.name]).toEqual(['delta', '20261229T100000001Z-7-aa11']);
       expect(second.result).toEqual({
         project: DEFAULT_PROJECT_ID,
+        build: '20261229T100000001Z-7-aa11',
+        made: 'delta',
         stamp: '20261229T100000001Z',
         rows: 7,
         vectors: 7,

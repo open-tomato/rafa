@@ -106,9 +106,9 @@
  * index open closes the store. Another project's index is opened on its
  * first use; an open that fails there is tried again on the next. An
  * index built at open records {@link SqliteHubConnectorOptions.project}
- * on a single-project hub, and the project's id otherwise. A rebuild,
- * a search or a walk runs on the index of the project it names
- * (`routeSqliteHubIndex` in `sqlite-index.ts`), a search or a walk
+ * on a single-project hub, and the project's id otherwise. Every call of
+ * the index runs on the index of the project it names
+ * (`routeSqliteHubIndex` in `sqlite-index.ts`), one
  * naming none on the first served project's. Closing the store closes every index's
  * connection too, since the port's index has no close of its own.
  *

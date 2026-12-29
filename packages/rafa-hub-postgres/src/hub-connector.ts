@@ -34,6 +34,12 @@
  * `true`, so a build without one holds full text alone and answers
  * `vector: false` with its why.
  *
+ * `builds` lists the named builds the project holds and which one serves,
+ * waiting for no rebuild. `rollback` makes one of them serve again
+ * (`rollbackProjectIndex`, which says what it refuses), under the
+ * project's own vector answer. Each `search` answers the name of the build
+ * it read, in the transaction that read it.
+ *
  * ## The embedding record
  *
  * An embedder is given with the embedding record its vectors are made
@@ -77,7 +83,9 @@
  * `false`. A failed job leaves its project's answer `false`, its why
  * naming the failure. `onReembed` is handed each job's outcome once the
  * answers read it; a throw from it is left unhandled. A `rebuild` of a
- * project asked while its job runs waits for that job to settle.
+ * project asked while its job runs waits for that job to settle, and so
+ * does a `rollback`, which is then held to the record and the vector
+ * answer the job left.
  * `close()` marks the connector closed, which every job reads before its
  * next embed batch and before its swap and rolls its build back on, then
  * closes the client and waits for every job to settle.
@@ -95,8 +103,11 @@ import type {
   HubContract,
   HubIndex,
   HubStoreContext,
+  IndexBuildsRequest,
   IndexLinksRequest,
   IndexRebuildRequest,
+  IndexRollbackRequest,
+  IndexRollbackResult,
   IndexSearchRequest,
 } from '@open-tomato/rafa-hub-port';
 import type { IndexEmbedder } from '@open-tomato/rafa-index';
@@ -110,7 +121,7 @@ import { schemaLayout } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { inProjectSchema } from './hub-tables.js';
 import { isOldBuild, rebuildProjectIndex } from './index-build.js';
-import { servingBuild } from './index-builds.js';
+import { listProjectBuilds, rollbackProjectIndex, servingBuild } from './index-builds.js';
 import { holdsRefLinksTable, measureCapabilities } from './index-capabilities.js';
 import { walkProjectLinks } from './index-links.js';
 import { searchProjectIndex } from './index-search.js';
@@ -186,16 +197,31 @@ function checkedEmbedding(options: PostgresHubOptions): Pick<IndexHalf, 'embedde
   return { embedder, record: checkEmbeddingRecord(embeddingRecord, embedder) };
 }
 
-/** The index of the connector: a rebuild that swaps a build in, and a search and a walk of the serving build. */
+/** The index of the connector: a rebuild and a rollback that swap a build in, the listing of builds, and a search and a walk of the serving one. */
 function connectorIndex(half: IndexHalf): HubIndex {
   const { db, embedder, isClosed, keepBuilds, measured, now, placeOf, reembedded } = half;
+  /** The place of a project whose serving build is to change, once its re-embed has settled. */
+  const settledPlaceOf = async (project: string | undefined): Promise<ProjectSchema> => {
+    if (isClosed()) throw closedIndex();
+    const place = await placeOf(project);
+    await reembedded(place.id);
+    if (isClosed()) throw closedIndex();
+    return place;
+  };
   return Object.freeze({
+    builds: async (request: IndexBuildsRequest = {}) => {
+      if (isClosed()) throw closedIndex();
+      return listProjectBuilds(db, await placeOf(request.project));
+    },
     rebuild: async (request: IndexRebuildRequest) => {
-      if (isClosed()) throw closedIndex();
-      const place = await placeOf(request.project);
-      await reembedded(place.id);
-      if (isClosed()) throw closedIndex();
+      const place = await settledPlaceOf(request.project);
       return (await rebuildProjectIndex({ db, place, request, now, keepBuilds, ...embeddingOf(half, place) })).result;
+    },
+    rollback: async (request: IndexRollbackRequest): Promise<IndexRollbackResult> => {
+      const place = await settledPlaceOf(request.project);
+      const { vector } = measured(place.id).vector;
+      const { build, swapped } = await rollbackProjectIndex({ db, place, build: request.build, vector });
+      return Object.freeze({ build, swapped });
     },
     search: async (request: IndexSearchRequest) => {
       if (isClosed()) throw closedIndex();

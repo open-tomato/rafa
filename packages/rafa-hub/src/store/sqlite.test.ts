@@ -466,15 +466,17 @@ describe('the SQLite hub store serving projects', () => {
       expect((refused as Error).message).toBe(NOT_SERVED);
     });
 
-    it('is refused on search and on a links walk too, the connector naming the same line', async () => {
+    it('is refused on search, on a links walk, on a listing of builds and on a rollback too, the connector naming the same line', async () => {
       const { index } = await connect();
 
       const refused = await Promise.all([
         refusal(index.search({ mode: 'fts', project: UNLISTED, query: 'x' })),
         refusal(index.links({ id: '#1', kind: 'issue', project: UNLISTED })),
+        refusal(index.builds({ project: UNLISTED })),
+        refusal(index.rollback({ build: 'any', project: UNLISTED })),
       ]);
 
-      expect(refused.map((error) => (error as Error | null)?.message)).toEqual([NOT_SERVED, NOT_SERVED]);
+      expect(refused.map((error) => (error as Error | null)?.message)).toEqual([NOT_SERVED, NOT_SERVED, NOT_SERVED, NOT_SERVED]);
     });
   });
 
@@ -617,6 +619,23 @@ describe('the SQLite hub store serving projects', () => {
       expect(await originsOf('zebrafish', Q)).toEqual([]);
       expect(await originsOf('zebrafish')).toEqual([A]);
       expect(await originsOf('quokka')).toEqual([]);
+    });
+
+    it('lists and rolls back the builds of the project a request names, and the first listed project\'s for one naming none', async () => {
+      const { store, index } = await connect();
+      await store.push({ device: B, project: Q, payload: payloadOf({ findings: [finding(B, 1, { what: 'quokka' })] }) });
+      const second = await index.rebuild({ project: Q });
+      const [opened] = (await index.builds()).builds;
+      await index.rebuild({ full: true, project: P });
+
+      const refused = await refusal(index.rollback({ build: second.build }));
+      const rolled = await index.rollback({ build: opened?.name ?? '' });
+
+      expect((refused as Error).message).toContain('is held; the builds held are: ');
+      expect(rolled).toEqual({ build: opened?.name ?? '', swapped: true });
+      expect((await index.builds({ project: P })).builds.map(({ serving }) => serving)).toEqual([true, false]);
+      expect((await index.builds({ project: Q })).builds.filter(({ serving }) => serving).map(({ name }) => name)).toEqual([second.build]);
+      expect((await index.search({ mode: 'fts', project: Q, query: 'quokka' })).build).toBe(second.build);
     });
   });
 

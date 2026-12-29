@@ -6,13 +6,13 @@
  * what the suite reads of a connector's storage it reads through the
  * probe the run is handed.
  */
-import type { IndexSearchHit } from './port.js';
+import type { IndexSearchHit, IndexSearchResult } from './port.js';
 import type { WireRow } from '@open-tomato/rafa/store';
 
 /** The keys a hit, its origin and a search answer hold, and nothing else. */
 const HIT_KEYS: readonly string[] = ['date', 'kind', 'origin', 'score', 'table', 'text'];
 const ORIGIN_KEYS: readonly string[] = ['originSeq', 'originStore'];
-const RESULT_KEYS: readonly string[] = ['hits'];
+const RESULT_KEYS: readonly string[] = ['build', 'hits'];
 
 /** What a hit's `kind` may be, one for each quotable table. */
 const HIT_KINDS: readonly string[] = ['finding', 'bug', 'change', 'blocker'];
@@ -44,13 +44,17 @@ export function frozenWithKeys(value: object, keys: readonly string[]): boolean 
 }
 
 /**
- * Whether a search answer holds nothing but frozen records of a hit's six
+ * Whether a search answer holds nothing but the name of the build it was
+ * read from and frozen records of a hit's six
  * fields: the table, the origin pair, the score, the text, the kind and
  * the date. A date is a string here, since every row the suite pushes
- * holds one.
+ * holds one, and so is the build, since every index the suite searches is
+ * one its connector made.
  */
-export function holdsOnlyHitFields(answer: { readonly hits: readonly IndexSearchHit[] }): boolean {
+export function holdsOnlyHitFields(answer: IndexSearchResult): boolean {
   return frozenWithKeys(answer, RESULT_KEYS)
+    && typeof answer.build === 'string'
+    && answer.build !== ''
     && Object.isFrozen(answer.hits)
     && answer.hits.every((hit) => frozenWithKeys(hit, HIT_KEYS)
       && frozenWithKeys(hit.origin, ORIGIN_KEYS)

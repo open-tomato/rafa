@@ -7,9 +7,13 @@
  * answers). Without a database, the cases hold the refusals
  * made before anything connects; where `POSTGRES_URL` is set, each live
  * case opens both halves under a schema prefix of its own and drops only
- * the schemas that prefix made and the builds they name. One reopens with
+ * the schemas that prefix made and the builds they name. The first are of
+ * the builds: a refused rollback, one that searches read with no reopen,
+ * searches beside a run of them, an index with no name, and each
+ * project's own. One reopens with
  * an embedder a hub whose builds were made with none, and reads the
- * re-embed job make vectors of them, within {@link REOPEN_MS}. The last
+ * re-embed job make vectors of them, within {@link REOPEN_MS}, and one
+ * asks a rollback beside that job. The last
  * reopen a hub whose builds are put back to the shape before a hit's text:
  * the first project's is built again at open, another's is refused until
  * its rebuild, and a build with no quotable table serves on.
@@ -21,7 +25,7 @@ import type { HubServedProject, HubStoreContext } from '@open-tomato/rafa-hub-po
 import type { IndexEmbedder } from '@open-tomato/rafa-index';
 
 import { WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
-import { IndexSearchRefusal } from '@open-tomato/rafa-index';
+import { IndexRebuildRefusal, IndexSearchRefusal } from '@open-tomato/rafa-index';
 import { SQL } from 'bun';
 import { describe, expect, it } from 'bun:test';
 
@@ -39,6 +43,9 @@ const REOPEN_MS = 5_000;
 
 /** The time a case over an old build may take: its schemas and builds pass bun's 5 s default on a slow runner. */
 const CASE_MS = 60_000;
+
+/** How long a case lets a call that has to wait go on before it reads that the call has not settled. */
+const BESIDE_MS = 100;
 
 /** The two projects the old-build case serves, the first the one the open builds for. */
 const ONE: HubServedProject = { id: '1'.repeat(40), name: 'open-tomato/one' };
@@ -128,6 +135,118 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
     }
   }
 
+  it('refuses a rollback to a name no build has, listing those held, and names the build a search read, before and after one, with no reopen', async () => {
+    await underPrefix(async (prefix, servingBuild) => {
+      const { store, index } = await open(prefix);
+      try {
+        const [opened] = (await index.builds()).builds;
+        await store.push({ device: DEVICE, payload: ONE_ROW });
+        const rebuilt = await index.rebuild({ project: DEFAULT_PROJECT_ID });
+        const serving = await servingBuild();
+        const answered = async (): Promise<readonly [string | null, number]> => {
+          const { build, hits } = await index.search({ mode: 'fts', query: 'parser' });
+          return [build, hits.length];
+        };
+
+        const refused = await index.rollback({ build: 'nope' }).catch((error: unknown) => error);
+        const afterRefusal = [await servingBuild(), await answered()];
+        const rolled = await index.rollback({ build: opened?.name ?? '' });
+        const afterRollback = await answered();
+        const listed = await index.builds({ project: DEFAULT_PROJECT_ID });
+        const again = await index.rollback({ build: opened?.name ?? '' });
+
+        expect(refused).toBeInstanceOf(IndexRebuildRefusal);
+        expect((refused as Error).message).toBe(`no build "nope" is held for project ${DEFAULT_PROJECT_ID}; the builds held are: ${opened?.name ?? ''}, ${rebuilt.build}`);
+        expect(afterRefusal).toEqual([serving, [rebuilt.build, 1]]);
+        expect([rolled, again]).toEqual([{ build: opened?.name ?? '', swapped: true }, { build: opened?.name ?? '', swapped: false }]);
+        expect(afterRollback).toEqual([opened?.name ?? '', 0]);
+        expect(listed).toEqual({ builds: [
+          { name: '20261126T100000000Z-0-fts', madeAt: '2026-11-26T10:00:00.000Z', rows: 0, embedding: null, serving: true },
+          { name: '20261126T100000001Z-1-fts', madeAt: '2026-11-26T10:00:00.000Z', rows: 1, embedding: null, serving: false },
+        ] });
+        expect([rolled, listed, listed.builds, ...listed.builds].every((value) => Object.isFrozen(value))).toBe(true);
+      } finally {
+        await store.close();
+      }
+    });
+  }, CASE_MS);
+
+  it('answers every search beside a run of rollbacks from one build whole, naming it', async () => {
+    await underPrefix(async (prefix) => {
+      const { store, index } = await open(prefix);
+      try {
+        const [opened] = (await index.builds()).builds;
+        await store.push({ device: DEVICE, payload: ONE_ROW });
+        const { build } = await index.rebuild({ project: DEFAULT_PROJECT_ID });
+        const read: string[] = [];
+        let rolling = true;
+        const search = async (): Promise<void> => {
+          while (rolling) {
+            const found = await index.search({ mode: 'fts', query: 'parser' });
+            read.push(`${String(found.build)} answered ${String(found.hits.length)}`);
+          }
+        };
+
+        const searching = Promise.all([1, 2, 3].map(search));
+        try {
+          for (const name of [opened?.name, build, opened?.name, build, opened?.name, build]) {
+            await index.rollback({ build: name ?? '' });
+            await index.search({ mode: 'fts', query: 'parser' });
+          }
+        } finally {
+          rolling = false;
+          await searching;
+        }
+
+        expect([...new Set(read)].sort()).toEqual([`${opened?.name ?? ''} answered 0`, `${build} answered 1`]);
+      } finally {
+        await store.close();
+      }
+    });
+  }, CASE_MS);
+
+  it('answers a null build and lists none over an index made before builds had names, until its first rebuild', async () => {
+    await underPrefix(async (prefix, _servingBuild, admin) => {
+      const { store, index } = await open(prefix);
+      try {
+        await admin.unsafe(`DELETE FROM "${projectSchemaName(prefix, DEFAULT_PROJECT_ID)}".hub_index_builds`);
+
+        const unnamed = await index.search({ mode: 'fts', query: 'parser' });
+        const listed = await index.builds();
+        const rebuilt = await index.rebuild({ project: DEFAULT_PROJECT_ID });
+
+        expect([unnamed, listed]).toEqual([{ build: null, hits: [] }, { builds: [] }]);
+        expect(rebuilt.made).toBe('full');
+        expect((await index.search({ mode: 'fts', query: 'parser' })).build).toBe(rebuilt.build);
+      } finally {
+        await store.close();
+      }
+    });
+  }, CASE_MS);
+
+  it('lists and rolls back the builds of the project named, and the first listed one\'s for none', async () => {
+    await underPrefix(async (prefix) => {
+      const { store, index } = await open(prefix, { ...CONTEXT, projects: [ONE, TWO] });
+      try {
+        const [opened] = (await index.builds()).builds;
+        await store.push({ device: DEVICE, project: TWO.id, payload: ONE_ROW });
+        const second = await index.rebuild({ project: TWO.id });
+        await index.rebuild({ project: ONE.id, full: true });
+
+        const refused = await index.rollback({ build: second.build }).catch((error: unknown) => String(error));
+        const rolled = await index.rollback({ build: opened?.name ?? '' });
+
+        expect(refused).toContain(`is held for project ${ONE.id}`);
+        expect(rolled.swapped).toBe(true);
+        expect((await index.builds({ project: ONE.id })).builds.map(({ serving }) => serving)).toEqual([true, false]);
+        expect((await index.builds({ project: TWO.id })).builds.map(({ name, serving }) => [name, serving])).toEqual([[second.build, true]]);
+        expect((await index.search({ mode: 'fts', project: TWO.id, query: 'parser' })).build).toBe(second.build);
+      } finally {
+        await store.close();
+      }
+    }, [ONE.id, TWO.id]);
+  }, CASE_MS);
+
   it('builds the index at open when none serves the project, so a search and a walk answer before any rebuild', async () => {
     await underPrefix(async (prefix, servingBuild) => {
       const { store, index } = await open(prefix);
@@ -189,7 +308,9 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
       const kept = await index.rebuild({ project: DEFAULT_PROJECT_ID });
       expect(await servingBuild()).toBe(opened);
       const rebuilt = await index.rebuild({ project: DEFAULT_PROJECT_ID, full: true });
-      expect(rebuilt).toEqual({ ...kept, stamp: rebuilt.stamp });
+      expect([kept.made, rebuilt.made]).toEqual(['none', 'full']);
+      expect(rebuilt).toEqual({ ...kept, build: rebuilt.build, made: 'full', stamp: rebuilt.stamp });
+      expect([kept.build, rebuilt.build]).toEqual([`${kept.stamp}-0-fts`, `${rebuilt.stamp}-0-fts`]);
       expect(rebuilt.stamp).not.toBe(kept.stamp);
       expect([rebuilt.project, rebuilt.rows, rebuilt.vector, rebuilt.why]).toEqual([DEFAULT_PROJECT_ID, 0, false, 'no embedder configured']);
       expect(await servingBuild()).not.toBe(opened);
@@ -202,6 +323,8 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
       await expect(index.search({ mode: 'fts', query: 'x' })).rejects.toThrow('closed');
       await expect(index.rebuild({ project: DEFAULT_PROJECT_ID })).rejects.toThrow('closed');
       await expect(index.links({ kind: 'commit', id: 'x' })).rejects.toThrow('closed');
+      await expect(index.builds()).rejects.toThrow('closed');
+      await expect(index.rollback({ build: rebuilt.build })).rejects.toThrow('closed');
     });
   });
 
@@ -248,6 +371,37 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
       }
     });
   }, REOPEN_MS);
+
+  it('holds a rollback asked beside the re-embed until it settles, then refuses a build with no vectors, vector search being on', async () => {
+    await underPrefix(async (prefix) => {
+      const ftsOnly = await open(prefix);
+      await ftsOnly.store.push({ device: DEVICE, payload: ONE_ROW });
+      const plain = await ftsOnly.index.rebuild({ project: DEFAULT_PROJECT_ID });
+      await ftsOnly.store.close();
+      const embedder = gatedEmbedder();
+      const { store, index } = await connectPostgresHub(CONTEXT, { urlVariable: 'POSTGRES_URL', schemaPrefix: prefix, embedder, embeddingRecord: RECORD });
+      try {
+        await embedder.entered;
+        let settled = false;
+        const rolling = index.rollback({ build: plain.build }).then(() => 'taken', (error: unknown) => String(error))
+          .finally(() => {
+            settled = true;
+          });
+        await Bun.sleep(BESIDE_MS);
+        const settledBeside = settled;
+        embedder.release();
+
+        expect(await rolling).toContain(`the build ${plain.build} holds no vectors, and vector search is on`);
+        expect(settledBeside).toBe(false);
+        const { builds } = await index.builds();
+        expect(builds.at(-1)).toMatchObject({ embedding: RECORD, rows: 1, serving: true });
+        expect((await index.search({ mode: 'vector', query: 'parser' })).build).toBe(builds.at(-1)?.name ?? '');
+      } finally {
+        embedder.release();
+        await store.close();
+      }
+    });
+  }, CASE_MS);
 
   it('refuses another project\'s old build naming the rebuild, in each mode, and answers hits with text from the first\'s, built again at open', async () => {
     await underPrefix(async (prefix, servingBuild, admin) => {

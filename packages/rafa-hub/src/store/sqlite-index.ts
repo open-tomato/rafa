@@ -28,10 +28,10 @@
  * A half is one project's index: its store file and its index file
  * beside it, so a hub serving several projects opens one half each,
  * under each project's `storePath`. {@link routeSqliteHubIndex} is the
- * port's index over them. A rebuild, a search or a walk runs on the
+ * port's index over them. Every call runs on the
  * half of the project its request names, and a rebuild records that
- * project; a search or a walk naming none runs on the first served
- * project's half. Which half a project is, and when it opens, is
+ * project; one naming none, which a rebuild cannot, runs on the first
+ * served project's half. Which half a project is, and when it opens, is
  * `sqlite.ts`'s to say.
  *
  * ## One read connection, attached
@@ -40,7 +40,8 @@
  * the index file attached to it as {@link INDEX_SCHEMA}. The store is its
  * `main`, which `links` walks, and the index is the attached schema, which
  * `search` reads. Both names are put on another file while the hub runs:
- * the store by every push that adds rows, the index by every rebuild. A
+ * the store by every push that adds rows, the index by every rebuild and
+ * rollback. A
  * connection that opened the old file keeps reading it. So before each
  * `search` and `links` the half reads both files' device and inode and
  * compares them with what it attached. When either has changed, it
@@ -137,22 +138,45 @@
  * under the answer `capabilities()` gives. The oldest builds past
  * {@link SqliteHubIndexOptions.keepBuilds} are deleted after each build.
  *
- * Rebuilds of one half run one after the other, in the order asked: each
- * reads the serving build it copies and the names already taken, which
- * the one before it changes. A failed one rejects its own call alone, and
- * one still waiting when the half closes is refused.
+ * Rebuilds and rollbacks of one half run one after the other, in the
+ * order asked: each reads the serving build and the names already taken,
+ * which the one before it changes. A failed one rejects its own call
+ * alone, and one still waiting when the half closes is refused.
+ *
+ * ## The builds
+ *
+ * `builds` lists the named builds held beside the index file, each read
+ * from its own file, and marks the one the index file is. It waits for no
+ * rebuild. `rollback` puts the index file's name on a build held
+ * (`pointAtBuild` in `rafa-index`), and the next `search` finds another
+ * inode there and attaches it. A `search` answers the build's name as the
+ * attached file holds it, so the name is that of the file its hits were
+ * read from, whatever the index file is by then.
+ *
+ * A rollback is refused, with no file changed, for a name no build held
+ * has, listing those held, and by the rule the Postgres connector
+ * refuses one by, read against the configured embedding record in place
+ * of a stored one: a build whose vectors were made under another record,
+ * naming both, whether or not `vector` is `true`; and a build with no
+ * vectors while it is, which would leave a vector search nothing to
+ * read. The build that already serves is answered as it is.
  */
 import type {
   HubIndexCapabilities,
   HubIndex,
+  IndexBuildsRequest,
+  IndexBuildsResult,
+  IndexBuildSummary,
   IndexLinksRequest,
   IndexLinksResult,
   IndexRebuildRequest,
   IndexRebuildResult,
+  IndexRollbackRequest,
+  IndexRollbackResult,
   IndexSearchRequest,
   IndexSearchResult,
 } from './port.js';
-import type { EmbeddingRecord, IndexEmbedder, IndexTableSpec, LoaderState, RebuildIndexResult, SearchMode, VectorAnswer } from '@open-tomato/rafa-index';
+import type { EmbeddingRecord, HeldBuild, IndexBuildRecord, IndexEmbedder, IndexTableSpec, LoaderState, RebuildIndexResult, SearchMode, VectorAnswer } from '@open-tomato/rafa-index';
 import type { Database } from 'bun:sqlite';
 
 import { randomUUID } from 'node:crypto';
@@ -164,6 +188,7 @@ import { COLLAPSE_RULE_VERSION, strippedText } from '@open-tomato/rafa/triage/bu
 import {
   checkEmbeddingRecord,
   describeEmbeddingRecord,
+  heldBuilds,
   holdsOldIndex,
   holdsRefLinks,
   IndexRebuildRefusal,
@@ -172,10 +197,12 @@ import {
   loadVector,
   NO_EMBEDDER,
   openDatabase,
+  pointAtBuild,
   readIndexMeta,
   rebuildIndex,
   sameEmbeddingRecord,
   search as searchIndex,
+  servingBuild,
 } from '@open-tomato/rafa-index';
 
 /** The schema the index file is attached as, on the read connection to the store. */
@@ -335,9 +362,8 @@ function refuseWithoutLinks(indexPath: string, link: (from: string, to: string) 
   }
 }
 
-/** What the index attached to `database` holds in place of vectors made under the configured record, or `null` when it holds those. */
-function otherVectors(database: Database, record: EmbeddingRecord): string | null {
-  const build = readIndexMeta(database, INDEX_SCHEMA)?.build ?? null;
+/** What the serving build, `null` for an index with no name, holds in place of vectors made under the configured record, or `null` when it holds those. */
+function otherVectors(build: IndexBuildRecord | null, record: EmbeddingRecord): string | null {
   if (build === null) return 'the serving index was made before builds had names and holds no embedding record';
   if (build.embedding === null) return `the serving build ${build.name} holds no vectors`;
   return sameEmbeddingRecord(build.embedding, record)
@@ -346,13 +372,55 @@ function otherVectors(database: Database, record: EmbeddingRecord): string | nul
 }
 
 /** Refuse a vector-backed search while the serving build's vectors are not of the configured record; see the module note. */
-function refuseOtherVectors(database: Database, record: EmbeddingRecord, mode: SearchMode): void {
+function refuseOtherVectors(build: IndexBuildRecord | null, record: EmbeddingRecord, mode: SearchMode): void {
   if (mode !== 'vector' && mode !== 'hybrid') return;
-  const held = otherVectors(database, record);
+  const held = otherVectors(build, record);
   if (held === null) return;
   throw new IndexSearchRefusal(
     `a ${mode} search needs vectors made under the configured embedding record (${describeEmbeddingRecord(record)}), and ${held};`
       + ` rebuild the index (${REBUILD_COMMAND}), or search with mode 'fts'`,
+  );
+}
+
+/** What the build `held` records of itself, read from its own file; refuses a file that holds another build or none, naming it. */
+function recordOf(held: HeldBuild, state: LoaderState | undefined): IndexBuildRecord {
+  const database = openDatabase(held.path, { readonly: true }, state);
+  try {
+    const build = readIndexMeta(database)?.build ?? null;
+    if (build?.name !== held.name) {
+      throw new IndexRebuildRefusal(`${held.path} does not hold the build ${held.name}; remove the file`);
+    }
+    return build;
+  } finally {
+    database.close();
+  }
+}
+
+/** The named builds held beside the index file, oldest first, as the port's frozen records. */
+function summariesOf(indexPath: string, state: LoaderState | undefined): readonly IndexBuildSummary[] {
+  const serving = servingBuild(indexPath, state);
+  return Object.freeze(heldBuilds(indexPath).map((held): IndexBuildSummary => {
+    const { embedding, madeAt, name, rows } = recordOf(held, state);
+    return Object.freeze({ embedding, madeAt, name, rows, serving: name === serving });
+  }));
+}
+
+/** Refuse a rollback to a build whose vectors a search could not read under the configured `record`; see the module note. */
+function checkRollback(build: IndexBuildRecord, record: EmbeddingRecord | undefined, vector: boolean): void {
+  const { embedding, name } = build;
+  if (embedding === null) {
+    if (vector) {
+      throw new IndexRebuildRefusal(`the build ${name} holds no vectors, and vector search is on; choose a build that holds them`);
+    }
+    return;
+  }
+  if (record !== undefined && sameEmbeddingRecord(record, embedding)) return;
+  const configured = record === undefined
+    ? 'none'
+    : `(${describeEmbeddingRecord(record)})`;
+  throw new IndexRebuildRefusal(
+    `the build ${name} was made under the embedding record (${describeEmbeddingRecord(embedding)}), `
+      + `and the configured one is ${configured}; vectors of two records are no one space`,
   );
 }
 
@@ -372,6 +440,8 @@ function toRebuildResult(built: RebuildIndexResult, state: VectorState): IndexRe
     ? built.why
     : state.why;
   return Object.freeze({
+    build: built.build,
+    made: built.made,
     project: built.project,
     rows: built.rows,
     stamp: built.stamp,
@@ -487,6 +557,11 @@ export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promis
     throw error;
   }
   let closed = false;
+  const refuseClosed = (): void => {
+    if (closed) {
+      throw new Error('hub index: the index is closed');
+    }
+  };
 
   /**
    * The read connection, opened and attached again when either file was
@@ -494,9 +569,7 @@ export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promis
    * the next call tries again.
    */
   const current = (): Database => {
-    if (closed) {
-      throw new Error('hub index: the index is closed');
-    }
+    refuseClosed();
     if (attached !== null && sameFile(attached.store, identityOf(storePath)) && sameFile(attached.index, identityOf(indexPath))) {
       return attached.database;
     }
@@ -516,8 +589,22 @@ export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promis
     }
   };
 
+  /** Puts the index file's name on the build held as `name`, checked first unless it already serves. */
+  const pointAt = (name: string): IndexRollbackResult => {
+    const held = heldBuilds(indexPath).find((build) => build.name === name);
+    if (held !== undefined && servingBuild(indexPath, loaderState) !== name) {
+      checkRollback(recordOf(held, loaderState), embedding?.record, state.vector);
+    }
+    const swapped = pointAtBuild(indexPath, name, { state: loaderState });
+    return Object.freeze({ build: name, swapped });
+  };
+
   const inTurn = inTurns();
   const index: HubIndex = {
+    builds: async (): Promise<IndexBuildsResult> => {
+      refuseClosed();
+      return Object.freeze({ builds: summariesOf(indexPath, loaderState) });
+    },
     capabilities: () => capabilities,
     links: async (request: IndexLinksRequest): Promise<IndexLinksResult> => walkLinks({ database: current(), schema: 'main' }, request),
     rebuild: async (request: IndexRebuildRequest): Promise<IndexRebuildResult> => {
@@ -527,24 +614,28 @@ export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promis
         );
       }
       return inTurn(async () => {
-        if (closed) {
-          throw new Error('hub index: the index is closed');
-        }
+        refuseClosed();
         return toRebuildResult(await build(request.project, request.full === true), state);
       });
     },
+    rollback: (request: IndexRollbackRequest): Promise<IndexRollbackResult> => inTurn(async () => {
+      refuseClosed();
+      return pointAt(request.build);
+    }),
     search: async (request: IndexSearchRequest): Promise<IndexSearchResult> => {
       const database = current();
+      const serving = readIndexMeta(database, INDEX_SCHEMA)?.build ?? null;
       if (state.vector && embedding !== undefined) {
-        refuseOtherVectors(database, embedding.record, request.mode);
+        refuseOtherVectors(serving, embedding.record, request.mode);
       }
-      return searchIndex({
+      const { hits } = await searchIndex({
         database,
         embedder: embedding?.embedder,
         schema: INDEX_SCHEMA,
         vector: state.vector,
         why: state.why,
       }, request);
+      return Object.freeze({ build: serving?.name ?? null, hits });
     },
   };
 
@@ -574,17 +665,19 @@ export interface SqliteHubIndexRoutes {
 }
 
 /**
- * The port's index over one half per served project: a rebuild, a
- * search or a walk runs on the half of the project it names, the first
- * served project's when a search or a walk names none. See the module
+ * The port's index over one half per served project: every call runs on
+ * the half of the project it names, the first served project's when it
+ * names none. See the module
  * note on projects.
  */
 export function routeSqliteHubIndex(routes: SqliteHubIndexRoutes): HubIndex {
   const { capabilities, halfOf } = routes;
   return Object.freeze({
+    builds: async (request: IndexBuildsRequest = {}): Promise<IndexBuildsResult> => (await halfOf(request.project)).builds(request),
     capabilities: () => capabilities,
     links: async (request: IndexLinksRequest): Promise<IndexLinksResult> => (await halfOf(request.project)).links(request),
     rebuild: async (request: IndexRebuildRequest): Promise<IndexRebuildResult> => (await halfOf(request.project)).rebuild(request),
+    rollback: async (request: IndexRollbackRequest): Promise<IndexRollbackResult> => (await halfOf(request.project)).rollback(request),
     search: async (request: IndexSearchRequest): Promise<IndexSearchResult> => (await halfOf(request.project)).search(request),
   });
 }

@@ -18,17 +18,32 @@
  * The port is two interfaces, each with a contract suite of its own.
  * {@link HubStore} keeps the rows: push, pull and status, every case of
  * `contract.ts`. {@link HubIndex} is the projection over those rows:
- * full-text and vector search, and the walks over `ref_links`, run by
- * `index-contract.ts`. A {@link HubConnector} opens both over one
+ * full-text and vector search, the walks over `ref_links`, and the named
+ * builds the rows are indexed in, run by `index-contract.ts`. A {@link HubConnector} opens both over one
  * context. The index takes and answers plain readonly records of
- * strings, numbers and nulls, the value set the wire allows, so nothing
- * engine-shaped crosses it. `search` answers, for each hit, the row's
+ * strings, numbers, booleans and nulls, so nothing
+ * engine-shaped crosses it. `search` answers the name of the build it
+ * read and, for each hit, the row's
  * table and origin pair, a score, and the text the row is quoted by with
  * its kind and its date. It answers no other column of the row, which a
  * reader fetches through the store. What an index can do is answered by
  * {@link HubIndex.capabilities}, measured when the connector opened;
  * whether a pull can be projected is the store's own answer, its
  * {@link HubContract.capabilities}' `projection`.
+ *
+ * ## The builds of an index
+ *
+ * A project's index is a run of named builds, one of which serves: it is
+ * the one a search reads. A rebuild makes a build and puts it in service,
+ * and a build is never written again once made. A connector keeps the
+ * builds before it, as many as {@link HubStoreContext.keepBuilds} says, so
+ * {@link HubIndex.builds} lists them and {@link HubIndex.rollback} puts an
+ * earlier one back. A rollback lasts until the next rebuild that makes a
+ * build. Each search answers the name of the one build it read, so answers
+ * from before and after a change can be told apart. A name is opaque
+ * here: a connector makes it, and one handed in is compared with those it
+ * holds. An index made before builds had names answers searches under
+ * `null` until its first rebuild, and is in no listing.
  *
  * ## Devices and origins
  *
@@ -371,6 +386,15 @@ export interface IndexTableRows {
 export interface IndexRebuildResult {
   /** The project recorded in the index's metadata. */
   readonly project: string;
+  /** The name of the build that serves now: the one made, or with `made` `none` the one that served before. */
+  readonly build: string;
+  /**
+   * What the rebuild did: `full` for a build made from every row the
+   * store holds, `delta` for a copy of the serving build with the rows
+   * past it added, `none` when there was nothing to add and no build was
+   * made.
+   */
+  readonly made: 'full' | 'delta' | 'none';
   /** The build stamp recorded in the index's metadata. */
   readonly stamp: string;
   /** The rows the index holds, one full-text row each. */
@@ -426,6 +450,8 @@ export interface IndexSearchHit {
 
 /** What one search answers. A reader fetches the rest of a hit's row through {@link HubStore}, by its origin pair. */
 export interface IndexSearchResult {
+  /** The name of the one build every hit was read from; `null` for an index made before builds had names. */
+  readonly build: string | null;
   /** The hits, best first. */
   readonly hits: readonly IndexSearchHit[];
 }
@@ -465,6 +491,63 @@ export interface IndexLinksResult {
   readonly links: readonly IndexLink[];
 }
 
+/** What a listing of the builds held asks. */
+export interface IndexBuildsRequest {
+  /**
+   * The project whose builds are listed, its root commit sha; a request
+   * naming no project is the first listed project's, and one naming a
+   * project not listed is refused (see the module note on projects).
+   */
+  readonly project?: string;
+}
+
+/** The embedding record a build's vectors were made under: the fields of {@link HubEmbedding} and the precision the build stores them in. */
+export interface IndexBuildEmbedding extends HubEmbedding {
+  /** How a vector is stored: `half` in 16 bits a number, `full` in 32. */
+  readonly precision: 'half' | 'full';
+}
+
+/** One named build an index holds. */
+export interface IndexBuildSummary {
+  /** The build's name, which {@link HubIndex.rollback} takes. */
+  readonly name: string;
+  /** When it was made, an ISO time of the connector's clock. */
+  readonly madeAt: string;
+  /** The rows it holds, one full-text row each. */
+  readonly rows: number;
+  /** The record its vectors were made under, `null` for a build with none. */
+  readonly embedding: IndexBuildEmbedding | null;
+  /** Whether searches read it now; `false` for every build while an index with no name serves. */
+  readonly serving: boolean;
+}
+
+/** What a listing answers. */
+export interface IndexBuildsResult {
+  /** The builds held, oldest first. */
+  readonly builds: readonly IndexBuildSummary[];
+}
+
+/** What one rollback asks. */
+export interface IndexRollbackRequest {
+  /** The name of the build to serve, compared with those held. */
+  readonly build: string;
+  /**
+   * The project whose index is rolled back, its root commit sha; a
+   * request naming no project is the first listed project's, and one
+   * naming a project not listed is refused (see the module note on
+   * projects).
+   */
+  readonly project?: string;
+}
+
+/** What a rollback that was not refused answers. */
+export interface IndexRollbackResult {
+  /** The name of the build that serves now, the one asked for. */
+  readonly build: string;
+  /** Whether another build served before; `false` when this one already did and nothing was changed. */
+  readonly swapped: boolean;
+}
+
 /**
  * The hub's index: the projection over the rows its {@link HubStore}
  * holds, rebuilt from them and never migrated. Every answer is a frozen
@@ -473,7 +556,18 @@ export interface IndexLinksResult {
 export interface HubIndex {
   /** Makes a new index of the store's rows beside the live one and swaps it in, unless it has nothing to add; the store is left untouched. */
   readonly rebuild: (request: IndexRebuildRequest) => Promise<IndexRebuildResult>;
-  /** The rows matching a query, each with its quoted text, kind and date; refused for a mode its capabilities do not hold. */
+  /** The named builds a project's index holds, oldest first; answered while a rebuild runs, without waiting for it. */
+  readonly builds: (request?: IndexBuildsRequest) => Promise<IndexBuildsResult>;
+  /**
+   * Makes a build held the serving one, so the next search reads it, after
+   * any rebuild or rollback of the project already asked for. Refused with
+   * nothing changed: a name no build held has, listing those held; a build
+   * whose vectors were made under another embedding record than the
+   * project's, naming both; and a build with no vectors while vector
+   * search is on. The build that already serves is answered as it is.
+   */
+  readonly rollback: (request: IndexRollbackRequest) => Promise<IndexRollbackResult>;
+  /** The rows matching a query, each with its quoted text, kind and date, and the name of the build they were read from; refused for a mode its capabilities do not hold. */
   readonly search: (request: IndexSearchRequest) => Promise<IndexSearchResult>;
   /** The nodes reached from one node over `ref_links`, recursively. */
   readonly links: (request: IndexLinksRequest) => Promise<IndexLinksResult>;

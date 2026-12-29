@@ -1,7 +1,8 @@
 /**
  * The named builds a project holds, and what is done with a finished one:
  * {@link recordBuild} names it, {@link swapTo} makes it the serving build,
- * {@link heldBuilds} lists it, {@link rollbackProjectIndex} goes back to
+ * {@link heldBuilds} lists it, for a caller outside a rebuild through
+ * {@link listProjectBuilds}, {@link rollbackProjectIndex} goes back to
  * it and {@link pruneBuilds} deletes it. `index-build.ts` makes and fills
  * one. Nothing here writes to a build's schema: a named build holds the
  * rows it was made with until it is deleted.
@@ -79,6 +80,7 @@
 import type { EmbeddingRecord } from './embedding-record.js';
 import type { ProjectSchema } from './hub-projects.js';
 import type { HubDatabase, HubTransaction } from './hub-tables.js';
+import type { IndexBuildsResult, IndexBuildSummary } from '@open-tomato/rafa-hub-port';
 
 import { buildName, IndexRebuildRefusal, readBuildName, stampAfter } from '@open-tomato/rafa-index';
 import { eq, sql } from 'drizzle-orm';
@@ -232,7 +234,16 @@ export async function recordBuild(tx: HubTransaction, build: FinishedBuild): Pro
   return name;
 }
 
-/** The schema the pointer names, `null` before the first rebuild, read with no lock: for a caller holding that of {@link lockBuildChanges}. */
+/** The name of the build at the schema `schema`, `null` for an unnamed index. A build the caller holds locked with {@link servingBuild} keeps it. */
+export async function buildNameOf(tx: HubTransaction, schema: string): Promise<string | null> {
+  const [row] = await tx
+    .select({ name: hubIndexBuilds.name })
+    .from(hubIndexBuilds)
+    .where(eq(hubIndexBuilds.buildSchema, schema));
+  return row?.name ?? null;
+}
+
+/** The schema the pointer names, `null` before the first rebuild, read with no lock: for a caller holding that of {@link lockBuildChanges}, or reading one snapshot. */
 export async function servingSchema(tx: HubTransaction): Promise<string | null> {
   const [row] = await tx
     .select({ schema: hubIndexServing.buildSchema })
@@ -255,12 +266,7 @@ export async function swapTo(tx: HubTransaction, build: Pick<HeldBuild, 'madeAt'
     .insert(hubIndexServing)
     .values({ id: 1, ...pointer })
     .onConflictDoUpdate({ target: hubIndexServing.id, set: pointer });
-  if (before === null) return;
-  const named = await tx
-    .select({ name: hubIndexBuilds.name })
-    .from(hubIndexBuilds)
-    .where(eq(hubIndexBuilds.buildSchema, before));
-  if (named.length === 0) await dropBuildSchema(tx, before);
+  if (before !== null && await buildNameOf(tx, before) === null) await dropBuildSchema(tx, before);
 }
 
 /**
@@ -301,6 +307,26 @@ export async function servingBuild(tx: HubTransaction): Promise<ServingBuild | n
   return row === undefined
     ? null
     : Object.freeze({ schema: checkedBuild(row.schema), stamp: row.stamp });
+}
+
+/**
+ * The named builds the project holds, oldest first, as the port's frozen
+ * records. The builds and the pointer are read in one snapshot, with no
+ * lock, so a listing waits for no rebuild and never tells of a swap by
+ * halves.
+ */
+export async function listProjectBuilds(db: HubDatabase, place: ProjectSchema): Promise<IndexBuildsResult> {
+  return inProjectSchema(db, place.schema, async (tx) => {
+    const serving = await servingSchema(tx);
+    const builds = (await heldBuilds(tx)).map(({ embedding, madeAt, name, rows, schema }): IndexBuildSummary => Object.freeze({
+      name,
+      madeAt,
+      rows,
+      embedding,
+      serving: schema === serving,
+    }));
+    return Object.freeze({ builds: Object.freeze(builds) });
+  }, { isolationLevel: 'repeatable read' });
 }
 
 /** Refuses a build whose vectors the project's searches could not read; see the module note. */

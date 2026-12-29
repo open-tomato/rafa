@@ -85,6 +85,7 @@ const FAULTS: Readonly<Record<string, Plant>> = {
     search: async (request: IndexSearchRequest): Promise<IndexSearchResult> => {
       const found = await index.search(request);
       return Object.freeze({
+        build: found.build,
         hits: Object.freeze(found.hits.map((hit) => Object.freeze({
           ...hit,
           row: readRow(storePath, hit.table, hit.origin.originStore, hit.origin.originSeq),
@@ -97,6 +98,7 @@ const FAULTS: Readonly<Record<string, Plant>> = {
     search: async (request: IndexSearchRequest): Promise<IndexSearchResult> => {
       const found = await index.search(request);
       return Object.freeze({
+        build: found.build,
         hits: Object.freeze(found.hits.map((hit) => Object.freeze({ ...hit, text: hit.text.split('\n')[0] ?? '' }))),
       });
     },
