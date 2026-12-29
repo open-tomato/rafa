@@ -35,6 +35,9 @@
  *   - **What a search answers**: a table, an origin pair, a score, a text,
  *     a kind and a date per hit, in frozen records, and the text of no
  *     column the row is not quoted by.
+ *   - **What the index quotes** (`index-contract-quotes.ts`): a finding's
+ *     three columns, no row of an unquotable table, no security bug, no
+ *     row with no origin, and the text and collapse key of fixed rows.
  *
  * ## What it is handed
  *
@@ -51,7 +54,9 @@
  * a rebuild is held to leave the first as it was and to change the
  * second. The SQLite connector's probe (`sqlite-index-probe.ts`) hashes
  * its store file and reads its index file's inode; a connector with no
- * files answers its own measure of the same two things. The options'
+ * files answers its own measure of the same two things. `collapseKeys()`
+ * answers the key the serving index holds beside each row's text, which
+ * no search answers. The options'
  * {@link HubIndexLinkPlanter} plants the `ref_links` rows the `links`
  * cases walk, between two opens of the connector.
  *
@@ -61,9 +66,11 @@
  * under the temporary directory through `@open-tomato/rafa/store`,
  * exported, and every row is a copy of the export's row with its quoted
  * columns and origin pair set by the case, then passed through
- * `decodeWirePayload`. Each row is a finding or a change, and carries the
- * words a search looks for in a quoted column (`what`, `summary`) and in
- * no other, since the quoted columns are what an index may hold.
+ * `decodeWirePayload`. Each row the cases of this file push is a finding
+ * or a change, and carries the words a search looks for in a quoted column
+ * (`what`, `summary`) and in no other, since the quoted columns are what an
+ * index may hold. The quote cases push the other tables too, and rows an
+ * index must leave out.
  *
  * Every case that pushes rows carries {@link CASE_TIMEOUT_MS}, since over
  * Postgres it makes schemas and builds an index of its own.
@@ -88,6 +95,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test
 
 import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
 import { frozenWithKeys, holdsOnlyHitFields, keyOf, keysOf, refusal, unquotedTexts } from './index-contract-helpers.js';
+import { hubIndexQuoteCases } from './index-contract-quotes.js';
 
 /** The two devices a case pushes as, each named by its store origin. */
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -135,6 +143,8 @@ export interface HubIndexProbe {
   readonly storeIdentity: (context: HubStoreContext) => Promise<string>;
   /** The identity of the index serving, which a rebuild replaces with a new one. */
   readonly indexIdentity: (context: HubStoreContext) => Promise<string>;
+  /** The collapse key of every row the serving index holds, by `table:store/seq`. */
+  readonly collapseKeys: (context: HubStoreContext) => Promise<Readonly<Record<string, string>>>;
 }
 
 /** One `ref_links` row the `links` cases plant: from kind and id, then ref kind and text. */
@@ -150,7 +160,7 @@ export type HubIndexLinkPlanter = (context: HubStoreContext, links: readonly Hub
 export interface HubIndexContractOptions {
   /** The embedder vector search embeds with; {@link INDEX_CONTRACT_EMBEDDER} is the fixture. */
   readonly embedder: IndexEmbedder;
-  /** How the suite reads the store's and the index's identities. */
+  /** How the suite reads the store's and the index's identities, and the keys the index holds. */
   readonly probe: HubIndexProbe;
   /** How the suite plants the `ref_links` rows the `links` cases walk. */
   readonly plantLinks: HubIndexLinkPlanter;
@@ -189,10 +199,12 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
     let template: QuotableTemplate | undefined;
     let directory = '';
     let opened: HubStore[] = [];
-    const { change, finding, payload } = quotableBuilders(() => {
+    /** The template the rows are built from, read before the first case. */
+    const templateRead = (): QuotableTemplate => {
       if (template === undefined) throw new Error('hub index contract: the template was not read');
       return template;
-    });
+    };
+    const { change, finding, payload } = quotableBuilders(templateRead);
     /** The context the case's connector is opened over and its probe reads. */
     const context = (): HubStoreContext => ({ directory, now: () => new Date(T0) });
     const storeIdentity = (): Promise<string> => probe.storeIdentity(context());
@@ -689,6 +701,15 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
           expect(holdsOnlyHitFields(hybrid)).toBe(true);
         }, CASE_TIMEOUT_MS);
       }
+    });
+
+    hubIndexQuoteCases({
+      collapseKeys: () => probe.collapseKeys(context()),
+      connect,
+      holdExtensionOff,
+      project: PROJECT,
+      template: templateRead,
+      timeoutMs: CASE_TIMEOUT_MS,
     });
   });
 }

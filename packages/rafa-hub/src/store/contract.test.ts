@@ -41,9 +41,10 @@
  * The index suite has its controls the same way, over the `sqlite`
  * connector with one rule broken (`testdata/broken-index.fixture.ts`,
  * fault named in `RAFA_HUB_INDEX_FAULT`): an index kept inside the store
- * file, a search answering row bodies, and `vector: true` answered with
- * no load. Each is held to fail its named case, in the run as configured
- * or in the run with the extension off, and the `none` run is held to pass.
+ * file, a search answering row bodies, one answering another text than the
+ * row is quoted by, and `vector: true` answered with no load. Each is held
+ * to fail its named case, in the run as configured or in the run with the
+ * extension off, and the `none` run is held to pass.
  */
 import type { HubIndexConnector, HubIndexLinkPlanter, HubIndexProbe } from './index-contract.js';
 import type { HubServedProject, HubStore } from './port.js';
@@ -458,6 +459,11 @@ const INDEX_FAULT_CASES: readonly (readonly [string, readonly string[]])[] = [
   ['answers-bodies', [
     'what a search answers > holds only a table, an origin pair, a score, a text, a kind and a date per hit, in frozen records, for fts',
     'what a search answers > holds the text of no unquoted column of a row it answers, in any mode',
+  ]],
+  ['answers-other-text', [
+    'what the index quotes > answers a finding\'s three columns, one to a line, whichever column holds the word, in any mode',
+    'what the index quotes > answers fixed rows\' text as stored and holds their collapse key, each the literal written here',
+    `${EXTENSION_OFF_MARK}what the index quotes > answers a finding's three columns, one to a line, whichever column holds the word, in any mode`,
   ]],
   ['vector-without-load', [
     'vector search on > answers a vector search with every row, nearest first, a score of at most one',

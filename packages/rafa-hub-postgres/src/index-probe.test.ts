@@ -5,7 +5,8 @@
  * prefix no other case or run holds and reads the two identities through
  * {@link postgresIndexProbe}: the store's held across a rebuild and a
  * search, the index's new after each rebuild, and `none` once no build
- * serves.
+ * serves. The collapse keys are read off the serving build, and are none
+ * once no build serves.
  * Each reading that must stay is paired with a control that moves it: a
  * push, and an index put on a row table, change the store's identity. It
  * drops only the project schemas that prefix made and the build schemas
@@ -20,7 +21,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
-import { NO_SERVING_BUILD, postgresIndexProbe, rowTablesChecksum, servingBuildIdentity } from './index-probe.js';
+import { NO_SERVING_BUILD, postgresIndexProbe, rowTablesChecksum, servingBuildIdentity, servingCollapseKeys } from './index-probe.js';
 import { findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
@@ -52,6 +53,7 @@ describe('the probe\'s readings, before they query', () => {
   it('refuses a schema that is no schema name, naming it, before any query', async () => {
     await expect(rowTablesChecksum(refusing, 'p"; DROP SCHEMA x; --')).rejects.toThrow('is no schema name');
     await expect(servingBuildIdentity(refusing, 'Upper')).rejects.toThrow('"Upper" is no schema name');
+    await expect(servingCollapseKeys(refusing, 'Upper')).rejects.toThrow('"Upper" is no schema name');
   });
 
   it('reaches the client for a schema name it takes', async () => {
@@ -172,6 +174,27 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
       expect(searched).toBe(first);
       expect(second).not.toBe(first);
       expect(second.split('\n')[0]).toBe(builds.at(-1));
+    }, CASE_MS);
+  });
+
+  describe('the collapse keys', () => {
+    it('answers the key of each row the serving build holds, by table and origin pair, frozen', async () => {
+      const { index, store } = await open();
+      await store.push({ device: A, payload: payloadOf(1) });
+      await store.push({ device: A, payload: payloadOf(2) });
+      await rebuild(index);
+
+      const keys = await probe.collapseKeys(CONTEXT);
+
+      expect(keys).toEqual({ [`findings:${A}/1`]: 'parser rewrite', [`findings:${A}/2`]: 'parser rewrite' });
+      expect(Object.isFrozen(keys)).toBe(true);
+    }, CASE_MS);
+
+    it('answers none for a project no build serves', async () => {
+      await open();
+      await admin.unsafe(`DELETE FROM "${schema}".hub_index_serving`);
+
+      expect(await probe.collapseKeys(CONTEXT)).toEqual({});
     }, CASE_MS);
   });
 });
