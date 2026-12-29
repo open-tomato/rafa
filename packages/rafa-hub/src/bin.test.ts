@@ -109,14 +109,14 @@ const TWO_PROJECTS = [
   { id: 'b'.repeat(40), name: 'beta', repository: 'open-tomato/beta', storePath: 'beta/rafa-hub.sqlite' },
 ] as const;
 
-/** Writes a hub config listing {@link TWO_PROJECTS}, with their stores' directories made; answers its path. */
-function writeTwoProjectConfig(): string {
+/** Writes a hub config listing {@link TWO_PROJECTS} and listening on `port`, with their stores' directories made; answers its path. */
+function writeTwoProjectConfig(port = 7373): string {
   const entries = TWO_PROJECTS.map(({ id, name, repository, storePath }) => {
     mkdirSync(join(root, dirname(storePath)), { recursive: true });
     return `    - id: ${id}\n      name: ${name}\n      repository: ${repository}\n      storePath: ${storePath}\n`;
   });
   const path = join(root, 'hub.yaml');
-  writeFileSync(path, `hub:\n  port: 7373\n  projects:\n${entries.join('')}`);
+  writeFileSync(path, `hub:\n  port: ${String(port)}\n  projects:\n${entries.join('')}`);
   return path;
 }
 
@@ -189,8 +189,32 @@ describe('runHub', () => {
       expect(status.status).toBe(200);
       expect(body.data.version).toBe(HUB_VERSION);
       expect(body.data.migrations.length).toBeGreaterThan(0);
-      expect(github.asked().map((asked) => asked.path)).toEqual(['/user', `/repos/${REPOSITORY}`]);
+      expect(github.asked().map((asked) => asked.path)).toEqual(['/user', '/user/repos?affiliation=owner,collaborator,organization_member&per_page=100&page=1']);
       expect(await Bun.file(join(root, 'store', 'rafa-hub.sqlite')).exists()).toBe(true);
+    } finally {
+      await github.stop();
+    }
+  });
+
+  it('opens to a GitHub caller the listed projects whose repository they hold, and no other', async () => {
+    const [alpha, beta] = TWO_PROJECTS;
+    const github = startStandInGitHub({ [WRITER]: { login: 'writer', roles: { [beta.repository]: 'write' } } });
+    const { log, logged } = collecting();
+    try {
+      const server = await runHub({ [HUB_CONFIG_ENV]: writeTwoProjectConfig(await freePort()) }, { log, githubApi: github.url });
+      if (server === null) throw new Error('the hub refused its config');
+      running = [...running, server];
+      const get = (path: string): Promise<Response> => fetch(`${server.url}${path}`, { headers: { authorization: `Bearer ${WRITER}` } });
+
+      const onAlpha = await get(`${HUB_ROUTES.pull}?device=${DEVICE}&project=${alpha.id}`);
+      const onBeta = await get(`${HUB_ROUTES.pull}?device=${DEVICE}&project=${beta.id}`);
+      const status = await get(HUB_ROUTES.status);
+      const refused = await fetch(`${server.url}${HUB_ROUTES.status}`, { headers: { authorization: 'Bearer ghp_unknown_to_the_stand_in' } });
+
+      expect([onAlpha.status, onBeta.status, status.status, refused.status]).toEqual([403, 200, 200, 401]);
+      expect(await status.json()).toMatchObject({ data: { projects: [{ id: beta.id }] } });
+      expect(await refused.text()).not.toContain('open-tomato/');
+      expect(logged.at(-1)).toMatchObject({ event: 'request', status: 401, detail: `looked for ${alpha.repository}, ${beta.repository}` });
     } finally {
       await github.stop();
     }

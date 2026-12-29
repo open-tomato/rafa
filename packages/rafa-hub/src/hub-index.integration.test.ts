@@ -38,7 +38,7 @@ import { encodeWirePayload } from '@open-tomato/rafa/store';
 import { createLoaderState } from '@open-tomato/rafa-index/loader';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
-import { HUB_CONFIG_ENV } from './config.js';
+import { DEFAULT_PROJECT_ID, HUB_CONFIG_ENV } from './config.js';
 import { openGitHubIdentity } from './identity/github.js';
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
 import { HUB_ROUTES, startHubServer } from './server.js';
@@ -104,7 +104,7 @@ function startHub(): HubServer {
     port: 0,
     hostname: '127.0.0.1',
     version: VERSION,
-    identity: openGitHubIdentity({ repository: REPOSITORY, cacheForMs: null, apiBase: github.url }),
+    identity: openGitHubIdentity({ projects: [{ id: DEFAULT_PROJECT_ID, repository: REPOSITORY }], cacheForMs: null, apiBase: github.url }),
     openConnected: async () => {
       const connected = await connectSqliteHub(
         { directory: hubDirectory, now: () => new Date() },

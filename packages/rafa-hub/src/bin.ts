@@ -20,13 +20,11 @@
  * ## The identity adapter
  *
  * Under `github` (the default) the repository-permission identity
- * (`identity/github.ts`) asks GitHub's API about each listed project's
- * repository, a push or a pull naming a project by `project` checked
- * against that project's and every other request against the first
- * listed project's (`projectRepositoryResolver`). Under `api-key` the
- * API-key identity (`identity/api-key.ts`) reads the variables
- * `hub.auth.apiKeys` names from the command's environment, once, at
- * start, and looks every other bearer up in the key store.
+ * (`identity/github.ts`) is handed the listed projects, and asks
+ * GitHub's API which of their repositories the caller holds a role on.
+ * Under `api-key` the API-key identity (`identity/api-key.ts`) reads
+ * the variables `hub.auth.apiKeys` names from the command's environment,
+ * once, at start, and looks every other bearer up in the key store.
  *
  * ## The keys file, the login and its routes, under `api-key`
  *
@@ -194,7 +192,7 @@ import { readHubConfig, yamlConfigWarning } from './config-file.js';
 import { HUB_CONFIG_ENV, HubConfigError } from './config.js';
 import { connectHub, hubOpeners, readInstallAtStart, servedProjects, sqliteLibraryAt } from './hub-connect.js';
 import { openApiKeyIdentity } from './identity/api-key.js';
-import { GITHUB_API, openGitHubIdentity, projectRepositoryResolver } from './identity/github.js';
+import { GITHUB_API, openGitHubIdentity } from './identity/github.js';
 import { openSqliteKeyStore, resolveKeysFile } from './identity/key-store.js';
 import { bootstrapLoginFromEnv, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
 import { openBasicLogin } from './login/basic.js';
@@ -521,8 +519,8 @@ function closingOnStop(server: HubServer, close: () => void): HubServer {
 /**
  * The identity adapter `hub.auth.adapter` picks: `api-key` over the
  * variables `hub.auth.apiKeys` names, read from `env` now, and over
- * `store`, asked on every request; or `github` asking `apiBase` about
- * each listed project's repository.
+ * `store`, asked on every request; or `github` asking `apiBase` which
+ * listed projects' repositories the caller holds a role on.
  *
  * @throws {HubConfigError} Under `api-key`, when a named variable is unset or empty.
  */
@@ -533,7 +531,7 @@ function openIdentity(config: HubConfig, env: Readonly<Record<string, string | u
       : { store } });
   }
 
-  return openGitHubIdentity({ repository: projectRepositoryResolver(config.projects), cacheForMs: config.cacheForMs, apiBase });
+  return openGitHubIdentity({ projects: config.projects, cacheForMs: config.cacheForMs, apiBase });
 }
 
 /**

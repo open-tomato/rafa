@@ -205,8 +205,8 @@ runs it.
 ### `hub.repository`
 
 The GitHub repository whose permission decides who may sync with the hub, as
-`owner/name`. A caller needs `write`, `maintain` or `admin` on it; `read` and
-`triage` are refused. This key is required unless `hub.projects` is set, and
+`owner/name`. A caller needs `write`, `maintain` or `admin` on it to push or
+pull; one holding `read` or `triage` reads `/v1/status` alone. This key is required unless `hub.projects` is set, and
 refused beside it; there is no default. It is kept as written; GitHub's
 characters are accepted.
 
@@ -261,9 +261,9 @@ one of the keys created through its key routes, which it keeps hashed in
 directory by default. For one release, a keys file found only beside
 `hub.storePath`, its old place, is opened there with one `keys.old-place`
 warning naming the new place; move it into `dataDir`. If a named variable is
-unset or empty, the hub logs one `config.refused` line naming the variable and exits 1. Under `github`, a push or a pull naming a listed
-project is checked against that project's `repository`. Every other request is
-checked against the first listed project's.
+unset or empty, the hub logs one `config.refused` line naming the variable and
+exits 1. Under `github`, the hub asks GitHub which listed projects' repositories
+the caller holds a role on, and opens those projects alone.
 
 ### `hub.auth.login`
 
@@ -299,6 +299,8 @@ terminator in front of the hub for any use beyond one machine.
 ### `hub.auth.cacheFor`
 
 How long a served token's answer is kept in memory before asking GitHub again.
+Past that time it serves nobody, and its ETags are kept 24 hours more, so GitHub
+is asked only whether anything changed.
 Accepts whole digits then `s`, `m` or `h` — for example, `10m` or `24h` — from
 `1m` to `24h`. Defaults to `10m`. Set to `false` to ask GitHub on every request;
 `true` and invalid durations are refused. The unit names `s` (seconds), `m`
@@ -722,9 +724,11 @@ before they do. That review has not been done.
 
 Under `github`, a caller whose permission on the repository a project's
 `repository` key names is `write`, `maintain` or `admin` may sync with that
-project; `read` and `triage` are refused. With `hub.projects` left out, that is
-`hub.repository`. The hub asks GitHub's public API about the caller's
-permission; no deploy keys or personal access tokens are needed on the hub side.
+project; one holding `read` or `triage` reads `/v1/status` and never pushes or
+pulls. With `hub.projects` left out, that is `hub.repository`. The hub asks
+GitHub's public API for the repositories the caller holds as owner,
+collaborator, or team or organisation member, so a public repository opens
+nothing to anyone else; no deploy keys or personal access tokens are needed on the hub side.
 The client's token (a GitHub token read with `Bun.secrets`) is sent by each
 device in the `Authorization` header of each request. Under `api-key`, GitHub is
 not asked: a caller is served by holding one of the keys `hub.auth.apiKeys`

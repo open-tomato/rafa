@@ -6372,7 +6372,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 63,
+        "test": 64,
         "testSupport": 9
       },
       "files": [
@@ -6401,6 +6401,7 @@
         "packages/rafa-hub/src/identity/api-key.test.ts",
         "packages/rafa-hub/src/identity/contract.test.ts",
         "packages/rafa-hub/src/identity/contract.ts",
+        "packages/rafa-hub/src/identity/github-repositories.test.ts",
         "packages/rafa-hub/src/identity/github.test.ts",
         "packages/rafa-hub/src/identity/github.ts",
         "packages/rafa-hub/src/identity/key-store.test.ts",
@@ -6482,7 +6483,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 64,
+        "packages/rafa-hub/": 65,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },
