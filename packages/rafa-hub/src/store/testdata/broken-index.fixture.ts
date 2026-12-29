@@ -18,21 +18,25 @@
 import type { HubIndexConnector } from '../index-contract.js';
 import type { HubConnector, HubIndex, IndexSearchRequest, IndexSearchResult } from '../port.js';
 
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 
+import { heldBuilds } from '@open-tomato/rafa-index';
 import { createLoaderState } from '@open-tomato/rafa-index/loader';
 import { Database } from 'bun:sqlite';
 
 import { DEFAULT_STORE_FILE } from '../../config.js';
-import { hubIndexContract, INDEX_CONTRACT_EMBEDDER, indexContractEmbeddingRecord } from '../index-contract.js';
+import { hubIndexContract, INDEX_CONTRACT_EMBEDDER } from '../index-contract.js';
 import { plantSqliteRefLinks, SQLITE_INDEX_PROBE } from '../sqlite-index-probe.js';
-import { connectSqliteHub } from '../sqlite.js';
+import { connectSqliteHub, indexFileName } from '../sqlite.js';
 
 /** The environment variable naming the fault to plant. */
 export const FAULT_ENV = 'RAFA_HUB_INDEX_FAULT';
 
 /** The table `index-in-store` keeps its index rows in, inside the store file. */
 const STAMP_TABLE = 'hub_index_stamps';
+
+/** The `user_version` `writes-earlier-builds` writes into a build, which no search reads. */
+const WRITTEN_VERSION = 1;
 
 /** What a fault changes in an opened connector: the store and index it answers. */
 type Plant = (hub: Awaited<ReturnType<HubConnector>>, storePath: string) => Awaited<ReturnType<HubConnector>>;
@@ -55,6 +59,23 @@ function readRow(storePath: string, table: string, originStore: string, originSe
 }
 
 /**
+ * Writes into every named build held beside the index file but `serving`:
+ * a number in the file's header, so every row and every search stays as it
+ * was and only the file's bytes change.
+ */
+function writeEarlierBuilds(storePath: string, serving: string): void {
+  const indexPath = join(dirname(storePath), indexFileName(basename(storePath)));
+  for (const build of heldBuilds(indexPath).filter(({ name }) => name !== serving)) {
+    const database = new Database(build.path);
+    try {
+      database.run(`PRAGMA user_version = ${String(WRITTEN_VERSION)}`);
+    } finally {
+      database.close();
+    }
+  }
+}
+
+/**
  * Each fault, as a change to the working connector. `index-in-store`
  * writes its rebuild's stamp into a table of the store file. `answers-bodies`
  * adds the whole row, its unquoted columns too, to each hit of a search.
@@ -62,7 +83,8 @@ function readRow(storePath: string, table: string, originStore: string, originSe
  * so a finding loses its cause and its resolution.
  * `vector-without-load`
  * is told to hold the extension off, as no load is made, and answers
- * `vector: true` all the same.
+ * `vector: true` all the same. `writes-earlier-builds` writes into the
+ * builds made before the one each rebuild serves.
  */
 const FAULTS: Readonly<Record<string, Plant>> = {
   'none': (hub) => hub,
@@ -107,6 +129,14 @@ const FAULTS: Readonly<Record<string, Plant>> = {
     ...index,
     capabilities: () => Object.freeze({ ...index.capabilities(), vector: true }),
   })),
+  'writes-earlier-builds': (hub, storePath) => withIndex(hub, (index) => ({
+    ...index,
+    rebuild: async (request) => {
+      const built = await index.rebuild(request);
+      writeEarlierBuilds(storePath, built.build);
+      return built;
+    },
+  })),
 };
 
 const fault = process.env[FAULT_ENV] ?? '';
@@ -123,7 +153,7 @@ const connect: HubIndexConnector = async (context, setup) => {
   const holdOff = setup.holdExtensionOff || NEVER_LOADS;
   const hub = await connectSqliteHub(context, {
     embedder: setup.embedder,
-    embeddingRecord: indexContractEmbeddingRecord(setup.embedder.dimension),
+    embeddingRecord: setup.embeddingRecord,
     loader: holdOff
       ? { library: null, platform: 'darwin', state: createLoaderState() }
       : { state: createLoaderState() },

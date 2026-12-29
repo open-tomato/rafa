@@ -13,7 +13,8 @@
  * its library or refuses it, the named build each rebuild makes and what
  * it records, a rebuild with nothing to add and one from zero, how many
  * builds are kept, rebuilds asked for at once, the listing of builds, a
- * rollback, the searches after it with no reopen and its turn behind a
+ * rollback, the searches after it with no reopen, the build's file the
+ * index file is then a link to, and its turn behind a
  * running rebuild, an index made before builds
  * had names on both sides of its first rebuild, which rows of the store its index holds and
  * with what beside them, a file of the shape before the hit's text built
@@ -830,6 +831,22 @@ describe('the sqlite connector\'s index half', () => {
 
       expect(await searching).toEqual([second, [`findings:${A}/1`, `findings:${A}/2`]]);
       expect(await answerOf(index, 'vector')).toEqual([first, [`findings:${A}/1`]]);
+    });
+
+    it('puts the index file\'s name on the chosen build\'s own file, and on the next build\'s after a rebuild', async () => {
+      const { first, index, second } = await twoBuilds();
+      /** The inode of the file of the build held as `name`. */
+      const inodeOfBuild = (name: string): string => inodeOf(heldBuilds(indexPath).find((build) => build.name === name)?.path ?? '');
+      const serving = inodeOf(indexPath);
+
+      await index.rollback({ build: first });
+      const rolled = inodeOf(indexPath);
+      const { build: third } = await index.rebuild({ project: PROJECT });
+
+      expect([serving, rolled]).toEqual([inodeOfBuild(second), inodeOfBuild(first)]);
+      expect(rolled).not.toBe(serving);
+      expect(inodeOf(indexPath)).toBe(inodeOfBuild(third));
+      expect(inodeOf(indexPath)).not.toBe(rolled);
     });
 
     it('makes no swap to the build that serves, answering so', async () => {

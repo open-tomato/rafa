@@ -10,6 +10,9 @@
  *   - `indexIdentity()` is the index file's device and inode, those of
  *     the named build it is a link to, so a rebuild that swaps another
  *     build in changes it.
+ *   - `buildIdentity(build)` is the sha256 of the named build's file, so a
+ *     write of one byte into it changes it. The name is compared with the
+ *     builds held beside the index file, and one not held is refused.
  *   - `collapseKeys()` is the `collapse_key` of each row the index file's
  *     full-text table holds, by `table:store/seq`, read through a
  *     read-only connection.
@@ -24,7 +27,7 @@ import type { HubStoreContext } from './port.js';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { FTS_TABLE } from '@open-tomato/rafa-index';
+import { FTS_TABLE, heldBuilds } from '@open-tomato/rafa-index';
 import { Database } from 'bun:sqlite';
 
 import { DEFAULT_STORE_FILE } from '../config.js';
@@ -52,6 +55,13 @@ function sha256Of(path: string): string {
   return new Bun.CryptoHasher('sha256')
     .update(readFileSync(path))
     .digest('hex');
+}
+
+/** The sha256 of the file of the build held as `name` beside the index file at `indexPath`. */
+function buildSha256Of(indexPath: string, name: string): string {
+  const held = heldBuilds(indexPath).find((build) => build.name === name);
+  if (held === undefined) throw new Error(`hub index: no build ${JSON.stringify(name)} is held`);
+  return sha256Of(held.path);
 }
 
 /** A row of the index file's full-text table, its key columns and its collapse key. */
@@ -82,11 +92,12 @@ function settle<T>(work: () => T): Promise<T> {
   });
 }
 
-/** The store file's sha256, the index file's inode and its collapse keys, read from the context's directory. */
+/** The store file's sha256, the index file's inode, a named build's sha256 and the collapse keys, read from the context's directory. */
 export const SQLITE_INDEX_PROBE: HubIndexProbe = Object.freeze({
   storeIdentity: (context: HubStoreContext) => settle(() => sha256Of(storePathOf(context))),
   indexIdentity: (context: HubStoreContext) => settle(() => inodeOf(indexPathOf(context))),
   collapseKeys: (context: HubStoreContext) => settle(() => collapseKeysOf(indexPathOf(context))),
+  buildIdentity: (context: HubStoreContext, build: string) => settle(() => buildSha256Of(indexPathOf(context), build)),
 });
 
 /** Plants a `ref_links` table in the store file, holding the links given, each with the role `mentions`. */

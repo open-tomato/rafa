@@ -44,9 +44,10 @@
  * connector with one rule broken (`testdata/broken-index.fixture.ts`,
  * fault named in `RAFA_HUB_INDEX_FAULT`): an index kept inside the store
  * file, a search answering row bodies, one answering another text than the
- * row is quoted by, and `vector: true` answered with no load. Each is held
- * to fail its named case, in the run as configured or in the run with the
- * extension off, and the `none` run is held to pass.
+ * row is quoted by, `vector: true` answered with no load, and a rebuild
+ * writing into the builds made before it. Each is held to fail its named
+ * case, in the run as configured or in the run with the extension off, and
+ * the `none` run is held to pass.
  */
 import type { HubIndexConnector, HubIndexLinkPlanter, HubIndexProbe } from './index-contract.js';
 import type { HubServedProject, HubStore } from './port.js';
@@ -66,7 +67,7 @@ import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { HUB_CONNECTORS } from './connectors.js';
 import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
 import { builders, hubStoreContract, readTemplate } from './contract.js';
-import { hubIndexContract, INDEX_CONTRACT_EMBEDDER, indexContractEmbeddingRecord } from './index-contract.js';
+import { hubIndexContract, INDEX_CONTRACT_EMBEDDER } from './index-contract.js';
 import { plantSqliteRefLinks, SQLITE_INDEX_PROBE } from './sqlite-index-probe.js';
 import { connectSqliteHub, openSqliteHubStore } from './sqlite.js';
 import { openMemoryHubStore } from './testdata/memory-store.js';
@@ -121,7 +122,7 @@ const INDEX_SETUPS: Readonly<Record<string, IndexSetup>> = Object.freeze({
   sqlite: {
     connect: (context, setup) => connectSqliteHub(context, {
       embedder: setup.embedder,
-      embeddingRecord: indexContractEmbeddingRecord(setup.embedder.dimension),
+      embeddingRecord: setup.embeddingRecord,
       loader: setup.holdExtensionOff
         ? { library: null, platform: 'darwin', state: createLoaderState() }
         : { state: createLoaderState() },
@@ -452,8 +453,8 @@ describe('the contract suite against a broken stand-in', () => {
 
 /**
  * The timeout of one index fixture case. Each case spawns the whole index
- * suite in a child `bun test`, measured at 3.7 to 3.8 s on a development
- * machine and past bun's 5 s default on the CI runner (#1581).
+ * suite in a child `bun test`, measured at 6.4 to 6.5 s on a development
+ * machine, past bun's 5 s default (#1581).
  */
 const INDEX_FIXTURE_CASE_TIMEOUT_MS = 60_000;
 
@@ -475,6 +476,10 @@ const INDEX_FAULT_CASES: readonly (readonly [string, readonly string[]])[] = [
   ['vector-without-load', [
     'vector search on > answers a vector search with every row, nearest first, a score of at most one',
     `${EXTENSION_OFF_MARK}vector search off > answers vector false though an embedder was given`,
+  ]],
+  ['writes-earlier-builds', [
+    'the named builds > adds a build at a rebuild after a push, leaving each earlier one identical',
+    `${EXTENSION_OFF_MARK}the named builds > adds a build at a rebuild after a push, leaving each earlier one identical`,
   ]],
 ];
 

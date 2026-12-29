@@ -11,16 +11,14 @@
  *
  * The suite's `holdExtensionOff` maps to no embedder given, which the
  * connector measures as `vector: false`. The suite's embedder is handed
- * with {@link indexContractEmbeddingRecord}, the embedding record the
- * connector takes beside an embedder, its dimension the embedder's.
+ * with the setup's embedding record, which the connector takes beside an
+ * embedder.
  */
 import type { HubIndexConnector, HubIndexLink, HubIndexLinkPlanter, HubIndexProbe, HubIndexSetup } from '../index-contract.js';
 import type { HubStoreContext } from '../port.js';
 
 import { connectPostgresHub, postgresIndexProbe } from '@open-tomato/rafa-hub-postgres';
 import { SQL } from 'bun';
-
-import { indexContractEmbeddingRecord } from '../index-contract.js';
 
 import { dropSchemas, POSTGRES_GATE } from './postgres-gate.js';
 
@@ -65,7 +63,7 @@ export function postgresIndexSetup(url: string): PostgresIndexSetup {
       schemaPrefix,
       ...setup === undefined || setup.holdExtensionOff
         ? {}
-        : { embedder: setup.embedder, embeddingRecord: indexContractEmbeddingRecord(setup.embedder.dimension) },
+        : { embedder: setup.embedder, embeddingRecord: setup.embeddingRecord },
     });
   };
 
