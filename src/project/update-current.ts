@@ -41,7 +41,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { listBoardLabels, missingBoardLabels, setUpLabels } from '@open-tomato/rafa-board';
-import { writeLockSection } from '@open-tomato/rafa-release';
+import { LOCK_FILE, writeLockSection } from '@open-tomato/rafa-release';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { SCOPE_DIR } from '@open-tomato/rafa/project/scope';
@@ -62,8 +62,8 @@ export type BoardReading =
   | { readonly kind: 'labels'; readonly missing: readonly string[] }
   | { readonly kind: 'skipped'; readonly reason: string };
 
-/** What the lock step does. */
-export type LockChange = 'created' | 'updated' | 'unchanged';
+/** What the lock step does; `added` puts the version into a lock that records none, such as one holding `hub` alone. */
+export type LockChange = 'created' | 'added' | 'updated' | 'unchanged';
 
 /** Everything `update current` would change, read before anything is written. */
 export interface UpdatePlan {
@@ -115,8 +115,12 @@ async function readBoard(access: BoardAccess): Promise<BoardReading> {
   }
 }
 
-function lockChangeOf(range: AllowedRange): LockChange {
-  if (range.kind === 'adopt') return 'created';
+function lockChangeOf(range: AllowedRange, lockRoot: string): LockChange {
+  if (range.kind === 'adopt') {
+    return existsSync(join(lockRoot, LOCK_FILE))
+      ? 'added'
+      : 'created';
+  }
   return range.kind === 'same'
     ? 'unchanged'
     : 'updated';
@@ -149,7 +153,7 @@ export async function readUpdatePlan(
     folders: missingFolders(stateRoot),
     board: await readBoard(board),
     deprecations: DEPRECATIONS,
-    lock: lockChangeOf(range),
+    lock: lockChangeOf(range, lockRoot),
   };
 }
 

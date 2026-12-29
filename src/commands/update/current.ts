@@ -171,15 +171,23 @@ function lockText(plan: UpdatePlan): string {
     ? ''
     : ` in ${plan.lockRoot}`;
   if (plan.lock === 'unchanged') return `unchanged at ${plan.to}${where}`;
+  if (plan.lock === 'added') return `add the rafa version ${plan.to}${where}`;
   if (plan.lock === 'created') return `create at ${plan.to}${where}`;
   return `update ${String(plan.from)} → ${plan.to}${where}`;
 }
 
+/** The version the project is at, or what there is instead of one. */
+function fromText(plan: UpdatePlan): string {
+  if (plan.from !== null) return plan.from;
+  return plan.lock === 'added'
+    ? `a ${LOCK_FILE} with no rafa version`
+    : `no ${LOCK_FILE}`;
+}
+
 /** The lines the plan prints, one per step. */
 export function planLines(plan: UpdatePlan): readonly string[] {
-  const from = plan.from ?? `no ${LOCK_FILE}`;
   return [
-    `rafa update current: ${plan.root}, from ${from} to ${plan.to}`,
+    `rafa update current: ${plan.root}, from ${fromText(plan)} to ${plan.to}`,
     `  folders       ${foldersText(plan)}`,
     `  board         ${boardText(plan)}`,
     `  deprecations  ${deprecationsText(plan)}`,

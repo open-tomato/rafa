@@ -201,6 +201,30 @@ describe('rafa update current', () => {
     expect(written).toBe(v2Lock(INSTALLED));
   });
 
+  it('says a lock with a hub section and no rafa section records no version, and adds one keeping hub', async () => {
+    const held = plantComplete();
+    const hubOnly = `{ "lockfileVersion": 2,\n  ${HUB_MEMBER}\n}\n`;
+    writeFileSync(join(project.root, LOCK_FILE), hubOnly);
+    const dry = await update(['current', '--dry-run'], seamsOf(newWorld(), { held }));
+
+    expect(dry.exitCode).toBe(0);
+    expect(dry.stdout).toContain(`from a ${LOCK_FILE} with no rafa version to ${INSTALLED}`);
+    expect(dry.stdout).toContain(`add the rafa version ${INSTALLED}`);
+    expect(dry.stdout).not.toContain(`no ${LOCK_FILE}`);
+    expect(dry.stdout).not.toContain('create at');
+    expect(readFileSync(join(project.root, LOCK_FILE), 'utf8')).toBe(hubOnly);
+
+    const run = await update(['current', '--yes', '--output=json'], seamsOf(newWorld(), { held }));
+    const result = eventsOf(run.stdout).find((event) => event.type === 'result');
+    const data = (result as { data: UpdateCurrentResult } | undefined)?.data;
+
+    expect(run.exitCode).toBe(0);
+    expect([data?.plan.from, data?.plan.lock, data?.applied?.lock]).toEqual([null, 'added', 'added']);
+    const written = readFileSync(join(project.root, LOCK_FILE), 'utf8');
+    expect(written).toContain(HUB_MEMBER);
+    expect(written).toContain(`"rafa": "${INSTALLED}"`);
+  });
+
   it('says there is nothing to change at the same version with nothing missing, asking nothing', async () => {
     const held = plantComplete();
     writeProjectLock(project.root, INSTALLED);

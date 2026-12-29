@@ -52,8 +52,8 @@
  * a delivery that refused prints no such line, since nothing landed.
  * Under `release.moveLock` a `Lock:` line follows it the same way: the
  * dry run says `rafa.lock` would move from the base's version to the
- * new one, or that the release commit creates it when the base holds
- * none, and a landed delivery says it moved; with the key off, or
+ * new one, that the release commit creates it when the base holds
+ * none, or that it adds the version to a lock that records none, and a landed delivery says it moved; with the key off, or
  * after a refused delivery, no `Lock:` line is printed.
  * After a push that was retried, the
  * reading printed is the REBUILT one, the batch the base now holds.
@@ -310,9 +310,10 @@ function createdChangelogLine(changelog: string): string {
 
 /** The dry run's line naming how the release commit would move `rafa.lock`. */
 function plannedLockLine(lock: SettleLockPlan): string {
-  return lock.from === null
-    ? `Lock: ${lock.path} is missing, so the release commit creates it at ${lock.to}.`
-    : `Lock: ${lock.path} would move from ${lock.from} to ${lock.to}.`;
+  if (lock.from !== null) return `Lock: ${lock.path} would move from ${lock.from} to ${lock.to}.`;
+  return lock.held
+    ? `Lock: ${lock.path} records no rafa version, so the release commit adds it at ${lock.to}.`
+    : `Lock: ${lock.path} is missing, so the release commit creates it at ${lock.to}.`;
 }
 
 /**

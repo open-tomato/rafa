@@ -55,6 +55,9 @@ function v2Lock(version: string): string {
   return `{ ${HUB_MEMBER},\n  "rafa":  "${version}", "lockfileVersion": 2,\n\t${PROJECT_MEMBER}\n}`;
 }
 
+/** A format 2 lock holding a `hub` section and no `rafa` section. */
+const HUB_ONLY_LOCK = `{ "lockfileVersion": 2,\n  ${HUB_MEMBER}\n}\n`;
+
 /** How many repositories this file has made. */
 let repoCount = 0;
 
@@ -156,7 +159,7 @@ describe('readSettleLock plans', () => {
   it('moves a version 2 lock from the version its rafa section records', () => {
     const r = repo({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: v2Lock('0.4.0') });
 
-    expect(readSettleLock(r.run, r.commit, 'package.json', '0.5.0')).toEqual({ path: LOCK_FILE, from: '0.4.0', to: '0.5.0' });
+    expect(readSettleLock(r.run, r.commit, 'package.json', '0.5.0')).toEqual({ path: LOCK_FILE, from: '0.4.0', held: true, to: '0.5.0' });
   });
 
   it('moves a lock at 0.4.0 to the settled version, read at the commit and not off the disk', () => {
@@ -167,9 +170,15 @@ describe('readSettleLock plans', () => {
 
     const reading = readSettleLock(r.run, r.commit, 'package.json', '0.5.0');
 
-    expect(reading).toEqual({ path: LOCK_FILE, from: '0.4.0', to: '0.5.0' });
+    expect(reading).toEqual({ path: LOCK_FILE, from: '0.4.0', held: true, to: '0.5.0' });
     expect(dirty).not.toBe('');
     expect(r.status()).toBe(dirty);
+  });
+
+  it('plans a lock with a hub section and no rafa section as one that is there and records no version', () => {
+    const r = repo({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: HUB_ONLY_LOCK });
+
+    expect(readSettleLock(r.run, r.commit, 'package.json', '0.5.0')).toEqual({ path: LOCK_FILE, from: null, held: true, to: '0.5.0' });
   });
 
   it('plans a lock the commit lacks as one created at the settled version', () => {
@@ -177,7 +186,7 @@ describe('readSettleLock plans', () => {
 
     const reading = readSettleLock(r.run, r.commit, 'package.json', '0.5.0');
 
-    expect(reading).toEqual({ path: LOCK_FILE, from: null, to: '0.5.0' });
+    expect(reading).toEqual({ path: LOCK_FILE, from: null, held: false, to: '0.5.0' });
     expect(r.status()).toBe('');
   });
 });

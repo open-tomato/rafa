@@ -946,10 +946,10 @@ describe('readSettle and buildSettle under release.moveLock', () => {
 
     expect(reading.outcome).toBe('folded');
     if (reading.outcome !== 'folded') return;
-    expect(reading.lock).toEqual({ path: LOCK_FILE, from: '0.4.0', to: '0.5.0' });
+    expect(reading.lock).toEqual({ path: LOCK_FILE, from: '0.4.0', held: true, to: '0.5.0' });
     expect(built.build.outcome).toBe('built');
     if (built.build.outcome !== 'built') return;
-    expect(built.build.lock).toEqual({ path: LOCK_FILE, from: '0.4.0', to: '0.5.0' });
+    expect(built.build.lock).toEqual({ path: LOCK_FILE, from: '0.4.0', held: true, to: '0.5.0' });
     expect(built.files[LOCK_FILE]).toBe(projectLockText('0.5.0'));
     expect(built.status).toBe('');
     expect(w.git(w.caller, ['log', '-1', '--format=%s%n%P', built.head])).toBe(`chore: release 0.5.0\n${second}`);
@@ -986,7 +986,7 @@ describe('readSettle and buildSettle under release.moveLock', () => {
 
     expect(built.build.outcome).toBe('built');
     if (built.build.outcome !== 'built') return;
-    expect(built.build.lock).toEqual({ path: LOCK_FILE, from: null, to: '0.5.0' });
+    expect(built.build.lock).toEqual({ path: LOCK_FILE, from: null, held: false, to: '0.5.0' });
     expect(built.files[LOCK_FILE]).toBe(projectLockText('0.5.0'));
     expect(built.status).toBe('');
     expect(w.git(w.caller, ['diff', '--name-status', second, built.head]).split('\n')).toContain(`A\t${LOCK_FILE}`);

@@ -22,6 +22,7 @@ export const MESSAGES_EN = {
   'settle.version-package': 'Version: {package} {from} → {to}',
   'settle.changelog-created': 'Changelog: {changelog} is missing, so the release commit creates it under "{heading}".',
   'settle.lock-created': 'Lock: {lock} is missing, so the release commit creates it at {to}.',
+  'settle.lock-added': 'Lock: {lock} records no rafa version, so the release commit adds it at {to}.',
   'settle.lock-planned': 'Lock: {lock} would move from {from} to {to}.',
   'settle.lock-moved': 'Lock: {lock} moved to {to}.',
   'settle.dry-run': 'Dry run: settle would commit "{subject}" on {branch}; nothing was written.',

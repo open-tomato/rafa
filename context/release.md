@@ -327,9 +327,10 @@ gives the same refusal:
   wrote in a format this one cannot read; the sentence names `rafa.lock`, and
   the file is not replaced.
 
-The dry run prints `Lock: rafa.lock would move from <from> to <to>.`, or
+The dry run prints `Lock: rafa.lock would move from <from> to <to>.`,
 `Lock: rafa.lock is missing, so the release commit creates it at <to>.` when
-the base holds none, above its `Dry run:` line. A delivered run prints
+the base holds none, or `Lock: rafa.lock records no rafa version, so the release
+commit adds it at <to>.` when the base's lock has no `rafa` section, above its `Dry run:` line. A delivered run prints
 `Lock: rafa.lock moved to <to>.` above its delivery line, and only when the
 delivery landed; a refused delivery prints none. With the key off, settle never
 reads or writes the lock.
