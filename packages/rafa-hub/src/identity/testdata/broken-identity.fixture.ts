@@ -25,7 +25,7 @@ import type { HubIdentity, IdentityAnswer } from '../port.js';
 
 import { identityContract } from '../contract.js';
 
-import { memoryIdentitySubject } from './memory-identity.js';
+import { mayOnEvery, memoryIdentitySubject } from './memory-identity.js';
 
 /** The environment variable naming the fault to plant. */
 export const FAULT_ENV = 'RAFA_HUB_IDENTITY_FAULT';
@@ -53,7 +53,7 @@ const FAULTS: Readonly<Record<string, (identity: HubIdentity) => HubIdentity>> =
   'none': (identity) => identity,
   'serves-anonymous': (identity) => mapAnswers(identity, (answer, request) => request.headers.has('authorization')
     ? answer
-    : { served: true, caller: { id: 'anonymous', provider: 'memory' }, may: ['status.read'] }),
+    : { served: true, caller: { id: 'anonymous', provider: 'memory' }, may: ['status.read'], mayOn: mayOnEvery(['status.read']) }),
   'forbids-unrecognised': (identity) => mapAnswers(identity, (answer) => !answer.served && answer.refusal.reason === 'unauthenticated'
     ? { ...answer, refusal: { ...answer.refusal, reason: 'forbidden' } }
     : answer),
@@ -80,6 +80,18 @@ const FAULTS: Readonly<Record<string, (identity: HubIdentity) => HubIdentity>> =
         : answer;
     });
   },
+  'drifts-on-project': (identity) => {
+    let asked = 0;
+    return mapAnswers(identity, (answer) => {
+      asked += 1;
+      return answer.served && asked > 1
+        ? { ...answer, mayOn: mayOnEvery(['status.read']) }
+        : answer;
+    });
+  },
+  'route-bound-on-project': (identity) => mapAnswers(identity, (answer, request) => answer.served && request.method === 'POST'
+    ? { ...answer, mayOn: mayOnEvery(['effort.push']) }
+    : answer),
   'route-bound': (identity) => mapAnswers(identity, (answer, request) => answer.served && request.method === 'POST'
     ? { ...answer, may: ['effort.push'] }
     : answer),
@@ -192,7 +204,7 @@ const LIFECYCLE_FAULTS: Readonly<Record<string, (subject: IdentityContractSubjec
     return {
       ...subject,
       identity: mapAnswers(subject.identity, (answer, request) => createdAny && authorizationOf(request) !== '' && !answer.served && answer.refusal.reason === 'unauthenticated'
-        ? { served: true, caller: { id: 'anyone', provider: 'memory' }, may: ['status.read'] }
+        ? { served: true, caller: { id: 'anyone', provider: 'memory' }, may: ['status.read'], mayOn: mayOnEvery(['status.read']) }
         : answer),
       lifecycle: {
         ...hook,

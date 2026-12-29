@@ -16,14 +16,38 @@
  * a fault of its own; a second control, the hook left out, holds that
  * those cases are registered only for a subject carrying it.
  */
+import type { HubLevel, IdentityAnswer } from './port.js';
+
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'bun:test';
 
 import { identityContract } from './contract.js';
-import { memoryIdentitySubject } from './testdata/memory-identity.js';
+import { LEVEL_ACTIONS } from './port.js';
+import { memoryIdentitySubject, openMemoryIdentity } from './testdata/memory-identity.js';
 
 identityContract('in-memory stand-in', memoryIdentitySubject, { lifecycle: true });
+
+describe('the stand-in over a level per project', () => {
+  /** What the stand-in answers a token holding `levels`. */
+  const answerFor = (levels: Readonly<Record<string, HubLevel>>): Promise<IdentityAnswer> => openMemoryIdentity({ token: { id: 'caller', levels } })
+    .identify(new Request('http://hub.test/v1/status', { headers: { authorization: 'Bearer token' } }));
+
+  it('refuses a caller holding no level as forbidden', async () => {
+    expect(await answerFor({})).toMatchObject({ served: false, refusal: { reason: 'forbidden' } });
+  });
+
+  it('answers each project by its level and nothing on one left out', async () => {
+    const answer = await answerFor({ second: 'full', third: 'read' });
+    if (!answer.served) throw new Error(`expected a served answer: ${answer.refusal.message}`);
+
+    expect([...answer.mayOn(['first', 'second', 'third'])]).toEqual([
+      ['first', []],
+      ['second', LEVEL_ACTIONS.full],
+      ['third', LEVEL_ACTIONS.read],
+    ]);
+  });
+});
 
 /** The package directory, whose `tsconfig.json` maps the core subpaths. */
 const PACKAGE_DIR = join(import.meta.dir, '..', '..');
@@ -102,6 +126,8 @@ const FAULT_CASES: readonly (readonly [string, readonly string[]])[] = [
   ['grants-unknown', [SERVED_SHAPE]],
   ['repeats-action', [SERVED_SHAPE]],
   ['drifts', ['a served request > answers the same caller and actions each time it is asked']],
+  ['drifts-on-project', ['a served request > answers the same caller and actions each time it is asked']],
+  ['route-bound-on-project', ['a served request > answers the same on every hub route and method']],
   ['route-bound', ['a served request > answers the same on every hub route and method']],
   ['remembers-caller', ['one request, one answer > answers each request from its own credential, whatever was served before']],
   ['reads-body', ['one request, one answer > leaves the request body unread, served or refused']],

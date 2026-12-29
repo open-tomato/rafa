@@ -45,6 +45,10 @@
  * token with write access to a repository no listed project keeps is
  * refused.
  *
+ * A served caller is answered every hub action on every project, since
+ * the answer is about the one repository the request was checked
+ * against; an answer's `mayOn` therefore tells no two projects apart.
+ *
  * A request GitHub did not answer, answered with a rate limit (`429`,
  * or a `403` carrying `x-ratelimit-remaining: 0` or `retry-after`), a
  * `5xx` or any status not named above, or a body that is not the JSON
@@ -74,13 +78,13 @@
  * answered in a body, into a refusal message: each message is one line
  * built from the login, the repository and a status code.
  */
-import type { HubAction, HubIdentity, IdentityAnswer, IdentityRefusalReason } from './port.js';
+import type { HubIdentity, IdentityAnswer, IdentityRefusalReason } from './port.js';
 
 import { TRUSTED_PERMISSIONS } from '@open-tomato/rafa/store';
 
 import { HUB_ROUTES } from '../server.js';
 
-import { HUB_ACTIONS } from './port.js';
+import { servedAnswer } from './port.js';
 
 /** GitHub's public API, the `apiBase` the hub is opened with outside tests. */
 export const GITHUB_API = 'https://api.github.com';
@@ -99,9 +103,6 @@ const USER_AGENT = 'rafa-hub';
 
 /** How a credential is written in `Authorization`: `Bearer` or GitHub's `token`, either case. */
 const CREDENTIAL = /^(?:bearer|token) +(\S+)$/i;
-
-/** A served caller may take every hub action. */
-const EVERY_ACTION: readonly HubAction[] = Object.freeze([...HUB_ACTIONS]);
 
 /** What a forbidden refusal says the hub serves. */
 const SERVED_ROLES = TRUSTED_PERMISSIONS.join(', ');
@@ -331,7 +332,7 @@ export function openGitHubIdentity(options: GitHubIdentityOptions): HubIdentity 
     if (!isTrusted(role)) {
       return refused('forbidden', `${login} holds ${role ?? 'no permission'} on ${repository}; the hub serves ${SERVED_ROLES}.`);
     }
-    return { served: true, caller: { id: login, provider: GITHUB_PROVIDER }, may: EVERY_ACTION };
+    return servedAnswer({ id: login, provider: GITHUB_PROVIDER }, 'full');
   };
 
   /** The kept answer for `key`, dropping it when its time is past. */

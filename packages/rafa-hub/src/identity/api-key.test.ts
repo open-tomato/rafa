@@ -157,7 +157,8 @@ describe('the API-key identity adapter', () => {
 
       const answer = await identity.identify(hubRequest(`Bearer ${SECOND_KEY}`));
 
-      expect(answer).toEqual({ served: true, caller: { id: SECOND, provider: API_KEY_PROVIDER }, may: [...HUB_ACTIONS] });
+      expect(answer).toEqual({ served: true, caller: { id: SECOND, provider: API_KEY_PROVIDER }, may: [...HUB_ACTIONS], mayOn: expect.any(Function) });
+      expect(answer.served && [...answer.mayOn(['default', 'other'])]).toEqual([['default', [...HUB_ACTIONS]], ['other', [...HUB_ACTIONS]]]);
     });
 
     it('serves the first listed key under its own variable', async () => {
@@ -272,7 +273,8 @@ describe('the API-key identity adapter', () => {
 
       const answer = await openWithStore().identify(hubRequest(`Bearer ${plain}`));
 
-      expect(answer).toEqual({ served: true, caller: { id: 'ci-runner', provider: API_KEY_PROVIDER }, may: [...HUB_ACTIONS] });
+      expect(answer).toEqual({ served: true, caller: { id: 'ci-runner', provider: API_KEY_PROVIDER }, may: [...HUB_ACTIONS], mayOn: expect.any(Function) });
+      expect(answer.served && [...answer.mayOn(['default', 'other'])]).toEqual([['default', [...HUB_ACTIONS]], ['other', [...HUB_ACTIONS]]]);
     });
 
     it('serves a key created after the adapter was opened', async () => {

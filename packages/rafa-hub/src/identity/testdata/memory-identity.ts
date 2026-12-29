@@ -6,6 +6,9 @@
  * anything else, a missing or malformed `Authorization` header
  * included, is unauthenticated. It is the port's rules and no more.
  *
+ * A grant holds either actions, taken on every project alike, or a level
+ * per project, nothing on a project it leaves out.
+ *
  * Its contract subject carries a lifecycle hook over its own table: a
  * created token is granted every action under its name, a paused one
  * is granted none and so forbidden, and a deleted one is dropped from
@@ -13,16 +16,28 @@
  * read afresh on every request and replaced, never changed, by a hook.
  */
 import type { CredentialHeaders, IdentityContractSubject, IdentityLifecycle } from '../contract.js';
-import type { HubAction, HubIdentity, IdentityAnswer } from '../port.js';
+import type { HubAction, HubIdentity, HubLevel, IdentityAnswer, IdentityServed } from '../port.js';
 
-import { HUB_ACTIONS } from '../port.js';
+import { HUB_ACTIONS, servedAnswer } from '../port.js';
 
-/** What the stand-in knows of one token: its caller and what it may do. */
-export interface MemoryGrant {
+/** A grant of the same actions on every project. */
+interface MemoryActionsGrant {
   readonly id: string;
   /** Empty for a caller the stand-in knows and refuses as forbidden. */
   readonly may: readonly HubAction[];
+  readonly levels?: undefined;
 }
+
+/** A grant of a level per project. */
+interface MemoryLevelsGrant {
+  readonly id: string;
+  /** The level held on each project id; empty for a caller refused as forbidden. */
+  readonly levels: Readonly<Record<string, HubLevel>>;
+  readonly may?: undefined;
+}
+
+/** What the stand-in knows of one token: its caller and what it may do. */
+export type MemoryGrant = MemoryActionsGrant | MemoryLevelsGrant;
 
 /** The provider name the stand-in answers with. */
 export const MEMORY_PROVIDER = 'memory';
@@ -44,6 +59,19 @@ function tokenOf(request: Request): string | undefined {
   return BEARER.exec(request.headers.get('authorization') ?? '')?.[1];
 }
 
+/** A `mayOn` answering `may` on every project, whichever is asked. */
+export function mayOnEvery(may: readonly HubAction[]): IdentityServed['mayOn'] {
+  return (projectIds) => new Map(projectIds.map((id) => [id, may]));
+}
+
+/** What a caller holding `grant` is served. */
+function servedBy(grant: MemoryGrant): IdentityServed {
+  const caller = { id: grant.id, provider: MEMORY_PROVIDER };
+  return grant.levels === undefined
+    ? { served: true, caller, may: grant.may, mayOn: mayOnEvery(grant.may) }
+    : servedAnswer(caller, null, new Map(Object.entries(grant.levels)));
+}
+
 /** Opens a stand-in over `grants`, keyed by token. */
 export function openMemoryIdentity(grants: Readonly<Record<string, MemoryGrant>>): HubIdentity {
   const identify = (request: Request): Promise<IdentityAnswer> => {
@@ -54,10 +82,11 @@ export function openMemoryIdentity(grants: Readonly<Record<string, MemoryGrant>>
     if (grant === undefined) {
       return Promise.resolve({ served: false, refusal: { reason: 'unauthenticated', message: 'Send a bearer token the hub knows.' } });
     }
-    if (grant.may.length === 0) {
+    const answer = servedBy(grant);
+    if (answer.may.length === 0) {
       return Promise.resolve({ served: false, refusal: { reason: 'forbidden', message: `${grant.id} may not sync with this hub.` } });
     }
-    return Promise.resolve({ served: true, caller: { id: grant.id, provider: MEMORY_PROVIDER }, may: grant.may });
+    return Promise.resolve(answer);
   };
   return { identify };
 }

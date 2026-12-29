@@ -6372,7 +6372,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 61,
+        "test": 62,
         "testSupport": 9
       },
       "files": [
@@ -6405,6 +6405,7 @@
         "packages/rafa-hub/src/identity/github.ts",
         "packages/rafa-hub/src/identity/key-store.test.ts",
         "packages/rafa-hub/src/identity/login-store.test.ts",
+        "packages/rafa-hub/src/identity/port.test.ts",
         "packages/rafa-hub/src/identity/port.ts",
         "packages/rafa-hub/src/identity/testdata/broken-identity.fixture.ts",
         "packages/rafa-hub/src/identity/testdata/memory-identity.ts",
@@ -6480,7 +6481,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 62,
+        "packages/rafa-hub/": 63,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },

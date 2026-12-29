@@ -26,10 +26,10 @@
  * ## What it serves
  *
  * A request whose `Authorization` is `Bearer <key>` (the scheme word in
- * any case) is served with every hub action when `<key>` equals the
- * value of one named variable, the caller named by that variable, or
- * the key of a store row neither paused nor deleted, the caller named
- * by the row's name. A served store key is stamped as used
+ * any case) is served with every hub action on every project when
+ * `<key>` equals the value of one named variable, the caller named by
+ * that variable, or the key of a store row neither paused nor deleted,
+ * the caller named by the row's name. A served store key is stamped as used
  * ({@link HubKeyStore.stampUse}) before the answer, once per request; a
  * bootstrap key has no row and is stamped nowhere.
  *
@@ -68,23 +68,20 @@
  * one the key's name alone.
  */
 import type { HubKeyStore } from './key-store.js';
-import type { HubAction, HubIdentity, IdentityAnswer, IdentityRefusalReason } from './port.js';
+import type { HubIdentity, IdentityAnswer, IdentityRefusalReason } from './port.js';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { HubConfigError } from '../config.js';
 
 import { keyDigest } from './key-store.js';
-import { HUB_ACTIONS } from './port.js';
+import { servedAnswer } from './port.js';
 
 /** The provider a served caller is named under, as `hub.auth.adapter` spells it. */
 export const API_KEY_PROVIDER = 'api-key';
 
 /** How a key is written in `Authorization`: `Bearer`, in any case, then the key. */
 const BEARER = /^bearer +(.+)$/i;
-
-/** A served caller may take every hub action. */
-const EVERY_ACTION: readonly HubAction[] = Object.freeze([...HUB_ACTIONS]);
 
 /** What a refused request is told when no store is open, the same whatever it carried. */
 const UNAUTHENTICATED = 'Send a key that a variable named by hub.auth.apiKeys holds, as Authorization: Bearer.';
@@ -151,9 +148,9 @@ function refused(reason: IdentityRefusalReason, message: string): IdentityAnswer
   return { served: false, refusal: { reason, message } };
 }
 
-/** A served answer, naming `id` under {@link API_KEY_PROVIDER}. */
+/** A served answer, naming `id` under {@link API_KEY_PROVIDER}, at `full` on every project. */
 function served(id: string): IdentityAnswer {
-  return { served: true, caller: { id, provider: API_KEY_PROVIDER }, may: EVERY_ACTION };
+  return servedAnswer({ id, provider: API_KEY_PROVIDER }, 'full');
 }
 
 /**

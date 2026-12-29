@@ -110,7 +110,8 @@ describe('the repository-permission identity adapter', () => {
 
       const answer = await open().identify(hubRequest(WRITER));
 
-      expect(answer).toEqual({ served: true, caller: { id: `holds-${role}`, provider: GITHUB_PROVIDER }, may: [...HUB_ACTIONS] });
+      expect(answer).toEqual({ served: true, caller: { id: `holds-${role}`, provider: GITHUB_PROVIDER }, may: [...HUB_ACTIONS], mayOn: expect.any(Function) });
+      expect(answer.served && [...answer.mayOn(['default', 'other'])]).toEqual([['default', [...HUB_ACTIONS]], ['other', [...HUB_ACTIONS]]]);
     });
 
     it.each(['triage', 'read'] as const)('refuses a login holding %s as forbidden, naming the role', async (role: GitHubRole) => {

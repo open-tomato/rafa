@@ -62,7 +62,8 @@
  * permission as `forbidden` (under `forbids`), a served one naming a caller and at least
  * one known action, each once. Each request answered from its own
  * credential, whatever was served before and on whichever hub route,
- * its body left unread, and no refusal message repeating the credential.
+ * its body left unread, two answers to one credential alike in their
+ * caller, `may` and what `mayOn` answers, and no refusal message repeating the credential.
  * How long a served answer is kept, and what an `unavailable` provider
  * looks like, are the adapter's own and its own suite's.
  *
@@ -170,6 +171,21 @@ function outcomeOf(answer: IdentityAnswer): IdentityRefusalReason | 'served' {
   return answer.served
     ? 'served'
     : answer.refusal.reason;
+}
+
+/**
+ * The project ids two answers' `mayOn` are compared over: the one a
+ * single-project hub acts on, and the form of a listed one's.
+ */
+const COMPARED_PROJECTS: readonly string[] = ['default', '0123456789abcdef0123456789abcdef01234567'];
+
+/**
+ * `answer` as two answers are compared: a served one by its caller, its
+ * `may` and what its `mayOn` answers, since two closures are never equal.
+ */
+function comparableOf(answer: IdentityAnswer): unknown {
+  if (!answer.served) return answer;
+  return { caller: answer.caller, may: answer.may, mayOn: [...answer.mayOn(COMPARED_PROJECTS)] };
 }
 
 /** The pieces of each header value long enough to be held secret. */
@@ -309,7 +325,8 @@ export function identityContract(name: string, factory: IdentityContractFactory,
         const first = await identify(get('/v1/status', open().served));
         const second = await identify(get('/v1/status', open().served));
 
-        expect(second).toEqual(first);
+        expect(first.served).toBe(true);
+        expect(comparableOf(second)).toEqual(comparableOf(first));
       });
 
       it('answers the same on every hub route and method', async () => {
@@ -319,7 +336,8 @@ export function identityContract(name: string, factory: IdentityContractFactory,
           : get(path, served))));
 
         expect(answers.map(outcomeOf)).toEqual(ROUTES.map(() => 'served'));
-        expect(answers.filter((answer) => JSON.stringify(answer) !== JSON.stringify(answers[0]))).toEqual([]);
+        const [first, ...others] = answers.map(comparableOf);
+        expect(others).toEqual(others.map(() => first));
       });
     });
 
