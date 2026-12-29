@@ -431,6 +431,40 @@ describe('GET /v1/status', () => {
   });
 });
 
+describe('hubId on GET /v1/status', () => {
+  const HUB_ID = 'cccccccc-0000-4000-8000-00000000000c';
+
+  it('answers the hub id it was started with', async () => {
+    const { server } = start({ hubId: HUB_ID });
+
+    const { data } = await envelope(await send(server, 'GET', HUB_ROUTES.status, WRITER));
+
+    expect(data?.['hubId']).toBe(HUB_ID);
+  });
+
+  it('leaves the field out when it was started with none', async () => {
+    const { server } = start();
+
+    const { data } = await envelope(await send(server, 'GET', HUB_ROUTES.status, WRITER));
+
+    expect(data?.['version']).toBe(VERSION);
+    expect(data).not.toHaveProperty('hubId');
+  });
+
+  it('names the hub id to no caller it refuses, nor on /health', async () => {
+    const { server } = start({ hubId: HUB_ID });
+
+    const answers = await Promise.all([
+      send(server, 'GET', HUB_ROUTES.status),
+      send(server, 'GET', HUB_ROUTES.status, READER),
+      send(server, 'GET', HUB_ROUTES.health),
+    ]);
+
+    expect(answers.map((response) => response.status)).toEqual([401, 403, 200]);
+    for (const response of answers) expect(await response.text()).not.toContain(HUB_ID);
+  });
+});
+
 describe('POST /v1/effort/push', () => {
   it('takes a device\'s rows and answers what it received and added, adding nothing on a repeat', async () => {
     const { server, calls } = start();

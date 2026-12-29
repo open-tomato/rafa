@@ -50,6 +50,8 @@ warning line, as the [legacy YAML form](#legacy-yaml-form) describes. The hub
 then keeps:
 
 - `rafa-hub.install.json`, the install record, written by each start.
+- `rafa-hub.id.json`, the hub's id, written by the first start and read by every
+  later one. Keep it: a start refuses a file it cannot read and never replaces it.
 - `rafa-hub.sqlite`, the store, unless `hub.storePath` names another file.
   Under `hub.projects`, each project's `storePath` names its own.
 - `rafa-hub.devices.sqlite`, the devices table.

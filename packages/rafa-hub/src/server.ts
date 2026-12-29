@@ -22,6 +22,7 @@
  *     are the first of those projects'. A single-project hub answers the
  *     store's `status()` as it is. A store answering no `projects` leaves
  *     the field out, and one answering it keeps it for every caller.
+ *     `hubId` is {@link HubServerOptions.hubId}, left out when not given.
  *   - `POST /v1/effort/push?device=<origin>&project=<id>&contractVersion=<n>`
  *     (`effort.push`): the body is a wire payload as core's
  *     `encodeWirePayload` writes it, checked by core's
@@ -272,6 +273,8 @@ export interface HubServerOptions {
   readonly hostname?: string;
   /** The hub's version, answered by `GET /v1/status`. */
   readonly version: string;
+  /** The hub's id (`hub-id.ts`), answered by `GET /v1/status` to every caller it serves. */
+  readonly hubId?: string;
   /** Who is calling each route but `/health`. */
   readonly identity: HubIdentity;
   /** Opens a store with no index behind it; may throw, or reject, when it cannot. Unused when `openConnected` is given. */
@@ -326,9 +329,10 @@ interface Served {
   readonly fields?: Readonly<Record<string, unknown>>;
 }
 
-/** What a route's handler is handed once the caller's access is checked and the store is open: an effort route's context, with what the check found and the hub's version. */
+/** What a route's handler is handed once the caller's access is checked and the store is open: an effort route's context, with what the check found and the hub's version and id. */
 interface RouteContext extends EffortRouteContext, RouteAccess {
   readonly version: string;
+  readonly hubId: string | undefined;
 }
 
 /** A route behind the identity port, checked against the project its request acts on. */
@@ -422,7 +426,7 @@ function statusContract(contract: HubContract): Readonly<Record<string, unknown>
  * contract's are the first listed project's, which the caller may not
  * hold.
  */
-async function serveStatus({ store, version, held }: RouteContext): Promise<Omit<Served, 'caller'>> {
+async function serveStatus({ store, version, hubId, held }: RouteContext): Promise<Omit<Served, 'caller'>> {
   const [first] = held ?? [];
   const { projects, ...status } = first === undefined
     ? await store.status()
@@ -433,6 +437,9 @@ async function serveStatus({ store, version, held }: RouteContext): Promise<Omit
   return {
     response: success({
       version,
+      ...hubId === undefined
+        ? {}
+        : { hubId },
       ...statusContract(store.contract()),
       ...status,
       ...named === undefined
@@ -628,6 +635,7 @@ interface Deps {
   readonly identity: HubIdentity;
   readonly holder: StoreHolder;
   readonly version: string;
+  readonly hubId: string | undefined;
   readonly listed: readonly HubServedProject[] | null;
   readonly login: HubLoginRoutes | undefined;
   readonly keys: HubKeyRoutes | undefined;
@@ -674,7 +682,7 @@ async function serveRoute(request: Request, url: URL, route: Route, deps: Deps):
     const opened = await deps.holder.acquire();
     if (opened === null) return { response: failure(503, STORE_UNAVAILABLE), caller };
 
-    return { ...await route.handle({ url, request, store: opened.store, rebuild: opened.rebuild, version: deps.version, ...access }), caller };
+    return { ...await route.handle({ url, request, store: opened.store, rebuild: opened.rebuild, version: deps.version, hubId: deps.hubId, ...access }), caller };
   } catch (error) {
     const refused = refusedOf(error);
     if (refused === undefined) throw error;
@@ -751,7 +759,7 @@ function requestLine(request: Request, served: Served, started: number): HubLogE
 export function startHubServer(options: HubServerOptions): HubServer {
   const log = options.log ?? jsonLineLog();
   const holder = holdStore(openingOf(options), log);
-  const deps: Deps = { identity: options.identity, holder, version: options.version, listed: listedOf(options), login: options.login, keys: options.keys };
+  const deps: Deps = { identity: options.identity, holder, version: options.version, hubId: options.hubId, listed: listedOf(options), login: options.login, keys: options.keys };
 
   const fetch = async (request: Request): Promise<Response> => {
     const started = performance.now();
