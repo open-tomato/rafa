@@ -958,6 +958,12 @@ must inherit no claim. One host and one path hold one store file at a time, so a
 file found at those coordinates is this device's own store, and a replacement at
 either coordinate is not.
 
+**`hub_adoption` follows `store_replaced` through a mint.** The same
+transaction keeps every adoption for the reasons `file` and `generation`, so a
+restored backup stays joined to its hub, and empties the table for `host` or
+`path`, so a copy has to be adopted itself. The copy's first write empties it:
+until then `readHubAdoption` on the copy answers the original's record.
+
 ### Copy detection
 
 **`settleStoreIdentity` (`store-meta.ts`) mints a new origin when a
@@ -1191,7 +1197,7 @@ key, `project`, `key_name` or NULL, `adopted_at`), `local` in `MERGE_RULES`.
 record for one hub id by a store file's path, or null for a path with no file or
 a store without the table, and writes nothing; `recordHubAdoption` writes it,
 making the store when there is none, a second adoption replacing the first. The
-`./store` entry exports both.
+`./store` entry exports both. A mint for `host` or `path` empties the table.
 Migration `push-scope`
 creates `public_refs`, one row per branch name and tip seen public (`ref`,
 `tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push

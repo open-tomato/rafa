@@ -15,7 +15,10 @@
  *
  * The table never holds a hub's address or a key's value. Like
  * `store_replaced` it is SQLite-only, outside the port's row map, and
- * `local` in `MERGE_RULES`, so it never leaves the machine.
+ * `local` in `MERGE_RULES`, so it never leaves the machine. A copy of
+ * the store file carries the rows inside it until its first write, whose
+ * mint empties the table for another host or path and keeps it for the
+ * same store moved or restored (`store-meta.ts`).
  *
  * ## Reading
  *
