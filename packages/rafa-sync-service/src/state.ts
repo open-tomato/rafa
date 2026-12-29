@@ -44,6 +44,15 @@
  * file never grows with the origins a store has left behind: no store
  * goes back to an origin it has left.
  *
+ * ## Starting over
+ *
+ * An entry knows its hub by `hub.url` alone, so a new hub at an old
+ * hub's address would be sent only the rows past the old one's cursor.
+ * `dropSyncCursors` removes the entry a store's origin holds for one hub
+ * url, `heldBack` included, since its cursor counts the old hub's rows
+ * too. Every other entry stays as the file holds it, an entry of that
+ * origin naming another hub included, and the file keeps its version.
+ *
  * ## Reading and writing
  *
  * A file that is not there, is not JSON, or does not hold this format
@@ -212,9 +221,9 @@ export function readSyncCursors(statePath: string, origin: string, hub: string):
     : { push: entry.push, pull: entry.pull, heldBack: entry.heldBack });
 }
 
-/** Rewrites the file at `statePath` to hold only `origin`'s `entry`. */
-function writeEntry(statePath: string, origin: string, entry: StateEntry): void {
-  const text = `${JSON.stringify({ format: SYNC_STATE_FORMAT, version: SYNC_STATE_VERSION, stores: { [origin]: entry } }, null, 2)}\n`;
+/** Rewrites the file at `statePath` whole, to hold `stores` at `version`; see the module note. */
+function writeStores(statePath: string, { version, stores }: ReadStores): void {
+  const text = `${JSON.stringify({ format: SYNC_STATE_FORMAT, version, stores }, null, 2)}\n`;
   const written = `${statePath}.${randomUUID()}.tmp`;
   try {
     writeFileSync(written, text, 'utf8');
@@ -223,6 +232,11 @@ function writeEntry(statePath: string, origin: string, entry: StateEntry): void 
     rmSync(written, { force: true });
     throw error;
   }
+}
+
+/** Rewrites the file at `statePath` to hold only `origin`'s `entry`. */
+function writeEntry(statePath: string, origin: string, entry: StateEntry): void {
+  writeStores(statePath, { version: SYNC_STATE_VERSION, stores: { [origin]: entry } });
 }
 
 /**
@@ -275,4 +289,16 @@ export function clearHeldBack(statePath: string, origin: string, hub: string): v
   const kept = readEntry(statePath, origin, hub);
   if (kept?.heldBack === undefined) return;
   writeEntry(statePath, origin, { hub, push: kept.push, pull: kept.pull });
+}
+
+/**
+ * Removes the entry `origin` holds for `hub`, so both its cursors start
+ * from zero and its `heldBack` is gone, keeping every other entry; a
+ * no-op, writing nothing, when it holds none or the file is not there.
+ * See the module note.
+ */
+export function dropSyncCursors(statePath: string, origin: string, hub: string): void {
+  if (readEntry(statePath, origin, hub) === undefined) return;
+  const { version, stores } = readStores(statePath);
+  writeStores(statePath, { version, stores: Object.fromEntries(Object.entries(stores).filter(([kept]) => kept !== origin)) });
 }

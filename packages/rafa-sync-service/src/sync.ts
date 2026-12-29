@@ -218,9 +218,7 @@
  * merged, and no cursor moves. Its next step is {@link SELF_UPDATE}
  * when the hub is ahead, and upgrading the hub at `hub.url` when this
  * rafa is. A hub one release behind names no version and reads as
- * version `1` (`client.ts`), so it is not refused. A store with no file
- * yet answers `nothing-to-sync` with no contact, the status read
- * included.
+ * version `1` (`client.ts`), so it is not refused.
  *
  * ## The hub's status
  *
@@ -236,16 +234,14 @@
  * commit and no `hub.project`, the token reader's, and the status
  * read's, so an unreachable hub is unreachable here too.
  *
- * ## After a merge
+ * ## The cursors and the store's origin
  *
  * A merged store keeps its origin: core carries the `store_meta` row
- * through the swap, so a pull that merged moves nothing. `sync.test.ts`
- * measures both sides: a store records the same origin after a pull
- * merged and a write followed, and a copy renamed over the store, which
- * could be a second store, mints a new one. The state file keys its
- * cursors by origin, so a minted store's next contact starts both
- * cursors from zero and resends what it holds; both sides skip every
- * row they hold, so this costs time and never a row.
+ * through the swap. A copy renamed over the store mints a new one, whose
+ * cursors start from zero (`state.ts`). {@link ServiceSync.restartCursors}
+ * starts them from zero for `hub.url` on request, `heldBack` dropped with
+ * them: a new hub at an old hub's address holds no row below the kept
+ * cursor. It contacts no hub and refuses the stores a push refuses.
  *
  * ## Errors
  *
@@ -284,7 +280,7 @@ import {
 import { createHubClient, HubRefused } from './client.js';
 import { leftOut } from './conflicted.js';
 import { pushPage, rowsIn } from './push-page.js';
-import { clearHeldBack, keepHeldBack, readSyncCursors, syncStatePath, writeSyncCursor } from './state.js';
+import { clearHeldBack, dropSyncCursors, keepHeldBack, readSyncCursors, syncStatePath, writeSyncCursor } from './state.js';
 import { defaultSecretReader, PERSON_CONFIG_FILES, readHubToken } from './token.js';
 
 /** The status a hub's migration refusal answers with. */
@@ -509,6 +505,8 @@ export interface ServiceSync extends Sync {
   pendingPush: () => Promise<number>;
   /** The hub's status, from the same kept answer push and pull read; see the module note. */
   hubStatus: () => Promise<ServiceHubStatus>;
+  /** Starts this store's cursors for `hub.url` over; core's port has no such method, so a caller reads it by shape. */
+  restartCursors: () => Promise<void>;
 }
 
 /** The hub a strategy reaches, as `selectSync` hands it: `AdapterContext.hub`. */
@@ -771,7 +769,12 @@ export function createServiceSync(options: ServiceSyncOptions): ServiceSync {
     return Object.freeze({ contractVersion, projectId, projectName: await reached.projectName(), migrations, maxPayloadRows, hubId });
   };
 
-  return Object.freeze({ kind: 'service', push, pull, pendingPush, hubStatus });
+  const restartCursors = async (): Promise<void> => {
+    const origin = originOf();
+    if (origin !== undefined) dropSyncCursors(statePath, origin, hub.url);
+  };
+
+  return Object.freeze({ kind: 'service', push, pull, pendingPush, hubStatus, restartCursors });
 }
 
 /**
