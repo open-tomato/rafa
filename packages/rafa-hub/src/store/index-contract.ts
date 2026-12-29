@@ -17,7 +17,8 @@
  * ## What it covers
  *
  *   - **rebuild**: the rows indexed, one full-text row each, the vector rows
- *     the capability allows, the project recorded, a new stamp each time.
+ *     the capability allows, the project recorded, a new stamp for each
+ *     rebuild asked for in full.
  *   - **`fts` search**: a word finds the rows holding it across tables,
  *     the limit holds, operators and quotes are plain words.
  *   - **`vector` and `hybrid` search, under both capability answers**: a
@@ -30,7 +31,8 @@
  *   - **A rebuild beside a push**: the store's identity is the one the
  *     push left, whatever the rebuild did, and the index's identity is a
  *     new one, since a rebuild builds its index beside the serving one and
- *     swaps it in.
+ *     swaps it in. The case that adds no row asks for a full rebuild,
+ *     since any other may leave the serving index as it is.
  *   - **A second push** keeps the index attached and answering.
  *   - **What a search answers**: a table, an origin pair, a score, a text,
  *     a kind and a date per hit, in frozen records, and the text of no
@@ -51,12 +53,12 @@
  * reads through the options' {@link HubIndexProbe}, called with the
  * case's context. `storeIdentity()` answers one string for the rows the
  * store holds and `indexIdentity()` one for the index serving them, so
- * a rebuild is held to leave the first as it was and to change the
- * second. The SQLite connector's probe (`sqlite-index-probe.ts`) hashes
- * its store file and reads its index file's inode; a connector with no
- * files answers its own measure of the same two things. `collapseKeys()`
- * answers the key the serving index holds beside each row's text, which
- * no search answers. The options'
+ * a rebuild is held to leave the first as it was, and one that adds rows
+ * or is asked for in full to change the second. The SQLite connector's
+ * probe (`sqlite-index-probe.ts`) hashes its store file and reads its
+ * index file's inode; a connector with no files answers its own measure of
+ * the same two things. `collapseKeys()` answers the key the serving index
+ * holds beside each row's text, which no search answers. The options'
  * {@link HubIndexLinkPlanter} plants the `ref_links` rows the `links`
  * cases walk, between two opens of the connector.
  *
@@ -141,7 +143,7 @@ export const INDEX_CONTRACT_EMBEDDER: IndexEmbedder = {
 export interface HubIndexProbe {
   /** The identity of the rows the store holds, which a rebuild must leave as it was. */
   readonly storeIdentity: (context: HubStoreContext) => Promise<string>;
-  /** The identity of the index serving, which a rebuild replaces with a new one. */
+  /** The identity of the index serving, which a rebuild that adds rows or is full replaces with a new one. */
   readonly indexIdentity: (context: HubStoreContext) => Promise<string>;
   /** The collapse key of every row the serving index holds, by `table:store/seq`. */
   readonly collapseKeys: (context: HubStoreContext) => Promise<Readonly<Record<string, string>>>;
@@ -319,11 +321,11 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         expect([rebuilt.rows, rebuilt.vectors]).toEqual([0, 0]);
       });
 
-      it('answers a new stamp each time it is run', async () => {
+      it('answers a new stamp each time it is run in full', async () => {
         const { index } = await connectWithRows();
 
         const first = await index.rebuild({ project: PROJECT });
-        const second = await index.rebuild({ project: PROJECT });
+        const second = await index.rebuild({ project: PROJECT, full: true });
 
         expect(second.stamp).not.toBe(first.stamp);
         expect(second.rows).toBe(first.rows);
@@ -589,7 +591,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const storeBefore = await storeIdentity();
         const indexBefore = await indexIdentity();
 
-        await index.rebuild({ project: PROJECT });
+        await index.rebuild({ project: PROJECT, full: true });
 
         expect(await storeIdentity()).toBe(storeBefore);
         expect(await indexIdentity()).not.toBe(indexBefore);

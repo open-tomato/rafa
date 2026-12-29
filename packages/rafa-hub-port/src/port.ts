@@ -349,6 +349,14 @@ export interface IndexRebuildRequest {
   readonly project: string;
   /** Which half is rebuilt; both when left out. */
   readonly scope?: 'fts' | 'vector' | 'all';
+  /**
+   * Whether the index is built from zero: `true` asks for a new index of
+   * every row the store holds, copying nothing from the serving one, even
+   * when no row was added since. Left out or `false`, a connector may copy
+   * the serving index and add only the rows past the ones it read, and may
+   * make no new index when there are none.
+   */
+  readonly full?: boolean;
 }
 
 /** An index table with the rows a rebuild counted in it. */
@@ -494,6 +502,14 @@ export interface HubStoreContext {
    * never a connector's.
    */
   readonly maxPayloadRows?: number | null;
+  /**
+   * The most index builds a connector keeps for one project, the serving
+   * one counted: a whole number above zero, or `null` for no limit. A
+   * connector that keeps more than one build deletes the oldest past it,
+   * never the serving one. Left out, every build is kept, as under
+   * `null`; the default limit is the config's, never a connector's.
+   */
+  readonly keepBuilds?: number | null;
 }
 
 /** Makes one adapter's store over a context. */
