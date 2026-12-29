@@ -6372,7 +6372,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 60,
+        "test": 61,
         "testSupport": 9
       },
       "files": [
@@ -6410,6 +6410,7 @@
         "packages/rafa-hub/src/identity/testdata/memory-identity.ts",
         "packages/rafa-hub/src/identity/testdata/stand-in-github.ts",
         "packages/rafa-hub/src/image.test.ts",
+        "packages/rafa-hub/src/index-builds.integration.test.ts",
         "packages/rafa-hub/src/install-record.integration.test.ts",
         "packages/rafa-hub/src/install-record.test.ts",
         "packages/rafa-hub/src/login/basic.test.ts",
