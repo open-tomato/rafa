@@ -6372,7 +6372,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 65,
+        "test": 66,
         "testSupport": 9
       },
       "files": [
@@ -6381,6 +6381,7 @@
         "packages/rafa-hub/src/cli-health.test.ts",
         "packages/rafa-hub/src/cli-index.test.ts",
         "packages/rafa-hub/src/cli-install.test.ts",
+        "packages/rafa-hub/src/cli-keys-args.test.ts",
         "packages/rafa-hub/src/cli-keys.test.ts",
         "packages/rafa-hub/src/config-dangerous.test.ts",
         "packages/rafa-hub/src/config-file.test.ts",
@@ -6484,7 +6485,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 66,
+        "packages/rafa-hub/": 67,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },

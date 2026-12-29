@@ -100,7 +100,7 @@ variable that `hub.auth.apiKeys` names, passed on start as
 
 ```shell
 docker exec -it <container> rafa-hub login
-docker exec -it <container> rafa-hub keys create laptop --hub=http://127.0.0.1:7373
+docker exec -it <container> rafa-hub keys create laptop --project=default:full --hub=http://127.0.0.1:7373
 ```
 
 `rafa-hub login` asks for a user name, then the password twice, at a terminal.
@@ -742,7 +742,7 @@ the caller into them. Set the login first, then mint keys:
 
 ```shell
 rafa-hub login
-rafa-hub keys create laptop
+rafa-hub keys create laptop --project=<id>:full
 ```
 
 `rafa-hub login` asks for a user name and a password at a terminal, twice for
@@ -757,10 +757,11 @@ for them otherwise. A hub whose login is `oauth` answers with a line pointing to
 
 Each key's life runs through these states:
 
-- **Created.** `rafa-hub keys create <name>` prints the plain key alone on
-  standard output, the one time anyone sees it. The key is `rafa_` followed by
-  32 random bytes in base64url. The hub keeps only its SHA-256 digest and never
-  logs the key.
+- **Created.** `rafa-hub keys create <name> --project=<id>:<level>`, the flag
+  repeated for each project `rafa-hub keys projects` lists, prints the plain key
+  alone on standard output, the one time anyone sees it. The key is `rafa_`
+  followed by 32 random bytes in base64url. The hub keeps only its SHA-256
+  digest and never logs the key.
 - **Active.** The key serves what its picks open. Each request it serves stamps
   its last use, which `rafa-hub keys list` shows.
 - **Paused.** `rafa-hub keys pause <name>` refuses the key as forbidden, with a
@@ -773,7 +774,7 @@ A name matches `^[a-z0-9][a-z0-9._-]{0,63}$`. It is unique over every key ever
 created, deleted ones included, so a deleted name is never reused, and it never
 equals a variable `hub.auth.apiKeys` names. `rafa-hub keys list` prints one line
 per key, deleted ones included: its name, its state, who created it and when,
-and its last use, `never` when it has served nothing.
+its last use, `never` when it has served nothing, and its picks.
 
 The key routes are `GET` and `POST /v1/keys`, `GET /v1/keys/projects`,
 `POST /v1/keys/<name>/pause`, `DELETE /v1/keys/<name>`,

@@ -132,9 +132,10 @@
  * ## `rafa-hub login` and `rafa-hub keys`
  *
  * `rafa-hub login` sets the hub's login in the keys file in the install
- * record's `dataDir`, and `rafa-hub keys create|list|pause|delete` drives
- * a hub's key routes at `--hub=<url>` or `RAFA_HUB_URL`; both live in
- * `cli-keys.ts`, whose module note says what each asks and prints.
+ * record's `dataDir`, and `rafa-hub keys
+ * list|projects|create|grant|revoke|pause|delete` drives a hub's key
+ * routes at `--hub=<url>` or `RAFA_HUB_URL`; both live in `cli-keys.ts`,
+ * whose module note says what each asks and prints.
  *
  * ## `rafa-hub install`
  *
@@ -179,7 +180,8 @@ import packageJson from '../package.json';
 import { HEALTH_USAGE, HEALTH_WORD, isHealthCommand, runHealth } from './cli-health.js';
 import { INDEX_USAGE, INDEX_WORD, runIndex } from './cli-index.js';
 import { INSTALL_USAGE, INSTALL_WORD, installCommandOf, runInstall } from './cli-install.js';
-import { isLoginCommand, keysCommandOf, KEYS_USAGE, runKeys, runLogin } from './cli-keys.js';
+import { KEYS_USAGE, keysCommandOf } from './cli-keys-args.js';
+import { isLoginCommand, runKeys, runLogin } from './cli-keys.js';
 import {
   DEFAULT_KEEP_BUILDS,
   DEFAULT_MAX_PAYLOAD_ROWS,

@@ -317,12 +317,12 @@ function checkName(name: unknown): string {
 }
 
 /** Whether `project` is one a pick can name: a root commit sha, the default project's id or {@link EVERY_PROJECT}. */
-function isPickProject(project: string): boolean {
+export function isPickProject(project: string): boolean {
   return project === EVERY_PROJECT || project === DEFAULT_PROJECT_ID || ROOT_COMMIT.test(project);
 }
 
 /** Whether `value` is a level's name. */
-function isLevel(value: unknown): value is HubLevel {
+export function isLevel(value: unknown): value is HubLevel {
   return HUB_LEVELS.some((level) => level === value);
 }
 

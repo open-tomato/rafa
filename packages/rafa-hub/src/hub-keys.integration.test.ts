@@ -12,9 +12,9 @@
  *
  *   1. `rafa-hub login` reads the user and the password from two lines
  *      of standard input, as a script drives it.
- *   2. `rafa-hub keys create` prints the plain key, alone on standard
- *      output; `rafa-hub keys list` then shows it `active`, last used
- *      `never`.
+ *   2. `rafa-hub keys create`, picking the hub's one project at `full`,
+ *      prints the plain key, alone on standard output; `rafa-hub keys
+ *      list` then shows it `active`, last used `never`, with that pick.
  *   3. A push with the key as its bearer adds a row and stamps the key's
  *      use; `rafa-hub keys list` and the key page (`GET /login`) both
  *      read that same last use back.
@@ -226,7 +226,7 @@ describe('the hub login and keys, wired whole under hub.auth.adapter api-key', (
     expect(logged.some((entry) => entry.event === 'login.set')).toBe(false);
 
     // 2. Create a key; it is listed active and never used. The first list asks for the login at the prompt.
-    const created = await run(['create', KEY_NAME]);
+    const created = await run(['create', KEY_NAME, '--project=default:full']);
     expect(created.code).toBe(0);
     expect(created.printed.out).toHaveLength(1);
     const plain = created.printed.out[0] ?? '';
@@ -238,6 +238,7 @@ describe('the hub login and keys, wired whole under hub.auth.adapter api-key', (
     expect(prompted).toBe(0);
     expect(promptList.out).toHaveLength(1);
     expect(promptList.out[0]).toContain(`${KEY_NAME}\tactive\t`);
+    expect(promptList.out[0]).toEndWith('\tdefault:full');
     expect(listLastUse(promptList.out, KEY_NAME)).toBe('never');
     expect(pageLastUse(pageRowOf(await keyPage(hub), KEY_NAME))).toBeNull();
 
