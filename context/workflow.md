@@ -217,7 +217,8 @@ what `resolveChecks` (`packages/rafa-run/src/suite/checks.ts`) answers for it:
   as a `none` step, the lint and type checks still running after it
 - `stage` — After a stage's last task: `resolveChecks` over `checks.stage` and
   the stage's diff. `related` takes the tests under the `Owns:` folders the
-  stage changed, and an `integration` name takes the `tests.integration` tier
+  stage changed and of each changed workspace package outside them, which the
+  step names, and an `integration` name takes the `tests.integration` tier
   beside them; with no `Owns:` folder, `related` runs
   `bun test --changed=<since>` (scope `affected`, reason `fallback`). An empty
   `checks.stage`, the default, runs nothing and is recorded as a `none` step
@@ -249,7 +250,8 @@ entry with the scope the value gives it:
 - `tests=affected` (default): the entry as written; when it names `affected`,
   `bun test --changed=<base>` plus types and lint on the changed files
 - `tests=module`: the entry's `affected` read as `related`, so the tests under
-  each `Owns:` folder the task's diff touches. A trigger still widens it to
+  each `Owns:` folder the task's diff touches, and those of each changed
+  workspace package outside them, which the step names. A trigger still widens it to
   the full suite, and when no touched folder holds a test file it runs as
   `affected` again (reason `no-module-tests`, or `fallback` with no `Owns:`
   folder)
@@ -320,7 +322,8 @@ names: the person sets the stage check, and no key or tool holds it past
 their choice. #874 recorded the stage step's full-suite run as contradicting
 this section and the code; the stage entry replaces it. Under the
 `escalation` template's `[related, integration]` the step runs the tests under
-the `Owns:` folders the stage changed plus the `tests.integration` tier, or,
+the `Owns:` folders the stage changed, those of a changed workspace package
+outside them, plus the `tests.integration` tier, or,
 with no `Owns:` folder, `bun test --changed=<since>` with the
 `tests.alwaysRun` files (scope `affected`, reason `fallback`), joining the
 always-run files so they still pass the slow-sweep share guard. The step

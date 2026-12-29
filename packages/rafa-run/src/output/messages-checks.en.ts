@@ -55,4 +55,5 @@ export const MESSAGES_CHECKS_EN = {
   'loop.types-not-checked': '🔎 {label}: {reason}',
   'loop.types-verdict': '🔎 {label}: tsc over {files} test file(s): {errors} error(s), {held} already held at {base}, {added} not held.',
   'loop.types-verdict-clean': '🔎 {label}: tsc over {files} test file(s): no type error.',
+  'loop.unowned-packages': '🧩 {label}: also running the tests of changed packages outside the epic\'s Owns: folders: {folders}.',
 } as const;

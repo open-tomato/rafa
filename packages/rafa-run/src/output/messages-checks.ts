@@ -138,6 +138,15 @@ export function loopStageByChanges(data: StageFallback): Message<'loop.stage-by-
 /** The folders an epic owns, and its issue number. */
 export type OwnedFolders = { readonly epic: number; readonly folders: readonly string[] };
 
+/** A step, and the changed packages outside the epic's `Owns:` folders whose tests it runs too. */
+export type UnownedPackages = { readonly label: string; readonly folders: readonly string[] };
+
+/** A step also runs the tests of changed packages no `Owns:` folder holds. */
+export function loopUnownedPackages(data: UnownedPackages): Message<'loop.unowned-packages', UnownedPackages> {
+  const { label, folders } = data;
+  return messageOfParts('loop.unowned-packages', { label, folders }, words('loop.unowned-packages', { label, folders: folders.join(', ') }));
+}
+
 /** Stage steps run the tests of the folders the plan's epic owns. */
 export function loopStageByOwns(data: OwnedFolders): Message<'loop.stage-by-owns', OwnedFolders> {
   const { epic, folders } = data;

@@ -114,8 +114,8 @@ what the answer names:
   with the line's `tests=` value (below).
 - `stage` — after a stage's last task: `resolveChecks` of `checks.stage`
   over the stage's diff. `related` takes the tests under the `Owns:` folders
-  the stage changed; with no `Owns:` folder it runs `affected`, reason
-  `fallback`. A stage step once ran the full suite here; #874 records that
+  the stage changed and those of a changed workspace package outside them;
+  with no `Owns:` folder it runs `affected`, reason `fallback`. A stage step once ran the full suite here; #874 records that
   as contradicting `context/workflow.md` and the code, and the entry
   replaces it.
 - `pre-wrap-up` — before the wrap-up session starts: `resolveChecks` of
@@ -147,7 +147,10 @@ and no entry holds a shell command. Each name resolves as follows:
 - `related`: the test files under each `Owns:` folder the diff touched, each
   changed path counted in the deepest folder holding it. With no `Owns:`
   folder it runs as `affected`, reason `fallback`, and a trigger never widens
-  that fallback.
+  that fallback. A changed path no `Owns:` folder holds adds the test files of
+  its workspace package (the root `package.json`'s `workspaces`), and the step
+  prints `🧩 <step>: also running the tests of changed packages outside the
+  epic's Owns: folders: <folders>.` A path outside every package adds none.
 - `unit`: every test file that no `tests.contract` glob and no
   `tests.integration` glob matches.
 - `contract`: every test file a `tests.contract` glob matches.
@@ -190,7 +193,8 @@ its change reaches:
 - `tests=affected` (default): the entry as written;
 - `tests=module`: the entry's `affected` read as `related`. A trigger still
   widens it to `full`, and when no touched `Owns:` folder holds a test file it
-  runs as `affected` again (reason `no-module-tests`);
+  runs as `affected` again (reason `no-module-tests`), a changed package
+  outside those folders then being reached through that `affected` run;
 - `tests=full`: `full` after the commit, whatever the diff touches. It widens
   any non-empty entry. The session never runs it.
 
