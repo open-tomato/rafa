@@ -30,6 +30,11 @@
  * contract cases hold `maxPayloadRows` to the cap the context names,
  * `null` when it names none.
  *
+ * The receipt cases (`contract-receipts.ts`) hold a row of
+ * `consultations` to reaching another device with its origin and every
+ * column, a refused one with its `refusal`, and two receipts that differ
+ * in their question or their origin alone to staying two.
+ *
  * The project cases run over a hub listing two projects: an unlisted
  * project refused with the line naming `hub.projects`, a pull answering
  * none of the other project's rows, a push leaving the other project's
@@ -90,6 +95,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test
 import { HUB_ACTIONS } from '../identity/port.js';
 import { openMemoryIdentity } from '../identity/testdata/memory-identity.js';
 import { HUB_ROUTES, startHubServer } from '../server.js';
+
+import { receiptCases } from './contract-receipts.js';
 
 /** The three devices a case pushes and pulls as, each named by its store origin. */
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -680,6 +687,8 @@ export function hubStoreContract(name: string, factory: HubStoreFactory): void {
         expect(devices).toEqual([{ device: A, lastPushAt: T2 }]);
       });
     });
+
+    receiptCases({ hub, pull, payload, devices: [A, B, C] });
 
     describe('projects', () => {
       /** Replaces the case's adapter with one listing both projects. */

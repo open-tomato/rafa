@@ -34,6 +34,36 @@ function withKey(rowJson: WireRow[string], key: string, value: unknown): WireRow
   return JSON.stringify({ ...JSON.parse(rowJson) as Record<string, unknown>, [key]: value });
 }
 
+/** `row` with `key` set in its `row_json`; a row of a table with none, as a receipt is, is left as it is. */
+function withRowJsonKey(row: WireRow, key: string, value: unknown): WireRow {
+  return 'row_json' in row
+    ? { ...row, row_json: withKey(row['row_json'] ?? null, key, value) }
+    : row;
+}
+
+/** The columns a receipt is known by, less `origin_store`. */
+const ORIGINLESS_IDENTITY = ['reader', 'session_id', 'asked_at', 'question_hash'] as const;
+
+/** A hub knowing a receipt without its origin, so two stores' receipts of one question are one. */
+function forgetsReceiptOrigin(store: HubStore): HubStore {
+  let seen: ReadonlySet<string> = new Set();
+  return {
+    ...store,
+    push: (request) => {
+      const receipts = request.payload.tables['consultations'];
+      if (receipts === undefined) return store.push(request);
+      const kept = receipts.filter((row) => {
+        const key = JSON.stringify(ORIGINLESS_IDENTITY.map((column) => row[column]));
+        if (seen.has(key)) return false;
+        seen = new Set([...seen, key]);
+        return true;
+      });
+      const tables = { ...request.payload.tables, consultations: kept };
+      return store.push({ ...request, payload: { ...request.payload, tables } });
+    },
+  };
+}
+
 /**
  * Each fault, as a change to the working stand-in. `recomputes-gap` is
  * no fault: it rewrites only the gap core's merge recomputes, as the
@@ -41,6 +71,8 @@ function withKey(rowJson: WireRow[string], key: string, value: unknown): WireRow
  * `ignores-limit` answers every row past the cursor whatever `limit` a
  * pull names; `skips-past-page` cuts the page but answers the cursor of
  * a pull naming none, so the rows the page left out are never answered.
+ * `forgets-receipt-origin` drops a pushed receipt that agrees with an
+ * earlier one in every column of its identity but `origin_store`.
  */
 const FAULTS: Readonly<Record<string, (store: HubStore) => HubStore>> = {
   'none': (store) => store,
@@ -63,14 +95,15 @@ const FAULTS: Readonly<Record<string, (store: HubStore) => HubStore>> = {
   },
   'edits-rows': (store) => ({
     ...store,
-    pull: async (request) => mapRows(await store.pull(request), (row) => ({ ...row, row_json: withKey(row['row_json'] ?? null, 'edited', true) })),
+    pull: async (request) => mapRows(await store.pull(request), (row) => withRowJsonKey(row, 'edited', true)),
   }),
   'recomputes-gap': (store) => ({
     ...store,
-    pull: async (request) => mapRows(await store.pull(request), (row) => ({ ...row, row_json: withKey(row['row_json'] ?? null, 'minutesSincePrevious', 42) })),
+    pull: async (request) => mapRows(await store.pull(request), (row) => withRowJsonKey(row, 'minutesSincePrevious', 42)),
   }),
   'forgets-last-push': (store) => ({ ...store, status: async (request) => ({ ...await store.status(request), devices: [] }) }),
   'shares-projects': (store) => store,
+  'forgets-receipt-origin': forgetsReceiptOrigin,
   'miscounts': (store) => ({ ...store, status: async (request) => ({ ...await store.status(request), rows: {} }) }),
   'ignores-limit': (store) => ({ ...store, pull: (request) => store.pull({ ...request, limit: undefined }) }),
   'skips-past-page': (store) => ({
