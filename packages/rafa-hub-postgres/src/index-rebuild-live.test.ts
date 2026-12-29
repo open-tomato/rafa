@@ -42,8 +42,8 @@
  * the searches keep overlapping.
  *
  * Each case opens its connector under a schema prefix no other case or run
- * holds, and drops only the project schema that prefix made and the build
- * it serves.
+ * holds, and drops only the project schema that prefix made and the builds
+ * it names.
  */
 import type { EmbeddingRecord } from './embedding-record.js';
 import type { IndexBuildHooks } from './index-build.js';
@@ -62,7 +62,9 @@ import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { inProjectSchema } from './hub-tables.js';
-import { rebuildProjectIndex, servingBuild } from './index-build.js';
+import { rebuildProjectIndex } from './index-build.js';
+import { servingBuild } from './index-builds.js';
+import { dropProject } from './testdata/project-drop.js';
 import { changeRow, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
@@ -267,7 +269,7 @@ describe.skipIf(url === '')('searches during an index rebuild, live on POSTGRES_
     readonly schemaPrefix: string;
   }
 
-  /** Runs `work` over a fresh {@link Served}, dropping after it the project schema and the build that schema serves. */
+  /** Runs `work` over a fresh {@link Served}, dropping after it the project schema and the builds it names. */
   async function overServedProject(work: (served: Served) => Promise<void>): Promise<void> {
     const schemaPrefix = `test_idxlive_${crypto
       .randomUUID()
@@ -286,12 +288,7 @@ describe.skipIf(url === '')('searches during an index rebuild, live on POSTGRES_
         await store.close();
       }
     } finally {
-      // A case that failed before the schema was made has no pointer to read.
-      const [pointer] = await admin
-        .unsafe<{ build_schema: string }[]>(`SELECT build_schema FROM "${schema}".hub_index_serving`)
-        .catch(() => []);
-      if (pointer !== undefined) await admin.unsafe(`DROP SCHEMA IF EXISTS "${pointer.build_schema}" CASCADE`);
-      await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await dropProject(admin, schema);
       await admin.close();
     }
   }

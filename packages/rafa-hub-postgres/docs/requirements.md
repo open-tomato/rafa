@@ -11,11 +11,12 @@ setup steps are in [the connector's README](../README.md). The operator's keys
 are in [the hub's README](../../rafa-hub/README.md), under "The Postgres
 engine".
 
-The hub reads five keys for this connector: `hub.store.engine`,
+The hub reads six keys for this connector: `hub.store.engine`,
 `hub.store.postgres.urlVariable`, `hub.index.embedding.model`,
-`hub.index.embedding.precision` and `dangerous.hub.maxPayloadRows`. The URL is
-not a key. It comes from the environment variable that
-`hub.store.postgres.urlVariable` names, `POSTGRES_URL` by default.
+`hub.index.embedding.precision`, `dangerous.hub.maxPayloadRows` and
+`dangerous.hub.index.keepBuilds`. The URL is not a key. It comes from the
+environment variable that `hub.store.postgres.urlVariable` names, `POSTGRES_URL`
+by default.
 
 ## How to read the figures
 
@@ -119,16 +120,28 @@ model adds its memory to whichever role runs it, so a role that must stay under
 
 ## What a build costs
 
-A build's cost is quoted per row, never as one total. A row costs 8.2 KB under
-`vector` and 4.1 to 4.3 KB under `halfvec`, at 768 dimensions (derived), because
-each vector is stored twice: in the table and in the HNSW index. A build is its
-rows times that cost. A build covers the quotable rows only (#1653), so the
-other tables are not in it.
+A build's cost is quoted per row, never as one total. A build is a full copy of
+its project's index: its quoted rows and the BM25 indexes over them, plus its
+vectors and their HNSW index once an embedder is given. Full text costs about
+2,150 to 2,168 bytes a row, plus about 11.5 MB in the four BM25 indexes of each
+build before any row is in it (measured on 8,621 quoted rows; the hub's README
+gives the figures). A vector costs 8.2 KB a row under `vector` and 4.1 to 4.3 KB
+under `halfvec`, at 768 dimensions (derived), because each vector is stored
+twice: in the table and in the HNSW index. A build holds the quotable rows only
+(#1653), plus a copy of `ref_links` when the project has one and a one-row
+meta table, so no other table is in it.
 
 A rebuild fills a new build while the serving build answers, then points the
-project at the new build in one step. This release keeps one build per project.
-Keeping older builds for rollback is #1463's, and so is the setting that says
-how many to keep.
+project at the new build in one step. A delta copies the serving build's rows
+and vectors, reads and embeds only the rows above its marks, and makes the
+indexes again over every row. With no such row it makes no build.
+
+A rebuild keeps the serving build and the newest others, up to
+`dangerous.hub.index.keepBuilds`, the serving one counted: `3` by default, and
+`unlimited` keeps every one. A rebuild that makes a build deletes the oldest
+builds past that count, never the serving one. So the disk an index takes is the
+per-row cost above times the rows of each build kept, plus one more build while
+a rebuild runs, since the new build is made before the oldest is deleted.
 
 ## Small-hub settings
 
@@ -195,9 +208,10 @@ A sandbox under 200 MB holds a client on full text only, about 35 MB
 
 No measurement here shows a hub under 200 MB. The spike's hub ran inside a 200
 MiB container with 12,660 rows and `halfvec` at 768 dimensions: 47 MiB idle, a
-sampled peak of 141 MiB, 92 MiB afterwards, and 55 MB on disk (measured). 200
-MiB is about 210 MB, above a sandbox's limit, so a hub under 200 MB is not
-measured.
+sampled peak of 141 MiB, 92 MiB afterwards, and 55 MB on disk for the whole
+database (measured). That disk figure is the spike hub's, not a build's cost;
+a build's cost is the per-row figure in "What a build costs". 200 MiB is about
+210 MB, above a sandbox's limit, so a hub under 200 MB is not measured.
 
 ## Not measured yet
 

@@ -141,11 +141,11 @@
  * and body are the same whatever the rebuild does. At most one rebuild
  * of a project runs at a time: a push to it adding rows while one runs
  * queues one more, which starts once it ends, and further pushes to it
- * during it queue nothing beyond that one, since one rebuild reads every
- * row the project's store holds when it starts. Two projects' rebuilds
+ * during it queue nothing beyond that one, since one rebuild takes in
+ * every row the project's store holds when it starts. Two projects' rebuilds
  * run side by side, each over its own index. A push adding nothing
  * starts none. Each rebuild logs one `index.rebuilt` line
- * with its counts or one `index.rebuild-failed` line with its error; a
+ * with the build it left serving, what it made and its counts, or one `index.rebuild-failed` line with its error; a
  * failed rebuild leaves the live index as it was and the next push adding
  * rows starts another. `stop` awaits every running rebuild before closing
  * the store, and drops every queued one, which the next start's first push
@@ -166,7 +166,8 @@
  * A line never holds a request's headers or its query, so no token
  * reaches the log; of a body it holds only what a wire refusal quotes.
  * An index rebuild logs `index.rebuilt` at `info`, holding its project,
- * `rows`, `vectors`, `vector`, its `tables` with their rows and its
+ * `build`, the name of the build that serves after it, `made`, which is
+ * `full`, `delta` or `none`, `rows`, `vectors`, `vector`, its `tables` with their rows and its
  * milliseconds, or `index.rebuild-failed` at `error`, holding its project,
  * the error's message and its milliseconds.
  */
@@ -452,7 +453,7 @@ function rebuildsOf(index: HubIndex, log: HubLog): Rebuilds {
     try {
       const built = await index.rebuild({ project });
       const tables = built.tables.map(({ table, rows }) => ({ table, rows }));
-      log({ level: 'info', event: 'index.rebuilt', project, rows: built.rows, vectors: built.vectors, vector: built.vector, tables, ms: Math.round(performance.now() - started) });
+      log({ level: 'info', event: 'index.rebuilt', project, build: built.build, made: built.made, rows: built.rows, vectors: built.vectors, vector: built.vector, tables, ms: Math.round(performance.now() - started) });
     } catch (error) {
       log({ level: 'error', event: 'index.rebuild-failed', project, error: messageOf(error), ms: Math.round(performance.now() - started) });
     }

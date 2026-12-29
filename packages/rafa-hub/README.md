@@ -51,7 +51,8 @@ then keeps:
 - `rafa-hub.sqlite`, the store, unless `hub.storePath` names another file.
   Under `hub.projects`, each project's `storePath` names its own.
 - `rafa-hub.devices.sqlite`, the devices table.
-- `rafa-hub.index.sqlite`, the index, [described here](#the-index).
+- `rafa-hub.index.sqlite`, the index, and one `rafa-hub.index.<build>.sqlite` per
+  build of it, [described here](#the-index).
 - `rafa-hub.keys.sqlite`, under `api-key` only, with the keys and the login.
   It sits in the install record's `dataDir`, which is `/data`.
 
@@ -367,6 +368,37 @@ warning when it starts listening, naming the key and its value. The section is
 named `dangerous` because one request can hold the hub's memory for as long as
 it runs.
 
+### `dangerous.hub.index.keepBuilds`
+
+This key sits in the `dangerous` section beside `hub`, as the payload cap does,
+under `hub.index`. It is the most index builds the hub keeps for one project,
+the serving one counted. It defaults to `3`, the serving build and two others,
+and `unlimited` keeps every build. A whole number from 1 up is read; `0`, `-1`
+and a fraction are refused. Lowering it deletes nothing by itself: the oldest
+builds past the count are deleted after the next build is made. A new store
+makes an empty build when it opens, and that build counts toward the count.
+
+Each build is a full copy of the project's index, so the disk cost is per row.
+The figures below were read on one store of 13,495 rows, 8,621 of them quoted,
+over full-text indexes with no embedder, five runs each on an ext4 disk:
+
+- `sqlite`: 792 to 824 bytes a row, so 8,621 rows made a build of about 6.8 to
+  7.1 MB; a delta comes out a little larger than a build from zero over the
+  same rows.
+- `postgres`: 2,150 to 2,168 bytes a row, plus about 11.5 MB in the four BM25
+  indexes of each build before any row is in it. The 8,621 rows made a build
+  of about 18.5 MB.
+
+Vectors cost more. The spec measured 8.2 KB a row under `vector` and 4.1 to 4.3
+KB under `halfvec` on Postgres at 768 dimensions. The vector cost on `sqlite` is
+not measured for this release.
+
+Multiply the cost by the builds kept: three builds of 8,621 rows is about 21 MB
+on `sqlite` and about 55 MB on `postgres`, before any vector. `unlimited` adds
+one build's worth of disk at every rebuild that adds rows. A count above the
+default, or `unlimited`, makes the hub log one `config.dangerous` warning when
+it starts listening, naming the key and its value.
+
 ### Example configuration
 
 The lightest configuration names only the repository, in `rafa-hub.config.ts`:
@@ -483,39 +515,140 @@ the default store, `rafa-hub.sqlite` beside the config, that is
 `rafa-hub.index.sqlite`. The devices table sits beside the store as well, in
 `rafa-hub.devices.sqlite`. A push that adds rows writes a new store file and
 renames it over the old one, so tables inside the store would vanish on the next
-push; that is why the index is a file of its own. The index is never migrated. A
-rebuild builds `<store>.index.sqlite.rebuild-<stamp>` beside the live file,
-checks its counts and renames it over the live file in one step, so a search
-reads a whole index. Deleting the index file is safe: a hub that starts builds
-the index again, and a running hub's searches fail with a message naming
+push; that is why the index is a file of its own. The index is never migrated.
+
+### Named builds
+
+Each rebuild makes a named build, `<store>.index.<build>.sqlite`, and a build is
+never written again once it is made. Its name is `<utc stamp>-<rows>-<fts|short
+hash>`, such as `20261229T094530123Z-8621-fts`: when it was made, how many rows
+it holds, and `fts` for a build with no vectors, or the short hash of the
+embedding record its vectors were made under. A name typed on the command line
+is matched against the builds held and is never joined into a path.
+
+`<store>.index.sqlite` is a hard link to the serving build, the build that
+searches read. A search opens that name, so it reads a whole index. A rebuild
+writes its new file as `<store>.index.sqlite.rebuild-<stamp>`, checks its
+counts, and then makes it the serving build: a temporary hard link to it,
+`<store>.index.sqlite.link-<build>`, is renamed over `<store>.index.sqlite` in
+one step, and the temporary name is gone once the swap ends. The build's own
+file is never renamed over the live name. The older builds stay on disk until
+they are pruned. A failed rebuild removes its own file and leaves the serving
+build as it was.
+
+The store's directory must take hard links. The index tries one each time it
+opens, and in a directory that takes none it does not open, the message naming
+the directory and the reason.
+
+Deleting `<store>.index.sqlite` is safe: a hub that starts builds the index
+again, and a running hub's searches fail with a message naming
 `rafa-hub index rebuild` until the rebuild runs.
 
-The hub rebuilds the index after a push that adds rows, unless
-`hub.index.rebuildAfterPush` is `false`. To rebuild by hand, run this on the
-hub's host:
+### The delta and the start from zero
+
+A rebuild is a delta unless it must start from zero. A delta copies the serving
+build and adds the rows the store took since. Each build records, for each
+table, the highest `seq` it read there, its mark, so only the rows above the
+marks are read. With no such row, the rebuild makes no build and the one that
+serves stays.
+
+A rebuild starts from zero, copying nothing and reading every row, when:
+
+- `--full` is given;
+- there is no index file, or the one there was made before builds had names, so
+  it holds no mark;
+- the serving build's vectors were made under another embedding record, or only
+  one of the two builds holds vectors;
+- the collapse rule has changed, or the set of tables indexed has;
+- a table's highest `seq` is below a build's mark, as after a store is restored
+  from a backup.
+
+After a store is restored from a backup, `rafa-hub index rebuild --full` makes a
+build from what the store holds.
+
+### The commands
+
+The three commands run on the hub's host and read the config the server reads.
+Each prints its lines on standard output and exits 0 once none failed. A refusal
+prints one line on standard error and exits 1.
+
+`rafa-hub index builds` lists each project's builds, oldest first, and marks the
+one searches read as `(current)`:
+
+```shell
+rafa-hub index builds
+```
+
+```text
+rafa-hub index builds: open-tomato/rafa holds 2 builds, oldest first:
+  20261228T181204507Z-8519-fts: made 2026-12-28T18:12:04.507Z, 8519 rows, no vectors
+  20261229T094530123Z-8621-fts (current): made 2026-12-29T09:45:30.123Z, 8621 rows, no vectors
+```
+
+`rafa-hub index rollback <build>` makes a held build the serving one:
+
+```shell
+rafa-hub index rollback 20261228T181204507Z-8519-fts
+```
+
+```text
+rafa-hub index rollback: open-tomato/rafa now serves the build 20261228T181204507Z-8519-fts; a later push that adds rows makes a build from the hub's rows and points at it
+```
+
+A rollback lasts until the next build that adds rows. With
+`hub.index.rebuildAfterPush` at its default, a later push that adds rows makes
+that build from the hub's rows and points at it. With
+`hub.index.rebuildAfterPush` set to `false`, the next `rafa-hub index rebuild`
+that adds rows does. Add `--project=<id>` when two projects hold a build of that
+name. A rollback to a build made under another embedding record is refused,
+naming both records, and changes nothing.
+
+`rafa-hub index rebuild` rebuilds the index of every listed project in turn, and
+`rafa-hub index rebuild --full` copies nothing from the build before it:
 
 ```shell
 rafa-hub index rebuild
 ```
 
-It reads the same config as the server and rebuilds the index of every listed
-project in turn. For each one it prints one line on standard output, and exits 0
-once all of them are rebuilt. A line names the project (`hub.repository` with
-`hub.projects` left out, the project's id otherwise), the stamp, the row and
-vector counts per table, and the vector state, which reads `vector off: no
-embedder configured` in this release.
+```text
+rafa-hub index rebuild: open-tomato/rafa rebuilt at 20261229T094530123Z, the build 20261229T094530123Z-8621-fts made as a delta: 8621 rows, 0 vectors (<table> <rows>, ...); vector off: no embedder configured
+```
+
+The line names the project (`hub.repository` with `hub.projects` left out, the
+project's id otherwise), the build that serves now with its stamp, whether it
+was made in full, as a delta, or not at all, the row and vector counts per
+table, and the vector state. It reads `vector off: no embedder configured` in
+this release. When nothing was new it reads `has nothing new, and the build ...
+still serves`.
+
+The hub rebuilds the index after a push that adds rows, unless
+`hub.index.rebuildAfterPush` is `false`. The rebuilds keep the newest builds the
+[`dangerous.hub.index.keepBuilds`](#dangeroushubindexkeepbuilds) count allows,
+and delete the oldest past it.
+
+A server already running over the store picks up the new build on its next
+query, so it needs no restart. In the Docker container, run the commands with
+`docker exec <container> rafa-hub index rebuild`, and the same for the others.
 
 A failed rebuild prints one line on standard error and leaves that project's
 live index as it was. The other projects are still rebuilt, and the command
 exits 1. A refused config or a store that does not open prints one line on
-standard error and exits 1 without rebuilding anything. A server
-already running over the store picks up the new index file on its next query,
-so it needs no restart. In the Docker container, run it with
-`docker exec <container> rafa-hub index rebuild`.
+standard error and exits 1 without rebuilding anything.
+
+### An index from an older hub
+
+An index made before builds had names is a plain `<store>.index.sqlite`, with no
+named build behind it. It answers `fts` searches, `rafa-hub index builds` marks
+none of its builds `(current)` and says why, and `rollback` has no name to go
+back to it by. The first rebuild replaces it with a named build and keeps
+nothing of it. An index of the old shape, made before its tables held a row's
+kind, date and collapse key, is built again when the hub opens. One renamed in
+by an older hub while a search is running is refused, naming `rafa-hub index
+rebuild`.
 
 Vector search needs an embedder, which this release does not ship, so `vector`
-is `false` on every hub, macOS included. A `vector` or `hybrid` search falls back
-to full text and prints this notice once per process: `hub index: vector
+is `false` on every hub, macOS included. A `vector` or `hybrid` search falls
+back to full text and prints this notice once per process: `hub index: vector
 search is off on this hub (no embedder configured); answering with full text`.
 
 The reason reads `no embedder configured` once the sqlite-vec extension loads.
@@ -549,6 +682,36 @@ Install the extensions on the database; the hub does not create them.
 `fts` and `graph` answer from the database when their parts are there: `graph`
 is `true` once the store holds `ref_links`. Full text and the graph serve with
 `vector` `false`, which is a working hub, not a degraded one.
+
+### A build is a schema
+
+Under `postgres` a build is a schema, `index_<project>_<build>`: the project's
+id in lower case, then a random tail of hex digits. The index never sits on the
+row tables, since `pg_search` allows one BM25 index per table. Each build holds
+a table of quoted rows for each quotable table, the BM25 index of each, the
+vectors and their HNSW index when an embedder is given, a copy of `ref_links`
+where the store holds one, and a one-row table of its stamp and vector shape.
+Its name is the one the `sqlite` builds carry, `<utc stamp>-<rows>-<fts|short
+hash>`, and its row in `hub_index_builds` holds that name beside the schema.
+
+The project's schema holds `hub_index_serving`, which names the serving build. A
+rebuild and a rollback each run in one transaction that repoints it. A build
+that fails, or whose process dies, leaves the serving build, the pointer and the
+builds held as they were, with no schema of its own behind. Searches keep
+reading the serving build while a rebuild makes its schema; the swap waits for
+the searches already reading the old one. The same transaction deletes the
+oldest builds past `dangerous.hub.index.keepBuilds`.
+
+A delta copies each table of the serving build, its vectors included, and reads
+and embeds only the rows above its marks. The reasons for a start from zero are
+the ones [The delta and the start from zero](#the-delta-and-the-start-from-zero)
+lists. A rollback refuses a build made under another embedding record, as
+`sqlite` does. The first swap drops an unnamed index, made before builds had
+names, since nothing could go back to it.
+
+`rafa-hub index builds`, `rollback` and `rebuild` run the same on this engine
+and print the lines [The commands](#the-commands) shows. The disk a build takes
+is in `dangerous.hub.index.keepBuilds`, above.
 
 **Licence review is open.** `pg_search` is licensed under AGPL-3.0. Anyone who
 ships or hosts this connector for others should have that licence reviewed

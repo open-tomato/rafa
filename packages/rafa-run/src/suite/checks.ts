@@ -11,7 +11,8 @@
  * of repo-relative paths, the form `git diff --name-only` answers with; a
  * caller reading it should pass `--no-renames`, so a moved file names the
  * folder it left as well as the one it reached. The test files and the
- * preload files come from `listTestFiles` and `readPreloadFiles`
+ * preload files come from `listTestFiles` and `readPreloadFiles`, and the
+ * workspace packages from `readWorkspaceFolders`
  * (`./scope.js`). Paths are compared after a leading `./` and a trailing
  * `/` are taken off.
  *
@@ -22,7 +23,8 @@
  *  - `related`: the test files under each `Owns:` folder the diff touched.
  *    With no `Owns:` folder at all there is no module to narrow to, and
  *    it runs as `affected` instead, reason `fallback`; a trigger never
- *    widens that fallback.
+ *    widens that fallback. A changed path no `Owns:` folder holds adds
+ *    the test files of its workspace package (below).
  *  - `unit`: every test file no `tests.contract` and no
  *    `tests.integration` glob matches.
  *  - `contract`: every test file a `tests.contract` glob matches.
@@ -66,8 +68,16 @@
  * `owningBoard` (`board/board-owns.ts`) applies, reused here: with `src`
  * and `src/board` both named, a change under `src/board` runs that
  * folder's tests and not the rest of `src`. A folder holds itself and
- * what is under it, never a sibling sharing its prefix. A changed path
- * no `Owns:` folder holds adds no test file to `related`.
+ * what is under it, never a sibling sharing its prefix.
+ *
+ * A changed path no `Owns:` folder holds counts in the deepest workspace
+ * package holding it ({@link unownedPackages}), and `related` takes that
+ * package's test files too, since an epic whose `Owns:` line leaves out a
+ * package it changes would otherwise never run its tests. The answer
+ * names those packages under `unownedPackages`, so the step can say so. A
+ * path outside every package as well adds no test file. Under
+ * `tests=module` the packages join only a list the `Owns:` folders gave a
+ * test file to: without one the line runs as `affected`, as above.
  *
  * A glob is matched with `Bun.Glob`, which anchors it at the repository
  * root: on bun 1.4.2 `tsconfig*.json` matched `tsconfig.base.json` and not
@@ -103,6 +113,8 @@ export type CheckRun =
     readonly paths: readonly string[];
     /** True when an `affected` run stands beside the paths. */
     readonly affectedToo: boolean;
+    /** The packages outside every `Owns:` folder whose tests `related` added, sorted; left out when there are none. */
+    readonly unownedPackages?: readonly string[];
   };
 
 /** The full-suite triggers: `tests.fullSuiteTriggers` and the preload files. */
@@ -125,6 +137,8 @@ export interface CheckInput {
   readonly owns: readonly string[] | null;
   /** The project's test files, from `listTestFiles` (`./scope.js`). */
   readonly testFiles: readonly string[];
+  /** The project's workspace package folders, from `readWorkspaceFolders` (`./scope.js`). */
+  readonly packages: readonly string[];
   /** Repo-relative preload files, from `readPreloadFiles` (`./scope.js`). */
   readonly preload: readonly string[];
   /** Globs, as `tests.fullSuiteTriggers` holds them. */
@@ -141,7 +155,7 @@ const NO_CHECK: CheckRun = Object.freeze({ kind: 'none', reason: 'no-check' });
 /** How the entry's `related` reads: not named, its files, or `affected` in its place for the reason given. */
 type RelatedReading =
   | { readonly state: 'off' }
-  | { readonly state: 'paths'; readonly paths: readonly string[] }
+  | { readonly state: 'paths'; readonly paths: readonly string[]; readonly unowned: readonly string[] }
   | { readonly state: 'affected'; readonly reason: 'fallback' | 'no-module-tests' };
 
 /** `paths`, each once, sorted, as a new list. */
@@ -183,6 +197,16 @@ export function touchedFolders(diff: readonly string[], owns: readonly string[])
   return sortedUnique(touched.filter((folder): folder is string => folder !== null));
 }
 
+/**
+ * The `packages` folders holding a path of `diff` that no `owns` folder
+ * holds, each path counted in the deepest one, sorted.
+ */
+export function unownedPackages(diff: readonly string[], owns: readonly string[], packages: readonly string[]): readonly string[] {
+  const folders = normalised(owns);
+  const outside = normalised(diff).filter((path) => !folders.some((folder) => holds(folder, path)));
+  return touchedFolders(outside, packages);
+}
+
 /** The test files under any of `folders`, sorted. */
 function testFilesUnder(folders: readonly string[], testFiles: readonly string[]): readonly string[] {
   return sortedUnique(normalised(testFiles).filter((file) => folders.some((folder) => holds(folder, file))));
@@ -211,10 +235,11 @@ function readRelated(input: CheckInput, named: boolean, moduleRead: boolean): Re
     ? []
     : normalised(input.owns);
   if (owns.length === 0) return { state: 'affected', reason: 'fallback' };
-  const paths = testFilesUnder(touchedFolders(input.diff, owns), input.testFiles);
-  return paths.length === 0 && moduleRead
-    ? { state: 'affected', reason: 'no-module-tests' }
-    : { state: 'paths', paths };
+  const owned = testFilesUnder(touchedFolders(input.diff, owns), input.testFiles);
+  if (owned.length === 0 && moduleRead) return { state: 'affected', reason: 'no-module-tests' };
+  const unowned = unownedPackages(input.diff, owns, input.packages)
+    .filter((folder) => testFilesUnder([folder], input.testFiles).length > 0);
+  return { state: 'paths', paths: [...owned, ...testFilesUnder(unowned, input.testFiles)], unowned };
 }
 
 /** The path lists `names` asks for beside `related`'s own. */
@@ -250,5 +275,15 @@ export function resolveChecks(input: CheckInput): CheckRun {
     return { kind: 'affected', reason };
   }
   const affectedToo = explicitAffected || related.state === 'affected';
-  return { kind: 'paths', paths: sortedUnique(lists.flat()), affectedToo };
+  const unowned = related.state === 'paths'
+    ? related.unowned
+    : [];
+  return {
+    kind: 'paths',
+    paths: sortedUnique(lists.flat()),
+    affectedToo,
+    ...(unowned.length > 0
+      ? { unownedPackages: unowned }
+      : {}),
+  };
 }

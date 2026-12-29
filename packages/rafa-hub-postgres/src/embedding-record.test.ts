@@ -1,17 +1,17 @@
 /**
- * The embedding record: without a database, its check against the
- * embedder, the column its precision chooses and the refusal naming two
- * records, and the connector refusing an embedder and a record that are
- * no pair before it connects. Where `POSTGRES_URL` is set, each case
- * opens its store under a schema prefix no other case or run holds and
- * holds what a rebuild does with the record in the project's store
- * metadata: the first vector build records it, a build under the same
- * record goes on, and one under another model, another dimension or
- * another precision is refused naming both records with nothing changed,
- * and a connector opened under another record than the stored one writes
- * it only through its re-embed (`reembed-job.test.ts` holds the job).
- * Each case drops only the project schemas its prefix made and the build
- * schemas its rebuilds named.
+ * The embedding record: without a database, the column its precision
+ * chooses and the refusal naming two records, and the connector refusing
+ * an embedder and a record that are no pair before it connects; the
+ * record's own check is held in `rafa-index`. Where `POSTGRES_URL` is
+ * set, each case opens its store under a schema prefix no other case or
+ * run holds and holds what a rebuild does with the record in the
+ * project's store metadata: the first vector build records it, a build
+ * under the same record goes on, and one under another model, another
+ * dimension or another precision is refused naming both records with
+ * nothing changed, and a connector opened under another record than the
+ * stored one writes it only through its re-embed (`reembed-job.test.ts`
+ * holds the job). Each case drops only the project schemas its prefix
+ * made and the builds they name.
  */
 import type { EmbeddingRecord } from './embedding-record.js';
 import type { PostgresHubStoreParts } from './hub-store.js';
@@ -26,17 +26,12 @@ import { SQL } from 'bun';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { drizzle } from 'drizzle-orm/bun-sql';
 
-import {
-  checkEmbeddingRecord,
-  describeEmbeddingRecord,
-  EmbeddingRecordMismatch,
-  sameEmbeddingRecord,
-  vectorColumnOf,
-} from './embedding-record.js';
+import { describeEmbeddingRecord, EmbeddingRecordMismatch, vectorColumnOf } from './embedding-record.js';
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { EMBEDDING_COLUMN, rebuildProjectIndex } from './index-build.js';
+import { dropProject } from './testdata/project-drop.js';
 import { changeRow, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
@@ -75,33 +70,6 @@ const ROWS: WirePayload = {
   cursor: {},
 };
 
-describe('checkEmbeddingRecord', () => {
-  it('answers the record frozen when its dimension is the embedder\'s', () => {
-    const checked = checkEmbeddingRecord({ ...RECORD }, recordingEmbedder());
-
-    expect(checked).toEqual(RECORD);
-    expect(Object.isFrozen(checked)).toBe(true);
-  });
-
-  it('refuses an embedder with no record, naming the four fields', () => {
-    expect(() => checkEmbeddingRecord(undefined, recordingEmbedder())).toThrow('an embedder is given with no embedding record (model, hash, dimension, precision)');
-  });
-
-  it('refuses a record whose dimension is not the embedder\'s, naming both', () => {
-    expect(() => checkEmbeddingRecord({ ...RECORD, dimension: 4 }, recordingEmbedder(3))).toThrow('the embedding record\'s dimension is 4, its embedder\'s 3');
-  });
-
-  it('refuses each field that is not what the record holds, naming the field', () => {
-    const embedder = recordingEmbedder();
-    const bad = (extra: Record<string, unknown>): EmbeddingRecord => ({ ...RECORD, ...extra }) as unknown as EmbeddingRecord;
-
-    expect(() => checkEmbeddingRecord(bad({ model: '' }), embedder)).toThrow('the embedding record\'s model "" is no model name');
-    expect(() => checkEmbeddingRecord(bad({ hash: ' x' }), embedder)).toThrow('the embedding record\'s hash " x" is no hash');
-    expect(() => checkEmbeddingRecord(bad({ dimension: 0 }), recordingEmbedder(0))).toThrow('the embedding record\'s dimension 0 is no whole number above 0');
-    expect(() => checkEmbeddingRecord(bad({ precision: 'double' }), embedder)).toThrow('the embedding record\'s precision double is neither half nor full');
-  });
-});
-
 describe('vectorColumnOf', () => {
   it('chooses halfvec under precision half and vector under full, each with its cosine operator class', () => {
     expect(vectorColumnOf(RECORD)).toEqual({ type: 'halfvec', ops: 'halfvec_cosine_ops' });
@@ -109,17 +77,7 @@ describe('vectorColumnOf', () => {
   });
 });
 
-describe('sameEmbeddingRecord and EmbeddingRecordMismatch', () => {
-  it('holds a record the same as a copy of it, and another in each of the four fields as not', () => {
-    expect(sameEmbeddingRecord(RECORD, { ...RECORD })).toBe(true);
-    expect([
-      sameEmbeddingRecord(RECORD, { ...RECORD, model: 'all-minilm' }),
-      sameEmbeddingRecord(RECORD, { ...RECORD, hash: 'sha256-bbbb' }),
-      sameEmbeddingRecord(RECORD, { ...RECORD, dimension: 4 }),
-      sameEmbeddingRecord(RECORD, { ...RECORD, precision: 'full' }),
-    ]).toEqual([false, false, false, false]);
-  });
-
+describe('EmbeddingRecordMismatch', () => {
   it('names both records in its message, the given one and the stored one, and is a rebuild refusal', () => {
     const given: EmbeddingRecord = { ...RECORD, precision: 'full' };
     const refusal = new EmbeddingRecordMismatch('p1', RECORD, given);
@@ -164,7 +122,6 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
   let parts: PostgresHubStoreParts | undefined;
   let db: HubDatabase;
   const projectSchemas: string[] = [];
-  const builds: string[] = [];
 
   /** A schema prefix no other case or run holds. */
   function freshPrefix(): string {
@@ -186,11 +143,10 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
     return schema;
   }
 
-  /** Rebuilds the project, embedding with `embedder` under `record` when given, recording the build for the drop. */
+  /** Rebuilds the project from zero, embedding with `embedder` under `record` when given. */
   async function rebuild(embedder?: IndexEmbedder, record?: EmbeddingRecord): Promise<string> {
     const place = await (parts as PostgresHubStoreParts).placeOf(undefined);
-    const built = await rebuildProjectIndex({ db, place, request: { project: place.id }, now: CONTEXT.now, embedder, record });
-    builds.push(built.schema);
+    const built = await rebuildProjectIndex({ db, place, request: { project: place.id, full: true }, now: CONTEXT.now, embedder, record });
     return built.schema;
   }
 
@@ -246,7 +202,7 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
   afterEach(async () => {
     await parts?.store.close();
     parts = undefined;
-    for (const name of [...builds.splice(0), ...projectSchemas.splice(0)]) await admin.unsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    for (const schema of projectSchemas.splice(0)) await dropProject(admin, schema);
   });
 
   afterAll(async () => {
@@ -310,7 +266,6 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
     const env = { POSTGRES_URL: url };
     const first = await connectPostgresHub(CONTEXT, { urlVariable: 'POSTGRES_URL', env, schemaPrefix: prefix, embedder: recordingEmbedder(), embeddingRecord: RECORD });
     const serving = await pointerOf(schema);
-    builds.push(serving ?? '');
     await first.store.close();
     const full: EmbeddingRecord = { ...RECORD, precision: 'full' };
     const second = await connectPostgresHub(CONTEXT, { urlVariable: 'POSTGRES_URL', env, schemaPrefix: prefix, embedder: recordingEmbedder(), embeddingRecord: full });
@@ -318,7 +273,6 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
       const openedVector = second.index.capabilities().vector;
       const rebuilt = await second.index.rebuild({ project: DEFAULT_PROJECT_ID });
       const reembedded = await pointerOf(schema);
-      builds.push(reembedded ?? '');
 
       expect([openedVector, rebuilt.vector, second.index.capabilities().vector]).toEqual([false, true, true]);
       expect(await storedOf(schema)).toEqual({ ...full });

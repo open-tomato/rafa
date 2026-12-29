@@ -23,10 +23,22 @@
  * first build is its first `rebuild`, and a search over its build of the
  * old shape is refused, naming the rebuild, until one.
  *
- * `rebuild` builds the project's index as a build schema of its own and
- * swaps it in (`index-build.ts`), embedding with the embedder only while
- * the project's vector answer is `true`, so a build without one holds
- * full text alone and answers `vector: false` with its why.
+ * `rebuild` builds the project's index as a named build, a schema of its
+ * own, and swaps it in (`index-build.ts`). It copies the serving build and
+ * adds the rows pushed since, makes no build when nothing was added, and
+ * starts from zero when the request says `full` or the serving build
+ * cannot be copied (`index-delta.ts`). The builds before it are kept,
+ * the oldest past the context's `keepBuilds` deleted after each build,
+ * the open's and the re-embed job's included (`index-builds.ts`). It
+ * embeds with the embedder only while the project's vector answer is
+ * `true`, so a build without one holds full text alone and answers
+ * `vector: false` with its why.
+ *
+ * `builds` lists the named builds the project holds and which one serves,
+ * waiting for no rebuild. `rollback` makes one of them serve again
+ * (`rollbackProjectIndex`, which says what it refuses), under the
+ * project's own vector answer. Each `search` answers the name of the build
+ * it read, in the transaction that read it.
  *
  * ## The embedding record
  *
@@ -71,7 +83,9 @@
  * `false`. A failed job leaves its project's answer `false`, its why
  * naming the failure. `onReembed` is handed each job's outcome once the
  * answers read it; a throw from it is left unhandled. A `rebuild` of a
- * project asked while its job runs waits for that job to settle.
+ * project asked while its job runs waits for that job to settle, and so
+ * does a `rollback`, which is then held to the record and the vector
+ * answer the job left.
  * `close()` marks the connector closed, which every job reads before its
  * next embed batch and before its swap and rolls its build back on, then
  * closes the client and waits for every job to settle.
@@ -89,8 +103,11 @@ import type {
   HubContract,
   HubIndex,
   HubStoreContext,
+  IndexBuildsRequest,
   IndexLinksRequest,
   IndexRebuildRequest,
+  IndexRollbackRequest,
+  IndexRollbackResult,
   IndexSearchRequest,
 } from '@open-tomato/rafa-hub-port';
 import type { IndexEmbedder } from '@open-tomato/rafa-index';
@@ -103,7 +120,8 @@ import { checkEmbeddingRecord } from './embedding-record.js';
 import { schemaLayout } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { inProjectSchema } from './hub-tables.js';
-import { isOldBuild, rebuildProjectIndex, servingBuild } from './index-build.js';
+import { isOldBuild, rebuildProjectIndex } from './index-build.js';
+import { listProjectBuilds, rollbackProjectIndex, servingBuild } from './index-builds.js';
 import { holdsRefLinksTable, measureCapabilities } from './index-capabilities.js';
 import { walkProjectLinks } from './index-links.js';
 import { searchProjectIndex } from './index-search.js';
@@ -139,6 +157,8 @@ interface IndexHalf {
   readonly measured: (project?: string) => MeasuredIndex;
   readonly embedder: IndexEmbedder | undefined;
   readonly record: EmbeddingRecord | undefined;
+  /** The context's count of builds to keep of each project; every one when `null` or left out. */
+  readonly keepBuilds: number | null | undefined;
   /** Settles once the project's re-embed job has, at once when the open started none for it; never rejects. */
   readonly reembedded: (project: string) => Promise<unknown>;
   readonly isClosed: () => boolean;
@@ -146,13 +166,13 @@ interface IndexHalf {
 
 /** Builds and swaps in the index of the project at `place` when none is serving it, or one of the old shape is. */
 async function buildMissingIndex(half: IndexHalf, place: ProjectSchema): Promise<void> {
-  const { db, now } = half;
+  const { db, keepBuilds, now } = half;
   const serves = await inProjectSchema(db, place.schema, async (tx) => {
     const serving = await servingBuild(tx);
     return serving !== null && !await isOldBuild(tx, serving.schema);
   });
   if (serves) return;
-  await rebuildProjectIndex({ db, place, request: { project: place.id }, now, ...embeddingOf(half, place) });
+  await rebuildProjectIndex({ db, place, request: { project: place.id }, now, keepBuilds, ...embeddingOf(half, place) });
 }
 
 /** What a build of `place` embeds with: the embedder and its record while its `vector` is `true`, else neither and why it is off. */
@@ -177,16 +197,31 @@ function checkedEmbedding(options: PostgresHubOptions): Pick<IndexHalf, 'embedde
   return { embedder, record: checkEmbeddingRecord(embeddingRecord, embedder) };
 }
 
-/** The index of the connector: a rebuild that swaps a build in, and a search and a walk of the serving build. */
+/** The index of the connector: a rebuild and a rollback that swap a build in, the listing of builds, and a search and a walk of the serving one. */
 function connectorIndex(half: IndexHalf): HubIndex {
-  const { db, embedder, isClosed, measured, now, placeOf, reembedded } = half;
+  const { db, embedder, isClosed, keepBuilds, measured, now, placeOf, reembedded } = half;
+  /** The place of a project whose serving build is to change, once its re-embed has settled. */
+  const settledPlaceOf = async (project: string | undefined): Promise<ProjectSchema> => {
+    if (isClosed()) throw closedIndex();
+    const place = await placeOf(project);
+    await reembedded(place.id);
+    if (isClosed()) throw closedIndex();
+    return place;
+  };
   return Object.freeze({
+    builds: async (request: IndexBuildsRequest = {}) => {
+      if (isClosed()) throw closedIndex();
+      return listProjectBuilds(db, await placeOf(request.project));
+    },
     rebuild: async (request: IndexRebuildRequest) => {
-      if (isClosed()) throw closedIndex();
-      const place = await placeOf(request.project);
-      await reembedded(place.id);
-      if (isClosed()) throw closedIndex();
-      return (await rebuildProjectIndex({ db, place, request, now, ...embeddingOf(half, place) })).result;
+      const place = await settledPlaceOf(request.project);
+      return (await rebuildProjectIndex({ db, place, request, now, keepBuilds, ...embeddingOf(half, place) })).result;
+    },
+    rollback: async (request: IndexRollbackRequest): Promise<IndexRollbackResult> => {
+      const place = await settledPlaceOf(request.project);
+      const { vector } = measured(place.id).vector;
+      const { build, swapped } = await rollbackProjectIndex({ db, place, build: request.build, vector });
+      return Object.freeze({ build, swapped });
     },
     search: async (request: IndexSearchRequest) => {
       if (isClosed()) throw closedIndex();
@@ -280,6 +315,7 @@ export async function connectPostgresHub(
 ): ReturnType<HubConnector> {
   const { urlVariable, env, schemaPrefix } = options;
   const { embedder, record } = checkedEmbedding(options);
+  const { keepBuilds } = context;
   const { client, extensions } = await openPostgresConnection({ urlVariable, env });
   const { store, placeOf } = await openPostgresHubStoreParts(context, { client, schemaPrefix });
   const db = drizzle({ client });
@@ -298,7 +334,7 @@ export async function connectPostgresHub(
   });
   const isClosed = (): boolean => closed;
   const reembedded = (project: string): Promise<unknown> => jobs[project] ?? Promise.resolve();
-  const half: IndexHalf = { db, placeOf, now: context.now, measured, embedder, record, reembedded, isClosed };
+  const half: IndexHalf = { db, placeOf, now: context.now, measured, embedder, record, keepBuilds, reembedded, isClosed };
   try {
     const first = await placeOf(undefined);
     readings = { ...readings, refLinks: await holdsRefLinksTable(client, first.schema) };
@@ -307,7 +343,7 @@ export async function connectPostgresHub(
     await buildMissingIndex(half, first);
     if (embedder !== undefined && record !== undefined) {
       for (const { place, stored } of reembeds) {
-        const job = runReembedJob({ db, place, now: context.now, embedder, record, stored, isClosed }).then((outcome) => {
+        const job = runReembedJob({ db, place, now: context.now, embedder, record, stored, keepBuilds, isClosed }).then((outcome) => {
           held = heldAfter(held, place.id, outcome);
           return outcome;
         });

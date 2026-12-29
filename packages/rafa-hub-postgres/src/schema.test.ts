@@ -33,7 +33,7 @@ import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { getTableConfig, pgTable, text } from 'drizzle-orm/pg-core';
 
-import { hubDevices, hubIndexServing, hubStoreMeta, WIRE_TABLES } from './schema.js';
+import { hubDevices, hubIndexBuilds, hubIndexServing, hubStoreMeta, WIRE_TABLES } from './schema.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 /** One column as `PRAGMA table_info` answers it. */
@@ -208,7 +208,7 @@ describe('the row tables', () => {
   });
 
   it('name no Postgres schema, so a project\'s search_path places them', () => {
-    const schemas = [...Object.values(WIRE_TABLES), hubStoreMeta, hubDevices, hubIndexServing].map((table) => getTableConfig(table).schema);
+    const schemas = [...Object.values(WIRE_TABLES), hubStoreMeta, hubDevices, hubIndexBuilds, hubIndexServing].map((table) => getTableConfig(table).schema);
     expect(schemas.filter((schema) => schema !== undefined)).toEqual([]);
   });
 });
@@ -250,6 +250,25 @@ describe('the store metadata', () => {
       'embedding_hash',
       'embedding_dimension',
       'embedding_precision',
+    ]);
+  });
+});
+
+describe('the named builds', () => {
+  it('are no wire table, and hold each build\'s name, schema, making, marks, embedding record and rules', () => {
+    expect(Object.keys(WIRE_TABLES)).not.toContain(getTableConfig(hubIndexBuilds).name);
+    expect(getTableConfig(hubIndexBuilds).columns.map(({ name }) => name)).toEqual([
+      'name',
+      'build_schema',
+      'made_at',
+      'rows',
+      'marks',
+      'embedding_model',
+      'embedding_hash',
+      'embedding_dimension',
+      'embedding_precision',
+      'collapse_version',
+      'specs_digest',
     ]);
   });
 });

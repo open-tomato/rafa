@@ -12,13 +12,16 @@
  * ## What it does
  *
  * The job is one rebuild (`index-build.ts`) under the configured
- * embedder and record, with `replaceRecord`: it fills a new build schema
+ * embedder and record, with `replaceRecord`, which always starts from
+ * zero: it copies nothing of the serving build, fills a new build schema
  * from the row tables, embeds every body and makes its HNSW index, all
  * inside the rebuild's transaction, while the serving build goes on
  * answering `fts` searches. Then, in that transaction, it writes the
  * configured record over the stored one, or where none is stored, and
  * swaps the new build in, so the record and the vectors change in one
- * commit. The connector then measures the project's vector answer again
+ * commit. The build is named, recorded and pruned after as any other is
+ * (`index-builds.ts`): the one it replaced is held until it is pruned,
+ * and a rollback to it is refused once another record is stored. The connector then measures the project's vector answer again
  * with nothing held back, and `vector` turns `true` once no project's
  * job holds it.
  *
@@ -63,7 +66,8 @@ import { sql } from 'drizzle-orm';
 
 import { describeEmbeddingRecord, readEmbeddingRecord, sameEmbeddingRecord } from './embedding-record.js';
 import { inProjectSchema } from './hub-tables.js';
-import { BUILD_META_TABLE, quoted, rebuildProjectIndex, servingBuild } from './index-build.js';
+import { BUILD_META_TABLE, rebuildProjectIndex } from './index-build.js';
+import { quoted, servingBuild } from './index-builds.js';
 
 /** The fields every outcome of a re-embed carries. */
 interface ReembedOutcomeOf<S extends string> {
@@ -103,6 +107,8 @@ export interface ReembedJobOptions {
   readonly record: EmbeddingRecord;
   /** The record the project's store metadata held when the hub opened, `null` when it held none. */
   readonly stored: EmbeddingRecord | null;
+  /** How many named builds of the project to keep, the job's included; every one when `null` or left out. */
+  readonly keepBuilds?: number | null;
   /** Whether the connector was closed, which makes a failure a `closed` outcome. */
   readonly isClosed: () => boolean;
 }
@@ -157,7 +163,7 @@ export async function reembedNeedOf(db: HubDatabase, place: ProjectSchema, recor
 
 /** Re-embeds `place`'s index under the configured record and swaps it in; settles with its outcome, never rejecting. */
 export async function runReembedJob(options: ReembedJobOptions): Promise<ReembedOutcome> {
-  const { db, embedder, isClosed, now, place, record, stored } = options;
+  const { db, embedder, isClosed, keepBuilds, now, place, record, stored } = options;
   const of = { project: place.id, stored, record };
   const stopIfClosed = (): void => {
     if (isClosed()) throw new Error('hub postgres: the connector was closed under the re-embed');
@@ -178,6 +184,7 @@ export async function runReembedJob(options: ReembedJobOptions): Promise<Reembed
       embedder: stopping,
       record,
       replaceRecord: true,
+      keepBuilds,
       hooks: { beforeSwap: stopIfClosed },
     });
     return Object.freeze({ state: 'swapped', ...of, vectors: result.vectors });

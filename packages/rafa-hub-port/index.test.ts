@@ -148,15 +148,15 @@ const ENTRY = join(PACKAGE_DIR, 'index.ts');
 const PORT = join(PACKAGE_DIR, 'src', 'port.ts');
 
 describe('the package entry', () => {
-  it('exports twenty-two names, each one the port declares', () => {
+  it('exports twenty-seven names, each one the port declares', () => {
     const exported = reExportedNames(ENTRY);
-    expect(exported).toHaveLength(22);
+    expect(exported).toHaveLength(27);
     expect(exported.filter((name) => !declaredNames(PORT).includes(name))).toEqual([]);
   });
 
-  it('leaves out the four names no importer takes', () => {
+  it('leaves out the five names no importer takes', () => {
     const left = declaredNames(PORT).filter((name) => !reExportedNames(ENTRY).includes(name));
-    expect(left).toEqual(['HubEmbedding', 'IndexLink', 'IndexOriginPair', 'IndexTableRows']);
+    expect(left).toEqual(['HubEmbedding', 'IndexBuildEmbedding', 'IndexLink', 'IndexOriginPair', 'IndexTableRows']);
   });
 
   it('exports exactly the names the importers under packages/ take', () => {

@@ -17,7 +17,8 @@
  * ## What it covers
  *
  *   - **rebuild**: the rows indexed, one full-text row each, the vector rows
- *     the capability allows, the project recorded, a new stamp each time.
+ *     the capability allows, the project recorded, a new stamp for each
+ *     rebuild asked for in full.
  *   - **`fts` search**: a word finds the rows holding it across tables,
  *     the limit holds, operators and quotes are plain words.
  *   - **`vector` and `hybrid` search, under both capability answers**: a
@@ -30,7 +31,10 @@
  *   - **A rebuild beside a push**: the store's identity is the one the
  *     push left, whatever the rebuild did, and the index's identity is a
  *     new one, since a rebuild builds its index beside the serving one and
- *     swaps it in.
+ *     swaps it in. The two cases that hold the index's identity to be new
+ *     ask for a full rebuild: one adds no row, and in the other the
+ *     rebuild may read the store before the push commits, when any other
+ *     may leave the serving index as it is.
  *   - **A second push** keeps the index attached and answering.
  *   - **What a search answers**: a table, an origin pair, a score, a text,
  *     a kind and a date per hit, in frozen records, and the text of no
@@ -38,25 +42,33 @@
  *   - **What the index quotes** (`index-contract-quotes.ts`): a finding's
  *     three columns, no row of an unquotable table, no security bug, no
  *     row with no origin, and the text and collapse key of fixed rows.
+ *   - **The named builds** (`index-contract-builds.ts`): what a rebuild
+ *     adds to them and leaves as it was, the delta and its marks, the
+ *     rollback, the count kept and the build's name.
  *
  * ## What it is handed
  *
  * The connector is called as `connector(context, setup)`: the port's
  * `HubStoreContext`, then the {@link HubIndexSetup} the run's options
- * name, the embedder to embed with and whether the vector extension is
- * to be held off. A connector that cannot be told is handed the setup
- * and ignores it, so only the run that holds nothing off can pass it.
+ * name, the embedder to embed with, its embedding record and whether the
+ * vector extension is to be held off. A case may hand another embedder or
+ * record, and a context naming `keepBuilds`. A connector that cannot be
+ * told is handed the setup and ignores it, so only the run that holds
+ * nothing off can pass it.
  *
  * The suite reads no file: what it holds of a connector's storage it
  * reads through the options' {@link HubIndexProbe}, called with the
  * case's context. `storeIdentity()` answers one string for the rows the
  * store holds and `indexIdentity()` one for the index serving them, so
- * a rebuild is held to leave the first as it was and to change the
- * second. The SQLite connector's probe (`sqlite-index-probe.ts`) hashes
- * its store file and reads its index file's inode; a connector with no
- * files answers its own measure of the same two things. `collapseKeys()`
- * answers the key the serving index holds beside each row's text, which
- * no search answers. The options'
+ * a rebuild is held to leave the first as it was, and one that adds rows
+ * or is asked for in full to change the second. `buildIdentity(build)`
+ * answers one string for what the named build holds, whether or not it
+ * serves, so a build is held to stay as it was made. The SQLite
+ * connector's probe (`sqlite-index-probe.ts`) hashes its store file and
+ * the named build's file and reads its index file's inode; a connector
+ * with no files answers its own measure of the same things.
+ * `collapseKeys()` answers the key the serving index
+ * holds beside each row's text, which no search answers. The options'
  * {@link HubIndexLinkPlanter} plants the `ref_links` rows the `links`
  * cases walk, between two opens of the connector.
  *
@@ -85,7 +97,7 @@
 import type { QuotableTemplate } from './contract-quotables.js';
 import type { HubConnector, HubIndex, HubStore, HubStoreContext } from './port.js';
 import type { WireRow, WirePayload } from '@open-tomato/rafa/store';
-import type { IndexEmbedder } from '@open-tomato/rafa-index';
+import type { EmbeddingRecord, IndexEmbedder } from '@open-tomato/rafa-index';
 
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -94,6 +106,7 @@ import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
+import { hubIndexBuildCases, type BuildCaseOpening } from './index-contract-builds.js';
 import { frozenWithKeys, holdsOnlyHitFields, keyOf, keysOf, refusal, unquotedTexts } from './index-contract-helpers.js';
 import { hubIndexQuoteCases } from './index-contract-quotes.js';
 
@@ -134,6 +147,15 @@ export const INDEX_CONTRACT_EMBEDDER: IndexEmbedder = {
 };
 
 /**
+ * The record a connector is handed beside the suite's embedder, its
+ * dimension that of the embedder a case gives. One connector's setup
+ * hands it on when its connector takes a record.
+ */
+export function indexContractEmbeddingRecord(dimension: number): EmbeddingRecord {
+  return { model: 'index-contract-fixture', hash: 'fixture', dimension, precision: 'half' };
+}
+
+/**
  * How the suite reads a connector's storage, called with the case's
  * context after the connector opened over it. Each answer is an opaque
  * string the suite only compares with an earlier one.
@@ -141,10 +163,12 @@ export const INDEX_CONTRACT_EMBEDDER: IndexEmbedder = {
 export interface HubIndexProbe {
   /** The identity of the rows the store holds, which a rebuild must leave as it was. */
   readonly storeIdentity: (context: HubStoreContext) => Promise<string>;
-  /** The identity of the index serving, which a rebuild replaces with a new one. */
+  /** The identity of the index serving, which a rebuild that adds rows or is full replaces with a new one. */
   readonly indexIdentity: (context: HubStoreContext) => Promise<string>;
   /** The collapse key of every row the serving index holds, by `table:store/seq`. */
   readonly collapseKeys: (context: HubStoreContext) => Promise<Readonly<Record<string, string>>>;
+  /** The identity of the named build held, which nothing may change once it is made; rejects, naming it, for one not held. */
+  readonly buildIdentity: (context: HubStoreContext, build: string) => Promise<string>;
 }
 
 /** One `ref_links` row the `links` cases plant: from kind and id, then ref kind and text. */
@@ -160,7 +184,7 @@ export type HubIndexLinkPlanter = (context: HubStoreContext, links: readonly Hub
 export interface HubIndexContractOptions {
   /** The embedder vector search embeds with; {@link INDEX_CONTRACT_EMBEDDER} is the fixture. */
   readonly embedder: IndexEmbedder;
-  /** How the suite reads the store's and the index's identities, and the keys the index holds. */
+  /** How the suite reads the identities of the store, the index and a build, and the keys the index holds. */
   readonly probe: HubIndexProbe;
   /** How the suite plants the `ref_links` rows the `links` cases walk. */
   readonly plantLinks: HubIndexLinkPlanter;
@@ -172,6 +196,8 @@ export interface HubIndexContractOptions {
 export interface HubIndexSetup {
   /** The embedder to embed with. */
   readonly embedder: IndexEmbedder;
+  /** The record the embedder's vectors are made under, for a connector that takes one. */
+  readonly embeddingRecord: EmbeddingRecord;
   /** Whether the vector extension is to be held off. */
   readonly holdExtensionOff: boolean;
 }
@@ -193,7 +219,8 @@ interface Connected {
 export function hubIndexContract(name: string, connector: HubIndexConnector, options: HubIndexContractOptions): void {
   const { embedder, plantLinks, probe } = options;
   const holdExtensionOff = options.holdExtensionOff === true;
-  const setup: HubIndexSetup = { embedder, holdExtensionOff };
+  const embeddingRecord = indexContractEmbeddingRecord(embedder.dimension);
+  const setup: HubIndexSetup = { embedder, embeddingRecord, holdExtensionOff };
 
   describe(`the hub index contract: ${name}`, () => {
     let template: QuotableTemplate | undefined;
@@ -225,11 +252,18 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
     /** The key of the row `origin` created as its `originSeq`th, in `table`. */
     const key = (table: string, origin: string, originSeq: number): string => `${table}:${origin}/${String(originSeq)}`;
 
-    /** Opens the connector over the case's directory, its store closed after the case. */
-    const connect = async (): Promise<Connected> => {
-      const hub = await connector(context(), setup);
+    /** Opens the connector over the case's directory, as `opening` changes the run's setup, its store closed after the case. */
+    const connect = async (opening: BuildCaseOpening = {}): Promise<Connected> => {
+      const { keepBuilds, ...given } = opening;
+      const hub = await connector({ ...context(), keepBuilds }, { ...setup, ...given });
       opened.push(hub.store);
       return hub;
+    };
+
+    /** Closes a store the case opened, which leaves the opened list, so the connector can be opened again. */
+    const disconnect = async (store: HubStore): Promise<void> => {
+      await store.close();
+      opened = opened.filter((held) => held !== store);
     };
 
     /** Opens the connector, pushes `first`'s rows as A and rebuilds, so a search finds them. */
@@ -247,8 +281,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
      */
     const connectWithLinks = async (links: readonly HubIndexLink[]): Promise<Connected> => {
       const first = await connect();
-      await first.store.close();
-      opened = opened.filter((store) => store !== first.store);
+      await disconnect(first.store);
       await plantLinks(context(), links);
       return connect();
     };
@@ -319,11 +352,11 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         expect([rebuilt.rows, rebuilt.vectors]).toEqual([0, 0]);
       });
 
-      it('answers a new stamp each time it is run', async () => {
+      it('answers a new stamp each time it is run in full', async () => {
         const { index } = await connectWithRows();
 
         const first = await index.rebuild({ project: PROJECT });
-        const second = await index.rebuild({ project: PROJECT });
+        const second = await index.rebuild({ project: PROJECT, full: true });
 
         expect(second.stamp).not.toBe(first.stamp);
         expect(second.rows).toBe(first.rows);
@@ -573,7 +606,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const indexBefore = await indexIdentity();
 
         const pushing = store.push({ device: B, payload: pushOf(B) });
-        const rebuilding = index.rebuild({ project: PROJECT });
+        const rebuilding = index.rebuild({ project: PROJECT, full: true });
         const pushed = await pushing;
         const storeAfterPush = await storeIdentity();
         const rebuilt = await rebuilding;
@@ -589,7 +622,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const storeBefore = await storeIdentity();
         const indexBefore = await indexIdentity();
 
-        await index.rebuild({ project: PROJECT });
+        await index.rebuild({ project: PROJECT, full: true });
 
         expect(await storeIdentity()).toBe(storeBefore);
         expect(await indexIdentity()).not.toBe(indexBefore);
@@ -707,6 +740,19 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
       collapseKeys: () => probe.collapseKeys(context()),
       connect,
       holdExtensionOff,
+      project: PROJECT,
+      template: templateRead,
+      timeoutMs: CASE_TIMEOUT_MS,
+    });
+
+    hubIndexBuildCases({
+      buildIdentity: (build) => probe.buildIdentity(context(), build),
+      connect,
+      disconnect,
+      embedder,
+      embeddingRecord,
+      holdExtensionOff,
+      indexIdentity,
       project: PROJECT,
       template: templateRead,
       timeoutMs: CASE_TIMEOUT_MS,

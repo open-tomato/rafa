@@ -15,6 +15,9 @@
  * bindings at load, only inside the functions. {@link entryChecksOf} is
  * exported for the pre-wrap-up step (`suite-step.ts`), which resolves
  * `checks.loop` with no `tests=` value as this step resolves `checks.stage`.
+ * {@link workspacesOf} and {@link sayUnownedPackages} are exported for it
+ * and for the task step (`suite-task-step.ts`): the package folders
+ * `related` reads, and the line naming those no `Owns:` folder holds.
  */
 
 import type { DueStage } from './suite-stage-ledger.js';
@@ -29,7 +32,7 @@ import { readFileSync } from 'node:fs';
 
 import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 
-import { loopCheckNotConfigured, loopNoStageTestFile } from '../output/messages.js';
+import { loopCheckNotConfigured, loopNoStageTestFile, loopUnownedPackages } from '../output/messages.js';
 import { resolveChecks } from '../suite/checks.js';
 
 import { takeRetakes } from './suite-retake-alone.js';
@@ -77,11 +80,24 @@ function stagePreload(context: SuiteStepContext, seams: Required<SuiteStepSeams>
   return reading.files;
 }
 
+/** The project's workspace package folders; a `package.json` that does not read is a warning. */
+export function workspacesOf(context: SuiteStepContext, seams: Required<SuiteStepSeams>): readonly string[] {
+  const reading = seams.readWorkspaceFolders(context.checkout);
+  if (reading.state === 'unreadable') activeOutput().warn(`⚠️  package.json does not read (${reading.reason}); no workspace package outside the Owns: folders is tested.`);
+  return reading.folders;
+}
+
+/** Prints which packages outside every `Owns:` folder the step labelled `label` also tests, when `checks` names any. */
+export function sayUnownedPackages(label: string, checks: CheckRun | null): void {
+  if (checks?.kind !== 'paths' || checks.unownedPackages === undefined) return;
+  sayTo(activeOutput(), loopUnownedPackages({ label, folders: checks.unownedPackages }));
+}
+
 /**
  * An entry's answer over `diff` with no `tests=` value: `checks.stage`'s
  * over the stage's diff, and `checks.loop`'s over the plan's
- * (`suite-step.ts`). `Owns:`, the test files and the preload files are
- * read only when the entry needs them.
+ * (`suite-step.ts`). `Owns:`, the test files, the workspace packages and
+ * the preload files are read only when the entry needs them.
  */
 export async function entryChecksOf(context: SuiteStepContext, seams: Required<SuiteStepSeams>, names: readonly CheckName[], diff: readonly string[]): Promise<CheckRun> {
   return resolveChecks({
@@ -93,6 +109,9 @@ export async function entryChecksOf(context: SuiteStepContext, seams: Required<S
       : null,
     testFiles: names.some((name) => PATH_CHECKS.has(name))
       ? seams.listTestFiles(context.checkout)
+      : [],
+    packages: names.includes('related')
+      ? workspacesOf(context, seams)
       : [],
     preload: stagePreload(context, seams, names),
     fullSuiteTriggers: context.settings.testsFullSuiteTriggers,
@@ -118,16 +137,17 @@ function stageRunFor(checks: Exclude<CheckRun, { readonly kind: 'none' }>, names
 }
 
 /** The stage step's run for a non-empty entry: its answer over the stage's diff, or the whole project when there is no diff to read. */
-async function stageRunOf(context: SuiteStepContext, seams: Required<SuiteStepSeams>, baseline: SuiteBaseline | null, names: readonly CheckName[]): Promise<StageRunRead> {
+async function stageRunOf(context: SuiteStepContext, seams: Required<SuiteStepSeams>, baseline: SuiteBaseline | null, names: readonly CheckName[], label: string): Promise<StageRunRead> {
   const since = stageSince(context.trackerPath, baseline);
   if (since === null) return { run: { scope: 'full', reason: undefined }, diff: null };
   const diff = readDiff(seams.git, since);
   if (diff === null) return { run: { scope: 'full', reason: undefined }, diff };
   const checks = await entryChecksOf(context, seams, names, diff);
   // An empty entry never reaches here: `runStageStep` answers it first.
-  return checks.kind === 'none'
-    ? { run: { scope: 'paths', paths: [] }, diff }
-    : { run: stageRunFor(checks, names, since), diff };
+  if (checks.kind === 'none') return { run: { scope: 'paths', paths: [] }, diff };
+  const run = stageRunFor(checks, names, since);
+  if (run.scope === 'paths') sayUnownedPackages(label, checks);
+  return { run, diff };
 }
 
 /** The runs `run` asks for: an `affected` run joins the `tests.alwaysRun` files as a second run, the others none. */
@@ -175,7 +195,7 @@ export async function runStageStep(context: SuiteStepContext, stage: DueStage, b
     addToLedger(context.trackerPath, [{ ...stage, commit, via: 'step' }]);
     return settledQuietly(step);
   }
-  const { run, diff } = await stageRunOf(context, seams, baseline, names);
+  const { run, diff } = await stageRunOf(context, seams, baseline, names, label);
   if (run.scope === 'paths' && run.paths.length === 0) {
     sayTo(activeOutput(), loopNoStageTestFile({ label }));
     addToLedger(context.trackerPath, [{ ...stage, commit, via: 'step' }]);

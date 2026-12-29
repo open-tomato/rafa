@@ -49,6 +49,7 @@ import {
   loopTypesNoFiles,
   loopTypesNotChecked,
   loopTypesVerdict,
+  loopUnownedPackages,
 } from './messages-checks.js';
 
 /** A step's label, its task holding braces a pattern must not read as a slot. */
@@ -178,6 +179,12 @@ const LINES: readonly Row[] = [
     '🗂  Stage steps run the tests under epic #80\'s Owns: folders: src/a/, src/b/.',
     loopStageByOwns({ epic: 80, folders: ['src/a/', 'src/b/'], ...EXTRA }),
     { epic: 80, folders: ['src/a/', 'src/b/'] },
+  ],
+  [
+    'loop.unowned-packages',
+    '🧩 stage step for "One": also running the tests of changed packages outside the epic\'s Owns: folders: packages/a, packages/b.',
+    loopUnownedPackages({ label: 'stage step for "One"', folders: ['packages/a', 'packages/b'], ...EXTRA }),
+    { label: 'stage step for "One"', folders: ['packages/a', 'packages/b'] },
   ],
   [
     'loop.facade-check-added',

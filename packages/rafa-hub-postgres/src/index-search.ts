@@ -50,7 +50,9 @@
  *
  * A search runs in one transaction in the project's schema: it reads
  * the pointer with `servingBuild`, which locks it `FOR SHARE` so no swap
- * drops the build under it, and queries that build. A project with no
+ * drops the build under it, reads that build's name, which the answer
+ * carries, and queries that build. An index made before builds had names
+ * is answered under `null`. A project with no
  * build yet is refused, naming the rebuild, and so is one whose build is
  * of the old shape (`isOldBuild`), which holds no kind or date to answer.
  * The open builds the first project's again, so that is another's.
@@ -93,9 +95,8 @@ import {
   EMBEDDING_COLUMN,
   isOldBuild,
   KIND_COLUMN,
-  quoted,
-  servingBuild,
 } from './index-build.js';
+import { buildNameOf, quoted, servingBuild } from './index-builds.js';
 import { WIRE_TABLES } from './schema.js';
 
 /** The largest cosine distance, two opposite vectors'; a row past it, the zero vector's NaN, has none. */
@@ -335,8 +336,8 @@ function scoredSql(hits: string, score: string): string {
 SELECT ${KEY}, ${score} AS score FROM found ORDER BY hit_order, ${KEY}`;
 }
 
-/** The answer of a search that found nothing. */
-const NO_HITS: IndexSearchResult = Object.freeze({ hits: Object.freeze([]) });
+/** The hits of a search that found nothing. */
+const NO_HITS: readonly IndexSearchHit[] = Object.freeze([]);
 
 /** A row's key as one string, the same for every query's answer of the row. */
 function keyOf(row: KeyRow): string {
@@ -373,13 +374,13 @@ function toHit(row: ScoredRow, quote: QuotedRow | undefined): IndexSearchHit {
   });
 }
 
-/** Runs a scored query over `build` in `tx` and answers its rows, each with its text, kind and date, as a frozen result. */
-async function answer(tx: HubTransaction, build: string, text: string, bindings: readonly Binding[]): Promise<IndexSearchResult> {
+/** Runs a scored query over `build` in `tx` and answers its rows, each with its text, kind and date, as frozen hits. */
+async function answer(tx: HubTransaction, build: string, text: string, bindings: readonly Binding[]): Promise<readonly IndexSearchHit[]> {
   // Drizzle's bun-sql result types its rows loosely; they are the key and score selected.
   const rows = await tx.execute<ScoredRow>(boundSql(text, bindings)) as unknown as readonly ScoredRow[];
   if (rows.length === 0) return NO_HITS;
   const quotes = await quotedRows(tx, build, rows);
-  return Object.freeze({ hits: Object.freeze(rows.map((row) => toHit(row, quotes.get(keyOf(row))))) });
+  return Object.freeze(rows.map((row) => toHit(row, quotes.get(keyOf(row)))));
 }
 
 /** The vector type and distance operator of the build, refusing a build with no vectors or another dimension than the embedder's. */
@@ -397,17 +398,9 @@ async function vectorSpec(tx: HubTransaction, build: string, mode: SearchMode, e
   return { type: `${schema}.${VECTOR_TYPE[vectors.precision]}(${String(vectors.dimension)})`, distance: `OPERATOR(${schema}.<=>)` };
 }
 
-/** The search inside its transaction: the serving build read under its lock, then the mode's query. */
-async function searchBuild(tx: HubTransaction, options: IndexSearchOptions, checked: CheckedRequest, embedded: EmbeddedQuery | null): Promise<IndexSearchResult> {
+/** The hits of the mode's query over the build at the schema `build`. */
+async function hitsOf(tx: HubTransaction, build: string, checked: CheckedRequest, embedded: EmbeddedQuery | null): Promise<readonly IndexSearchHit[]> {
   const { limit, mode, query } = checked;
-  const serving = await servingBuild(tx);
-  if (serving === null) {
-    throw new IndexSearchRefusal(`project ${options.place.id} has no index built yet; rebuild the index (rafa-hub index rebuild)`);
-  }
-  const build = serving.schema;
-  if (await isOldBuild(tx, build)) {
-    throw new IndexSearchRefusal(`project ${options.place.id} has an index of an older shape, which holds no kind or date beside its text; rebuild the index (rafa-hub index rebuild)`);
-  }
   const tables = await tablesOf(tx, build);
   if (mode === 'fts') {
     return tables.fts.length === 0
@@ -424,10 +417,24 @@ async function searchBuild(tx: HubTransaction, options: IndexSearchOptions, chec
   return answer(tx, build, fused, [query, limit, embedded.vector, limit]);
 }
 
+/** The search inside its transaction: the serving build read under its lock and its name, then the mode's query over it. */
+async function searchBuild(tx: HubTransaction, options: IndexSearchOptions, checked: CheckedRequest, embedded: EmbeddedQuery | null): Promise<IndexSearchResult> {
+  const serving = await servingBuild(tx);
+  if (serving === null) {
+    throw new IndexSearchRefusal(`project ${options.place.id} has no index built yet; rebuild the index (rafa-hub index rebuild)`);
+  }
+  const build = serving.schema;
+  if (await isOldBuild(tx, build)) {
+    throw new IndexSearchRefusal(`project ${options.place.id} has an index of an older shape, which holds no kind or date beside its text; rebuild the index (rafa-hub index rebuild)`);
+  }
+  const name = await buildNameOf(tx, build);
+  return Object.freeze({ build: name, hits: await hitsOf(tx, build, checked, embedded) });
+}
+
 /**
  * Searches the project's serving build for the request's words,
- * answering at most its limit of hits, best first, each with its row's
- * text, kind and date. Rejects with an `IndexSearchRefusal` for a request
+ * answering that build's name and at most the request's limit of hits, best
+ * first, each with its row's text, kind and date. Rejects with an `IndexSearchRefusal` for a request
  * the search cannot run, a project with no build or one of the old
  * shape, and a `vector` or
  * `hybrid` search its vector answer does not hold, the message naming

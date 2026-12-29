@@ -6372,13 +6372,14 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 54,
+        "test": 61,
         "testSupport": 9
       },
       "files": [
         "packages/rafa-hub/src/bin.test.ts",
         "packages/rafa-hub/src/bin.ts",
         "packages/rafa-hub/src/cli-health.test.ts",
+        "packages/rafa-hub/src/cli-index.test.ts",
         "packages/rafa-hub/src/cli-install.test.ts",
         "packages/rafa-hub/src/cli-keys.test.ts",
         "packages/rafa-hub/src/config-dangerous.test.ts",
@@ -6391,6 +6392,7 @@
         "packages/rafa-hub/src/config.ts",
         "packages/rafa-hub/src/contract-skew.integration.test.ts",
         "packages/rafa-hub/src/core-subpaths.test.ts",
+        "packages/rafa-hub/src/hub-connect.test.ts",
         "packages/rafa-hub/src/hub-index.integration.test.ts",
         "packages/rafa-hub/src/hub-keys.integration.test.ts",
         "packages/rafa-hub/src/hub-oauth.integration.test.ts",
@@ -6408,6 +6410,7 @@
         "packages/rafa-hub/src/identity/testdata/memory-identity.ts",
         "packages/rafa-hub/src/identity/testdata/stand-in-github.ts",
         "packages/rafa-hub/src/image.test.ts",
+        "packages/rafa-hub/src/index-builds.integration.test.ts",
         "packages/rafa-hub/src/install-record.integration.test.ts",
         "packages/rafa-hub/src/install-record.test.ts",
         "packages/rafa-hub/src/login/basic.test.ts",
@@ -6450,7 +6453,9 @@
         "packages/rafa-hub-postgres/src/hub-projects.test.ts",
         "packages/rafa-hub-postgres/src/hub-store.test.ts",
         "packages/rafa-hub-postgres/src/index-build.test.ts",
+        "packages/rafa-hub-postgres/src/index-builds.test.ts",
         "packages/rafa-hub-postgres/src/index-capabilities.test.ts",
+        "packages/rafa-hub-postgres/src/index-delta.test.ts",
         "packages/rafa-hub-postgres/src/index-links.test.ts",
         "packages/rafa-hub-postgres/src/index-probe.test.ts",
         "packages/rafa-hub-postgres/src/index-rebuild-live.test.ts",
@@ -6460,6 +6465,10 @@
         "packages/rafa-hub-postgres/src/reembed-job.test.ts",
         "packages/rafa-hub-postgres/src/schema.test.ts",
         "packages/rafa-hub-postgres/src/wire-migrations.test.ts",
+        "packages/rafa-index/src/build-files.test.ts",
+        "packages/rafa-index/src/build-name.test.ts",
+        "packages/rafa-index/src/delta.test.ts",
+        "packages/rafa-index/src/embedding-record.test.ts",
         "packages/rafa-index/src/fusion.test.ts",
         "packages/rafa-index/src/imports.test.ts",
         "packages/rafa-index/src/index.integration.test.ts",
@@ -6471,9 +6480,9 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 60,
+        "packages/rafa-hub/": 62,
         "packages/rafa-hub-port/": 1,
-        "packages/rafa-index/": 9
+        "packages/rafa-index/": 13
       },
       "folders": [
         "packages/rafa-hub/",

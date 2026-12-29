@@ -8,9 +8,10 @@
  * serves. The collapse keys are read off the serving build, and are none
  * once no build serves.
  * Each reading that must stay is paired with a control that moves it: a
- * push, and an index put on a row table, change the store's identity. It
- * drops only the project schemas that prefix made and the build schemas
- * their opens and rebuilds named.
+ * push, and an index put on a row table, change the store's identity,
+ * where a row in `hub_index_builds` does not. It drops only the project
+ * schemas that prefix made, the builds they name, and those their opens
+ * and rebuilds named, since a case here takes the pointer away.
  */
 import type { WirePayload } from '@open-tomato/rafa/store';
 import type { HubIndex, HubStore, HubStoreContext } from '@open-tomato/rafa-hub-port';
@@ -21,7 +22,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
-import { NO_SERVING_BUILD, postgresIndexProbe, rowTablesChecksum, servingBuildIdentity, servingCollapseKeys } from './index-probe.js';
+import {
+  buildContentIdentity,
+  NO_SERVING_BUILD,
+  postgresIndexProbe,
+  rowTablesChecksum,
+  servingBuildIdentity,
+  servingCollapseKeys,
+} from './index-probe.js';
+import { dropProject } from './testdata/project-drop.js';
 import { findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
@@ -54,6 +63,7 @@ describe('the probe\'s readings, before they query', () => {
     await expect(rowTablesChecksum(refusing, 'p"; DROP SCHEMA x; --')).rejects.toThrow('is no schema name');
     await expect(servingBuildIdentity(refusing, 'Upper')).rejects.toThrow('"Upper" is no schema name');
     await expect(servingCollapseKeys(refusing, 'Upper')).rejects.toThrow('"Upper" is no schema name');
+    await expect(buildContentIdentity(refusing, 'Upper', 'a-build')).rejects.toThrow('"Upper" is no schema name');
   });
 
   it('reaches the client for a schema name it takes', async () => {
@@ -88,9 +98,9 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
     if (pointer !== undefined) builds.push(pointer.build_schema);
   }
 
-  /** Rebuilds the project, recording the build it swapped in for the drop. */
+  /** Rebuilds the project from zero, so a build is swapped in with no row pushed, recording it for the drop. */
   async function rebuild(index: HubIndex): Promise<void> {
-    await index.rebuild({ project: DEFAULT_PROJECT_ID });
+    await index.rebuild({ project: DEFAULT_PROJECT_ID, full: true });
     await recordBuild();
   }
 
@@ -101,7 +111,8 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
   afterEach(async () => {
     await hub?.store.close();
     hub = undefined;
-    for (const name of [...builds.splice(0), schema]) await admin.unsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    for (const name of builds.splice(0)) await admin.unsafe(`DROP SCHEMA IF EXISTS "${name}" CASCADE`);
+    await dropProject(admin, schema);
   });
 
   afterAll(async () => {
@@ -117,6 +128,16 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
       await rebuild(index);
       await rebuild(index);
       await index.search({ mode: 'fts', query: 'parser' });
+
+      expect(await probe.storeIdentity(CONTEXT)).toBe(before);
+    }, CASE_MS);
+
+    it('is held when another build is named in `hub_index_builds`, which it leaves out as it does the pointer', async () => {
+      await open();
+      const before = await probe.storeIdentity(CONTEXT);
+
+      await admin.unsafe(`INSERT INTO "${schema}".hub_index_builds (name, build_schema, made_at, rows, marks, collapse_version, specs_digest)
+        VALUES ('20261126T110000000Z-0-fts', 'index_default_planted', $1, 0, '{}', 1, 'digest')`, [T0]);
 
       expect(await probe.storeIdentity(CONTEXT)).toBe(before);
     }, CASE_MS);
@@ -174,6 +195,55 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
       expect(searched).toBe(first);
       expect(second).not.toBe(first);
       expect(second.split('\n')[0]).toBe(builds.at(-1));
+    }, CASE_MS);
+  });
+
+  describe('a build\'s identity', () => {
+    /** The names of the builds the project holds, oldest first. */
+    const namesOf = async (index: HubIndex): Promise<readonly string[]> => (await index.builds()).builds.map(({ name }) => name);
+
+    it('is refused for a name no build held has, one a path would be read from among them', async () => {
+      await open();
+
+      await expect(probe.buildIdentity(CONTEXT, 'nope')).rejects.toThrow('no build "nope" is held');
+      await expect(probe.buildIdentity(CONTEXT, '"; DROP SCHEMA x; --')).rejects.toThrow('is held');
+    }, CASE_MS);
+
+    it('is refused for a build named whose schema holds no table', async () => {
+      await open();
+      await admin.unsafe(`INSERT INTO "${schema}".hub_index_builds (name, build_schema, made_at, rows, marks, collapse_version, specs_digest)
+        VALUES ('20261126T110000000Z-0-fts', 'index_default_planted', $1, 0, '{}', 1, 'digest')`, [T0]);
+
+      await expect(probe.buildIdentity(CONTEXT, '20261126T110000000Z-0-fts')).rejects.toThrow('holds no table');
+    }, CASE_MS);
+
+    it('tells each table of the build with its rows, and is held across a later build of more rows', async () => {
+      const { index, store } = await open();
+      await store.push({ device: A, payload: payloadOf(1) });
+      await rebuild(index);
+      const first = (await namesOf(index)).at(-1) ?? '';
+      const before = await probe.buildIdentity(CONTEXT, first);
+
+      await store.push({ device: A, payload: payloadOf(2) });
+      await rebuild(index);
+      const second = (await namesOf(index)).at(-1) ?? '';
+
+      expect(before.split('\n').find((line) => line.startsWith('findings '))).toMatch(/^findings rows=1 md5=[0-9a-f]{32}$/);
+      expect(await probe.buildIdentity(CONTEXT, first)).toBe(before);
+      expect(second).not.toBe(first);
+      expect((await probe.buildIdentity(CONTEXT, second)).split('\n').find((line) => line.startsWith('findings '))).toStartWith('findings rows=2 ');
+    }, CASE_MS);
+
+    it('changes with a value written into the build, its rows as many, the control that a write is seen', async () => {
+      const { index, store } = await open();
+      await store.push({ device: A, payload: payloadOf(1) });
+      await rebuild(index);
+      const name = (await namesOf(index)).at(-1) ?? '';
+      const before = await probe.buildIdentity(CONTEXT, name);
+
+      await admin.unsafe(`UPDATE "${builds.at(-1) ?? ''}".findings SET index_body = 'written over'`);
+
+      expect(await probe.buildIdentity(CONTEXT, name)).not.toBe(before);
     }, CASE_MS);
   });
 

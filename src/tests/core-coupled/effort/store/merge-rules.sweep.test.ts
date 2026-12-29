@@ -2,8 +2,9 @@
  * `MERGE_RULES` against the schema every migration builds and against
  * every production edit under the root's `src/` and core's
  * `packages/rafa/src/`, and `QUOTABLE_ROWS` against both: an entry for
- * each merged table and none for any other, and no column named that
- * its table lacks.
+ * each merged table and none for any other, no column named that its
+ * table lacks, and no quoted, date or skip column that is edited after
+ * the insert, since an index build copies the rows of the build before it.
  *
  * The schema is read from a real store under `tmpdir()`, brought through
  * `bringForward` with the migrations as its seam, so a scratch migration
@@ -19,7 +20,7 @@
  */
 import type { MergeRule } from '@open-tomato/rafa/store/merge-rules';
 import type { SqliteMigration } from '@open-tomato/rafa/store/migrations';
-import type { QuotableEntry } from '@open-tomato/rafa/store/quotable-rows';
+import type { QuotableEntry, QuotableTable } from '@open-tomato/rafa/store/quotable-rows';
 
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -169,6 +170,17 @@ function schemaFaults(schema: LiveSchema, rules: Readonly<Record<string, MergeRu
   return [...fromSchema, ...fromRules].sort();
 }
 
+/** Every column a quotable entry reads, with what it reads it for. */
+function columnsRead(entry: QuotableTable): { readonly role: string; readonly column: string }[] {
+  return [
+    ...entry.columns.map((column) => ({ role: 'quoted', column })),
+    { role: 'date', column: entry.dateColumn },
+    ...(entry.skip === undefined
+      ? []
+      : [{ role: 'skip', column: entry.skip.column }]),
+  ];
+}
+
 /** What is wrong with one merged table's registry entry against the table it names. */
 function entryFaults(name: string, table: LiveTable | undefined, entry: QuotableEntry): string[] {
   if (!entry.quotable) {
@@ -178,14 +190,7 @@ function entryFaults(name: string, table: LiveTable | undefined, entry: Quotable
   }
 
   const has = new Set(table?.columns);
-  const named = [
-    ...entry.columns.map((column) => ({ role: 'quoted', column })),
-    { role: 'date', column: entry.dateColumn },
-    ...(entry.skip === undefined
-      ? []
-      : [{ role: 'skip', column: entry.skip.column }]),
-  ];
-  return named
+  return columnsRead(entry)
     .filter(({ column }) => !has.has(column))
     .map(({ role, column }) => `${name}: ${role} column ${column} is not a column`);
 }
@@ -204,6 +209,21 @@ function registryFaults(
     ? entryFaults(name, schema[name], entry)
     : [`${name}: QUOTABLE_ROWS entry with no merged table`]));
   return [...fromRules, ...fromRegistry].sort();
+}
+
+/** Every column a quotable entry reads that `rules` lets an edit change, one line each, sorted. */
+function staleCopyFaults(
+  rules: Readonly<Record<string, MergeRule>>,
+  registry: Readonly<Record<string, QuotableEntry>>,
+): string[] {
+  return Object.entries(registry).flatMap(([name, entry]) => {
+    const rule = rules[name];
+    if (!entry.quotable || rule?.scope !== 'merged') return [];
+    return columnsRead(entry)
+      .filter(({ column }) => Object.hasOwn(rule.edited, column))
+      .map(({ role, column }) => `${name}: ${role} column ${column} is an edited column, so a copied row of an index build would go stale`);
+  })
+    .sort();
 }
 
 /** One production edit found in source. */
@@ -527,6 +547,27 @@ describe('QUOTABLE_ROWS against MERGE_RULES and the schema every migration build
   it('fails on an unquotable entry whose reason is blank (control)', () => {
     expect(scratchRegistryFaults(withScratchEntry({ quotable: false, reason: ' \n\t' })))
       .toEqual(['scratch_notes: unquotable with a blank reason']);
+  });
+
+  it('fails on a quoted, date or skip column that is an edited column, and on no other edited one (control)', () => {
+    const rules: Readonly<Record<string, MergeRule>> = {
+      ...MERGE_RULES,
+      scratch_notes: {
+        scope: 'merged',
+        identity: ['id'],
+        edited: { note: SET_ONCE, id: SET_ONCE, seq: SET_ONCE, origin_seq: SET_ONCE },
+      },
+    };
+
+    expect(staleCopyFaults(rules, withScratchEntry(SCRATCH_QUOTED))).toEqual([
+      'scratch_notes: date column id is an edited column, so a copied row of an index build would go stale',
+      'scratch_notes: quoted column note is an edited column, so a copied row of an index build would go stale',
+      'scratch_notes: skip column seq is an edited column, so a copied row of an index build would go stale',
+    ]);
+  });
+
+  it('reads no quoted, date or skip column of a quotable table that is an edited column', () => {
+    expect(staleCopyFaults(MERGE_RULES, QUOTABLE_ROWS)).toEqual([]);
   });
 
   it('gives every merged table an entry and no other, a reason to each unquoted one and a real column to each quoted one', () => {

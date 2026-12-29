@@ -3,21 +3,32 @@
  * {@link HubDangerousConfig} for `config.ts` to set on its `HubConfig`,
  * or refused with every problem at once.
  *
- * ## The key
+ * ## The keys
  *
  * `dangerous` is a top-level section beside `hub`, holding `hub`, which
- * holds `maxPayloadRows` (#1429): the most rows one push may carry and
+ * holds two keys.
+ *
+ * `maxPayloadRows` (#1429) is the most rows one push may carry and
  * one pull page may answer, which the hub answers as `maxPayloadRows`
  * in its contract. It is {@link DEFAULT_MAX_PAYLOAD_ROWS} when left out,
- * and `unlimited`, spelled out, lifts it. The section is named
- * `dangerous` because a larger cap, or none, lets one request hold the
- * hub's memory for its whole length; `bin.ts` prints one warning line at
- * start for a value above the default or `unlimited`
- * ({@link isDangerousPayloadCap}).
+ * and `unlimited`, spelled out, lifts it. It is dangerous because a
+ * larger cap, or none, lets one request hold the hub's memory for its
+ * whole length.
+ *
+ * `index.keepBuilds` (#1463) is the most index builds the hub keeps for
+ * one project, the serving one counted. It is {@link DEFAULT_KEEP_BUILDS}
+ * when left out, and `unlimited` keeps every one. It is dangerous because
+ * each build is a full copy of the project's index, so a larger count, or
+ * none, fills the disk. Lowering it deletes nothing by itself: the
+ * connector deletes the oldest builds past it after the next build made.
+ *
+ * `bin.ts` prints one warning line at start for each key above its
+ * default or `unlimited` ({@link isDangerousPayloadCap},
+ * {@link isDangerousKeepBuilds}).
  *
  * ## Readings the spec leaves to this module
  *
- *   - `maxPayloadRows` is a whole number from 1 up, as YAML writes a
+ *   - Each key is a whole number from 1 up, as YAML writes a
  *     number, or the string `unlimited`. `0` and `-1` are refused, as the
  *     spec says, and so is every other number below 1, a fraction
  *     (`1.5`), a number past `Number.MAX_SAFE_INTEGER`, and any other
@@ -25,9 +36,10 @@
  *   - Nothing is coerced: `'50000'`, written as a string, is refused, as
  *     `config.ts` refuses a port spelled as one.
  *   - `unlimited` resolves to null, the `maxPayloadRows: null` the hub's
- *     contract answers for no cap.
- *   - A key under `dangerous` or `dangerous.hub` that the hub does not
- *     read is refused, as one under `hub` is: a misspelt
+ *     contract answers for no cap, and the `keepBuilds: null` a connector
+ *     keeps every build under.
+ *   - A key under `dangerous`, `dangerous.hub` or `dangerous.hub.index`
+ *     that the hub does not read is refused, as one under `hub` is: a misspelt
  *     `maxPayloadRow` would otherwise leave the default in force without
  *     a word. Other top-level sections beside `hub` and `dangerous` are
  *     not this module's to judge.
@@ -39,20 +51,26 @@
 /** `dangerous.hub.maxPayloadRows` when it is left out. */
 export const DEFAULT_MAX_PAYLOAD_ROWS = 50_000;
 
-/** The spelling of `dangerous.hub.maxPayloadRows` that lifts the cap. */
-export const UNLIMITED_PAYLOAD_ROWS = 'unlimited';
+/** `dangerous.hub.index.keepBuilds` when it is left out: the serving build and two others. */
+export const DEFAULT_KEEP_BUILDS = 3;
 
-/** The key's full name, as a refusal and the start's warning name it. */
+/** The spelling that lifts the limit of either key. */
+export const UNLIMITED = 'unlimited';
+
+/** The payload cap's full name, as a refusal and the start's warning name it. */
 export const MAX_PAYLOAD_ROWS_KEY = 'dangerous.hub.maxPayloadRows';
+
+/** The build limit's full name, as a refusal and the start's warning name it. */
+export const KEEP_BUILDS_KEY = 'dangerous.hub.index.keepBuilds';
 
 /** The keys the hub reads under `dangerous`. */
 const DANGEROUS_KEYS: readonly string[] = Object.freeze(['hub']);
 
 /** The keys the hub reads under `dangerous.hub`. */
-const DANGEROUS_HUB_KEYS: readonly string[] = Object.freeze(['maxPayloadRows']);
+const DANGEROUS_HUB_KEYS: readonly string[] = Object.freeze(['maxPayloadRows', 'index']);
 
-/** What `dangerous.hub.maxPayloadRows` takes, as a refusal says it. */
-const MAX_PAYLOAD_ROWS_EXPECTED = `expected a whole number from 1 up, such as ${String(DEFAULT_MAX_PAYLOAD_ROWS)}, or ${UNLIMITED_PAYLOAD_ROWS}`;
+/** The keys the hub reads under `dangerous.hub.index`. */
+const DANGEROUS_HUB_INDEX_KEYS: readonly string[] = Object.freeze(['keepBuilds']);
 
 /** The hub's `dangerous` section, resolved. */
 export interface HubDangerousConfig {
@@ -61,6 +79,11 @@ export interface HubDangerousConfig {
    * null for no cap. `dangerous.hub.maxPayloadRows`.
    */
   readonly maxPayloadRows: number | null;
+  /**
+   * The most index builds kept for one project, the serving one counted,
+   * or null to keep every one. `dangerous.hub.index.keepBuilds`.
+   */
+  readonly keepBuilds: number | null;
 }
 
 /** The section's reading: its value, or the problems that refused it. */
@@ -106,15 +129,15 @@ function section(path: string, key: string, raw: unknown, known: readonly string
   return { value: raw, problems: unknown };
 }
 
-/** Reads `dangerous.hub.maxPayloadRows`: a whole number from 1 up, null for `unlimited`, the default when left out. */
-function readMaxPayloadRows(path: string, raw: unknown): Reading<number | null> {
-  if (raw === undefined) return { value: DEFAULT_MAX_PAYLOAD_ROWS, problems: [] };
-  if (raw === UNLIMITED_PAYLOAD_ROWS) return { value: null, problems: [] };
+/** Reads the limit at `key`: a whole number from 1 up, null for {@link UNLIMITED}, `byDefault` when left out. */
+function readLimit(path: string, key: string, raw: unknown, byDefault: number): Reading<number | null> {
+  if (raw === undefined) return { value: byDefault, problems: [] };
+  if (raw === UNLIMITED) return { value: null, problems: [] };
 
-  const isCap = typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 1;
-  return isCap
+  const isLimit = typeof raw === 'number' && Number.isSafeInteger(raw) && raw >= 1;
+  return isLimit
     ? { value: raw, problems: [] }
-    : refusal(path, MAX_PAYLOAD_ROWS_KEY, raw, MAX_PAYLOAD_ROWS_EXPECTED);
+    : refusal(path, key, raw, `expected a whole number from 1 up, such as ${String(byDefault)}, or ${UNLIMITED}`);
 }
 
 /**
@@ -126,12 +149,15 @@ export function readDangerousConfig(path: string, raw: unknown): DangerousReadin
   if (dangerous.value === undefined) return { problems: dangerous.problems };
 
   const hub = section(path, 'dangerous.hub', dangerous.value['hub'], DANGEROUS_HUB_KEYS);
-  const maxPayloadRows = readMaxPayloadRows(path, hub.value?.['maxPayloadRows']);
+  const index = section(path, 'dangerous.hub.index', hub.value?.['index'], DANGEROUS_HUB_INDEX_KEYS);
+  const maxPayloadRows = readLimit(path, MAX_PAYLOAD_ROWS_KEY, hub.value?.['maxPayloadRows'], DEFAULT_MAX_PAYLOAD_ROWS);
+  const keepBuilds = readLimit(path, KEEP_BUILDS_KEY, index.value?.['keepBuilds'], DEFAULT_KEEP_BUILDS);
 
-  const problems = [...dangerous.problems, ...hub.problems, ...maxPayloadRows.problems];
-  return problems.length > 0
-    ? { problems }
-    : { value: Object.freeze({ maxPayloadRows: maxPayloadRows.value as number | null }), problems: [] };
+  const problems = [...dangerous.problems, ...hub.problems, ...maxPayloadRows.problems, ...index.problems, ...keepBuilds.problems];
+  if (problems.length > 0) return { problems };
+
+  const value = { maxPayloadRows: maxPayloadRows.value as number | null, keepBuilds: keepBuilds.value as number | null };
+  return { value: Object.freeze(value), problems: [] };
 }
 
 /**
@@ -141,4 +167,13 @@ export function readDangerousConfig(path: string, raw: unknown): DangerousReadin
  */
 export function isDangerousPayloadCap(maxPayloadRows: number | null): boolean {
   return maxPayloadRows === null || maxPayloadRows > DEFAULT_MAX_PAYLOAD_ROWS;
+}
+
+/**
+ * Whether the limit `keepBuilds` (null for `unlimited`) is one the hub
+ * warns about at start: none at all, or one above
+ * {@link DEFAULT_KEEP_BUILDS}.
+ */
+export function isDangerousKeepBuilds(keepBuilds: number | null): boolean {
+  return keepBuilds === null || keepBuilds > DEFAULT_KEEP_BUILDS;
 }

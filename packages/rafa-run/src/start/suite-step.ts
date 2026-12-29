@@ -49,7 +49,10 @@
  * files, recorded as `module` when a `tests=module` line read the entry's
  * `affected` as `related`, and as the files run otherwise. The plan's
  * `Owns:` folders are read only when `related` is in play (named, or
- * read so), and the project's test files only when a path check is. A
+ * read so), and the project's test files only when a path check is. With
+ * `related`, the tests of a changed workspace package no `Owns:` folder
+ * holds run too, here and in the stage and pre-wrap-up steps, and the
+ * step prints one `🧩` line naming each such package. A
  * diff git will not answer runs the full suite, the scope that can miss
  * nothing. A task step also runs the tracked files `tests.alwaysRun`
  * names, the content sweeps no changed file selects
@@ -273,8 +276,8 @@
  * {@link readHead}, {@link readDiff}, {@link recordStep}, {@link runOne},
  * {@link runWithAlwaysRun}, {@link settleStep}, {@link planDiffReader},
  * {@link Settling} and {@link StepRuns}) are exported for them. The
- * pre-wrap-up step imports back `entryChecksOf` from the stage step's
- * file and `checkRunsOf` from the task step's.
+ * pre-wrap-up step imports back `entryChecksOf` and `sayUnownedPackages`
+ * from the stage step's file and `checkRunsOf` from the task step's.
  *
  * ## Where the task step's diff checks live
  *
@@ -293,7 +296,7 @@ import type { RepairSite, RepairStepKind, StepVerdict } from './suite-blocker.js
 import type { AloneReading } from './suite-retake-alone.js';
 import type { TypeOutcome, TypeRunner } from './type-step.js';
 import type { SuiteBaseline } from '../suite/baseline.js';
-import type { PreloadReading } from '../suite/scope.js';
+import type { PreloadReading, WorkspaceReading } from '../suite/scope.js';
 import type { CheckName, ChecksSettings } from '@open-tomato/rafa/config-schema-checks';
 import type { TestsSettings } from '@open-tomato/rafa/config-schema-tests';
 import type { SessionStep, SessionStepKind, SessionStepOnly, SessionStepReason } from '@open-tomato/rafa/core/loop';
@@ -321,7 +324,7 @@ import {
   writeBaseline,
 } from '../suite/baseline.js';
 import { readPlanOwns } from '../suite/owns.js';
-import { listTestFiles, readPreloadFiles } from '../suite/scope.js';
+import { listTestFiles, readPreloadFiles, readWorkspaceFolders } from '../suite/scope.js';
 
 import { announceRun, announceStopped, checkRuns } from './check-lines.js';
 import { runEslint } from './lint-step.js';
@@ -329,7 +332,7 @@ import { blockerText, unhandledNames, writeRepairTask } from './suite-blocker.js
 import { failedOutsideAnyCase, outsideCaseRecord, storedOutsideCaseLine } from './suite-outside-case.js';
 import { announceStepOnly, stillRedIn, takeRetakes, withoutStepOnly } from './suite-retake-alone.js';
 import { addToLedger, completeStages } from './suite-stage-ledger.js';
-import { entryChecksOf } from './suite-stage-step.js';
+import { entryChecksOf, sayUnownedPackages } from './suite-stage-step.js';
 import { checkRunsOf } from './suite-task-step.js';
 import { foldResults, readTaskAlwaysRun } from './task-always-run.js';
 import { isCheckUnstartable } from './task-step-checks.js';
@@ -365,6 +368,8 @@ export interface SuiteStepSeams {
   readonly listTestFiles?: (root: string) => readonly string[];
   /** `bunfig.toml`'s preload files; `readPreloadFiles` when left out. */
   readonly readPreloadFiles?: (root: string) => PreloadReading;
+  /** The project's workspace package folders; `readWorkspaceFolders` when left out. */
+  readonly readWorkspaceFolders?: (root: string) => WorkspaceReading;
   /** The clock a baseline is dated by. */
   readonly now?: () => Date;
   /** Spawns the task step's ESLint run; `runEslint` (`lint-step.ts`) when left out. */
@@ -433,6 +438,7 @@ export function seamsOf(context: SuiteStepContext): Required<SuiteStepSeams> {
     git: seams.git ?? createGitRunner(context.checkout),
     listTestFiles: seams.listTestFiles ?? listTestFiles,
     readPreloadFiles: seams.readPreloadFiles ?? readPreloadFiles,
+    readWorkspaceFolders: seams.readWorkspaceFolders ?? readWorkspaceFolders,
     now: seams.now ?? (() => new Date()),
     runLint: seams.runLint ?? runEslint,
     runTypes: seams.runTypes ?? runTsc,
@@ -781,6 +787,7 @@ async function loopRunOf(context: SuiteStepContext, seams: Required<SuiteStepSea
       : 'full';
     return { runs, scope, reason: checks.reason, touched: () => diff };
   }
+  sayUnownedPackages('pre-wrap-up step', checks);
   const reason = names.includes('unit')
     ? 'unit'
     : 'declared';

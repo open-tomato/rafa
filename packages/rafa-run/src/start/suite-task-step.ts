@@ -40,6 +40,7 @@ import { resolveChecks } from '../suite/checks.js';
 import { readFacadeAlwaysRun } from './facade-always-run.js';
 import { isRepairTask } from './suite-blocker.js';
 import { takeRetakes } from './suite-retake-alone.js';
+import { sayUnownedPackages, workspacesOf } from './suite-stage-step.js';
 import {
   alwaysRunJunitFileFor,
   junitFileFor,
@@ -159,7 +160,7 @@ function preloadOf(context: SuiteStepContext, seams: Required<SuiteStepSeams>): 
   return reading.files;
 }
 
-/** The task step's check run over `diff`, the task's own, or null when that did not read; `Owns:` and the test files are read only when the entry needs them. */
+/** The task step's check run over `diff`, the task's own, or null when that did not read; `Owns:`, the packages and the test files are read only when the entry needs them. */
 async function taskScopeOf(context: SuiteStepContext, seams: Required<SuiteStepSeams>, input: TaskStepInput, entry: TaskEntry, diff: readonly string[] | null): Promise<CheckRun | null> {
   if (diff === null) return null;
   const listsFiles = entry.related || entry.names.some((name) => PATH_CHECKS.has(name));
@@ -172,6 +173,9 @@ async function taskScopeOf(context: SuiteStepContext, seams: Required<SuiteStepS
       : null,
     testFiles: listsFiles
       ? seams.listTestFiles(context.checkout)
+      : [],
+    packages: entry.related
+      ? workspacesOf(context, seams)
       : [],
     preload: preloadOf(context, seams),
     fullSuiteTriggers: context.settings.testsFullSuiteTriggers,
@@ -225,6 +229,7 @@ export async function runTaskStep(context: SuiteStepContext, input: TaskStepInpu
     : checkRunsOf(scope, entry.related, input.base, () => taskAlwaysRunOf(context, seams, input.base));
   const label = `task step after "${input.task}"`;
   if (runs.narrowing.paths?.length === 0) return settleNothingRan(context, seams, input, null, loopNoTestFile({ label, entry: 'checks.task' }));
+  sayUnownedPackages(label, scope);
   const run = (): Promise<SuiteResult> => runWithAlwaysRun(context, seams, 'task', label, runs);
   const result = await run();
   const checks = await taskDiffChecks(context, seams, input, result);

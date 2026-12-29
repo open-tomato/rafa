@@ -44,7 +44,7 @@
  * ## Readings the spec leaves to this module
  *
  *   - The running hub's version is handed in rather than imported: the
- *     hub's version lives in `bin.ts`, which reads this module.
+ *     hub's version lives in `bin.ts`, whose start reads the record.
  *   - Only a missing file is read as no record. A file that exists and
  *     cannot be read (a directory, no permission) is refused, since the
  *     defaults would then hide an install the operator made.

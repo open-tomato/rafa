@@ -71,6 +71,17 @@
  * (`index-build.ts`), made at rebuild and never migrated. The pointer is
  * the hub's own, so its Drizzle migration covers no wire id either.
  *
+ * ## The named builds
+ *
+ * {@link hubIndexBuilds}, one row per named build of the project: its name
+ * and the schema it is in, when it was made, its rows, the mark per table
+ * it read to, the embedding record of its vectors, and the collapse rule
+ * and table specs it was made by. The name is a column, not the schema's
+ * name, since a project id of 40 characters leaves no room for it in
+ * Postgres' 63 bytes. A serving schema with no row here is an unnamed
+ * index, one made before builds had names. The hub's own as the pointer
+ * is: never on the wire, and its Drizzle migration covers no wire id.
+ *
  * ## One schema per project
  *
  * The tables are declared with no Postgres schema, so the SQL
@@ -490,8 +501,8 @@ export type HubIndexServingTable = PgTableWithColumns<{
  * The build the project's index is served from, one row once a rebuild
  * has swapped one in: the build's schema (`index_<project>_<build>`),
  * its stamp and when it was built. The hub's own, never a wire table.
- * The rebuild repoints it in the transaction that drops the old build;
- * a reader locks it `FOR SHARE` (`index-build.ts`).
+ * A rebuild and a rollback each repoint it in one transaction; a reader
+ * locks it `FOR SHARE` (`index-builds.ts`).
  */
 export const hubIndexServing: HubIndexServingTable = pgTable(
   'hub_index_serving',
@@ -504,6 +515,71 @@ export const hubIndexServing: HubIndexServingTable = pgTable(
   (table) => [
     check('hub_index_serving_one_row', sql`${table.id} = 1`),
     check('hub_index_serving_build', sql`${table.buildSchema} LIKE 'index\\_%'`),
+  ],
+);
+
+/** The named builds' columns, as `pgTable` takes them. */
+type HubIndexBuildsColumns = {
+  readonly name: IsPrimaryKey<NotNull<MetaText<'name'>>>;
+  readonly buildSchema: NotNull<MetaText<'build_schema'>>;
+  readonly madeAt: NotNull<MetaText<'made_at'>>;
+  readonly rows: NotNull<PgIntegerBuilderInitial<'rows'>>;
+  readonly marks: NotNull<MetaText<'marks'>>;
+  readonly embeddingModel: MetaText<'embedding_model'>;
+  readonly embeddingHash: MetaText<'embedding_hash'>;
+  readonly embeddingDimension: PgIntegerBuilderInitial<'embedding_dimension'>;
+  readonly embeddingPrecision: MetaText<'embedding_precision'>;
+  readonly collapseVersion: NotNull<PgIntegerBuilderInitial<'collapse_version'>>;
+  readonly specsDigest: NotNull<MetaText<'specs_digest'>>;
+};
+
+/** The named builds' table type, its columns by name. */
+export type HubIndexBuildsTable = PgTableWithColumns<{
+  name: 'hub_index_builds';
+  schema: undefined;
+  columns: BuildColumns<'hub_index_builds', HubIndexBuildsColumns, 'pg'>;
+  dialect: 'pg';
+}>;
+
+/**
+ * The project's named builds, one row each, by the name `buildName` of
+ * `@open-tomato/rafa-index` makes. `build_schema` is held to the prefix
+ * the pointer is held to, and to one build. `marks` is a JSON object as
+ * text, the highest `seq` the build read by table name, as the `sqlite`
+ * index keeps it. The four embedding columns are all set, or all NULL for
+ * a build with no vectors. The hub's own, never a wire table.
+ */
+export const hubIndexBuilds: HubIndexBuildsTable = pgTable(
+  'hub_index_builds',
+  {
+    name: text('name').primaryKey(),
+    buildSchema: text('build_schema').notNull(),
+    madeAt: text('made_at').notNull(),
+    rows: integer('rows').notNull(),
+    marks: text('marks').notNull(),
+    embeddingModel: text('embedding_model'),
+    embeddingHash: text('embedding_hash'),
+    embeddingDimension: integer('embedding_dimension'),
+    embeddingPrecision: text('embedding_precision'),
+    collapseVersion: integer('collapse_version').notNull(),
+    specsDigest: text('specs_digest').notNull(),
+  },
+  (table) => [
+    unique('hub_index_builds_one_schema').on(table.buildSchema),
+    check('hub_index_builds_name', sql`${table.name} <> ''`),
+    check('hub_index_builds_schema', sql`${table.buildSchema} LIKE 'index\\_%'`),
+    check('hub_index_builds_rows', sql`${table.rows} >= 0`),
+    check('hub_index_builds_marks', sql`jsonb_typeof(${table.marks}::jsonb) = 'object'`),
+    check('hub_index_builds_dimension', sql`${table.embeddingDimension} > 0`),
+    check('hub_index_builds_precision', sql`${table.embeddingPrecision} IN ('half', 'full')`),
+    check('hub_index_builds_embedding', sql`num_nulls(
+      ${table.embeddingModel},
+      ${table.embeddingHash},
+      ${table.embeddingDimension},
+      ${table.embeddingPrecision}
+    ) IN (0, 4)`),
+    check('hub_index_builds_collapse', sql`${table.collapseVersion} > 0`),
+    check('hub_index_builds_specs', sql`${table.specsDigest} <> ''`),
   ],
 );
 
