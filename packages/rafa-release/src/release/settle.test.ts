@@ -896,7 +896,7 @@ describe('readSettle and buildSettle under release.moveLock', () => {
 
     expect(built.build.outcome).toBe('unread');
     if (built.build.outcome !== 'unread') return;
-    expect(built.build.problem).toBe('rafa.lock is in lockfileVersion 99, and this rafa reads 1: a newer rafa wrote it');
+    expect(built.build.problem).toBe('rafa.lock is in lockfileVersion 99, and this rafa reads 1 and 2: a newer rafa wrote it');
     expect(built.head).toBe(built.before);
     expect(built.status).toBe('');
     expect(built.files[LOCK_FILE]).toBe(UNKNOWN_LOCK);

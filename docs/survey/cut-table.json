@@ -4270,7 +4270,7 @@
       "edges": [],
       "fileCounts": {
         "source": 240,
-        "test": 182,
+        "test": 184,
         "testSupport": 9
       },
       "files": [
@@ -4652,12 +4652,14 @@
         "packages/rafa/src/preflight/shell.ts",
         "packages/rafa/src/project/bin-path.test.ts",
         "packages/rafa/src/project/bin-path.ts",
+        "packages/rafa/src/project/lock.test.ts",
         "packages/rafa/src/project/package-of.ts",
         "packages/rafa/src/project/position.test.ts",
         "packages/rafa/src/project/position.ts",
         "packages/rafa/src/project/roots.test.ts",
         "packages/rafa/src/project/roots.ts",
         "packages/rafa/src/project/scope.ts",
+        "packages/rafa/src/project/semantic-version.test.ts",
         "packages/rafa/src/project/worktree-root.ts",
         "packages/rafa/src/release/fragment.test.ts",
         "packages/rafa/src/release/fragment.ts",
@@ -4709,7 +4711,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 433
+        "packages/rafa/": 435
       },
       "folders": [
         "packages/rafa/"
