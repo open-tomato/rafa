@@ -622,7 +622,7 @@ no merged table, or one naming a column its table lacks. The six ways:
 | `branches` | `sessions` | every branch in its `gitBranchCounts` is public; an empty map is held |
 | `commit` | `commits` | the sha is a public tip or reachable from one |
 | `commits` | `calibrations` | every sha in its `worst_mismatches` is a public tip or reachable from one; so is a row naming none |
-| `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes` | the `sessions` row the session id names is public; held when the store has no such row |
+| `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes`, `consultations` | the `sessions` row the session id names is public; held when the store has no such row |
 | `reading` | `reading_supersedes` | the superseded reading is public; held when it is not found |
 | `always`, `never` | `plan_ci`, `preflight` | `plan_ci` always; `preflight` never |
 
@@ -837,7 +837,7 @@ today and in the future.
 
 **`QUOTABLE_ROWS` names the rows a search index may quote.**
 `packages/rafa/src/effort/store/quotable-rows.ts` has one entry per merged
-table of `MERGE_RULES`, sixteen in all. A quotable entry names the columns
+table of `MERGE_RULES`, seventeen in all. A quotable entry names the columns
 whose text is quoted, in the order they join, the kind a reader labels a quote
 with, the date column it is shown with, and at most one skip rule. An
 unquotable entry says why in words. A `local` table has no entry. Four tables
@@ -850,7 +850,7 @@ are quotable, all dated by `collected_at`:
 | `out_of_scope_bugs` | `what` | `bug` | `security` is `1` |
 | `changes` | `summary` | `change` | none |
 
-The other twelve are unquotable, each with its reason in the file.
+The other thirteen are unquotable, each with its reason in the file.
 
 **`quoteOf` is the one place the row rules are written.** It answers `null` for
 a row of an unquotable table, for a row the skip rule names, and for text that
@@ -1179,9 +1179,10 @@ busy timeout.
 
 `findings`, `blockers`, `out_of_scope_bugs`, `changes`, `report_absences`,
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
-`stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`, `store_meta`,
-`merges`, `merge_conflicts`, `held_rows`, `public_refs`, `push_held` and
-`store_replaced` are SQLite-only and stay out of the port's row map. Migration `push-scope`
+`stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
+`consultations`, `store_meta`, `merges`, `merge_conflicts`, `held_rows`,
+`public_refs`, `push_held` and `store_replaced` are SQLite-only and stay out of
+the port's row map. Migration `push-scope`
 creates `public_refs`, one row per branch name and tip seen public (`ref`,
 `tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push
 leaves out, keyed by its table and local `seq`; both are `local` in
@@ -1270,7 +1271,7 @@ hash and a store travels. The path is the real path, so a symlinked spelling
 does not mint; the device and inode are bigints. A `.bak` renamed over the store
 has a new inode and mints, but one restored with `cp` over the existing file
 keeps the old inode and does not (measured on tmpfs); the merge's collision
-check is what catches it. Every production insert into the sixteen tables a
+check is what catches it. Every production insert into the seventeen tables a
 merge unions stamps `origin_store` from that row and `origin_seq` as the row's
 own `seq`, which the insert names itself as `COALESCE(MAX(seq), 0) + 1` so the
 two cannot differ: `STAMPED_COLUMNS` and `stampedValues` (`store/origins.ts`)
@@ -1375,7 +1376,8 @@ A new table moves every full table-list expectation with it: two in
 the tables an open adds to an older store in
 `stale-docs-migration.test.ts`, `bug-routes-migration.test.ts`,
 `reading-supersedes-migration.test.ts`, `held-rows-migration.test.ts`,
-`push-scope-migration.test.ts` and `calibrations-migration.test.ts`,
+`push-scope-migration.test.ts`, `calibrations-migration.test.ts` and
+`consultations-migration.test.ts`,
 and the filter the version-5 case of `preflight.test.ts` takes the later
 tables out with, beside the version-6 filter of `dispatches.test.ts`, the
 two version-7 filters of `changes.test.ts`, the two version-10 filters of
@@ -1866,7 +1868,7 @@ a public tip or reachable from one, and a row naming none is public too. It is
 held when git fails or the JSON does not parse.
 
 **It is a merged table.** `MERGE_RULES` (`store/merge-rules.ts`) holds it
-`merged` and append-only by `id`, and it is one of the sixteen `ORIGIN_TABLES`
+`merged` and append-only by `id`, and it is one of the seventeen `ORIGIN_TABLES`
 (`store/origins.ts`), so each insert stamps `origin_store` and `origin_seq`.
 `effort-merge.md` names it among the merged tables.
 

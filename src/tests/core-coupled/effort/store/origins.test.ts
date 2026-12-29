@@ -174,14 +174,15 @@ function appendSession(root: string, session: string): void {
 
 /**
  * The merged tables no module under `packages/rafa/src/effort/store/` inserts into:
- * none now. A table whose migration lands ahead of its writer is
+ * `consultations` now, whose first writer is the reader core's (#1459).
+ * A table whose migration lands ahead of its writer is
  * listed here. The last group below reads the modules' source and fails
  * once one of them inserts into a table listed here, so a table leaves
  * this list for {@link WRITERS} and {@link PLANTED} in the commit that
  * adds its writer, as `stale_docs`, `bug_routes`, `reading_supersedes`
  * and `calibrations` did.
  */
-const UNWRITTEN_TABLES: readonly OriginTable[] = [];
+const UNWRITTEN_TABLES: readonly OriginTable[] = ['consultations'];
 
 /** The merged tables a production writer inserts into: every one but the {@link UNWRITTEN_TABLES}. */
 const WRITTEN_TABLES: readonly OriginTable[] = ORIGIN_TABLES.filter((table) => !UNWRITTEN_TABLES.includes(table));
@@ -372,12 +373,12 @@ const WRITERS: readonly WriterCase[] = [
 ];
 
 describe('every production insert stamps the store\'s origin', () => {
-  it('covers each of the sixteen merged tables, and names none without a writer', () => {
+  it('covers sixteen of the seventeen merged tables, and names the one without a writer', () => {
     const covered = new Set(WRITERS.flatMap(({ tables }) => tables));
 
     expect([...covered].sort()).toEqual([...WRITTEN_TABLES].sort());
     expect(WRITTEN_TABLES).toHaveLength(16);
-    expect(UNWRITTEN_TABLES).toEqual([]);
+    expect(UNWRITTEN_TABLES).toEqual(['consultations']);
     expect([...WRITTEN_TABLES, ...UNWRITTEN_TABLES].sort()).toEqual([...ORIGIN_TABLES].sort());
   });
 

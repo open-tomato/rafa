@@ -92,6 +92,7 @@ export const QUOTABLE_ROWS: Readonly<Record<string, QuotableEntry>> = {
   bug_routes: unquotable('Every `what` is a copy of the `what` of a bug.'),
   reading_supersedes: unquotable('It is a correction of a reading, not a statement.'),
   calibrations: unquotable('A record holds counts and commit names, and no statement.'),
+  consultations: unquotable('A receipt records a reading of the ledger; quoting it would hand the door its own past answers.'),
 };
 
 /** True when the column holds nothing: SQL's NULL, or a column the record lacks. */

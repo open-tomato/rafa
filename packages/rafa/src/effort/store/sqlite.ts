@@ -52,7 +52,7 @@
  * implicit one. That is a declaration, not a repair: measured on SQLite
  * 3.51.0, a `VACUUM` left implicit rowids where they were as well.
  *
- * The file holds twenty-two tables that are not kinds. Six are filled from
+ * The file holds twenty-three tables that are not kinds. Six are filled from
  * task reports: `findings`, `blockers`, `out_of_scope_bugs` and
  * `changes`, one per list a report carries, `report_absences`, one row
  * per task session whose output held no report to read, and
@@ -70,7 +70,9 @@
  * shared source that another reading of the same fact supersedes;
  * `repository-facts.ts` writes and reads it. A fourteenth,
  * `calibrations`, holds one row per regime of a backfill method's
- * measurement; `calibrations.ts` writes and reads it. The fifteenth is
+ * measurement; `calibrations.ts` writes and reads it. A fifteenth,
+ * `consultations`, holds one row per consultation of the ledger, a
+ * refused one included, and no module writes it yet. The sixteenth is
  * `schema_migrations`, the migration log, which only `bring-forward.ts`
  * writes; the section on bringing a store forward says what it holds. Four are the store's own identity and
  * merge trail: `store_meta`, `store_replaced`, `merges` and

@@ -19,8 +19,8 @@ between stores and their rows combine; local tables stay on their
 machine and are not combined. The `sessions`, `commits`, `findings`,
 `blockers`, `out_of_scope_bugs`, `changes`, `skill_invocations`,
 `preflight`, `dispatches`, `plan_ci`, `report_absences`, `task_reports`,
-`stale_docs`, `bug_routes`, `reading_supersedes` and `calibrations`
-tables are merged.
+`stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations` and
+`consultations` tables are merged.
 The `schema_migrations`, `store_meta`, `store_replaced`, `merges`,
 `merge_conflicts`, `held_rows`, `public_refs` and `push_held` tables are
 local.

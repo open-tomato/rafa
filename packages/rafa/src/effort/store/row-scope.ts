@@ -14,7 +14,7 @@
  * | {@link BranchesScope} | `sessions` | every branch the row's map names is public; an empty map is held |
  * | {@link CommitScope} | `commits` | the sha is a public tip or reachable from one |
  * | {@link CommitsScope} | `calibrations` | every sha the row names is; so is a row naming none |
- * | {@link SessionScope} | the ten a session's report or log fills | their session's row is; held when the store has no such row |
+ * | {@link SessionScope} | the eleven whose rows name a session | their session's row is; held when the store has no such row |
  * | {@link ReadingScope} | `reading_supersedes` | the superseded reading is; held when it is not found |
  * | {@link FixedScope} | `plan_ci`, `preflight` | `always` or `never`, whatever the row holds |
  *
@@ -26,6 +26,9 @@
  * JSON of `worst_mismatches`. One with no mismatch names no commit, so
  * nothing in it can point at a private one. That is the opposite of an
  * empty branch map, which leaves unknown where a session ran.
+ *
+ * A `consultations` row a person asked for outside a session names the
+ * session `none`. No `sessions` row has that id, so the row is held.
  *
  * The rule is the same for a row another store wrote.
  *
@@ -113,4 +116,5 @@ export const ROW_SCOPE: Readonly<Record<string, RowScope>> = {
   preflight: { by: 'never' },
   reading_supersedes: { by: 'reading', tableColumn: 'table_name', keyColumn: 'superseded_key' },
   calibrations: { by: 'commits', column: 'worst_mismatches', field: 'sha' },
+  consultations: OF_SESSION,
 };

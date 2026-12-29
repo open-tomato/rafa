@@ -202,6 +202,8 @@ describe('the scenarios, read back', () => {
     expect(read(a, 'SELECT canonical_key FROM reading_supersedes')).toEqual([{ canonical_key: '[322,"head-a1","2026-09-29T08:20:00.000Z"]' }]);
     expect(hasTable(old, 'calibrations')).toBe(false);
     expect([...byIdentity(a, 'calibrations').keys()]).toEqual(['["calibration-a1"]']);
+    expect(hasTable(old, 'consultations')).toBe(false);
+    expect([...byIdentity(a, 'consultations').keys()]).toEqual(['["door","session-a1","2026-09-29T08:20:00.000Z","hash-a1","store-a"]']);
   });
 
   it('7: the two stores name different projects', () => {

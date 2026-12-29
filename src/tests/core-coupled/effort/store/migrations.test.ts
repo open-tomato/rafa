@@ -35,8 +35,9 @@
  * to one in `reading-supersedes-migration.test.ts`, `held-rows` to
  * one in `held-rows-migration.test.ts`, `push-scope` to one in
  * `push-scope-migration.test.ts`, `calibrations` to one in
- * `calibrations-migration.test.ts`, and `dispatches-run-id` to one in
- * `dispatches-run-id-migration.test.ts`.
+ * `calibrations-migration.test.ts`, `dispatches-run-id` to one in
+ * `dispatches-run-id-migration.test.ts`, and `consultations` to one in
+ * `consultations-migration.test.ts`.
  */
 import type { CreatedObject, ShapeProblem } from '@open-tomato/rafa/store/migration-shapes';
 import type { MigrationBreak, MigrationLock, MigrationSpec, SqliteMigration } from '@open-tomato/rafa/store/migrations';
@@ -445,6 +446,7 @@ const SHIPPED_SHAPES: Readonly<Record<string, readonly string[]>> = {
   'push-scope': ['create-table', 'create-table'],
   calibrations: ['create-table', 'create-unique-index-on-new-table'],
   'dispatches-run-id': ['add-column'],
+  consultations: ['create-table', 'create-unique-index-on-new-table', 'create-unique-index-on-new-table'],
 };
 
 describe('classifyMigration over the catalogue', () => {

@@ -83,6 +83,7 @@ export const SHIPPED_MIGRATION_HASHES: readonly ShippedMigrationHash[] = [
   { tag: '0003_push_scope', hash: 'b3cc75fa802f8a5b333c480eb0d77f3d2185602e108f36fb33d3ade3c6939413' },
   { tag: '0004_calibrations', hash: '7a722dfa949d7c39729a08feed64ad7fd7b91f0296b09d63dca8aa5a22f53c72' },
   { tag: '0005_dispatches_run_id', hash: '927ed95b4357824a0b37de05d9fc496803cf2572e1df1a82ee14b52667205a98' },
+  { tag: '0006_consultations', hash: '2f72b654ab9a96fdfde8aac76364d214ef01dd7c4e9361b9c3a5255545b3bb7c' },
 ];
 
 /** A migration of a folder: its journal tag, its journal `when` and its file's hash. */

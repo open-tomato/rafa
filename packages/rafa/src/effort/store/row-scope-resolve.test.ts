@@ -165,6 +165,7 @@ const VALUES: Readonly<Record<string, Readonly<Record<string, SQLQueryBindings>>
   skill_invocations: { name: 'bun-testing', sidechain: 0, count: 1 },
   stale_docs: { id: 's-1', task_line: 'Add it', kind: 'sighting', what: 'a stale line', outcome: 'done', collected_at: AT },
   bug_routes: { id: 'g-1', task_line: 'Add it', entry_index: 0, what: 'a bug', kind: 'bug', route: 'filed', collected_at: AT },
+  consultations: { reader: 'door', asked_at: AT, question_hash: 'q-1', scope: 'all', mode_asked: 'hybrid', hits: '[]', withheld: 0, flagged: 0, outcome: 'empty' },
 };
 
 /** What the resolver answers for `rows`, over `refs` and the scratch repository. */

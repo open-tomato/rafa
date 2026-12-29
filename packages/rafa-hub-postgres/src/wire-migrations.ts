@@ -63,6 +63,7 @@ export const DRIZZLE_WIRE_MIGRATIONS: readonly DrizzleWireCoverage[] = [
   { tag: '0003_push_scope', wire: ['push-scope'] },
   { tag: '0004_calibrations', wire: ['calibrations'] },
   { tag: '0005_dispatches_run_id', wire: ['dispatches-run-id'] },
+  { tag: '0006_consultations', wire: ['consultations'] },
 ];
 
 /** A journal entry, as the migrator reads it: its tag and the `when` Drizzle logs it under. */

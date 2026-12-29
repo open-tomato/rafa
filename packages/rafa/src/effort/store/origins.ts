@@ -65,8 +65,8 @@
  * The tables a merge unions, each carrying `origin_store` and
  * `origin_seq`: since migration `row-origins` for the twelve tables
  * older than it, and from the migration that creates it for
- * `stale_docs`, `bug_routes`, `reading_supersedes` and `calibrations`.
- * A production insert that writes a new row into one of them is
+ * `stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations` and
+ * `consultations`. A production insert that writes a new row into one of them is
  * stamped. Three inserts carry rows that exist already and leave the
  * pair as the row holds it:
  * the copy in `fix-schema.ts`, column for column from the live store;
@@ -96,6 +96,7 @@ export const ORIGIN_TABLES = [
   'bug_routes',
   'reading_supersedes',
   'calibrations',
+  'consultations',
 ] as const;
 
 /** One of the {@link ORIGIN_TABLES}. */
