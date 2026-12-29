@@ -2804,6 +2804,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/hub-reads.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/hub-requirements-page.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6550,7 +6555,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 681,
+        "test": 682,
         "testSupport": 26
       },
       "files": [
@@ -7180,6 +7185,7 @@
         "src/tests/finished-task.test.ts",
         "src/tests/git-identity.sweep.test.ts",
         "src/tests/hint-tool-names.test.ts",
+        "src/tests/hub-reads.sweep.test.ts",
         "src/tests/hub-requirements-page.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
         "src/tests/info-lines.sweep.test.ts",
