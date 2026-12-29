@@ -1,7 +1,8 @@
 /**
  * The connector's `HubStore` over a real Postgres where `POSTGRES_URL` is
  * set: a push merges by origin pair (a repeated push, a relayed row and a
- * row with no origin add nothing twice), `contract()` and `status()`
+ * row with no origin add nothing twice), a receipt of `consultations`
+ * held by its identity is skipped alone, `contract()` and `status()`
  * answer the wire ids the schema's Drizzle log maps to, a pull cuts its
  * page at the limit and resumes past it, and each listed project keeps
  * its rows in a schema of its own. Each case opens its store under a
@@ -37,6 +38,31 @@ const WIRE_IDS = DRIZZLE_WIRE_MIGRATIONS.flatMap(({ wire }) => wire);
 function commit(origin: string | null, originSeq: number | null, seq = 50 + (originSeq ?? 0)): WireRow {
   const sha = `sha-${String(origin)}-${String(originSeq)}`;
   return { seq, sha, row_json: JSON.stringify({ sha }), origin_store: origin, origin_seq: originSeq };
+}
+
+/** A receipt under `origin`'s pair, one identity but for its origin, with `extra` over its columns. */
+function receipt(origin: string | null, originSeq: number | null, extra: WireRow = {}): WireRow {
+  return {
+    seq: 1,
+    reader: 'recall',
+    session_id: 's-1',
+    task_line: null,
+    asked_at: T0,
+    question_hash: 'q-1',
+    scope: 'project',
+    mode_asked: 'text',
+    mode_answered: 'text',
+    build: 'build-1',
+    degraded: null,
+    hits: '[]',
+    withheld: 0,
+    flagged: 0,
+    outcome: 'answered',
+    refusal: null,
+    origin_store: origin,
+    origin_seq: originSeq,
+    ...extra,
+  };
 }
 
 /** A payload carrying `tables` under `migrations`. */
@@ -154,6 +180,65 @@ describe.skipIf(url === undefined || url === '')('openPostgresHubStore, live on 
       await hub.push({ device: B, payload: payloadOf({}) });
 
       expect((await hub.status()).devices).toEqual([{ device: B, lastPushAt: T0 }]);
+    });
+  });
+
+  describe('a receipt held by its identity', () => {
+    /** The receipts a third device pulls from `hub`. */
+    const receiptsIn = async (hub: HubStore): Promise<readonly WireRow[]> => (await hub.pull({ device: C, since: {} })).tables['consultations'] ?? [];
+
+    it('keeps the first of two with no origin that differ in build, lands the rest and counts the rows added', async () => {
+      const hub = await open();
+      const other = receipt(null, null, { question_hash: 'q-2' });
+      const pushed = await hub.push({
+        device: A,
+        payload: payloadOf({
+          commits: [commit(A, 1)],
+          consultations: [receipt(null, null), receipt(null, null, { build: 'build-2' }), other],
+          sessions: [{ seq: 1, session_id: 's-1', row_json: '{}', origin_store: A, origin_seq: 1 }],
+        }),
+      });
+      const { rows } = await hub.status();
+
+      expect([pushed.received, pushed.added]).toEqual([5, 4]);
+      expect([rows['commits'], rows['consultations'], rows['sessions']]).toEqual([1, 2, 1]);
+      expect((await receiptsIn(hub)).map((row) => [row['question_hash'], row['build']])).toEqual([['q-1', 'build-1'], ['q-2', 'build-1']]);
+    });
+
+    it('skips one an earlier push left, and takes the receipts and commits beside it', async () => {
+      const hub = await open();
+      await hub.push({ device: A, payload: payloadOf({ consultations: [receipt(null, null)] }) });
+      const later = await hub.push({
+        device: B,
+        payload: payloadOf({
+          commits: [commit(B, 1)],
+          consultations: [receipt(null, null, { build: 'build-2' }), receipt(null, null, { question_hash: 'q-2' })],
+        }),
+      });
+
+      expect([later.received, later.added]).toEqual([3, 2]);
+      expect((await receiptsIn(hub)).map((row) => [row['question_hash'], row['build']])).toEqual([['q-1', 'build-1'], ['q-2', 'build-1']]);
+    });
+
+    it('keeps two that agree in the other four columns under two origins', async () => {
+      const hub = await open();
+      const pushed = await hub.push({ device: A, payload: payloadOf({ consultations: [receipt(A, 1), receipt(B, 1)] }) });
+
+      expect(pushed.added).toBe(2);
+      expect((await receiptsIn(hub)).map((row) => row['origin_store'])).toEqual([A, B]);
+    });
+
+    it('still fails the whole push on a conflict with any other key of the table', async () => {
+      const hub = await open();
+      await admin.unsafe(`CREATE UNIQUE INDEX one_per_build ON "${made[0] ?? ''}".consultations (build)`);
+      const refused = hub.push({
+        device: A,
+        payload: payloadOf({ commits: [commit(A, 1)], consultations: [receipt(A, 1), receipt(A, 2, { question_hash: 'q-2' })] }),
+      });
+
+      await expect(refused).rejects.toThrow();
+      const { rows } = await hub.status();
+      expect([rows['commits'], rows['consultations']]).toEqual([0, 0]);
     });
   });
 
