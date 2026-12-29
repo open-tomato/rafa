@@ -4285,7 +4285,7 @@
       "edges": [],
       "fileCounts": {
         "source": 241,
-        "test": 187,
+        "test": 188,
         "testSupport": 9
       },
       "files": [
@@ -4670,6 +4670,7 @@
         "packages/rafa/src/preflight/shell.ts",
         "packages/rafa/src/project/bin-path.test.ts",
         "packages/rafa/src/project/bin-path.ts",
+        "packages/rafa/src/project/hubs-file.test.ts",
         "packages/rafa/src/project/lock-project.test.ts",
         "packages/rafa/src/project/lock.test.ts",
         "packages/rafa/src/project/package-of.ts",
@@ -4730,7 +4731,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 439
+        "packages/rafa/": 440
       },
       "folders": [
         "packages/rafa/"

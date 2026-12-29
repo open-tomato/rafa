@@ -106,7 +106,8 @@ const LOCK_KEYS: readonly string[] = ['lockfileVersion', 'rafa', 'hub', 'project
 const HUB_KEYS: readonly string[] = ['id', 'project', 'adoption'];
 const PROJECT_KEYS: readonly string[] = ['digest', 'keys'];
 
-const HUB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** A hub's id as every rafa file spells it: a UUID in lower case. */
+export const HUB_ID: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ROOT_COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 

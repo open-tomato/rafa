@@ -11,6 +11,7 @@ export type {
   ProjectLockSection,
 } from '@open-tomato/rafa/project/lock';
 export {
+  HUB_ID,
   LOCK_FILE,
   LOCKFILE_VERSION,
   lockPath,
