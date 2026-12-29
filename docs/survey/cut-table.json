@@ -6390,7 +6390,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 68,
+        "test": 69,
         "testSupport": 9
       },
       "files": [
@@ -6412,6 +6412,7 @@
         "packages/rafa-hub/src/contract-skew.integration.test.ts",
         "packages/rafa-hub/src/core-subpaths.test.ts",
         "packages/rafa-hub/src/hub-connect.test.ts",
+        "packages/rafa-hub/src/hub-id.test.ts",
         "packages/rafa-hub/src/hub-index.integration.test.ts",
         "packages/rafa-hub/src/hub-keys.integration.test.ts",
         "packages/rafa-hub/src/hub-oauth.integration.test.ts",
@@ -6505,7 +6506,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 69,
+        "packages/rafa-hub/": 70,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },
