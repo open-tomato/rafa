@@ -2953,6 +2953,11 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test",
+      "path": "src/tests/lock-sections-settle-update.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test-support",
       "path": "src/tests/logger-harness.ts",
       "upwardEdgesIn": 0
@@ -4110,6 +4115,11 @@
     {
       "kind": "test-support",
       "path": "src/tests/testdata/calibration-table.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/testdata/lock-reader-at-base.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -6556,8 +6566,8 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 682,
-        "testSupport": 26
+        "test": 683,
+        "testSupport": 27
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
@@ -7217,6 +7227,7 @@
         "src/tests/lesson-push-e2e.test.ts",
         "src/tests/linked-worktree-contact-spawned.test.ts",
         "src/tests/linked-worktree-sites-spawned.test.ts",
+        "src/tests/lock-sections-settle-update.test.ts",
         "src/tests/logger-harness.ts",
         "src/tests/loop-continue-spawned.test.ts",
         "src/tests/loop-events-file-integration.test.ts",
@@ -7449,6 +7460,7 @@
         "src/tests/testdata/calibration-store.test.ts",
         "src/tests/testdata/calibration-store.ts",
         "src/tests/testdata/calibration-table.ts",
+        "src/tests/testdata/lock-reader-at-base.ts",
         "src/tests/tracker-declarations.test.ts",
         "src/tests/triage-local.test.ts",
         "src/tests/turbo-config.sweep.test.ts",
