@@ -724,6 +724,44 @@ describe('materialiseWirePayload', () => {
   });
 });
 
+/** An answered and a refused receipt, every column that each outcome can fill holding a value. */
+function plantReceipts(db: Database): void {
+  const insert = db.query(
+    'INSERT INTO consultations (seq, reader, session_id, task_line, asked_at, question_hash, scope, mode_asked,'
+      + ' mode_answered, build, degraded, hits, withheld, flagged, outcome, refusal, origin_store, origin_seq)'
+      + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const hits = JSON.stringify([{ table: 'findings', originStore: SENDER, originSeq: 1, matched: ['fts', 'vector'] }]);
+  const answered = [
+    1, 'door', 'session-answered', 'Add it', COLLECTED_AT, 'a'.repeat(64), 'all', 'hybrid',
+    'fts', 'build-1', 'vector, hub', hits, 2, 1, 'answered', null, SENDER, 1,
+  ];
+  const refused = [
+    2, 'recall', 'none', null, COLLECTED_AT, 'b'.repeat(64), 'project-1', 'vector',
+    null, null, null, '[]', 0, 0, 'refused', 'set hub.url to ask every project', SENDER, 2,
+  ];
+  insert.run(...answered);
+  insert.run(...refused);
+}
+
+describe('a consultation receipt over the wire', () => {
+  it('is exported and materialised with every column unchanged, answered and refused', () => {
+    const select = 'SELECT * FROM consultations ORDER BY seq';
+    const sender = plantStore('receipts', plantReceipts);
+    const sent = readRows<Record<string, unknown>>(sender, select);
+
+    const payload = exportWirePayload({ path: sender });
+    const built = materialiseWirePayload(decodeWirePayload(encodeWirePayload(payload)), scratchOptions('receipts-build'));
+    try {
+      expect(sent.map((row) => row['outcome'])).toEqual(['answered', 'refused']);
+      expect(rowsOf(payload, 'consultations')).toStrictEqual(sent as unknown as WireRow[]);
+      expect(readRows<Record<string, unknown>>(built.path, select)).toStrictEqual(sent);
+    } finally {
+      built.release();
+    }
+  });
+});
+
 /** The sending store's rows of `table`, exported once for the refusal table above. */
 function rowsOfSender(table: string): readonly WireRow[] {
   return rowsOf(exportWirePayload({ path: plantStore('sender-rows', plantSender) }), table);

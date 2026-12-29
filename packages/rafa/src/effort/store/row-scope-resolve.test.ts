@@ -23,6 +23,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import { createGitRunner } from '../../core/git/index.js';
 
+import { NO_SESSION } from './consultations.js';
 import { readReachableCommits } from './origin-refs.js';
 import { resolveRowScopes } from './row-scope-resolve.js';
 import { ROW_SCOPE } from './row-scope.js';
@@ -412,6 +413,16 @@ describe('the rows public', () => {
       .map(([table]) => table);
 
     expect(Object.keys(VALUES).sort()).toEqual(following.sort());
+  });
+
+  it('answers a receipt of a public session, and holds one of no session', () => {
+    withStore((db) => {
+      plantSession(db, 's-main', ['main']);
+      const asked = plant(db, 'consultations', { ...VALUES.consultations, session_id: 's-main' });
+      const outside = plant(db, 'consultations', { ...VALUES.consultations, session_id: NO_SESSION });
+
+      expect(resolve(db, [asked, outside])).toEqual({ rows: [shared(asked), held(outside)], problem: null });
+    });
   });
 
   it('answers a commit that is a public tip and one a public tip reaches', () => {
