@@ -2,8 +2,9 @@
  * The cross-module case of the `postgres` connector (#1429), the first
  * half of epic #1424's third criterion: two devices, each on `bun:sqlite`
  * with `effort.sync: service`, sync through one `rafa-hub` server whose
- * store is Postgres, by the wire contract alone. Each pulls the commit
- * row the other collected, and the hub's search answers both rows.
+ * store is Postgres, by the wire contract alone. Each writes a finding
+ * into its own store before it collects, pulls the commit and finding
+ * rows the other pushed, and the hub's search answers both findings.
  * `two-devices.integration.test.ts` holds the same convergence over the
  * `sqlite` connector, table by table with the hub's own file.
  *
@@ -38,6 +39,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { openSqliteStore } from '@open-tomato/rafa/store';
+import { writeFindings } from '@open-tomato/rafa/store/findings';
 import { connectPostgresHub } from '@open-tomato/rafa-hub-postgres';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
@@ -56,12 +58,12 @@ const KEY_VARIABLE = 'RAFA_HUB_PG_DEVICES_KEY';
 /** The hub's store file under `sqlite`, which a hub on `postgres` never makes. */
 const HUB_STORE = join('hub', 'rafa-hub.sqlite');
 
-/** The word each device's commit subject holds alone, and the one both hold. */
+/** The word each device's finding holds alone in its `what`, and the one both hold. */
 const AXOLOTL = 'axolotl';
 const QUOKKA = 'quokka';
 const SHARED = 'sighted';
 
-/** A word no commit holds. */
+/** A word no finding holds. */
 const ABSENT = 'zebrafish';
 
 /** How long a spawned `effort collect` may take before it is killed. */
@@ -128,9 +130,33 @@ function deviceConfig(hubUrl: string, secretName: string): string {
 }
 
 /**
+ * Writes one finding into the store of the repository at `root`, `word`
+ * and {@link SHARED} in its `what` and in no other column, through core's
+ * own writer, which stamps the row with this device's origin.
+ */
+function writeOwnFinding(root: string, name: string, word: string): void {
+  writeFindings(root, {
+    dispatch: { sessionId: `session-${name}`, planStub: null, taskLine: 'fixture task' },
+    outcome: 'done',
+    findings: [{
+      trigger: 'fixture trigger',
+      kind: 'gotcha',
+      what: `${word} ${SHARED}`,
+      cause: null,
+      resolution: null,
+      artifact: null,
+      signal: 'loud',
+      domain: null,
+      extras: [],
+    }],
+  });
+}
+
+/**
  * A fresh git repository under `scope` named `name`, with one commit
- * whose subject holds `word`, the row this device writes apart, then
- * `.rafa/config.yaml` naming `hubUrl` and `secretName`.
+ * whose subject names the device, then `.rafa/config.yaml` naming
+ * `hubUrl` and `secretName`, then one finding holding `word` in the
+ * device's own store, the row this device writes apart.
  */
 function plantDevice(scope: string, name: string, word: string, hubUrl: string, secretName: string): Device {
   const root = realpathSync(mkdtempSync(join(scope, `${name}-`)));
@@ -139,10 +165,11 @@ function plantDevice(scope: string, name: string, word: string, hubUrl: string, 
   git(root, 'init', '-q');
   writeFileSync(join(root, '.gitignore'), '.rafa/\n', 'utf8');
   git(root, 'add', '-A');
-  git(root, '-c', `user.name=${name}`, '-c', `user.email=${name}@example.invalid`, 'commit', '-q', '--no-verify', '-m', `${word} ${SHARED}`);
+  git(root, '-c', `user.name=${name}`, '-c', `user.email=${name}@example.invalid`, 'commit', '-q', '--no-verify', '-m', `${name} commit`);
 
   mkdirSync(join(root, '.rafa'), { recursive: true });
   writeFileSync(join(root, '.rafa', 'config.yaml'), deviceConfig(hubUrl, secretName), 'utf8');
+  writeOwnFinding(root, name, word);
   return { root, home, secretsFile: testSecretsFileIn(scope) };
 }
 
@@ -202,6 +229,30 @@ function ownCommit(device: Device): HeldCommit {
   const [own] = held;
   if (own === undefined || held.length !== 1) throw new Error(`${device.root} holds ${String(held.length)} commits, expected its own one`);
   return own;
+}
+
+/** One finding a store holds: its origin store, its pair and its `what`. */
+interface HeldFinding {
+  readonly origin: string;
+  readonly pair: string;
+  readonly what: string;
+}
+
+/** Every finding the store at `path` holds. */
+function findingsIn(path: string): HeldFinding[] {
+  return rowsOf(path, 'findings').map((row) => ({
+    origin: String(row['origin_store']),
+    pair: pairOf(row['origin_store'], row['origin_seq']),
+    what: String(row['what']),
+  }));
+}
+
+/** The one finding of `origin` among `held`, failing the case when there is not exactly one. */
+function findingOf(held: readonly HeldFinding[], origin: string): HeldFinding {
+  const own = held.filter((finding) => finding.origin === origin);
+  const [only] = own;
+  if (only === undefined || own.length !== 1) throw new Error(`${String(own.length)} findings of origin ${origin}, expected one`);
+  return only;
 }
 
 /** A port nothing listens on: `hub.port` refuses `0`, so the config names one found free. */
@@ -289,16 +340,20 @@ describe.skipIf(!gate.open)(`two sqlite devices syncing through a hub on postgre
       .sort();
   }
 
-  /** Waits for a rebuild that indexed `rows` rows, failing at once on a failed rebuild. */
+  /** Waits for a rebuild that indexed `rows` findings, failing at once on a failed rebuild. */
   async function waitForRebuildOf(rows: number): Promise<void> {
     const deadline = Date.now() + REBUILD_WITHIN_MS;
     while (Date.now() < deadline) {
       const failed = logged.filter((entry) => entry.event === 'index.rebuild-failed');
       if (failed.length > 0) throw new Error(`a rebuild failed: ${JSON.stringify(failed)}`);
-      if (logged.some((entry) => entry.event === 'index.rebuilt' && entry['rows'] === rows)) return;
+      const covered = logged
+        .filter((entry) => entry.event === 'index.rebuilt')
+        .flatMap((entry) => entry['tables'] as readonly { readonly table: string; readonly rows: number }[])
+        .some((built) => built.table === 'findings' && built.rows === rows);
+      if (covered) return;
       await Bun.sleep(25);
     }
-    throw new Error(`no rebuild of ${String(rows)} rows was logged within ${String(REBUILD_WITHIN_MS)}ms`);
+    throw new Error(`no rebuild of ${String(rows)} findings was logged within ${String(REBUILD_WITHIN_MS)}ms`);
   }
 
   /** The rows each pull `device` made was answered with, in order, off the hub's request lines. */
@@ -316,7 +371,7 @@ describe.skipIf(!gate.open)(`two sqlite devices syncing through a hub on postgre
     return ((await response.json()) as { readonly data: HubStoreStatus }).data;
   }
 
-  it('hands each device the other\'s row, and answers a search with both rows', async () => {
+  it('hands each device the other\'s rows, and answers a search with both findings', async () => {
     if (hub === null) throw new Error('the hub is not running');
     const a = plantDevice(scope, 'device-a', AXOLOTL, hub.url, secretName);
     const b = plantDevice(scope, 'device-b', QUOKKA, hub.url, secretName);
@@ -324,7 +379,7 @@ describe.skipIf(!gate.open)(`two sqlite devices syncing through a hub on postgre
     // Before any push the index the open built is empty.
     expect(await found(SHARED)).toEqual([]);
 
-    // Round 1: A pushes its row and finds nothing to pull; B pushes its own and pulls A's.
+    // Round 1: A pushes its rows and finds nothing to pull; B pushes its own and pulls A's.
     await collect(a);
     const fromA = ownCommit(a);
     await collect(b);
@@ -335,26 +390,35 @@ describe.skipIf(!gate.open)(`two sqlite devices syncing through a hub on postgre
     const onA = commitsIn(storeOf(a));
     const fromB = onA.find((commit) => commit.origin !== fromA.origin);
     if (fromB === undefined) throw new Error('device A holds no commit of another origin');
-    expect(fromA.rowJson).toContain(AXOLOTL);
-    expect(fromB.rowJson).toContain(QUOKKA);
+    expect(fromA.rowJson).toContain('device-a');
+    expect(fromB.rowJson).toContain('device-b');
     const both = [fromA.pair, fromB.pair].sort();
     expect(onA.map((commit) => commit.pair).sort()).toEqual(both);
     expect(commitsIn(storeOf(b)).map((commit) => commit.pair)
       .sort()).toEqual(both);
+    // Each device's finding left under the origin its commit did, and reached the other.
+    const findingA = findingOf(findingsIn(storeOf(b)), fromA.origin);
+    const findingB = findingOf(findingsIn(storeOf(a)), fromB.origin);
+    expect([findingA.what, findingB.what]).toEqual([`${AXOLOTL} ${SHARED}`, `${QUOKKA} ${SHARED}`]);
+    const bothFindings = [findingA.pair, findingB.pair].sort();
+    expect(findingsIn(storeOf(a)).map((finding) => finding.pair)
+      .sort()).toEqual(bothFindings);
+    expect(findingsIn(storeOf(b)).map((finding) => finding.pair)
+      .sort()).toEqual(bothFindings);
     expectSameMergedTables([storeOf(a), storeOf(b)]);
-    expect(pulledBy(fromA.origin)).toEqual([0, 1]);
-    expect(pulledBy(fromB.origin)).toEqual([1, 0]);
+    expect(pulledBy(fromA.origin)).toEqual([0, 2]);
+    expect(pulledBy(fromB.origin)).toEqual([2, 0]);
 
-    // The hub holds the two rows in Postgres: no SQLite store file stands behind it.
+    // The hub holds the four rows in Postgres: no SQLite store file stands behind it.
     const answered = await status();
-    expect(answered.rows['commits']).toBe(2);
+    expect([answered.rows['commits'], answered.rows['findings']]).toEqual([2, 2]);
     expect(answered.devices.map(({ device }) => device)).toEqual([fromA.origin, fromB.origin].sort());
     expect(existsSync(join(scope, HUB_STORE))).toBe(false);
 
     await waitForRebuildOf(2);
-    expect(await found(AXOLOTL)).toEqual([`commits ${fromA.pair}`]);
-    expect(await found(QUOKKA)).toEqual([`commits ${fromB.pair}`]);
-    expect(await found(SHARED)).toEqual(both.map((pair) => `commits ${pair}`));
+    expect(await found(AXOLOTL)).toEqual([`findings ${findingA.pair}`]);
+    expect(await found(QUOKKA)).toEqual([`findings ${findingB.pair}`]);
+    expect(await found(SHARED)).toEqual(bothFindings.map((pair) => `findings ${pair}`));
     expect(await found(ABSENT)).toEqual([]);
   }, CASE_TIMEOUT_MS);
 });

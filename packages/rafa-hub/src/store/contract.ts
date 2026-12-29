@@ -214,8 +214,8 @@ function withoutSeq(rows: readonly WireRow[]): Readonly<Record<string, unknown>>
 }
 
 /**
- * Builds rows and payloads from the template. `index-contract.ts` builds
- * its pushes with it too, so both suites push what a device would send.
+ * Builds rows and payloads from the template. `contract-quotables.ts`
+ * takes its payload builder, so both suites push what a device would send.
  */
 export function builders(template: () => WireTemplate): {
   commit: (origin: string, originSeq: number, seq?: number) => WireRow;
