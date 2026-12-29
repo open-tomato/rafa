@@ -4,7 +4,9 @@
  * of quoted rows for each quotable row table, a copy of `ref_links` and
  * the build's metadata; its BM25 and HNSW indexes sit on the build's
  * tables and none on the row tables; a rebuild repoints the project in one transaction
- * and drops the old build, and one that fails changes nothing. Each case
+ * and keeps the build before it, and one that fails changes nothing. What
+ * a build's name records, the prune and the rollback are
+ * `index-builds.test.ts`'s. Each case
  * opens its store under a schema prefix no other case or run holds, and
  * drops only the project schemas that prefix made and the builds they
  * name. Without a database, the refusals made before
@@ -31,7 +33,6 @@ import { inProjectSchema } from './hub-tables.js';
 import {
   BODY_COLUMN,
   BUILD_META_TABLE,
-  buildSchemaName,
   DATE_COLUMN,
   EMBEDDING_COLUMN,
   HNSW_MAX_DIMENSION,
@@ -40,8 +41,8 @@ import {
   KIND_COLUMN,
   LINKS_TABLE,
   rebuildProjectIndex,
-  servingBuild,
 } from './index-build.js';
+import { servingBuild } from './index-builds.js';
 import { dropProject } from './testdata/project-drop.js';
 import { bugRow, changeRow, COLLECTED_AT, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
@@ -98,18 +99,6 @@ function contextOf(extra: Partial<HubStoreContext> = {}): HubStoreContext {
   return { directory: '/nonexistent', now: () => new Date(T0), ...extra };
 }
 
-describe('buildSchemaName', () => {
-  it('names index_<project>_<build>, the project lower-cased', () => {
-    expect(buildSchemaName(DEFAULT_PROJECT_ID, 'abc123')).toBe('index_default_abc123');
-    expect(buildSchemaName('AB12', 'f0')).toBe('index_ab12_f0');
-  });
-
-  it('refuses a name past 63 bytes, naming it', () => {
-    expect(() => buildSchemaName('1'.repeat(40), 'f'.repeat(17))).toThrow('which is no schema name');
-    expect(buildSchemaName('1'.repeat(40), 'f'.repeat(16))).toHaveLength(63);
-  });
-});
-
 describe('rebuildProjectIndex, before it connects', () => {
   /** Options over a database that counts the transactions asked of it and opens none. */
   function standIn(extra: Partial<IndexBuildOptions>): { readonly options: IndexBuildOptions; readonly opened: () => number } {
@@ -144,6 +133,17 @@ describe('rebuildProjectIndex, before it connects', () => {
     await expect(rebuildProjectIndex(full.options)).rejects.toThrow('from 1 to 2000, the most an HNSW index on vector takes');
     await expect(rebuildProjectIndex(none.options)).rejects.toBeInstanceOf(IndexRebuildRefusal);
     expect([half.opened(), full.opened(), none.opened()]).toEqual([0, 0, 0]);
+  });
+
+  it('refuses a count of builds to keep that is no whole number from 1, and a hash no build is named by, before it opens a transaction', async () => {
+    const embedder = recordingEmbedder();
+    const unnamed = standIn({ embedder, record: { ...recordOf(embedder), hash: '--' } });
+    const counts = [0, -1, 1.5].map((keepBuilds) => standIn({ keepBuilds }));
+
+    for (const { options } of counts) await expect(rebuildProjectIndex(options)).rejects.toThrow('an index keeps a whole number of builds from 1');
+    await expect(rebuildProjectIndex(unnamed.options)).rejects.toThrow('holds no letter or digit to name a build by');
+    expect([...counts, unnamed].map(({ opened }) => opened())).toEqual([0, 0, 0, 0]);
+    expect(embedder.texts).toEqual([]);
   });
 
   it('opens a transaction for a dimension within the cap, as the control', async () => {
@@ -383,7 +383,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
   });
 
   describe('the swap', () => {
-    it('repoints the project at a new build on a second rebuild and drops the old one', async () => {
+    it('repoints the project at a new build on a second rebuild and keeps the old one', async () => {
       await open();
       const schema = projectSchemas[0] ?? '';
 
@@ -393,7 +393,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
       expect(second.schema).not.toBe(first.schema);
       expect(second.result.stamp).not.toBe(first.result.stamp);
       expect(await pointerOf(schema)).toBe(second.schema);
-      expect([await exists(first.schema), await exists(second.schema)]).toEqual([false, true]);
+      expect([await exists(first.schema), await exists(second.schema)]).toEqual([true, true]);
     });
 
     it('shows nothing of a build before its swap, and changes nothing when the build fails', async () => {
@@ -466,19 +466,21 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
       const second = await next;
 
       expect(read).toEqual({ locked: first.schema, rows: 1, pointer: first.schema, swapped: false });
-      expect(await exists(first.schema)).toBe(false);
       expect(await pointerOf(schema)).toBe(second ?? '');
     }, CASE_MS);
 
-    it('runs two rebuilds of one project one after the other, one build left serving', async () => {
+    it('runs two rebuilds of one project one after the other, each a build of its own and the later one serving', async () => {
       await open();
       const schema = projectSchemas[0] ?? '';
 
       const both = await Promise.all([rebuild(undefined), rebuild(undefined)]);
-      const left = await Promise.all(both.map(({ schema: name }) => exists(name)));
+      const [, later] = [...both].sort((left, right) => (left.name < right.name
+        ? -1
+        : 1));
 
-      expect(left.filter(Boolean)).toHaveLength(1);
-      expect(await pointerOf(schema)).toBe(both[left.indexOf(true)]?.schema ?? '');
+      expect(await Promise.all(both.map(({ schema: name }) => exists(name)))).toEqual([true, true]);
+      expect(new Set(both.map(({ name }) => name)).size).toBe(2);
+      expect(await pointerOf(schema)).toBe(later?.schema ?? '');
     });
   });
 

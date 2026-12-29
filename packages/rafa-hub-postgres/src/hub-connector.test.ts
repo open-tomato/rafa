@@ -118,7 +118,7 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
     }
   }
 
-  const open = (schemaPrefix: string): ReturnType<typeof connectPostgresHub> => connectPostgresHub(CONTEXT, { urlVariable: 'POSTGRES_URL', schemaPrefix });
+  const open = (schemaPrefix: string, context: HubStoreContext = CONTEXT): ReturnType<typeof connectPostgresHub> => connectPostgresHub(context, { urlVariable: 'POSTGRES_URL', schemaPrefix });
 
   /** Puts `build` back to the old shape, its tables of quoted rows holding no kind, date or collapse key. */
   async function makeOld(admin: SQL, build: string | undefined): Promise<void> {
@@ -152,6 +152,30 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
       await second.store.close();
     });
   });
+
+  it('keeps every build under a context naming no count, then the newest alone under keepBuilds 1', async () => {
+    await underPrefix(async (prefix, servingBuild, admin) => {
+      const held = async (): Promise<string[]> => (await admin.unsafe<{ build_schema: string }[]>(
+        `SELECT build_schema FROM "${projectSchemaName(prefix, DEFAULT_PROJECT_ID)}".hub_index_builds ORDER BY name`,
+      )).map((row) => row.build_schema);
+      const first = await open(prefix);
+      const opened = await servingBuild();
+      await first.index.rebuild({ project: DEFAULT_PROJECT_ID });
+      const rebuilt = await servingBuild();
+      await first.store.close();
+      const all = await held();
+
+      const second = await open(prefix, { ...CONTEXT, keepBuilds: 1 });
+      const reopened = await held();
+      await second.index.rebuild({ project: DEFAULT_PROJECT_ID });
+      await second.store.close();
+
+      expect(all).toEqual([opened ?? '', rebuilt ?? '']);
+      expect(reopened).toEqual(all);
+      expect(await held()).toEqual([await servingBuild() ?? '']);
+      expect(all).not.toContain(await servingBuild() ?? '');
+    });
+  }, CASE_MS);
 
   it('opens a store and an index that rebuilds, searches and walks under fts alone, both refusing a request once the store is closed', async () => {
     await underPrefix(async (prefix, servingBuild) => {

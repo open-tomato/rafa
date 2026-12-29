@@ -31,7 +31,8 @@ import type { HubStoreContext } from '@open-tomato/rafa-hub-port';
 
 import { SQL } from 'bun';
 
-import { KEY_COLUMN, quoted } from './index-build.js';
+import { KEY_COLUMN } from './index-build.js';
+import { quoted } from './index-builds.js';
 import { SCHEMA_NAME } from './migrator.js';
 
 /** The pointer table, which names the serving build and which the store identity leaves out. */

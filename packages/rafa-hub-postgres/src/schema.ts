@@ -501,8 +501,8 @@ export type HubIndexServingTable = PgTableWithColumns<{
  * The build the project's index is served from, one row once a rebuild
  * has swapped one in: the build's schema (`index_<project>_<build>`),
  * its stamp and when it was built. The hub's own, never a wire table.
- * The rebuild repoints it in the transaction that drops the old build;
- * a reader locks it `FOR SHARE` (`index-build.ts`).
+ * A rebuild and a rollback each repoint it in one transaction; a reader
+ * locks it `FOR SHARE` (`index-builds.ts`).
  */
 export const hubIndexServing: HubIndexServingTable = pgTable(
   'hub_index_serving',

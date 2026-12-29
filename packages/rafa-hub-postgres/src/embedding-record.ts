@@ -108,6 +108,24 @@ export function vectorColumnOf(record: EmbeddingRecord): VectorColumn {
   return VECTOR_COLUMNS[record.precision];
 }
 
+/** The four embedding columns of a row, as `hub_store_meta` and `hub_index_builds` each hold them. */
+export interface EmbeddingColumns {
+  readonly model: string | null;
+  readonly hash: string | null;
+  readonly dimension: number | null;
+  readonly precision: string | null;
+}
+
+/** The record `columns` hold, `null` when any is NULL; a precision neither half nor full is refused, naming `holder`. */
+export function embeddingRecordOf(holder: string, columns: EmbeddingColumns): EmbeddingRecord | null {
+  const { model, hash, dimension, precision } = columns;
+  if (model === null || hash === null || dimension === null || precision === null) return null;
+  if (precision !== 'half' && precision !== 'full') {
+    throw new Error(`hub postgres: ${holder} records the precision ${precision}, neither half nor full`);
+  }
+  return Object.freeze({ model, hash, dimension: Number(dimension), precision });
+}
+
 /** The record the project's store metadata holds, `null` while it holds none; `tx` runs in the project's schema. */
 export async function readEmbeddingRecord(tx: HubTransaction): Promise<EmbeddingRecord | null> {
   const [row] = await tx
@@ -119,12 +137,9 @@ export async function readEmbeddingRecord(tx: HubTransaction): Promise<Embedding
     })
     .from(hubStoreMeta)
     .where(eq(hubStoreMeta.id, 1));
-  if (row === undefined || row.model === null || row.hash === null || row.dimension === null || row.precision === null) return null;
-  const { model, hash, dimension, precision } = row;
-  if (precision !== 'half' && precision !== 'full') {
-    throw new Error(`hub postgres: the store metadata records the precision ${precision}, neither half nor full`);
-  }
-  return Object.freeze({ model, hash, dimension: Number(dimension), precision });
+  return row === undefined
+    ? null
+    : embeddingRecordOf('the store metadata', row);
 }
 
 /** Writes `record` into the project's store metadata row, which the store wrote at open; `tx` runs in the project's schema. */

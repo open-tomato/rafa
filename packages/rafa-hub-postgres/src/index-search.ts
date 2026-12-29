@@ -93,9 +93,8 @@ import {
   EMBEDDING_COLUMN,
   isOldBuild,
   KIND_COLUMN,
-  quoted,
-  servingBuild,
 } from './index-build.js';
+import { quoted, servingBuild } from './index-builds.js';
 import { WIRE_TABLES } from './schema.js';
 
 /** The largest cosine distance, two opposite vectors'; a row past it, the zero vector's NaN, has none. */

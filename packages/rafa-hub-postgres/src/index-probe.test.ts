@@ -124,12 +124,12 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
       expect(await probe.storeIdentity(CONTEXT)).toBe(before);
     }, CASE_MS);
 
-    it('is held when a build is named in `hub_index_builds`, which it leaves out as it does the pointer', async () => {
+    it('is held when another build is named in `hub_index_builds`, which it leaves out as it does the pointer', async () => {
       await open();
       const before = await probe.storeIdentity(CONTEXT);
 
       await admin.unsafe(`INSERT INTO "${schema}".hub_index_builds (name, build_schema, made_at, rows, marks, collapse_version, specs_digest)
-        VALUES ('20261126T100000000Z-0-fts', $1, $2, 0, '{}', 1, 'digest')`, [builds.at(-1) ?? '', T0]);
+        VALUES ('20261126T110000000Z-0-fts', 'index_default_planted', $1, 0, '{}', 1, 'digest')`, [T0]);
 
       expect(await probe.storeIdentity(CONTEXT)).toBe(before);
     }, CASE_MS);

@@ -1,7 +1,9 @@
 /**
  * The connector's index rebuild: {@link rebuildProjectIndex} builds one
- * project's index as a build schema of its own and repoints the project
- * at it, dropping the build it served before.
+ * project's index as a named build, a schema of its own, and repoints
+ * the project at it. `index-builds.ts` holds what is done with a finished
+ * build: its name, its row in `hub_index_builds`, the swap, the prune and
+ * the rollback.
  *
  * ## A build is a schema
  *
@@ -10,10 +12,7 @@
  * rebuild beside the serving index needs tables of its own, and an index
  * on the row tables would be one a later fold of the rows could not
  * apply. Each build is the schema `index_<project>_<build>`
- * ({@link buildSchemaName}): `<project>` the project's id lower-cased,
- * `default` on a single-project hub, and `<build>` a random tail of
- * {@link BUILD_ID_LENGTH} hex digits, so a 40-character project id still
- * makes a name within Postgres's 63. It holds:
+ * (`buildSchemaName` in `index-builds.ts`), and holds:
  *
  *   - a table of quoted rows for each wire table core's registry,
  *     `QUOTABLE_ROWS`, holds a quotable entry for and the project's schema
@@ -63,40 +62,27 @@
  * record and the serving build's vectors change in one commit and a
  * failed build leaves both as they were.
  *
- * ## The serving build and the swap
+ * ## The transaction
  *
- * The project's schema holds the pointer, `hub_index_serving`
- * (`schema.ts`): one row naming the serving build, none before the first
- * rebuild. The rebuild runs in one repeatable-read transaction, so every
- * row table is read at one point of its history: it makes the build's
- * schema, quotes, embeds and indexes, then locks the pointer table `IN
- * EXCLUSIVE MODE`, repoints it at the new build and drops the old build's
- * schema.
- * Nothing of the build is seen before that transaction commits, so no
- * query reads its tables while their indexes are built, and a rebuild
- * that fails anywhere, or whose process dies, leaves the serving build
- * and the pointer as they were and no schema of its own behind.
+ * The rebuild runs in one repeatable-read transaction, so every row table
+ * is read at one point of its history. It waits for any other rebuild or
+ * rollback of the project (`lockBuildChanges`), makes the build's schema,
+ * quotes, embeds and indexes, then names the build, swaps it in
+ * (`swapTo`) and prunes the oldest builds past
+ * {@link IndexBuildOptions.keepBuilds}. Nothing of the build is seen
+ * before that transaction commits, so no query reads its tables while
+ * their indexes are built, and a rebuild that fails anywhere, or whose
+ * process dies, leaves the serving build, the pointer and the builds held
+ * as they were, and no schema or row of its own behind.
  *
- * A reader reads the pointer with {@link servingBuild}, which locks the
- * row `FOR SHARE`, and so the table `IN ROW SHARE MODE`, and queries the
- * build in the same transaction. The swap's `EXCLUSIVE` lock waits for
- * every reader holding the old pointer, and a reader arriving once it
- * waits queues behind it, then reads the pointer the swap committed, so
- * the old build is never dropped under a reader. The transaction must be
- * read-write: Postgres refuses `FOR SHARE` in a read-only one.
+ * ## What a build records
  *
- * The swap takes a table lock because a row lock does not queue: a
- * reader's `FOR SHARE` joins the others holding the row ahead of a
- * waiting `FOR UPDATE`, so readers that keep overlapping hold a swap off
- * for as long as they do (measured, `index-rebuild-live.test.ts`).
- *
- * Two rebuilds of one project, from this hub or another on the same
- * database, run one after the other: each opens its transaction with
- * `LOCK TABLE hub_index_serving IN SHARE ROW EXCLUSIVE MODE`, which
- * conflicts with itself and not with a reader's `FOR SHARE`, so readers
- * go on while the build is made. A `LOCK` takes no snapshot, so the later
- * rebuild's snapshot is taken once the earlier one has committed, and it
- * reads the earlier one's swap.
+ * Its row in `hub_index_builds` holds, beside its name and schema, when
+ * it was made, its count of quoted rows, its mark per quotable table, the
+ * embedding record of its vectors, the version of core's collapse rule
+ * and the digest of its table specs. A mark is the highest `seq` the
+ * table held in the rebuild's snapshot, over every row, those left out of
+ * the build among them, so a row above it is one no build has read.
  *
  * ## A build of the old shape
  *
@@ -109,9 +95,11 @@
  * ## Refusals
  *
  * Refused with `rafa-index`'s `IndexRebuildRefusal` before anything is
- * touched: a `vector`-scoped rebuild with no embedder, naming `fts`, and
- * an embedder dimension the HNSW index cannot take
- * ({@link HNSW_MAX_DIMENSION}). Refused with a `TypeError` before
+ * touched: a `vector`-scoped rebuild with no embedder, naming `fts`, an
+ * embedder dimension the HNSW index cannot take
+ * ({@link HNSW_MAX_DIMENSION}), and a count of builds to keep that is no
+ * whole number from 1. Refused with its `BuildNameRefusal`: an embedding
+ * record whose hash no build can be named by. Refused with a `TypeError` before
  * anything is touched: an embedder with no embedding record, or with one
  * whose dimension is not its own. Refused inside the build, so nothing
  * changes: a record other than the one the store metadata holds
@@ -129,14 +117,14 @@ import type { ProjectSchema } from './hub-projects.js';
 import type { HubDatabase, HubTransaction } from './hub-tables.js';
 import type { QuotableTable } from '@open-tomato/rafa/store/quotable-rows';
 import type { IndexRebuildRequest, IndexRebuildResult } from '@open-tomato/rafa-hub-port';
-import type { IndexEmbedder } from '@open-tomato/rafa-index';
+import type { IndexEmbedder, IndexTableSpec } from '@open-tomato/rafa-index';
 
 import { randomUUID } from 'node:crypto';
 
 import { QUOTABLE_ROWS, quoteOf } from '@open-tomato/rafa/store/quotable-rows';
-import { strippedText } from '@open-tomato/rafa/triage/bug-key';
-import { IndexRebuildRefusal, NO_EMBEDDER } from '@open-tomato/rafa-index';
-import { eq, sql } from 'drizzle-orm';
+import { COLLAPSE_RULE_VERSION, strippedText } from '@open-tomato/rafa/triage/bug-key';
+import { checkKeepBuilds, IndexRebuildRefusal, NO_EMBEDDER, shortHash, specsDigest } from '@open-tomato/rafa-index';
+import { sql } from 'drizzle-orm';
 
 import {
   checkEmbeddingRecord,
@@ -147,17 +135,11 @@ import {
   vectorColumnOf,
 } from './embedding-record.js';
 import { inProjectSchema } from './hub-tables.js';
-import { SCHEMA_NAME } from './migrator.js';
-import { hubIndexServing, WIRE_TABLES } from './schema.js';
+import { BUILD_ID_LENGTH, buildSchemaName, lockBuildChanges, nextBuildStamp, pruneBuilds, quoted, recordBuild, swapTo } from './index-builds.js';
+import { WIRE_TABLES } from './schema.js';
 
 export type { EmbeddingPrecision } from './embedding-record.js';
 export { EMBEDDING_PRECISIONS } from './embedding-record.js';
-
-/** The opening of every build schema's name. */
-export const BUILD_SCHEMA_PREFIX = 'index_';
-
-/** The hex digits of a build's random tail. */
-export const BUILD_ID_LENGTH = 12;
 
 /** The column each table of quoted rows holds its row's text in. */
 export const BODY_COLUMN = 'index_body';
@@ -201,17 +183,9 @@ const OWN_COLUMNS: readonly string[] = Object.freeze([BODY_COLUMN, KIND_COLUMN, 
 /** A table of quoted rows' columns and types, which each batch of rows is read back by too. */
 const QUOTED_COLUMNS = `seq bigint, origin_store text, origin_seq bigint, ${BODY_COLUMN} text, ${KIND_COLUMN} text, ${DATE_COLUMN} text, ${KEY_COLUMN} text`;
 
-/** The build a project's searches read: its schema and stamp. */
-export interface ServingBuild {
-  /** The build's schema, `index_<project>_<build>`. */
-  readonly schema: string;
-  /** The stamp its rebuild recorded. */
-  readonly stamp: string;
-}
-
 /** A test's hook inside the rebuild's transaction. */
 export interface IndexBuildHooks {
-  /** Runs once the build is filled and indexed, before the pointer is locked against readers; a throw rolls the whole build back. */
+  /** Runs once the build is filled, indexed and named, before the pointer is locked against readers; a throw rolls the whole build back. */
   readonly beforeSwap?: (schema: string) => void | Promise<void>;
 }
 
@@ -233,12 +207,16 @@ export interface IndexBuildOptions {
   readonly replaceRecord?: boolean;
   /** Why vector search is off, which a build with no embedder answers and a `vector` rebuild is refused naming; `NO_EMBEDDER` when left out. */
   readonly vectorOff?: string;
+  /** How many named builds to keep, the new one included; every one when `null` or left out. */
+  readonly keepBuilds?: number | null;
   /** The test hooks. */
   readonly hooks?: IndexBuildHooks;
 }
 
-/** What a rebuild that swapped its build in answers: the port's result, and the build's schema for the connector. */
+/** What a rebuild that swapped its build in answers: the port's result, and the build's name and schema for the connector. */
 export interface IndexBuild {
+  /** The new serving build's name. */
+  readonly name: string;
   /** The new serving build's schema. */
   readonly schema: string;
   /** The port's answer, frozen. */
@@ -275,36 +253,6 @@ interface VectorPlan {
   readonly record: EmbeddingRecord;
 }
 
-/** A name quoted as an SQL identifier. */
-export function quoted(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
-}
-
-/** The build schema of `project` for `build`, refused when it is no name the connector quotes safely. */
-export function buildSchemaName(project: string, build: string): string {
-  const name = `${BUILD_SCHEMA_PREFIX}${project.toLowerCase()}_${build}`;
-  if (!SCHEMA_NAME.test(name)) {
-    throw new TypeError(`hub postgres: project ${project} with build ${build} makes "${name}", which is no schema name (lower case letters, digits and _, at most 63)`);
-  }
-  return name;
-}
-
-/** A build schema read back from the pointer, refused unless it is one a rebuild names. */
-function checkedBuild(schema: string): string {
-  if (!SCHEMA_NAME.test(schema) || !schema.startsWith(BUILD_SCHEMA_PREFIX)) {
-    throw new Error(`hub postgres: the serving build "${schema}" is no build schema name`);
-  }
-  return schema;
-}
-
-/** A rebuild stamp: the clock, compact, then a short random tail so two rebuilds never share one. */
-function rebuildStamp(now: () => Date): string {
-  const clock = now()
-    .toISOString()
-    .replace(/[-:.]/g, '');
-  return `${clock}-${randomUUID().slice(0, 8)}`;
-}
-
 /** The vector half the request asks for, refused before anything is touched; see the module note. */
 function vectorPlan(options: IndexBuildOptions): VectorPlan | null {
   const { embedder, request } = options;
@@ -322,7 +270,10 @@ function vectorPlan(options: IndexBuildOptions): VectorPlan | null {
       throw new IndexRebuildRefusal(`the embedder's dimension ${String(dimension)} is no whole number from 1 to ${String(cap)}, the most an HNSW index on ${VECTOR_COLUMNS[precision].type} takes`);
     }
   }
-  return { embedder, record: checkEmbeddingRecord(options.record, embedder) };
+  const record = checkEmbeddingRecord(options.record, embedder);
+  // A hash no build can be named by is refused here, before any text is embedded.
+  shortHash(record.hash);
+  return { embedder, record };
 }
 
 /** The quotable row tables `schema` holds, in `WIRE_TABLES` order, and whether it holds `ref_links`. */
@@ -344,6 +295,22 @@ async function copiedOf(tx: HubTransaction, schema: string): Promise<Copied> {
     return [{ table, entry }];
   });
   return { tables, links: columnsOf(LINKS_TABLE).length > 0 };
+}
+
+/** The table's spec as plain data, which a build's digest is taken over. */
+function specOf({ entry, table }: CopiedTable): IndexTableSpec {
+  const { columns, dateColumn, kind, skip } = entry;
+  return { name: table, columns, kind, dateColumn, skip };
+}
+
+/** The highest `seq` of each table of `copied` in the project's schema, over every row it holds, 0 for an empty one. */
+async function marksOf(tx: HubTransaction, from: string, copied: readonly CopiedTable[]): Promise<Readonly<Record<string, number>>> {
+  const marks: [string, number][] = [];
+  for (const { table } of copied) {
+    const [read] = await tx.execute<{ mark: number | string | null }>(sql.raw(`SELECT max(seq) AS mark FROM ${quoted(from)}.${quoted(table)}`));
+    marks.push([table, Number(read?.mark ?? 0)]);
+  }
+  return Object.freeze(Object.fromEntries(marks));
 }
 
 /** The rows `table` of `build` holds, and those of them with a vector, read only when `embedded`. */
@@ -455,40 +422,6 @@ async function writeMeta(tx: HubTransaction, build: string, request: IndexRebuil
     VALUES (1, ${request.project}, ${stamp}, ${at}, ${plan?.record.dimension ?? null}, ${plan?.record.precision ?? null})`);
 }
 
-/** Repoints the project at `build` with the pointer locked against readers and drops the build it served before. */
-async function swapTo(tx: HubTransaction, build: string, stamp: string, at: string): Promise<void> {
-  // A table lock, since later readers queue behind it; see the module note.
-  await tx.execute(sql`LOCK TABLE ${hubIndexServing} IN EXCLUSIVE MODE`);
-  const [old] = await tx
-    .select({ schema: hubIndexServing.buildSchema })
-    .from(hubIndexServing)
-    .where(eq(hubIndexServing.id, 1));
-  await tx
-    .insert(hubIndexServing)
-    .values({ id: 1, buildSchema: build, stamp, builtAt: at })
-    .onConflictDoUpdate({ target: hubIndexServing.id, set: { buildSchema: build, stamp, builtAt: at } });
-  if (old !== undefined && old.schema !== build) {
-    await tx.execute(sql.raw(`DROP SCHEMA IF EXISTS ${quoted(checkedBuild(old.schema))} CASCADE`));
-  }
-}
-
-/**
- * The build the project's searches read, `null` before its first
- * rebuild, its pointer row locked `FOR SHARE` until `tx` ends so no swap
- * drops it under the caller. `tx` runs in the project's schema
- * (`inProjectSchema`) and must be read-write; see the module note.
- */
-export async function servingBuild(tx: HubTransaction): Promise<ServingBuild | null> {
-  const [row] = await tx
-    .select({ schema: hubIndexServing.buildSchema, stamp: hubIndexServing.stamp })
-    .from(hubIndexServing)
-    .where(eq(hubIndexServing.id, 1))
-    .for('share');
-  return row === undefined
-    ? null
-    : Object.freeze({ schema: checkedBuild(row.schema), stamp: row.stamp });
-}
-
 /** Whether `build` is of the old shape: one of its tables holds a body and lacks a row's kind, date or key; see the module note. */
 export async function isOldBuild(tx: HubTransaction, build: string): Promise<boolean> {
   const columns = [BODY_COLUMN, KIND_COLUMN, DATE_COLUMN, KEY_COLUMN];
@@ -498,15 +431,15 @@ export async function isOldBuild(tx: HubTransaction, build: string): Promise<boo
   return found.length > 0;
 }
 
-/** Fills, indexes and swaps in one build, inside the rebuild's transaction; answers the port's result. */
-async function buildAndSwap(tx: HubTransaction, options: IndexBuildOptions, build: string, plan: VectorPlan | null): Promise<IndexRebuildResult> {
-  const { hooks = {}, now, place, request } = options;
-  await tx.execute(sql`LOCK TABLE ${hubIndexServing} IN SHARE ROW EXCLUSIVE MODE`);
-  const stamp = rebuildStamp(now);
-  const at = now().toISOString();
-  const replaces = plan !== null && options.replaceRecord === true;
-  if (plan !== null && !replaces) await claimEmbeddingRecord(tx, place.id, plan.record);
-  const copied = await copiedOf(tx, place.schema);
+/** What {@link fillBuild} wrote: the rows of each table, and the quoted rows and vectors of them all. */
+interface Filled {
+  readonly tables: readonly IndexTableRows[];
+  readonly rows: number;
+  readonly vectors: number;
+}
+
+/** Makes the build's schema with its tables of quoted rows, their vectors and indexes, and the copy of `ref_links`. */
+async function fillBuild(tx: HubTransaction, from: string, build: string, copied: Copied, plan: VectorPlan | null): Promise<Filled> {
   const vectorSchema = plan === null
     ? null
     : await vectorSchemaOf(tx);
@@ -515,7 +448,7 @@ async function buildAndSwap(tx: HubTransaction, options: IndexBuildOptions, buil
   let rows = 0;
   let vectors = 0;
   for (const table of copied.tables) {
-    await copyTable(tx, place.schema, build, table);
+    await copyTable(tx, from, build, table);
     if (plan !== null && vectorSchema !== null) await embedTable(tx, build, table.table, plan, vectorSchema);
     const counted = await countOf(tx, build, table.table, plan !== null);
     if (plan !== null && counted.vectors !== counted.rows) {
@@ -526,40 +459,65 @@ async function buildAndSwap(tx: HubTransaction, options: IndexBuildOptions, buil
     tables.push(Object.freeze({ table: table.table, rows: counted.rows }));
   }
   if (copied.links) {
-    await tx.execute(sql.raw(`CREATE TABLE ${quoted(build)}.${quoted(LINKS_TABLE)} AS SELECT * FROM ${quoted(place.schema)}.${quoted(LINKS_TABLE)}`));
+    await tx.execute(sql.raw(`CREATE TABLE ${quoted(build)}.${quoted(LINKS_TABLE)} AS SELECT * FROM ${quoted(from)}.${quoted(LINKS_TABLE)}`));
     tables.push(Object.freeze({ table: LINKS_TABLE, rows: (await countOf(tx, build, LINKS_TABLE, false)).rows }));
   }
-  await writeMeta(tx, build, request, stamp, at, plan);
-  tables.push(Object.freeze({ table: BUILD_META_TABLE, rows: 1 }));
+  return { tables, rows, vectors };
+}
+
+/** Fills, names and swaps in one build and prunes the oldest, inside the rebuild's transaction; see the module note. */
+async function buildAndSwap(tx: HubTransaction, options: IndexBuildOptions, build: string, plan: VectorPlan | null): Promise<IndexBuild> {
+  const { hooks = {}, keepBuilds = null, now, place, request } = options;
+  await lockBuildChanges(tx);
+  const made = now();
+  const stamp = await nextBuildStamp(tx, made);
+  const madeAt = made.toISOString();
+  const replaces = plan !== null && options.replaceRecord === true;
+  if (plan !== null && !replaces) await claimEmbeddingRecord(tx, place.id, plan.record);
+  const copied = await copiedOf(tx, place.schema);
+  const { rows, tables, vectors } = await fillBuild(tx, place.schema, build, copied, plan);
+  await writeMeta(tx, build, request, stamp, madeAt, plan);
+  const name = await recordBuild(tx, {
+    schema: build,
+    stamp,
+    madeAt,
+    rows,
+    marks: await marksOf(tx, place.schema, copied.tables),
+    embedding: plan?.record ?? null,
+    collapseVersion: COLLAPSE_RULE_VERSION,
+    specsDigest: specsDigest(copied.tables.map(specOf)),
+  });
   await hooks.beforeSwap?.(build);
   if (plan !== null && replaces) await replaceEmbeddingRecord(tx, plan.record);
-  await swapTo(tx, build, stamp, at);
-  return Object.freeze({
+  await swapTo(tx, { madeAt, schema: build, stamp });
+  await pruneBuilds(tx, keepBuilds);
+  const result = Object.freeze({
     project: request.project,
     stamp,
     rows,
     vectors,
-    tables: Object.freeze(tables),
+    tables: Object.freeze([...tables, Object.freeze({ table: BUILD_META_TABLE, rows: 1 })]),
     vector: plan !== null,
     why: plan === null
       ? options.vectorOff ?? NO_EMBEDDER
       : null,
   });
+  return Object.freeze({ name, schema: build, result });
 }
 
 /**
- * Rebuilds the project's index as a new build schema and swaps it in,
- * in one transaction that waits for any other rebuild of the project;
- * see the module note. Rejects with nothing changed on a refusal or any
- * failure.
+ * Rebuilds the project's index as a new named build and swaps it in,
+ * pruning the oldest past `keepBuilds`, in one transaction that waits for
+ * any other rebuild or rollback of the project; see the module note.
+ * Rejects with nothing changed on a refusal or any failure.
  */
 export async function rebuildProjectIndex(options: IndexBuildOptions): Promise<IndexBuild> {
-  const { db, place } = options;
+  const { db, keepBuilds = null, place } = options;
+  checkKeepBuilds(keepBuilds);
   const plan = vectorPlan(options);
   const tail = randomUUID()
     .replaceAll('-', '')
     .slice(0, BUILD_ID_LENGTH);
   const build = buildSchemaName(place.id, tail);
-  const result = await inProjectSchema(db, place.schema, (tx) => buildAndSwap(tx, options, build, plan), { isolationLevel: 'repeatable read' });
-  return Object.freeze({ schema: build, result });
+  return inProjectSchema(db, place.schema, (tx) => buildAndSwap(tx, options, build, plan), { isolationLevel: 'repeatable read' });
 }

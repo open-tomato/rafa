@@ -8,6 +8,10 @@
  * imports stays a subpath (`@open-tomato/rafa-index/<file>`).
  */
 
+export { checkKeepBuilds } from './src/build-files.js';
+
+export { buildName, readBuildName, shortHash, specsDigest, stampAfter } from './src/build-name.js';
+
 export type { EmbeddingPrecision, EmbeddingRecord } from './src/embedding-record.js';
 export {
   checkEmbeddingRecord,

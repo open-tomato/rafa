@@ -184,7 +184,9 @@ checked in.
 lives in tables of its own, never on the row tables: each build is a schema
 named `index_<project>_<build>`, and a pointer table in the project's schema
 names the serving build. A rebuild fills a new build while the serving one
-answers, then moves the pointer to it.
+answers, then moves the pointer to it. The builds before it are kept, each named
+by a row of `hub_index_builds` in the project's schema, and the oldest past the
+context's `keepBuilds` are deleted.
 
 **Migrations.** The Postgres connector's migrations never enter
 `SQLITE_MIGRATIONS`, the device store's own list. `status().migrations` and
