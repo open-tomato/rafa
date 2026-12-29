@@ -52,7 +52,7 @@
  * implicit one. That is a declaration, not a repair: measured on SQLite
  * 3.51.0, a `VACUUM` left implicit rowids where they were as well.
  *
- * The file holds twenty-two tables that are not kinds. Six are filled from
+ * The file holds twenty-three tables that are not kinds. Six are filled from
  * task reports: `findings`, `blockers`, `out_of_scope_bugs` and
  * `changes`, one per list a report carries, `report_absences`, one row
  * per task session whose output held no report to read, and
@@ -70,9 +70,12 @@
  * shared source that another reading of the same fact supersedes;
  * `repository-facts.ts` writes and reads it. A fourteenth,
  * `calibrations`, holds one row per regime of a backfill method's
- * measurement; `calibrations.ts` writes and reads it. The fifteenth is
- * `schema_migrations`, the migration log, which only `bring-forward.ts`
- * writes; the section on bringing a store forward says what it holds. Four are the store's own identity and
+ * measurement; `calibrations.ts` writes and reads it. A fifteenth,
+ * `consultations`, holds one row per consultation of the ledger, a
+ * refused one included; `consultations.ts` writes and reads it. The
+ * sixteenth is `schema_migrations`, the migration log, which only
+ * `bring-forward.ts` writes; the section on bringing a store forward says
+ * what it holds. Four are the store's own identity and
  * merge trail: `store_meta`, `store_replaced`, `merges` and
  * `merge_conflicts`. `held_rows` lists each row a projected
  * pull brought in cut down to this store's schema. The last two,
@@ -92,7 +95,7 @@
  * `tracker-refs.ts` does with the one row it places. `reports.ts`
  * always has its one row too, and passes {@link writeSqliteStore} a
  * count of one, which opens the store as that direct call does, and so
- * do `dispatches.ts` and `plan-ci.ts`. Each table is opened, brought
+ * do `dispatches.ts`, `plan-ci.ts` and `consultations.ts`. Each table is opened, brought
  * forward and closed as every kind's table is. Each writer says why its
  * tables have a column per field and their own deduplication keys,
  * where a kind has `row_json` and one key.

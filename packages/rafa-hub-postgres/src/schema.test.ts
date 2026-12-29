@@ -191,6 +191,22 @@ describe('the row tables', () => {
     expect(faults).toEqual([]);
   });
 
+  it('repeat one natural key of the device, the receipts\' five columns, two NULL origins counted as equal', () => {
+    const constraints = Object.entries(WIRE_TABLES).flatMap(([name, table]) => getTableConfig(table).uniqueConstraints
+      .map((constraint) => ({
+        table: name,
+        name: constraint.getName(),
+        columns: constraint.columns.map((column) => column.name),
+        nullsNotDistinct: constraint.nullsNotDistinct,
+      })));
+    expect(constraints).toEqual([{
+      table: 'consultations',
+      name: 'consultations_by_question',
+      columns: ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'],
+      nullsNotDistinct: true,
+    }]);
+  });
+
   it('name no Postgres schema, so a project\'s search_path places them', () => {
     const schemas = [...Object.values(WIRE_TABLES), hubStoreMeta, hubDevices, hubIndexServing].map((table) => getTableConfig(table).schema);
     expect(schemas.filter((schema) => schema !== undefined)).toEqual([]);

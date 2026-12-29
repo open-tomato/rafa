@@ -109,12 +109,13 @@ describe('QUOTABLE_ROWS', () => {
     });
   });
 
-  it('names the other twelve merged tables as unquotable', () => {
+  it('names the other thirteen merged tables as unquotable', () => {
     const unquotable = Object.keys(QUOTABLE_ROWS).filter((table) => !entryOf(table).quotable);
     expect(unquotable.sort()).toEqual([
       'bug_routes',
       'calibrations',
       'commits',
+      'consultations',
       'dispatches',
       'plan_ci',
       'preflight',

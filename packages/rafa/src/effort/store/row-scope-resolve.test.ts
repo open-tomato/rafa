@@ -23,6 +23,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import { createGitRunner } from '../../core/git/index.js';
 
+import { NO_SESSION } from './consultations.js';
 import { readReachableCommits } from './origin-refs.js';
 import { resolveRowScopes } from './row-scope-resolve.js';
 import { ROW_SCOPE } from './row-scope.js';
@@ -165,6 +166,7 @@ const VALUES: Readonly<Record<string, Readonly<Record<string, SQLQueryBindings>>
   skill_invocations: { name: 'bun-testing', sidechain: 0, count: 1 },
   stale_docs: { id: 's-1', task_line: 'Add it', kind: 'sighting', what: 'a stale line', outcome: 'done', collected_at: AT },
   bug_routes: { id: 'g-1', task_line: 'Add it', entry_index: 0, what: 'a bug', kind: 'bug', route: 'filed', collected_at: AT },
+  consultations: { reader: 'door', asked_at: AT, question_hash: 'q-1', scope: 'all', mode_asked: 'hybrid', hits: '[]', withheld: 0, flagged: 0, outcome: 'empty' },
 };
 
 /** What the resolver answers for `rows`, over `refs` and the scratch repository. */
@@ -411,6 +413,16 @@ describe('the rows public', () => {
       .map(([table]) => table);
 
     expect(Object.keys(VALUES).sort()).toEqual(following.sort());
+  });
+
+  it('answers a receipt of a public session, and holds one of no session', () => {
+    withStore((db) => {
+      plantSession(db, 's-main', ['main']);
+      const asked = plant(db, 'consultations', { ...VALUES.consultations, session_id: 's-main' });
+      const outside = plant(db, 'consultations', { ...VALUES.consultations, session_id: NO_SESSION });
+
+      expect(resolve(db, [asked, outside])).toEqual({ rows: [shared(asked), held(outside)], problem: null });
+    });
   });
 
   it('answers a commit that is a public tip and one a public tip reaches', () => {

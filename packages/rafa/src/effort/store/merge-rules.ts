@@ -24,7 +24,9 @@
  * session id for sessions and dispatches, the sha for commits, and the
  * natural key the table's own UNIQUE constraint or index names for the
  * rest. Two NULLs in an identity column count as equal, as the
- * `ifnull` of `skill_invocations_by_use` counts them.
+ * `ifnull` of `skill_invocations_by_use` and of
+ * `consultations_by_question` counts them. `consultations` is the one
+ * table whose identity names `origin_store`.
  *
  * ## Edited fields
  *
@@ -137,6 +139,16 @@ export const MERGE_RULES: Readonly<Record<string, MergeRule>> = {
   bug_routes: appendOnly('id'),
   reading_supersedes: appendOnly('table_name', 'canonical_key', 'superseded_key'),
   calibrations: appendOnly('id'),
+  /**
+   * One receipt per consultation of the ledger. No column is edited: a
+   * receipt says what one reader was answered at one instant, so a later
+   * answer to the same question is a receipt of its own, and a changed
+   * one would no longer say what that reader saw. The device is part of
+   * the identity because a session's log copied to another device
+   * resumes under the same session id, so two devices can write under
+   * one session, and each one's receipt is its own.
+   */
+  consultations: appendOnly('reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'),
   schema_migrations: { scope: 'local' },
   store_meta: { scope: 'local' },
   store_replaced: { scope: 'local' },

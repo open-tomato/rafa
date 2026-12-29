@@ -189,6 +189,7 @@ export const KEPT_COLUMNS: Readonly<Record<string, ShapeCheck>> = {
   'bug_routes.kind': isWord,
   'bug_routes.route': isWord,
   'calibrations.regime': isWord,
+  'consultations.outcome': isWord,
   'dispatches.resolver': isWord,
   'schema_migrations.id': isWord,
   'schema_migrations.sha256': (value) => SHA256_HEX.test(value),
@@ -205,6 +206,7 @@ export const JSON_COLUMNS: ReadonlySet<string> = new Set([
   'task_reports.skills_used',
   'plan_ci.failing',
   'calibrations.worst_mismatches',
+  'consultations.hits',
   'merge_conflicts.incoming',
 ]);
 

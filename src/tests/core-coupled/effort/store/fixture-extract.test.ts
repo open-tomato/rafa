@@ -158,6 +158,12 @@ const FIXTURES: Readonly<Record<OriginTable, (key: string) => FixtureRow>> = {
     true_positives: 9, false_positives: 1, false_negatives: 3, sample_size: 12, precision: 0.9, recall: 0.75,
     worst_mismatches: JSON.stringify([{ sha: `SRCsha${key}`, found: [9], expected: [] }]),
   }),
+  consultations: (key) => ({
+    reader: 'SRC-door', session_id: sessionOf(key), task_line: `SRC task ${key}`, asked_at: timeOf(key),
+    question_hash: `SRC-hash-${key}`, scope: 'SRC-project', mode_asked: 'SRC-hybrid', mode_answered: 'SRC-lexical',
+    build: `SRC-build-${key}`, degraded: 'SRC-vector', withheld: 2, flagged: 1, outcome: 'answered',
+    hits: JSON.stringify([{ table: 'SRC-findings', originStore: 'SRC-store', originSeq: 7, matched: ['SRC-lexical'] }]),
+  }),
 };
 
 let base = '';
@@ -352,6 +358,10 @@ describe('extractStores over a copy then divergence', () => {
     expect(parsed(valueAt(a, 'plan_ci', 1, 'failing'))).toHaveLength(1);
     expect(Object.values(parsed(valueAt(a, 'calibrations', 1, 'worst_mismatches'))))
       .toEqual([{ sha: expect.stringMatching(/^anon:/), found: [9], expected: [] }]);
+    expect(new Set(columnOf(b, 'consultations', 'outcome'))).toEqual(new Set(['answered']));
+    const anon: unknown = expect.stringMatching(/^anon:/);
+    expect(Object.values(parsed(valueAt(a, 'consultations', 1, 'hits'))))
+      .toEqual([{ table: anon, originStore: anon, originSeq: 7, matched: [anon] }]);
     expect(columnOf(a, 'store_meta', 'file_ino')).toEqual([0]);
     expect(columnOf(a, 'schema_migrations', 'id')).toEqual(SQLITE_MIGRATIONS.map(({ id }) => id));
     expect(a.userVersion).toBe(sourceVersion ?? -1);

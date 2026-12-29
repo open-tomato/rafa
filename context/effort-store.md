@@ -622,7 +622,7 @@ no merged table, or one naming a column its table lacks. The six ways:
 | `branches` | `sessions` | every branch in its `gitBranchCounts` is public; an empty map is held |
 | `commit` | `commits` | the sha is a public tip or reachable from one |
 | `commits` | `calibrations` | every sha in its `worst_mismatches` is a public tip or reachable from one; so is a row naming none |
-| `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes` | the `sessions` row the session id names is public; held when the store has no such row |
+| `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes`, `consultations` | the `sessions` row the session id names is public; held when the store has no such row, and a row naming no session (`none`, for `consultations`) is held too, since no `sessions` row has that id |
 | `reading` | `reading_supersedes` | the superseded reading is public; held when it is not found |
 | `always`, `never` | `plan_ci`, `preflight` | `plan_ci` always; `preflight` never |
 
@@ -837,7 +837,7 @@ today and in the future.
 
 **`QUOTABLE_ROWS` names the rows a search index may quote.**
 `packages/rafa/src/effort/store/quotable-rows.ts` has one entry per merged
-table of `MERGE_RULES`, sixteen in all. A quotable entry names the columns
+table of `MERGE_RULES`, seventeen in all. A quotable entry names the columns
 whose text is quoted, in the order they join, the kind a reader labels a quote
 with, the date column it is shown with, and at most one skip rule. An
 unquotable entry says why in words. A `local` table has no entry. Four tables
@@ -850,7 +850,8 @@ are quotable, all dated by `collected_at`:
 | `out_of_scope_bugs` | `what` | `bug` | `security` is `1` |
 | `changes` | `summary` | `change` | none |
 
-The other twelve are unquotable, each with its reason in the file.
+The other thirteen are unquotable, `consultations` among them, each with its
+reason in the file.
 
 **`quoteOf` is the one place the row rules are written.** It answers `null` for
 a row of an unquotable table, for a row the skip rule names, and for text that
@@ -1179,9 +1180,10 @@ busy timeout.
 
 `findings`, `blockers`, `out_of_scope_bugs`, `changes`, `report_absences`,
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
-`stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`, `store_meta`,
-`merges`, `merge_conflicts`, `held_rows`, `public_refs`, `push_held` and
-`store_replaced` are SQLite-only and stay out of the port's row map. Migration `push-scope`
+`stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
+`consultations`, `store_meta`, `merges`, `merge_conflicts`, `held_rows`,
+`public_refs`, `push_held` and `store_replaced` are SQLite-only and stay out of
+the port's row map. Migration `push-scope`
 creates `public_refs`, one row per branch name and tip seen public (`ref`,
 `tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push
 leaves out, keyed by its table and local `seq`; both are `local` in
@@ -1270,7 +1272,7 @@ hash and a store travels. The path is the real path, so a symlinked spelling
 does not mint; the device and inode are bigints. A `.bak` renamed over the store
 has a new inode and mints, but one restored with `cp` over the existing file
 keeps the old inode and does not (measured on tmpfs); the merge's collision
-check is what catches it. Every production insert into the sixteen tables a
+check is what catches it. Every production insert into the seventeen tables a
 merge unions stamps `origin_store` from that row and `origin_seq` as the row's
 own `seq`, which the insert names itself as `COALESCE(MAX(seq), 0) + 1` so the
 two cannot differ: `STAMPED_COLUMNS` and `stampedValues` (`store/origins.ts`)
@@ -1298,8 +1300,8 @@ selects. A writer that can be left with nothing to insert goes through
 the schema check. `writeReportAbsence` always has its one row and opens
 `withSqliteStore` directly, as `writeTrackerRef` does. `writeTaskReport` always
 has its one row too, and passes `writeSqliteStore` a count of one, which opens
-the store as that direct call does; so does `writeDispatch`
-(`store/dispatches.ts`). `readTaskReportTallies` reads that table back for `rafa
+the store as that direct call does; so do `writeDispatch`
+(`store/dispatches.ts`) and `writeConsultation` (`store/consultations.ts`). `readTaskReportTallies` reads that table back for `rafa
 effort report`, under the repo root whatever `store` selects, and opens nothing
 when the file is absent; `readPreflightHalts` reads `preflight` back the same
 way, `readSessionBudgets` the `dispatches` rows carrying a budget, and
@@ -1345,7 +1347,9 @@ commit:**
   how the ref a row was recorded on is found, by its session's row for a
   table with a `session_id`. `row-scope.sweep.test.ts` fails on a merged
   table with no entry, an entry naming no merged table and an entry naming
-  a column its table lacks;
+  a column its table lacks. `row-scope-resolve.test.ts` keeps its `VALUES`
+  map with one row of each table that follows its session, so a new one of
+  those needs a row there too;
 - for a merged table, **its entry in `QUOTABLE_ROWS`**
   (`store/quotable-rows.ts`): quotable, with its columns, kind, date column
   and skip rule, or unquotable with the reason in words. The default is no
@@ -1375,7 +1379,8 @@ A new table moves every full table-list expectation with it: two in
 the tables an open adds to an older store in
 `stale-docs-migration.test.ts`, `bug-routes-migration.test.ts`,
 `reading-supersedes-migration.test.ts`, `held-rows-migration.test.ts`,
-`push-scope-migration.test.ts` and `calibrations-migration.test.ts`,
+`push-scope-migration.test.ts`, `calibrations-migration.test.ts` and
+`consultations-migration.test.ts`,
 and the filter the version-5 case of `preflight.test.ts` takes the later
 tables out with, beside the version-6 filter of `dispatches.test.ts`, the
 two version-7 filters of `changes.test.ts`, the two version-10 filters of
@@ -1385,6 +1390,65 @@ open through the module creates, and each filter over a store planted
 by raw SQL takes it out as well, since no open has made it there yet. The
 projected pull in `packages/rafa-hub/src/store/sqlite.test.ts` pins the list of
 tables a device behind lacks, so a new table joins that list too.
+
+**`consultations` holds one receipt per consultation of the ledger, a refusal
+included.** Migration `consultations` creates it. `MERGE_RULES` holds it
+`merged` and append-only, and it is one of the `ORIGIN_TABLES`. Nothing in
+production writes it yet: `writeConsultation` (`store/consultations.ts`) has
+its first caller in the reader core (#1459), and the door, `rafa effort
+recall` and the rest of epic #1457 are its later writers and readers, none of
+them a command a person can run today. Every call that returns has written
+its receipt, so a refused `--project=all` with no hub leaves a row reading
+`outcome: refused`, with `refusal` naming `hub.url`.
+
+**A receipt has these columns.** `reader` is `door`, `recall` or `triage`, and
+the writer refuses any other word. `session_id` is the session that asked and
+`task_line` the task it ran, NULL for a person's question. `asked_at` is an
+ISO 8601 instant in UTC, spelled as `toISOString` spells it. `question_hash`
+is the sha256 of the question, in lower-case hex, since its text is not kept.
+`scope` is the project id asked about, or `all`. `mode_asked` and
+`mode_answered` are the search mode wanted and the one that ran, each
+`hybrid`, `fts` or `vector`, and `build` is the index build that answered.
+`degraded` is what the answer went without, joined by `, `. `hits` is a JSON
+array, `withheld` counts the rows a cap kept out, and `flagged` those marked
+as reading like an instruction. `outcome` is `answered`, `empty` or `refused`,
+and `refusal` holds text exactly when the outcome is `refused`. `origin_store`
+and `origin_seq` are the stamped pair, NULL together on a store with no
+origin, and `seq` is the local append order.
+
+**One hit is `{ table, originStore, originSeq, matched }`, and a receipt holds
+no more.** `table` names the merged table of the row, since `seq` counts per
+table, and `originStore` and `originSeq` name the row, both NULL for a row
+with no origin. `matched` lists the search signals that found it. The writer
+keeps these four fields whatever more the caller's object carries, so no
+quoted text reaches a receipt.
+
+**Receipts are read by `asked_at`, then the origin pair, then `seq`.** Two
+stores holding the same stamped receipts therefore answer them in one order. A
+row a later runtime wrote is answered as stored, even when its reader or mode
+is a word this rafa does not list.
+
+**A question outside a session is stored as `none`.** `session_id` is part of
+the identity and cannot be NULL, so `writeConsultation` takes null and stores
+the word `none`, which reads back as null. The writer refuses the word from a
+caller, since it would come back as null. `ROW_SCOPE` holds such a row,
+because no `sessions` row has the id `none`.
+
+**The identity is `(reader, session_id, asked_at, question_hash,
+origin_store)`, and the device is part of it.** A session's log copied to
+another device resumes under the same session id, so two devices can write
+under one. Without `origin_store`, a receipt from the second device would
+count as a repeat of the first and be skipped. Two NULL origins count as
+equal, as `consultations_by_question` counts them through `ifnull`. That same
+key is the one Postgres constraint: `consultations` is the one table whose
+natural key the Postgres schema repeats as a unique constraint
+(`consultations_by_question` in `packages/rafa-hub-postgres/src/schema.ts`),
+and the hub keeps no other natural-key constraint.
+
+**Nothing prunes a receipt, and no key turns them off.** A receipt is never
+edited and never deleted: no statement `UPDATE`s or `DELETE`s the table, and
+there is no retention setting and no `recall.*` config key. A repeated receipt
+is skipped, and the first one stands.
 
 ### Repository facts
 
@@ -1866,7 +1930,7 @@ a public tip or reachable from one, and a row naming none is public too. It is
 held when git fails or the JSON does not parse.
 
 **It is a merged table.** `MERGE_RULES` (`store/merge-rules.ts`) holds it
-`merged` and append-only by `id`, and it is one of the sixteen `ORIGIN_TABLES`
+`merged` and append-only by `id`, and it is one of the seventeen `ORIGIN_TABLES`
 (`store/origins.ts`), so each insert stamps `origin_store` and `origin_seq`.
 `effort-merge.md` names it among the merged tables.
 

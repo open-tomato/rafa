@@ -18,10 +18,15 @@
  * integers only, a flag and a count alike), REAL as `double precision`.
  * A column the device holds NOT NULL is NOT NULL here, and one the device
  * leaves nullable stays nullable, so a row a device writes lands here as
- * written. The device's CHECK constraints and natural-key UNIQUE
- * constraints are not repeated: a row reaches the hub through the
- * device's own store, which held it to them, and the hub's merge matches
- * rows by origin pair, which the one index below keeps unique.
+ * written. The device's CHECK constraints are not repeated, and neither
+ * are its natural-key UNIQUE constraints but one: a row reaches the hub
+ * through the device's own store, which held it to them, and the hub's
+ * merge matches rows by origin pair, which the one index below keeps
+ * unique. The one is `consultations_by_question`, over the five columns
+ * that make two receipts one ({@link consultations}). It names
+ * `origin_store`, so it refuses no receipt another device wrote, and it
+ * counts two NULL origins as equal, as the device's index does through
+ * `ifnull`; the origin pair's index leaves those rows out.
  *
  * Each row table holds:
  *
@@ -82,6 +87,7 @@ import type {
   NotNull,
 } from 'drizzle-orm/column-builder';
 import type {
+  PgColumn,
   PgColumnBuilderBase,
   PgIntegerBuilderInitial,
   PgTableWithColumns,
@@ -96,6 +102,7 @@ import {
   integer,
   pgTable,
   text,
+  unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
@@ -116,6 +123,25 @@ export type WireTable = PgTableWithColumns<{
 /** A row table's column builders, by the wire names of their columns. */
 type WireColumns = Record<string, PgColumnBuilderBase>;
 
+/** A natural key the schema repeats: the constraint's name, and its columns by their wire names. */
+interface NaturalKey {
+  readonly name: string;
+  readonly columns: readonly [string, ...string[]];
+}
+
+/** The unique constraint of `key` over `table`'s columns, two NULLs in one counted as equal. */
+function naturalKeyConstraint(tableName: string, table: Readonly<Record<string, PgColumn | undefined>>, key: NaturalKey) {
+  const columnOf = (name: string): PgColumn => {
+    const column = table[name];
+    if (column === undefined) throw new Error(`hub schema: ${key.name} names ${name}, no column of ${tableName}`);
+    return column;
+  };
+  const [first, ...rest] = key.columns;
+  return unique(key.name)
+    .on(columnOf(first), ...rest.map(columnOf))
+    .nullsNotDistinct();
+}
+
 /** A device INTEGER column: a whole number the wire carries as a safe integer. */
 function wholeNumber<TName extends string>(name: TName) {
   return bigint(name, { mode: 'number' });
@@ -123,9 +149,11 @@ function wholeNumber<TName extends string>(name: TName) {
 
 /**
  * A row table of the wire: `seq`, then the device's `columns`, then the
- * origin pair and its partial unique index; see the module note.
+ * origin pair and its partial unique index; see the module note. A
+ * `naturalKey` is a further unique constraint, over the columns it names,
+ * in which two NULLs are equal.
  */
-function wireTable(name: string, columns: WireColumns): WireTable {
+function wireTable(name: string, columns: WireColumns, naturalKey?: NaturalKey): WireTable {
   const all: WireColumns = {
     seq: wholeNumber('seq').primaryKey(),
     ...columns,
@@ -140,6 +168,9 @@ function wireTable(name: string, columns: WireColumns): WireTable {
       uniqueIndex(`${name}_by_origin`)
         .on(store, seq)
         .where(sql`${store} IS NOT NULL`),
+      ...(naturalKey === undefined
+        ? []
+        : [naturalKeyConstraint(name, table, naturalKey)]),
     ];
   });
 }
@@ -336,6 +367,28 @@ export const calibrations: WireTable = wireTable('calibrations', {
   worst_mismatches: text('worst_mismatches').notNull(),
 });
 
+/** The receipts of the ledger's consultations, refused ones included, unique by the five columns that make two of them one. */
+export const consultations: WireTable = wireTable('consultations', {
+  reader: text('reader').notNull(),
+  session_id: text('session_id').notNull(),
+  task_line: text('task_line'),
+  asked_at: text('asked_at').notNull(),
+  question_hash: text('question_hash').notNull(),
+  scope: text('scope').notNull(),
+  mode_asked: text('mode_asked').notNull(),
+  mode_answered: text('mode_answered'),
+  build: text('build'),
+  degraded: text('degraded'),
+  hits: text('hits').notNull(),
+  withheld: wholeNumber('withheld').notNull(),
+  flagged: wholeNumber('flagged').notNull(),
+  outcome: text('outcome').notNull(),
+  refusal: text('refusal'),
+}, {
+  name: 'consultations_by_question',
+  columns: ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'],
+});
+
 /** A `text` column of the metadata, by its name. */
 type MetaText<TName extends string> = PgTextBuilderInitial<TName, [string, ...string[]]>;
 
@@ -472,4 +525,5 @@ export const WIRE_TABLES: Readonly<Record<string, WireTable>> = {
   bug_routes: bugRoutes,
   reading_supersedes: readingSupersedes,
   calibrations,
+  consultations,
 } as const;

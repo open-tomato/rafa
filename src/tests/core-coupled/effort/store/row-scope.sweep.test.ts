@@ -181,9 +181,9 @@ describe('what ROW_SCOPE declares', () => {
     expect(tablesBy('always')).toEqual(['plan_ci']);
   });
 
-  it('ties ten tables to the session they name', () => {
+  it('ties eleven tables to the session they name', () => {
     expect(tablesBy('session')).toEqual([
-      'blockers', 'bug_routes', 'changes', 'dispatches', 'findings', 'out_of_scope_bugs', 'report_absences',
+      'blockers', 'bug_routes', 'changes', 'consultations', 'dispatches', 'findings', 'out_of_scope_bugs', 'report_absences',
       'skill_invocations', 'stale_docs', 'task_reports',
     ]);
   });

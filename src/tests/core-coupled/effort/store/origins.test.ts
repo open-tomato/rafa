@@ -34,6 +34,7 @@ import { writeReportAbsence } from '@open-tomato/rafa/store/absences';
 import { readBugRoutesForPlan, writeBugRoutes } from '@open-tomato/rafa/store/bug-routes';
 import { liveCalibration, readCalibrations, writeCalibrations } from '@open-tomato/rafa/store/calibrations';
 import { readPlanChanges, writeChanges } from '@open-tomato/rafa/store/changes';
+import { readConsultations, writeConsultation } from '@open-tomato/rafa/store/consultations';
 import { readSessionBudgets, writeDispatch } from '@open-tomato/rafa/store/dispatches';
 import { writeFindings } from '@open-tomato/rafa/store/findings';
 import { ORIGIN_TABLES } from '@open-tomato/rafa/store/origins';
@@ -178,8 +179,8 @@ function appendSession(root: string, session: string): void {
  * listed here. The last group below reads the modules' source and fails
  * once one of them inserts into a table listed here, so a table leaves
  * this list for {@link WRITERS} and {@link PLANTED} in the commit that
- * adds its writer, as `stale_docs`, `bug_routes`, `reading_supersedes`
- * and `calibrations` did.
+ * adds its writer, as `stale_docs`, `bug_routes`, `reading_supersedes`,
+ * `calibrations` and `consultations` did.
  */
 const UNWRITTEN_TABLES: readonly OriginTable[] = [];
 
@@ -358,6 +359,29 @@ const WRITERS: readonly WriterCase[] = [
     },
   },
   {
+    name: 'writeConsultation',
+    tables: ['consultations'],
+    write: (root, session) => {
+      writeConsultation(root, {
+        reader: 'door',
+        sessionId: session,
+        taskLine: TASK_LINE,
+        askedAt: WRITTEN_AT.toISOString(),
+        questionHash: 'a'.repeat(64),
+        scope: 'all',
+        modeAsked: 'hybrid',
+        modeAnswered: null,
+        build: null,
+        degraded: [],
+        hits: [],
+        withheld: 0,
+        flagged: 0,
+        outcome: 'refused',
+        refusal: 'hub.url is not set',
+      });
+    },
+  },
+  {
     name: 'writeTrackerRef, inserting the row it sets the reference on',
     tables: ['findings'],
     write: (root, session) => {
@@ -372,11 +396,11 @@ const WRITERS: readonly WriterCase[] = [
 ];
 
 describe('every production insert stamps the store\'s origin', () => {
-  it('covers each of the sixteen merged tables, and names none without a writer', () => {
+  it('covers all seventeen merged tables, and names none without a writer', () => {
     const covered = new Set(WRITERS.flatMap(({ tables }) => tables));
 
     expect([...covered].sort()).toEqual([...WRITTEN_TABLES].sort());
-    expect(WRITTEN_TABLES).toHaveLength(16);
+    expect(WRITTEN_TABLES).toHaveLength(17);
     expect(UNWRITTEN_TABLES).toEqual([]);
     expect([...WRITTEN_TABLES, ...UNWRITTEN_TABLES].sort()).toEqual([...ORIGIN_TABLES].sort());
   });
@@ -453,12 +477,12 @@ describe('seq across a new mint', () => {
 });
 
 /**
- * One row for each of the sixteen {@link WRITTEN_TABLES} with the
+ * One row for each of the seventeen {@link WRITTEN_TABLES} with the
  * origin columns left out of its insert: for the twelve tables older
  * than `row-origins`, as a runtime before that migration inserts it,
  * every column it knew named; for `stale_docs`, `bug_routes`,
- * `reading_supersedes` and `calibrations`, which no such runtime holds,
- * the same shape of insert. All under task session `old` (its absence under
+ * `reading_supersedes`, `calibrations` and `consultations`, which no
+ * such runtime holds, the same shape of insert. All under task session `old` (its absence under
  * `old-absent`) and {@link PLAN}, each shaped for the reader of its
  * table to answer it. The supersede is the one row of session `new`: it
  * supersedes the first of the two readings {@link SIGHTED_AT} by the
@@ -498,6 +522,8 @@ const PLANTED: readonly (readonly [OriginTable, string])[] = [
     + ' true_positives, false_positives, false_negatives, sample_size, precision, recall, worst_mismatches)'
     + ' VALUES (\'k-old\', \'commit-issue\', 1, \'fact-old\', \'loop\', \'2026-01-01T00:00:00.000Z\', \'2026-09-28T10:00:00.000Z\', \'2026-09-28T10:00:00.000Z\','
     + ' 3, 1, 0, 4, 0.75, 1, \'[]\')'],
+  ['consultations', 'INSERT INTO consultations (reader, session_id, task_line, asked_at, question_hash, scope, mode_asked, hits, withheld, flagged, outcome)'
+    + ' VALUES (\'recall\', \'none\', NULL, \'2026-09-28T10:00:00.000Z\', \'hash-old\', \'all\', \'fts\', \'[]\', 0, 0, \'empty\')'],
 ];
 
 describe('a row planted with NULL origins', () => {
@@ -608,6 +634,13 @@ describe('a row planted with NULL origins', () => {
     expect(liveCalibration(root, { ...CALIBRATED, factKind: 'fact-old' })?.id).toBe('k-old');
   });
 
+  it('is read by readConsultations', () => {
+    expect(readConsultations(root).map(({ sessionId, questionHash, outcome }) => [sessionId, questionHash, outcome])).toEqual([
+      [null, 'hash-old', 'empty'],
+      ['new', 'a'.repeat(64), 'refused'],
+    ]);
+  });
+
   it('is read by readSkillFacts, from dispatches, findings, blockers and bugs alike', () => {
     const facts = readSkillFacts(root).map((fact) => ({
       sessionId: fact.sessionId,
@@ -674,8 +707,8 @@ describe('the production inserts, read from source', () => {
     const stamped = found.filter((insert) => insert.stamped).map(({ file }) => file);
 
     expect([...stamped].sort()).toEqual([
-      'absences.ts', 'bug-routes.ts', 'calibrations.ts', 'changes.ts', 'dispatches.ts', 'findings.ts', 'plan-ci.ts', 'preflight.ts',
-      'reports.ts', 'repository-facts.ts', 'skill-invocations.ts', 'sqlite.ts', 'stale-docs.ts', 'tracker-refs.ts', 'triage.ts', 'triage.ts',
+      'absences.ts', 'bug-routes.ts', 'calibrations.ts', 'changes.ts', 'consultations.ts', 'dispatches.ts', 'findings.ts', 'plan-ci.ts',
+      'preflight.ts', 'reports.ts', 'repository-facts.ts', 'skill-invocations.ts', 'sqlite.ts', 'stale-docs.ts', 'tracker-refs.ts', 'triage.ts', 'triage.ts',
     ]);
     expect(unstamped.sort()).toEqual([
       ['bring-forward.ts: ', '${', 'MIGRATION_LOG_TABLE}'].join(''),

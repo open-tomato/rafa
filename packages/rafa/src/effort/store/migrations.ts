@@ -526,6 +526,63 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
   ALTER TABLE dispatches ADD COLUMN run_id TEXT CHECK (run_id <> '');
   `,
   },
+  // One receipt per consultation of the ledger, a refused one included,
+  // never edited and never deleted. Whoever asked the ledger writes the
+  // whole row once its answer is known, through `writeConsultation` in
+  // `consultations.ts`; the reader core (#1459) is the first to.
+  // `reader` says who asked: `door` for a task's prompt, `recall` for a
+  // question, any non-blank word since a later reader adds its own.
+  // `session_id` is the session that asked, `none` for a person outside
+  // one, and `task_line` the task it ran, NULL for a person's question.
+  // `asked_at` is when, ISO 8601 in UTC, and `question_hash` the sha256
+  // of the question, whose text is not kept. `scope` is the project id
+  // asked about, or `all`. `mode_asked` is the search mode wanted;
+  // `mode_answered` the one that ran, `build` the index build that
+  // answered and `degraded` what the answer went without, each NULL when
+  // there is nothing to name. `hits` is a JSON array with one object per
+  // row answered: its table, its origin pair and the signals that
+  // matched. `withheld` counts the rows a cap kept out of the answer and
+  // `flagged` those marked as reading like an instruction. `outcome`
+  // says how it ended, `empty` being an answer with no row, and
+  // `refusal` why, exactly when it was refused.
+  // One reader's question at one instant in one session of one store is
+  // one receipt. The store is part of that key because a session's log
+  // copied to another device resumes under the same session id. Its index
+  // counts two NULL origins as equal, which a plain index does not.
+  {
+    id: 'consultations',
+    breaks: [],
+    sql: `
+  CREATE TABLE consultations (
+    seq           INTEGER PRIMARY KEY,
+    reader        TEXT NOT NULL CHECK (reader <> ''),
+    session_id    TEXT NOT NULL CHECK (session_id <> ''),
+    task_line     TEXT,
+    asked_at      TEXT NOT NULL CHECK (asked_at GLOB '????-??-??T*Z' AND julianday(asked_at) IS NOT NULL),
+    question_hash TEXT NOT NULL CHECK (question_hash <> ''),
+    scope         TEXT NOT NULL CHECK (scope <> ''),
+    mode_asked    TEXT NOT NULL CHECK (mode_asked <> ''),
+    mode_answered TEXT CHECK (mode_answered <> ''),
+    build         TEXT CHECK (build <> ''),
+    degraded      TEXT CHECK (degraded <> ''),
+    hits          TEXT NOT NULL CHECK (json_valid(hits) AND json_type(hits) = 'array'),
+    withheld      INTEGER NOT NULL CHECK (typeof(withheld) = 'integer' AND withheld >= 0),
+    flagged       INTEGER NOT NULL CHECK (typeof(flagged) = 'integer' AND flagged >= 0),
+    outcome       TEXT NOT NULL CHECK (outcome IN ('answered', 'empty', 'refused')),
+    refusal       TEXT CHECK (refusal <> ''),
+    origin_store  TEXT CHECK (origin_store <> ''),
+    origin_seq    INTEGER,
+    CHECK ((outcome = 'refused') = (refusal IS NOT NULL))
+  );
+
+  CREATE UNIQUE INDEX consultations_by_question
+    ON consultations (reader, session_id, asked_at, question_hash, ifnull(origin_store, ''));
+
+  CREATE UNIQUE INDEX consultations_by_origin
+    ON consultations (origin_store, origin_seq)
+    WHERE origin_store IS NOT NULL;
+  `,
+  },
 ];
 
 /**

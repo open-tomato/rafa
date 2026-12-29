@@ -18,9 +18,15 @@
  * merge matches such a row by its table's identity columns, but core's
  * store entry does not export that registry, so the hub matches it by
  * every column but `seq`: the same row pushed twice adds nothing, and
- * two rows that differ in any column are both kept.
+ * two rows that differ in any column are both answered as new.
  *
  * ## What it does not do
+ *
+ * It does not know the identity of `consultations`, the one natural key
+ * the Postgres schema repeats: two receipts that agree in its five
+ * columns and differ in another are both answered as new, and the insert
+ * of `hub-store.ts` skips the second. So for that table the rows answered
+ * here are the ones to try, and may be more than the push adds.
  *
  * A device's merge also fills a set-once field held NULL from the other
  * store and recomputes a commit's `minutesSincePrevious`; the hub keeps

@@ -418,6 +418,7 @@ const FAULT_CASES: readonly (readonly [string, readonly string[]])[] = [
     'a paged pull > reaches every row once over pages pulled with the cursor each answered, each page but the last full',
   ]],
   ['skips-past-page', ['a paged pull > reaches every row once over pages pulled with the cursor each answered, each page but the last full']],
+  ['forgets-receipt-origin', ['receipts > answers a third device both of two receipts differing only in origin_store']],
 ];
 
 describe('the contract suite against a broken stand-in', () => {

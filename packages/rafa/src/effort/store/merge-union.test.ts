@@ -70,6 +70,10 @@ const FIXTURES: Readonly<Record<OriginTable, (key: string) => FixtureRow>> = {
     true_positives: 9, false_positives: 1, false_negatives: 3, sample_size: 12, precision: 0.9, recall: 0.75,
     worst_mismatches: JSON.stringify([{ sha: `sha-${key}`, found: [9], expected: [] }]),
   }),
+  consultations: (key) => ({
+    reader: 'door', session_id: `session-${key}`, task_line: `task ${key}`, asked_at: COLLECTED_AT, question_hash: `hash-${key}`,
+    scope: 'all', mode_asked: 'hybrid', hits: '[]', withheld: 0, flagged: 0, outcome: 'refused', refusal: 'hub.url is not set',
+  }),
 };
 
 const opened: Database[] = [];

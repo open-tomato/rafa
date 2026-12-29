@@ -28,7 +28,18 @@
  * writers (`EXCLUSIVE`, which readers pass), in name order, so two
  * pushes never interleave their `seq`; what it holds of the payload's
  * origin pairs is read, and the rows `mergeByOrigin` (`hub-merge.ts`)
- * answers new are inserted past its highest `seq`. `added` counts them.
+ * answers new are inserted past its highest `seq`. `added` counts the
+ * rows inserted.
+ *
+ * One table's insert can still meet a row the merge did not match: two
+ * receipts of `consultations` are one when they agree in the five columns
+ * of `consultations_by_question` (`schema.ts`), whatever their other
+ * columns hold. A receipt whose identity the table already holds, or an
+ * earlier one of the same payload carries, is skipped, the held row
+ * unchanged, and is not in `added`; the `seq` it was given stays unused
+ * when a later row of the push lands past it. A conflict on any other
+ * key, there or in another table, fails the push and leaves nothing of it.
+ *
  * The device's last push is stamped in `hub_devices` in the same
  * transaction, a push that adds nothing included, at the context's
  * clock read once before it.
@@ -89,7 +100,7 @@ import { checkLimit, readPulledRows } from './hub-pull.js';
 import { columnNames, columnOf, inProjectSchema, wireRowOf } from './hub-tables.js';
 import { appliedMigrations, migrateProjectSchema, readFolderMigrations, SHIPPED_MIGRATIONS_FOLDER } from './migrator.js';
 import { PostgresUpgradeRequired } from './refusals.js';
-import { hubDevices, hubStoreMeta, WIRE_TABLES } from './schema.js';
+import { consultations, hubDevices, hubStoreMeta, WIRE_TABLES } from './schema.js';
 import { wireMigrationIds } from './wire-migrations.js';
 
 /** What the store may vary beyond the port's context. */
@@ -102,6 +113,9 @@ export interface PostgresHubStoreOptions {
 
 /** The most rows one insert statement carries, well under Postgres's 65535 bound parameters. */
 export const INSERT_BATCH = 1000;
+
+/** The five columns of `consultations_by_question`, which make two receipts one. */
+const RECEIPT_IDENTITY = ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'] as const;
 
 /** What the store can answer beyond push, pull and status: nothing, as the module note says. */
 const CAPABILITIES: HubCapabilities = Object.freeze({ fts: false, vector: false, graph: false, projection: false });
@@ -153,6 +167,19 @@ async function heldOf(tx: HubTransaction, name: string, table: WireTable, rows: 
   return { pairs, contents };
 }
 
+/** Inserts one batch into `table`, skipping a receipt held by its identity (the module note); answers the rows inserted. */
+async function insertBatch(tx: HubTransaction, table: WireTable, batch: readonly WireRow[]): Promise<number> {
+  const insert = tx.insert(table).values(batch as never);
+  if (table !== consultations) {
+    await insert;
+    return batch.length;
+  }
+  const inserted = await insert
+    .onConflictDoNothing({ target: RECEIPT_IDENTITY.map((name) => columnOf(table, name)) })
+    .returning({ seq: columnOf(table, SEQ) });
+  return inserted.length;
+}
+
 /** Merges one table's rows into the project's schema under its lock; answers the rows added. */
 async function mergeTable(tx: HubTransaction, name: string, rows: readonly WireRow[]): Promise<number> {
   const table = WIRE_TABLES[name];
@@ -161,10 +188,11 @@ async function mergeTable(tx: HubTransaction, name: string, rows: readonly WireR
   const held = await heldOf(tx, name, table, rows);
   const [top] = await tx.select({ highest: max(columnOf(table, SEQ)) }).from(table);
   const fresh = mergeByOrigin(rows, held, columnNames(table), Number(top?.highest ?? 0) + 1);
+  let added = 0;
   for (let start = 0; start < fresh.length; start += INSERT_BATCH) {
-    await tx.insert(table).values(fresh.slice(start, start + INSERT_BATCH) as never);
+    added += await insertBatch(tx, table, fresh.slice(start, start + INSERT_BATCH));
   }
-  return fresh.length;
+  return added;
 }
 
 /** Each row table's count and every device's last push, inside the project's schema. */

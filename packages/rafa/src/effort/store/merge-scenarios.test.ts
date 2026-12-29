@@ -423,6 +423,56 @@ describe('a projected payload, then the same rows whole', () => {
   });
 });
 
+/** The columns of one receipt a merge case sets; the rest are the same in every receipt. */
+interface PlantedReceipt {
+  readonly questionHash: string;
+  /** The origin pair, absent for a receipt under a NULL origin. */
+  readonly originStore?: string;
+}
+
+const RECEIPT: PlantedReceipt = { questionHash: 'a'.repeat(64) };
+
+/** A receipt of session `s-receipt`, its `origin_seq` 1 whenever it has an origin. */
+function plantReceipt(db: Database, { questionHash, originStore }: PlantedReceipt): void {
+  db.query(
+    'INSERT INTO consultations (reader, session_id, asked_at, question_hash, scope, mode_asked, hits, withheld, flagged, outcome, origin_store, origin_seq)'
+      + ' VALUES (\'door\', \'s-receipt\', \'2026-09-29T10:00:00.000Z\', ?, \'all\', \'hybrid\', \'[]\', 0, 0, \'empty\', ?, ?)',
+  ).run(questionHash, originStore ?? null, originStore === undefined
+    ? null
+    : 1);
+}
+
+/** The key columns a merge case varies, over every receipt of the store at `path`. */
+function receiptsAt(path: string): Row[] {
+  return readRows(path, 'SELECT question_hash, origin_store FROM consultations ORDER BY question_hash, origin_store');
+}
+
+describe('two stores holding receipts merge by the five identity columns, and again add nothing', () => {
+  it.each<[string, PlantedReceipt, PlantedReceipt, number]>([
+    ['one receipt under a NULL origin, to one row', RECEIPT, RECEIPT, 1],
+    ['two receipts of one session differing only in question_hash, to two', RECEIPT, { questionHash: 'b'.repeat(64) }, 2],
+    [
+      'two receipts differing only in origin_store, to two',
+      { ...RECEIPT, originStore: HELD_LOCAL },
+      { ...RECEIPT, originStore: HELD_REMOTE },
+      2,
+    ],
+  ])('%s', (_, here, there, rows) => {
+    const local = heldStore('receipt-local', HELD_LOCAL, (db) => plantReceipt(db, here));
+    const other = heldStore('receipt-other', HELD_REMOTE, (db) => plantReceipt(db, there));
+
+    const first = mergeStore(options(local, other));
+    const merged = receiptsAt(local);
+    const again = mergeStore(options(local, other));
+
+    expect(first).toMatchObject({ status: 'merged', rowsAdded: rows - 1, rowsInConflict: 0 });
+    expect(merged).toHaveLength(rows);
+    expect(again).toMatchObject({ status: 'merged', rowsAdded: 0, rowsInConflict: 0 });
+    expect(receiptsAt(local)).toEqual(merged);
+    expect(readRows(local, 'SELECT count(*) AS n FROM merge_conflicts')).toEqual([{ n: 0 }]);
+  }, MERGE_CASE_TIMEOUT_MS);
+});
+
 /** Where the real scenario-4 extract, made with `scripts/extract-merge-fixture.ts`, is committed. */
 const REAL_SCENARIO_4_DIR = join(import.meta.dir, 'testdata', 'merge', 'scenario-4');
 
