@@ -226,16 +226,15 @@
  *
  * {@link ServiceSync.hubStatus} answers the hub's contract version, the
  * project push and pull name with the name the hub gives it, the
- * migrations the hub holds, and its `maxPayloadRows` (null when its
- * status names none), all read off the hub client's kept status
- * answer: a strategy that answers `hubStatus()` and then pushes and
- * pulls reads `/v1/status` once. It reads no store and needs none, and
- * it refuses no contract version: a hub speaking another one is
- * answered as it is, for the caller to show, and push and pull still
- * refuse it. Its errors are push's and pull's: the project's refusal
- * in a repository with no commit and no `hub.project`, the token
- * reader's, and the status read's, so an unreachable hub is
- * unreachable here too.
+ * migrations the hub holds, its `maxPayloadRows` and its `hubId` (each
+ * of the two null when its status names none), all read off the hub
+ * client's kept status answer: a strategy that answers `hubStatus()`
+ * and then pushes and pulls reads `/v1/status` once. It reads no store
+ * and refuses no contract version: a hub speaking another one is
+ * answered as it is, and push and pull still refuse it. Its errors are
+ * push's and pull's: the project's refusal in a repository with no
+ * commit and no `hub.project`, the token reader's, and the status
+ * read's, so an unreachable hub is unreachable here too.
  *
  * ## After a merge
  *
@@ -253,11 +252,9 @@
  * The hub client's own errors pass through: `HubUnreachable` (named so,
  * which core's contact matches) for a connect failure, the timeout or a
  * `5xx`, and `HubRefused` for a `4xx` such as a token refusal or a
- * `409` naming no `missing`, which is not unreachable. So does the token reader's
- * `HubTokenError`. A status read that fails passes its error through
- * the same way, so an unreachable hub is unreachable for push and pull
- * alike. The token is read once per strategy, at its first
- * contact, never when it is made.
+ * `409` naming no `missing`, which is not unreachable. So do the token
+ * reader's `HubTokenError` and a failed status read's error. The token
+ * is read once per strategy, at its first contact, never when it is made.
  */
 import type { HubClient, HubPullOptions } from './client.js';
 import type { PushPage } from './push-page.js';
@@ -470,6 +467,8 @@ export interface ServiceHubStatus {
   readonly migrations: readonly string[];
   /** The most rows the hub takes in a push and answers in a pull page; null when its status names none. */
   readonly maxPayloadRows: number | null;
+  /** The hub's id, the UUID it keeps; null when its status names none. */
+  readonly hubId: string | null;
 }
 
 /** What a push is asked: core's `SyncPushRequest`, with the dry run. */
@@ -767,9 +766,9 @@ export function createServiceSync(options: ServiceSyncOptions): ServiceSync {
 
   const hubStatus = async (): Promise<ServiceHubStatus> => {
     const reached = await hubClient();
-    const { contractVersion, migrations, maxPayloadRows } = await reached.status();
+    const { contractVersion, migrations, maxPayloadRows, hubId } = await reached.status();
     const projectId = project ?? resolveProject(options.repoRoot, hub.project);
-    return Object.freeze({ contractVersion, projectId, projectName: await reached.projectName(), migrations, maxPayloadRows });
+    return Object.freeze({ contractVersion, projectId, projectName: await reached.projectName(), migrations, maxPayloadRows, hubId });
   };
 
   return Object.freeze({ kind: 'service', push, pull, pendingPush, hubStatus });

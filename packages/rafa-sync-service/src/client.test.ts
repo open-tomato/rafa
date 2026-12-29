@@ -37,11 +37,14 @@ const STATUS = {
   devices: [{ device: 'dev-a', lastPushAt: '2026-10-01T00:00:00.000Z' }],
 };
 
-/** The project fields a status answer naming no `projects` reads as. */
-const NO_PROJECTS = { projects: [], projectsNamed: false, maxPayloadRows: null };
+/** What a status answer naming no `projects`, no cap and no `hubId` reads those fields as. */
+const UNNAMED_READ = { projects: [], projectsNamed: false, maxPayloadRows: null, hubId: null };
+
+/** A hub's id, as `/v1/status` answers it. */
+const HUB_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
 /** What {@link STATUS} reads as: version 1, no capability, the version unnamed. */
-const STATUS_READ = { ...STATUS, contractVersion: UNNAMED_CONTRACT_VERSION, capabilities: {}, contractNamed: false, ...NO_PROJECTS };
+const STATUS_READ = { ...STATUS, contractVersion: UNNAMED_CONTRACT_VERSION, capabilities: {}, contractNamed: false, ...UNNAMED_READ };
 
 const CAPABILITIES = { fts: false, vector: false, graph: false, projection: true };
 
@@ -49,7 +52,7 @@ const CAPABILITIES = { fts: false, vector: false, graph: false, projection: true
 const CONTRACT_STATUS = { ...STATUS, contractVersion: WIRE_CONTRACT_VERSION, capabilities: CAPABILITIES };
 
 /** What {@link CONTRACT_STATUS} reads as. */
-const CONTRACT_STATUS_READ = { ...CONTRACT_STATUS, contractNamed: true, ...NO_PROJECTS };
+const CONTRACT_STATUS_READ = { ...CONTRACT_STATUS, contractNamed: true, ...UNNAMED_READ };
 
 /** A project's root commit sha, as a port names it. */
 const PROJECT = 'a'.repeat(40);
@@ -212,7 +215,7 @@ describe('status', () => {
     const naming = standIn(() => success({ ...STATUS, contractVersion: 2, capabilities: CAPABILITIES }));
     expect(await clientOf(behindHub.url).status()).toEqual(STATUS_READ);
     expect(await clientOf(naming.url).status())
-      .toEqual({ ...STATUS, contractVersion: 2, capabilities: CAPABILITIES, contractNamed: true, ...NO_PROJECTS });
+      .toEqual({ ...STATUS, contractVersion: 2, capabilities: CAPABILITIES, contractNamed: true, ...UNNAMED_READ });
   });
 
   it('reads a maxPayloadRows the hub names as its cap, and one it names none or null of as no cap', async () => {
@@ -233,6 +236,28 @@ describe('status', () => {
     const error = await rejectionOf(clientOf(hub.url).status());
     expect(error).toBeInstanceOf(HubAnswerMalformed);
     expect(error.message).toBe('the hub\'s answer to status holds a maxPayloadRows that is not a whole number above zero');
+  });
+
+  it('reads the hubId the hub names, and one it names none or null of as null', async () => {
+    const naming = standIn(() => success({ ...CONTRACT_STATUS, hubId: HUB_ID }));
+    const nulled = standIn(() => success({ ...CONTRACT_STATUS, hubId: null }));
+    const silent = standIn(() => success(CONTRACT_STATUS));
+    expect(await clientOf(naming.url).status()).toEqual({ ...CONTRACT_STATUS_READ, hubId: HUB_ID });
+    expect((await clientOf(nulled.url).status()).hubId).toBeNull();
+    expect((await clientOf(silent.url).status()).hubId).toBeNull();
+  });
+
+  it.each([
+    ['a number', 7],
+    ['empty text', ''],
+    ['text that is no UUID', 'hub-one'],
+    ['a UUID in upper case', HUB_ID.toUpperCase()],
+    ['a UUID with a line after it', `${HUB_ID}\n`],
+  ])('refuses a hubId of %s as malformed', async (_label: string, hubId: unknown) => {
+    const hub = standIn(() => success({ ...CONTRACT_STATUS, hubId }));
+    const error = await rejectionOf(clientOf(hub.url).status());
+    expect(error).toBeInstanceOf(HubAnswerMalformed);
+    expect(error.message).toBe('the hub\'s answer to status holds a hubId that is not a lower-case UUID');
   });
 
   it('keeps a version 0 the hub names, for the caller to judge', async () => {

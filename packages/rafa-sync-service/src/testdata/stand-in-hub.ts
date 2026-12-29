@@ -36,6 +36,10 @@
  *     order, the cut table's cursor at its last answered row and a
  *     table past the cut's at the request's.
  *
+ *   - Once {@link StandInHub.setHubId} names an id, the status answers
+ *     it as `hubId`; it names none before that, as a hub one release
+ *     behind.
+ *
  * It merges nothing: a row is matched by its table and origin pair. Every
  * push and pull is recorded in {@link StandInHub.requests}, and
  * {@link StandInHub.setFault} answers each with a response of the
@@ -89,6 +93,8 @@ export interface StandInHub {
   readonly setProjects: (projects: readonly { readonly id: string; readonly name: string }[] | null) => void;
   /** Caps push payloads and pull pages at `cap` rows from now on; null caps nothing and names no cap. */
   readonly setMaxPayloadRows: (cap: number | null) => void;
+  /** Names `hubId` on the status answer from now on; null names none, as a hub one release behind. */
+  readonly setHubId: (id: string | null) => void;
   /** Stops listening, so the next request fails to connect. */
   readonly stop: () => Promise<void>;
 }
@@ -123,6 +129,7 @@ export function startStandInHub(): StandInHub {
   const projectQueries: (string | null)[] = [];
   let projects: readonly { readonly id: string; readonly name: string }[] | null = null;
   let cap: number | null = null;
+  let hubId: string | null = null;
 
   const status = (): Response => {
     statusReads += 1;
@@ -139,6 +146,9 @@ export function startStandInHub(): StandInHub {
       ...cap === null
         ? {}
         : { maxPayloadRows: cap },
+      ...hubId === null
+        ? {}
+        : { hubId },
     });
   };
 
@@ -255,6 +265,9 @@ export function startStandInHub(): StandInHub {
     },
     setMaxPayloadRows: (named) => {
       cap = named;
+    },
+    setHubId: (named) => {
+      hubId = named;
     },
     stop: () => server.stop(true),
   };

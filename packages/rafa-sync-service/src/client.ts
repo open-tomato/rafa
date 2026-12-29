@@ -17,8 +17,9 @@
  *   - {@link HubClient.status}: `GET /v1/status`; answers the hub's
  *     version, migrations, rows per table and each device's last push,
  *     with the wire contract it speaks, `contractVersion` and
- *     `capabilities`, the projects it serves, `projects`, and its
- *     payload cap, `maxPayloadRows` (`null` when it names none).
+ *     `capabilities`, the projects it serves, `projects`, its payload
+ *     cap, `maxPayloadRows`, and its own id, `hubId` (each of the last
+ *     two `null` when it names none).
  *
  * ## The contract version
  *
@@ -130,6 +131,9 @@ const CONFLICT = 409;
 /** The lowest redirect status. */
 const REDIRECT = 300;
 
+/** A hub id as a hub answers it and `rafa.lock` keeps it: a UUID in lower case. */
+const HUB_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 /** The hub could not be reached: a connect failure, the timeout abort or a `5xx`. */
 export class HubUnreachable extends Error {
   override readonly name: 'HubUnreachable' = HUB_UNREACHABLE;
@@ -197,6 +201,8 @@ export interface HubStatusAnswer {
    * page; `null` when it names none or answers `null` (no cap).
    */
   readonly maxPayloadRows: number | null;
+  /** The hub's id, a lower-case UUID; `null` when it names none, as a hub one release behind. */
+  readonly hubId: string | null;
 }
 
 /** What a client is made with. */
@@ -380,6 +386,16 @@ function readCap(data: Record<string, unknown>): Pick<HubStatusAnswer, 'maxPaylo
   return { maxPayloadRows: cap };
 }
 
+/** The hub's id a status answer's `data` names: a lower-case UUID, or `null` when absent or `null`. */
+function readHubId(data: Record<string, unknown>): Pick<HubStatusAnswer, 'hubId'> {
+  const { hubId } = data;
+  if (hubId === undefined || hubId === null) return { hubId: null };
+  if (typeof hubId !== 'string' || !HUB_ID.test(hubId)) {
+    throw new HubAnswerMalformed('the hub\'s answer to status holds a hubId that is not a lower-case UUID');
+  }
+  return { hubId };
+}
+
 /** `data` as a status answer, or a {@link HubAnswerMalformed}. */
 function readStatusAnswer(data: unknown): HubStatusAnswer {
   const valid = isRecord(data)
@@ -391,7 +407,7 @@ function readStatusAnswer(data: unknown): HubStatusAnswer {
     throw new HubAnswerMalformed('the hub\'s answer to status holds no version, migrations, rows and devices');
   }
   const { version, migrations, rows, devices } = data as unknown as HubStatusAnswer;
-  return Object.freeze({ version, migrations, rows, devices, ...readContract(data), ...readProjects(data), ...readCap(data) });
+  return Object.freeze({ version, migrations, rows, devices, ...readContract(data), ...readProjects(data), ...readCap(data), ...readHubId(data) });
 }
 
 /**

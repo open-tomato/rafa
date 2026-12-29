@@ -1109,6 +1109,7 @@ describe('hubStatus', () => {
       projectName: 'other/project',
       migrations: exportWirePayload({ path: a.path }).migrations,
       maxPayloadRows: null,
+      hubId: null,
     });
     expect(answer.migrations.length).toBeGreaterThan(0);
     expect(await service.push({ to: null })).toEqual({ status: 'pushed', path: null });
@@ -1135,7 +1136,22 @@ describe('hubStatus', () => {
       projectName: null,
       migrations: [],
       maxPayloadRows: null,
+      hubId: null,
     });
+  });
+
+  it('answers the hub\'s hubId, null from a hub naming none, and pushes and pulls with either', async () => {
+    const over = hub();
+    const a = device(1);
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const unnamed = serviceOf(a, over);
+    expect((await unnamed.hubStatus()).hubId).toBeNull();
+    expect((await unnamed.push({ to: null })).status).toBe('pushed');
+    over.setHubId(id);
+    const named = serviceOf(device(1), over);
+    expect((await named.hubStatus()).hubId).toBe(id);
+    expect((await named.push({ to: null })).status).toBe('pushed');
+    expect((await named.pull({ from: null, dryRun: false })).status).toBe('pulled');
   });
 
   it('answers a hub speaking another contract without refusing it, where push still refuses it', async () => {
