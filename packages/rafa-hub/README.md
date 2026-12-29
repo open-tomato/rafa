@@ -489,11 +489,16 @@ rebuild builds `<store>.index.sqlite.rebuild-<stamp>`, checks its counts and
 keeps it as a named build, `<store>.index.<build>.sqlite`, which is never written
 again. `<store>.index.sqlite` is a hard link to the build that searches read, and
 the rebuild moves it to the new build in one step, so a search reads a whole
-index. The store's directory must therefore be one that takes hard links.
-Earlier builds stay on disk, each a full copy of the index. Deleting
+index. The store's directory must therefore be one that takes hard links: the
+index tries one each time it opens, and in a directory that takes none it does
+not open, the message naming the directory and the reason. Earlier
+builds stay on disk, each a full copy of the index. Deleting
 `<store>.index.sqlite` is safe: a hub that starts builds the index again, and a
 running hub's searches fail with a message naming `rafa-hub index rebuild` until
 the rebuild runs.
+
+A rebuild copies the build that serves and adds the rows the store took since.
+With no such row it makes no build, and the one that serves stays.
 
 The hub rebuilds the index after a push that adds rows, unless
 `hub.index.rebuildAfterPush` is `false`. To rebuild by hand, run this on the

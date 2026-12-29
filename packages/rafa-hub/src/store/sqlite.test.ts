@@ -548,7 +548,7 @@ describe('the SQLite hub store serving projects', () => {
       const { store, index } = await connect();
       await store.push({ device: A, project: P, payload: payload([commit(A, 1)]) });
       await store.push({ device: B, project: Q, payload: payload([commit(B, 1)]) });
-      await index.rebuild({ project: Q });
+      await index.rebuild({ full: true, project: Q });
 
       const expected = ['team.sqlite', devicesFileName('team.sqlite'), indexFileName('team.sqlite')].sort();
       const build = /^team\.index\.\d{8}T\d{9}Z-0-fts\.sqlite$/;

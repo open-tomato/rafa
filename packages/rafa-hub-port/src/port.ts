@@ -367,15 +367,15 @@ export interface IndexTableRows {
   readonly rows: number;
 }
 
-/** What one rebuild that swapped its new index in answers. */
+/** What one rebuild answers of the index that serves after it: a new one, or the one that served before when there was nothing to add. */
 export interface IndexRebuildResult {
   /** The project recorded in the index's metadata. */
   readonly project: string;
   /** The build stamp recorded in the index's metadata. */
   readonly stamp: string;
-  /** The rows indexed, one full-text row each. */
+  /** The rows the index holds, one full-text row each. */
   readonly rows: number;
-  /** The rows embedded, one vector row each: `rows` with vector search on, 0 with it off. */
+  /** The vector rows the index holds: `rows` with vector search on, 0 with it off. A rebuild may have embedded fewer. */
   readonly vectors: number;
   /** Each index table with the rows the rebuild's check counted in it. */
   readonly tables: readonly IndexTableRows[];
@@ -471,7 +471,7 @@ export interface IndexLinksResult {
  * plain record; see the module note on what crosses it.
  */
 export interface HubIndex {
-  /** Rebuilds the index from the store's rows beside the live one and swaps it in; the store is left untouched. */
+  /** Makes a new index of the store's rows beside the live one and swaps it in, unless it has nothing to add; the store is left untouched. */
   readonly rebuild: (request: IndexRebuildRequest) => Promise<IndexRebuildResult>;
   /** The rows matching a query, each with its quoted text, kind and date; refused for a mode its capabilities do not hold. */
   readonly search: (request: IndexSearchRequest) => Promise<IndexSearchResult>;

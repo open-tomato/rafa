@@ -240,6 +240,19 @@ describe('readIndexMeta', () => {
     expect(readIndexMeta(database)).toEqual({ build: null, dimension: 3, project: 'fixture-project', stamp: 'old' });
   });
 
+  it('reads the schema named, not the main one', () => {
+    const database = new Database(':memory:');
+    createIndexSchema(database, DIMENSION, VECTOR_OFF);
+    writeIndexMeta(database, META);
+    database.run('ATTACH DATABASE \':memory:\' AS beside');
+    const none = readIndexMeta(database, 'beside');
+    database.run(`CREATE TABLE beside.${META_TABLE} AS SELECT id, 'other' AS project, dimension, stamp FROM main.${META_TABLE}`);
+
+    expect(none).toBeNull();
+    expect(readIndexMeta(database, 'beside')).toEqual({ build: null, dimension: META.dimension, project: 'other', stamp: META.stamp });
+    expect(readIndexMeta(database)).toEqual(META);
+  });
+
   it('answers the project, the dimension, the stamp and the build written', () => {
     const database = new Database(':memory:');
     createIndexSchema(database, DIMENSION, VECTOR_OFF);

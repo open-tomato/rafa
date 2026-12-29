@@ -281,19 +281,19 @@ function buildRecordOf(row: NamedMetaRow): IndexBuildRecord {
 }
 
 /**
- * The metadata row of an index, or `null` for a database that holds no
- * metadata table or no row in it. `build` is `null` for an index made
- * before builds had names.
+ * The metadata row of the index in the database's schema `schema`, or
+ * `null` for one that holds no metadata table or no row in it. `build` is
+ * `null` for an index made before builds had names.
  */
-export function readIndexMeta(database: Database): IndexMeta | null {
+export function readIndexMeta(database: Database, schema = 'main'): IndexMeta | null {
   const table = database
-    .query<{ readonly name: string }, [string]>('SELECT name FROM sqlite_master WHERE type = \'table\' AND name = ?')
+    .query<{ readonly name: string }, [string]>(`SELECT name FROM ${schema}.sqlite_master WHERE type = 'table' AND name = ?`)
     .get(META_TABLE);
   if (table === null) {
     return null;
   }
   const row = database
-    .query<MetaRow | NamedMetaRow, []>(`SELECT * FROM ${META_TABLE} WHERE id = 1`)
+    .query<MetaRow | NamedMetaRow, []>(`SELECT * FROM ${schema}.${META_TABLE} WHERE id = 1`)
     .get();
   if (row === null) {
     return null;

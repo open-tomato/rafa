@@ -87,13 +87,17 @@
  * ## The connector
  *
  * {@link connectSqliteHub} is the `sqlite` `HubConnector`: the store
- * above and its index, `sqlite-index.ts`, over one context. It calls the
+ * above and its index, `sqlite-index.ts`, over one context. It first
+ * refuses an embedder and an embedding record that are no pair
+ * (`checkedEmbedding`), before any file is made. It calls the
  * loader (`prepareSqlite`) before it opens any database, since on macOS a
  * SQLite library is named only before the process's first open. Then it
  * learns the catalogue, the one its `migrations` option hands down
  * when given, opens the store and opens the first served
- * project's index, handing it the loader's answer, the embedder and the
- * catalogue's tables. Its `fts`, `vector` and `graph` are the ones the
+ * project's index, handing it the loader's answer, the embedder with its
+ * record, the context's `keepBuilds` and the catalogue's tables. Each
+ * index refuses to open in a directory that takes no hard link. Its
+ * `fts`, `vector` and `graph` are the ones the
  * index answers, and its `projection` the store's. It answers the first
  * served project's `sqliteVec` beside them, whether `sqlite-vec` loaded
  * into that index's connection and the loader's why when it did not,
@@ -135,7 +139,7 @@ import { prepareSqlite } from '@open-tomato/rafa-index';
 
 import { DEFAULT_PROJECT_ID, DEFAULT_STORE_FILE } from '../config.js';
 
-import { openSqliteHubIndex, routeSqliteHubIndex } from './sqlite-index.js';
+import { checkedEmbedding, openSqliteHubIndex, routeSqliteHubIndex } from './sqlite-index.js';
 import { openProjectStore, readCatalogue } from './sqlite-project.js';
 
 export type { SqliteVecAnswer } from './sqlite-index.js';
@@ -193,8 +197,10 @@ export interface SqliteHubStoreOptions {
 export interface SqliteHubConnectorOptions extends SqliteHubStoreOptions {
   /** The embedder vector search embeds with; without one, `vector` is `false`. */
   readonly embedder?: IndexEmbedder;
-  /** The record the embedder's vectors are made under, needed by a build that embeds: `model`, `hash`, `dimension` and `precision`. */
+  /** The embedding record the embedder's vectors are made under: required with an embedder, refused without one. */
   readonly embeddingRecord?: EmbeddingRecord;
+  /** The hard link each index's probe at open makes, `node:fs`'s own when left out; a test hands one that fails. */
+  readonly link?: (from: string, to: string) => void;
   /** The loader's inputs (the install record's `sqliteLibrary` is its `library`), the process's own when left out. */
   readonly loader?: PrepareOptions;
   /** The project an index built at open records; {@link DEFAULT_INDEX_PROJECT} when left out. */
@@ -350,18 +356,21 @@ export function openSqliteHubStore(context: HubStoreContext, options: SqliteHubS
  * `context` as {@link openSqliteHubStore} does, then the first served
  * project's index beside its store file, the loader called before either
  * opens a database; every other project's index opens on its first use.
- * Rejects when the store or the first index cannot be opened, with
+ * Rejects when the embedder and its record are no pair, before anything
+ * opens, and when the store or the first index cannot be opened, with
  * nothing left open; see the module note.
  */
 export async function connectSqliteHub(context: HubStoreContext, options: SqliteHubConnectorOptions = {}): Promise<SqliteHub> {
+  const embedding = checkedEmbedding(options.embedder, options.embeddingRecord);
   const prepared = prepareSqlite(options.loader);
   const catalogue = readCatalogue(context.now, options.migrations);
   const layout = layoutOf(context, options);
   const routed = openRoutedStore(context, layout, catalogue);
   const openHalf = (place: ProjectPlace): Promise<SqliteHubIndex> => openSqliteHubIndex({
-    embedder: options.embedder,
-    embeddingRecord: options.embeddingRecord,
+    embedding,
     indexPath: indexFileName(place.storePath),
+    keepBuilds: context.keepBuilds,
+    link: options.link,
     loaderState: options.loader?.state,
     now: context.now,
     prepared,

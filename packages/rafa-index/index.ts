@@ -26,7 +26,7 @@ export { IndexRebuildRefusal, NO_EMBEDDER, rebuildIndex } from './src/rebuild.js
 
 export { fusionSql } from './src/fusion.js';
 
-export { FTS_TABLE, holdsOldIndex } from './src/schema.js';
+export { FTS_TABLE, holdsOldIndex, readIndexMeta } from './src/schema.js';
 
 export type { SearchMode } from './src/search.js';
 export { DEFAULT_LIMIT, IndexSearchRefusal, MAX_LIMIT, search, SEARCH_MODES } from './src/search.js';

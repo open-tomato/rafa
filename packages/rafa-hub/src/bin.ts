@@ -123,8 +123,8 @@
  * default project's records `hub.repository`, a listed project's its
  * id. Each rebuild prints one line, its counts on standard output or
  * its failure on standard error, and a failed one does not stop the
- * next. The command exits 0 when every rebuild swapped its index in and
- * 1 otherwise. It opens the connector `hub.store.engine` names, as the
+ * next. The command exits 0 when no rebuild failed, one with no new row
+ * to add included, and 1 otherwise. It opens the connector `hub.store.engine` names, as the
  * hub does. A refused config and a connector that does not open each
  * print one line on standard error, and the command exits 1; so do
  * arguments naming no command, the line holding {@link HUB_USAGE}. A
@@ -704,7 +704,7 @@ function oneLine(error: unknown): string {
   return message.replace(/\s*\n\s*/g, '; ');
 }
 
-/** The line a rebuild that swapped its index in prints, with its counts. */
+/** The line a rebuild that did not fail prints, with the counts of the index now served. */
 export function rebuiltLine(result: IndexRebuildResult): string {
   const tables = result.tables
     .map((table) => `${table.table} ${String(table.rows)}`)
@@ -719,8 +719,8 @@ export function rebuiltLine(result: IndexRebuildResult): string {
  * Reads the install record beside the config `env` names, then the
  * config, opens its connector over the SQLite library the two pick, runs
  * one rebuild of each listed project's index in turn and closes the
- * store, answering the exit code: 0 when every rebuild swapped its index
- * in, each printing its counts line on `out`, or 1 when one failed, its
+ * store, answering the exit code: 0 when none failed, each printing its
+ * counts line on `out`, or 1 when one failed, its
  * line on `err`, the others still run. A refused record or config, two
  * different libraries, and a connector that did not open answer 1 with
  * one line on `err` and run no rebuild.

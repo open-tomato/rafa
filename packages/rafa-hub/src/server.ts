@@ -141,8 +141,8 @@
  * and body are the same whatever the rebuild does. At most one rebuild
  * of a project runs at a time: a push to it adding rows while one runs
  * queues one more, which starts once it ends, and further pushes to it
- * during it queue nothing beyond that one, since one rebuild reads every
- * row the project's store holds when it starts. Two projects' rebuilds
+ * during it queue nothing beyond that one, since one rebuild takes in
+ * every row the project's store holds when it starts. Two projects' rebuilds
  * run side by side, each over its own index. A push adding nothing
  * starts none. Each rebuild logs one `index.rebuilt` line
  * with its counts or one `index.rebuild-failed` line with its error; a
