@@ -7,9 +7,9 @@
  *
  *   - `storeIdentity()` is the store file's sha256, so a rebuild that
  *     writes one byte of the store, a table or a row, changes it.
- *   - `indexIdentity()` is the index file's device and inode, so a
- *     rebuild that builds a file beside the index and renames it over
- *     the old one changes it.
+ *   - `indexIdentity()` is the index file's device and inode, those of
+ *     the named build it is a link to, so a rebuild that swaps another
+ *     build in changes it.
  *   - `collapseKeys()` is the `collapse_key` of each row the index file's
  *     full-text table holds, by `table:store/seq`, read through a
  *     read-only connection.

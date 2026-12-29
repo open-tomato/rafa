@@ -87,7 +87,7 @@
 import type { QuotableTemplate } from './contract-quotables.js';
 import type { HubConnector, HubIndex, HubStore, HubStoreContext } from './port.js';
 import type { WireRow, WirePayload } from '@open-tomato/rafa/store';
-import type { IndexEmbedder } from '@open-tomato/rafa-index';
+import type { EmbeddingRecord, IndexEmbedder } from '@open-tomato/rafa-index';
 
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -134,6 +134,15 @@ export const INDEX_CONTRACT_EMBEDDER: IndexEmbedder = {
     1,
   ]))),
 };
+
+/**
+ * The record a connector is handed beside the suite's embedder, its
+ * dimension that of the embedder a case gives. One connector's setup
+ * hands it on when its connector takes a record.
+ */
+export function indexContractEmbeddingRecord(dimension: number): EmbeddingRecord {
+  return { model: 'index-contract-fixture', hash: 'fixture', dimension, precision: 'half' };
+}
 
 /**
  * How the suite reads a connector's storage, called with the case's

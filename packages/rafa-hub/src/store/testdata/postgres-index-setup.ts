@@ -16,20 +16,16 @@
  */
 import type { HubIndexConnector, HubIndexLink, HubIndexLinkPlanter, HubIndexProbe, HubIndexSetup } from '../index-contract.js';
 import type { HubStoreContext } from '../port.js';
-import type { EmbeddingRecord } from '@open-tomato/rafa-hub-postgres';
 
 import { connectPostgresHub, postgresIndexProbe } from '@open-tomato/rafa-hub-postgres';
 import { SQL } from 'bun';
+
+import { indexContractEmbeddingRecord } from '../index-contract.js';
 
 import { dropSchemas, POSTGRES_GATE } from './postgres-gate.js';
 
 /** The project id a context listing no projects is served as. */
 const PROJECT_ID = 'default';
-
-/** The embedding record the suite's embedder is handed with, at the dimension of the embedder a case gives. */
-function indexContractEmbeddingRecord(dimension: number): EmbeddingRecord {
-  return { model: 'index-contract-fixture', hash: 'fixture', dimension, precision: 'half' };
-}
 
 /** The hex digits of a case's prefix taken from its directory's sha256. */
 const PREFIX_DIGITS = 8;

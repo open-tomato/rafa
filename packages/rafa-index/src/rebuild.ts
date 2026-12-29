@@ -1,42 +1,51 @@
 /**
  * The rebuild-beside routine: an index file is never changed in place.
  * {@link rebuildIndex} builds a new one beside it from the store's rows,
- * checks it, and swaps it in with one rename. It mirrors the steps of
+ * checks it, and swaps it in as a named build. It mirrors the steps of
  * core's build-aside convention (`rebuild-aside.ts` in the effort store)
  * without importing it, since this package imports nothing from core.
  *
  * ## The steps
  *
- * 1. Refuse while a rollback journal or write-ahead log sits beside the
- *    index file: either means a write to it is in flight or was
- *    interrupted, and nothing but this routine's rename should change it.
- * 2. Refuse when the parallel file, `<index>.rebuild-<stamp>`, is
- *    already there, so two runs never overwrite each other's file. A
- *    refused run leaves that file where it found it.
+ * 1. Refuse options that cannot make a build, then refuse while a
+ *    rollback journal or write-ahead log sits beside the index file:
+ *    either means a write to it is in flight or was interrupted, and
+ *    nothing but a swap should change it.
+ * 2. Take the build's stamp, the clock's or one millisecond past the
+ *    newest build held (`stampAfter`), and refuse when the parallel file,
+ *    `<index>.rebuild-<stamp>`, is already there, so two runs never
+ *    overwrite each other's file. A refused run leaves that file where it
+ *    found it.
  * 3. Build the parallel file: open it through the loader, which runs
  *    before the store is opened so macOS's library can still be named,
  *    create the schema, then read the store, opened read-only, and write
  *    one full-text row per row kept and, with vector search on, one
- *    vector row per row kept. The parallel file is closed once written.
+ *    vector row per row kept. The metadata row is written last, since the
+ *    build's name holds the count of rows. The parallel file is closed
+ *    once written.
  * 4. Check the parallel file on a connection of its own, so the bytes
- *    checked are the ones the rename swaps in: `PRAGMA integrity_check`
- *    must answer `ok`, and every index table ({@link indexTables}) must
- *    hold the rows the build kept, the metadata table one.
- * 5. Run the test hook {@link RebuildIndexHooks.beforeSwap}, then rename
- *    the parallel file over the index file, which replaces it in one
- *    step: a reader that opened the old file keeps reading it, and one
- *    opening the name afterwards reads the new file.
+ *    checked are the ones swapped in: `PRAGMA integrity_check` must
+ *    answer `ok`, and every index table ({@link indexTables}) must hold
+ *    the rows the build kept, the metadata table one.
+ * 5. Run the test hook {@link RebuildIndexHooks.beforeSwap}, then swap the
+ *    parallel file in under the build's name (`swapInBuild`), which
+ *    changes what the index file's name reads in one step: a reader that
+ *    opened the old build keeps reading it, and one opening the name
+ *    afterwards reads the new one.
+ * 6. Delete the oldest builds past {@link RebuildIndexOptions.keepBuilds}.
+ *    The new build serves by then, so a file that cannot be deleted
+ *    rejects the call and changes nothing else.
  *
- * Any failure from step 3 on removes the parallel file with its journal
- * and log and leaves the index file untouched. No backup is kept: the
- * index is derived from the store, so it is rebuilt, never restored.
+ * Any failure from step 3 to step 5 removes the parallel file with its
+ * journal and log and leaves the index file and every build held as they
+ * were.
  *
  * ## What is read
  *
  * The caller hands one {@link IndexTableSpec} per store table, plain data,
  * and the two functions a row's text and key come from. A table must
- * carry the origin pair (`origin_store`, `origin_seq`) and every column
- * its spec names, and one that lacks a column is refused naming it:
+ * carry `seq`, the origin pair (`origin_store`, `origin_seq`) and every
+ * column its spec names, and one that lacks a column is refused naming it:
  * SQLite reads a double-quoted name it does not know as a string, so the
  * column's name would be indexed as its text.
  *
@@ -50,6 +59,11 @@
  * the text. A row whose origin pair is null names no row a search can
  * answer, so it is never read.
  *
+ * Beside the rows a build records its mark per table, the highest `seq`
+ * the table held in the same read transaction. The mark covers every row,
+ * those left out of the index among them, so a row above it is one no
+ * build has read.
+ *
  * A kept row's full-text row and its vector row are written under one
  * `rowid`, its place among the rows kept, by which a search reads the
  * text of a hit.
@@ -60,7 +74,10 @@
  * {@link IndexEmbedder} was given. Without an embedder no vector table
  * is made, the answer's why is `no embedder configured`, and the
  * metadata row records a `null` dimension, as there is no embedder to
- * have one. Bodies are embedded {@link EMBED_BATCH} at a
+ * have one. An embedder comes with the {@link EmbeddingRecord} its vectors
+ * are made under, refused when missing (`checkEmbeddingRecord`). A build
+ * holding vectors records it and is named by its hash; one holding none
+ * records no embedding record, whatever it was handed. Bodies are embedded {@link EMBED_BATCH} at a
  * time, and an embedder that answers another count of vectors, or a
  * vector of another length than its dimension, fails the rebuild.
  *
@@ -71,21 +88,19 @@
  * read-only open of a store in rollback-journal mode writes no file, so
  * the store's bytes are the same before and after.
  */
+import type { EmbeddingRecord } from './embedding-record.js';
 import type { LoaderState, PrepareOptions, VectorAnswer } from './loader.js';
 import type { Database } from 'bun:sqlite';
 
-import { existsSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 
+import { checkKeepBuilds, heldBuilds, IndexRebuildRefusal, pruneBuilds, refuseInFlight, swapInBuild } from './build-files.js';
+import { buildName, shortHash, specsDigest, stampAfter } from './build-name.js';
+import { checkEmbeddingRecord } from './embedding-record.js';
 import { loadVector, openDatabase, openWithVector } from './loader.js';
-import { createIndexSchema, FTS_TABLE, indexTables, META_TABLE, VECTOR_TABLE } from './schema.js';
+import { createIndexSchema, FTS_TABLE, indexTables, META_TABLE, VECTOR_TABLE, writeIndexMeta } from './schema.js';
 
-/** A rebuild refused before the index file was changed. */
-export class IndexRebuildRefusal extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = 'IndexRebuildRefusal';
-  }
-}
+export { IndexRebuildRefusal } from './build-files.js';
 
 /** Rows left out of a table: those whose `column` holds `value`, as the caller's quote compares them. */
 export interface IndexSkipRule {
@@ -95,7 +110,7 @@ export interface IndexSkipRule {
 
 /** One store table to index, as plain data. */
 export interface IndexTableSpec {
-  /** The store table, which carries the origin pair and every column named below. */
+  /** The store table, which carries `seq`, the origin pair and every column named below. */
   readonly name: string;
   /** The columns whose text is quoted, in the order the quote joins them. */
   readonly columns: readonly string[];
@@ -122,13 +137,13 @@ export interface IndexEmbedder {
 export interface RebuildIndexHooks {
   /** Runs once the parallel file is written and closed, before it is checked. */
   readonly afterBuild?: (parallelPath: string) => void | Promise<void>;
-  /** Runs once the parallel file passed its checks, before it is renamed over the index file. */
+  /** Runs once the parallel file passed its checks, before it is swapped in as the serving build. */
   readonly beforeSwap?: (parallelPath: string) => void | Promise<void>;
 }
 
 /** What one rebuild is handed. */
 export interface RebuildIndexOptions {
-  /** The live index file, replaced by the rename; it need not exist yet. */
+  /** The index file, which the swap puts on the new build; it need not exist yet. The builds are held beside it. */
   readonly indexPath: string;
   /** The store file the rows are read from, opened read-only. */
   readonly storePath: string;
@@ -138,12 +153,18 @@ export interface RebuildIndexOptions {
   readonly quote: IndexQuote;
   /** Answers the key a kept row's text collapses on, written as answered, an empty one too. */
   readonly collapseKey: (text: string) => string;
+  /** The version of the rule `collapseKey` answers by, recorded in the build. */
+  readonly collapseVersion: number;
   /** The project whose rows the index holds, recorded in its metadata. */
   readonly project: string;
-  /** The build stamp, naming the parallel file; letters, digits, `_` and `-`. A stamp of the clock when left out. */
-  readonly stamp?: string;
+  /** The clock the build is stamped by, the process's own when left out. */
+  readonly now?: () => Date;
   /** The embedder; without one vector search is off. */
   readonly embedder?: IndexEmbedder;
+  /** The record the embedder's vectors are made under, needed with an embedder and unread without one. */
+  readonly embeddingRecord?: EmbeddingRecord;
+  /** How many named builds to keep, the serving one included; every one when `null` or left out. */
+  readonly keepBuilds?: number | null;
   /** The loader's inputs, the process's own when left out. */
   readonly loader?: PrepareOptions;
   /** The test hooks. */
@@ -160,7 +181,9 @@ export interface IndexTableRows {
 export interface RebuildIndexResult {
   /** The project recorded in the index's metadata. */
   readonly project: string;
-  /** The build stamp recorded in the index's metadata. */
+  /** The build's name. */
+  readonly build: string;
+  /** The build stamp its name opens with, recorded in the index's metadata. */
   readonly stamp: string;
   /** The rows kept, one full-text row each: those with an origin pair the quote answered a text for. */
   readonly rows: number;
@@ -183,8 +206,8 @@ export const NO_EMBEDDER = 'no embedder configured';
 /** The suffix between the index file's name and the stamp in the parallel file's name. */
 export const PARALLEL_SUFFIX = '.rebuild-';
 
-/** The characters a stamp may hold, so it stays one file name. */
-const STAMP_PATTERN = /^[\w-]+$/;
+/** The column a store numbers a table's rows by, which a mark is read from. */
+const SEQ_COLUMN = 'seq';
 
 /** The columns naming a row, which every indexed table carries. */
 const ORIGIN_COLUMNS: readonly string[] = Object.freeze(['origin_store', 'origin_seq']);
@@ -200,6 +223,12 @@ interface KeptRow {
   readonly collapseKey: string;
 }
 
+/** What one read of the store answers: the rows kept, and the mark of each table read. */
+interface StoreReading {
+  readonly rows: readonly KeptRow[];
+  readonly marks: Readonly<Record<string, number>>;
+}
+
 /** What a build reads the store's rows by. */
 type RowReading = Pick<RebuildIndexOptions, 'collapseKey' | 'quote' | 'tables'>;
 
@@ -208,46 +237,31 @@ export function parallelIndexPath(indexPath: string, stamp: string): string {
   return `${indexPath}${PARALLEL_SUFFIX}${stamp}`;
 }
 
-/** A stamp of the clock, as `20261108T230000123Z`. */
-function clockStamp(): string {
-  return new Date()
-    .toISOString()
-    .replace(/[-:.]/g, '');
-}
-
 /** A name quoted as an SQL identifier. */
 function quoted(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-/** Refuse the options before any file is touched. */
-function checkOptions(specs: readonly IndexTableSpec[], stamp: string): void {
-  if (!STAMP_PATTERN.test(stamp)) {
-    throw new IndexRebuildRefusal(`the stamp ${JSON.stringify(stamp)} holds a character other than a letter, a digit, _ or -`);
-  }
-  const tables = specs.map((spec) => spec.name);
+/** Refuse the options before any file is touched, answering the record the embedder's vectors are made under. */
+function checkOptions(options: RebuildIndexOptions): EmbeddingRecord | null {
+  const { embedder, embeddingRecord, keepBuilds = null } = options;
+  const tables = options.tables.map((spec) => spec.name);
   const twice = tables.find((table, at) => tables.indexOf(table) !== at);
   if (twice !== undefined) {
     throw new IndexRebuildRefusal(`the table ${twice} is named twice, so its rows would be indexed twice`);
   }
-}
-
-/** Refuse while a journal or log beside the index file says a write is in flight or was interrupted. */
-function refuseInFlight(indexPath: string): void {
-  for (const suffix of ['-journal', '-wal']) {
-    if (existsSync(`${indexPath}${suffix}`)) {
-      throw new IndexRebuildRefusal(
-        `${indexPath}${suffix} is there, so a write to the index is in flight or was interrupted;`
-          + ' stop whatever writes it, then rebuild',
-      );
-    }
-  }
+  checkKeepBuilds(keepBuilds);
+  if (embedder === undefined) return null;
+  const record = checkEmbeddingRecord(embeddingRecord, embedder);
+  // A hash no build can be named by is refused here, before any text is embedded.
+  shortHash(record.hash);
+  return record;
 }
 
 /** Refuse a parallel file that is already there. */
 function refuseTaken(parallelPath: string): void {
   if (existsSync(parallelPath)) {
-    throw new IndexRebuildRefusal(`${parallelPath} is already there; move it aside or pass another stamp`);
+    throw new IndexRebuildRefusal(`${parallelPath} is already there, so another rebuild is running or was interrupted; remove it once none is running`);
   }
 }
 
@@ -270,6 +284,9 @@ function selectedColumns(store: Database, spec: IndexTableSpec): readonly string
   }
   if (ORIGIN_COLUMNS.some((column) => !held.includes(column))) {
     throw new IndexRebuildRefusal(`the store table ${name} carries no origin pair (${ORIGIN_COLUMNS.join(', ')})`);
+  }
+  if (!held.includes(SEQ_COLUMN)) {
+    throw new IndexRebuildRefusal(`the store table ${name} carries no ${SEQ_COLUMN}, which a build's mark is read from`);
   }
   const skipColumns = skip === undefined
     ? []
@@ -313,11 +330,21 @@ function readTable(store: Database, spec: IndexTableSpec, reading: RowReading): 
   });
 }
 
-/** Every row kept of the tables named, read from the store opened read-only in one read transaction. */
-function readStore(storePath: string, reading: RowReading, state: LoaderState | undefined): readonly KeptRow[] {
+/** The highest `seq` of a table {@link readTable} read, over every row it holds, 0 for one with none. */
+function readMark(store: Database, spec: IndexTableSpec): number {
+  return store
+    .query<{ readonly mark: number | null }, []>(`SELECT max(${quoted(SEQ_COLUMN)}) AS mark FROM main.${quoted(spec.name)}`)
+    .get()?.mark ?? 0;
+}
+
+/** Every row kept of the tables named and each table's mark, read from the store opened read-only in one read transaction. */
+function readStore(storePath: string, reading: RowReading, state: LoaderState | undefined): StoreReading {
   const store = openDatabase(storePath, { readonly: true }, state);
   try {
-    return store.transaction(() => reading.tables.flatMap((spec) => readTable(store, spec, reading)))();
+    return store.transaction(() => ({
+      rows: reading.tables.flatMap((spec) => readTable(store, spec, reading)),
+      marks: Object.fromEntries(reading.tables.map((spec) => [spec.name, readMark(store, spec)])),
+    }))();
   } finally {
     store.close();
   }
@@ -379,27 +406,46 @@ function rebuildAnswer(loaded: VectorAnswer, embedder: IndexEmbedder | undefined
     : { vector: true, why: null };
 }
 
-/** What the build step answers: the rows it kept and the answer it built under. */
+/** What a build is stamped with: its stamp, the clock's time it was taken at, and the embedder's record. */
+interface BuildStamp {
+  readonly stamp: string;
+  readonly at: Date;
+  readonly record: EmbeddingRecord | null;
+}
+
+/** What the build step answers: the build's name, the rows it kept and the answer it built under. */
 interface Built {
+  readonly name: string;
   readonly rows: number;
   readonly answer: VectorAnswer;
 }
 
 /** Build the parallel file and close it. See the module note's step 3. */
-async function build(options: RebuildIndexOptions, parallelPath: string, stamp: string): Promise<Built> {
-  const { embedder, loader = {}, project, storePath } = options;
+async function build(options: RebuildIndexOptions, parallelPath: string, stamped: BuildStamp): Promise<Built> {
+  const { collapseVersion, embedder, loader = {}, project, storePath, tables } = options;
+  const { at, stamp } = stamped;
   const opened = openWithVector(parallelPath, loader);
   const { database } = opened;
   try {
     const answer = rebuildAnswer(opened, embedder);
     const dimension = embedder?.dimension ?? null;
-    createIndexSchema(database, { dimension, project, stamp }, answer);
-    const rows = readStore(storePath, options, loader.state);
+    createIndexSchema(database, dimension, answer);
+    const { marks, rows } = readStore(storePath, options, loader.state);
     writeFullText(database, rows);
     if (answer.vector && embedder !== undefined) {
       await writeVectors(database, rows, embedder);
     }
-    return { answer, rows: rows.length };
+    const embedding = answer.vector
+      ? stamped.record
+      : null;
+    const name = buildName(stamp, rows.length, embedding);
+    writeIndexMeta(database, {
+      build: { collapseVersion, embedding, madeAt: at.toISOString(), marks, name, rows: rows.length, specsDigest: specsDigest(tables) },
+      dimension,
+      project,
+      stamp,
+    });
+    return { answer, name, rows: rows.length };
   } finally {
     database.close();
   }
@@ -449,38 +495,45 @@ function check(parallelPath: string, built: Built, state: LoaderState | undefine
 }
 
 /**
- * Rebuild the index file beside itself from the store's rows and swap
- * it in with one rename. Throws an {@link IndexRebuildRefusal} for a
- * refusal or a failed check, and rethrows any other failure, in every
- * case leaving the index file untouched and no parallel file of this
- * run behind. See the module note for the steps.
+ * Build a new index from the store's rows beside the index file and swap
+ * it in as the serving build, answering its name. Throws an
+ * {@link IndexRebuildRefusal} for a refusal or a failed check, a
+ * `TypeError` for an embedder with no record of its own, and rethrows any
+ * other failure. A failure before the swap leaves the index file and the
+ * builds held untouched, and no file of this run behind. See the module
+ * note for the steps.
  */
 export async function rebuildIndex(options: RebuildIndexOptions): Promise<RebuildIndexResult> {
-  const { hooks = {}, indexPath, loader = {}, project, tables } = options;
-  const stamp = options.stamp ?? clockStamp();
-  checkOptions(tables, stamp);
-  const parallelPath = parallelIndexPath(indexPath, stamp);
+  const { hooks = {}, indexPath, keepBuilds = null, loader = {}, now = () => new Date(), project } = options;
+  const record = checkOptions(options);
   refuseInFlight(indexPath);
+  const at = now();
+  const stamp = stampAfter(at, heldBuilds(indexPath).at(-1)?.stamp ?? null);
+  const parallelPath = parallelIndexPath(indexPath, stamp);
   refuseTaken(parallelPath);
+  let built: Built;
+  let counted: readonly IndexTableRows[];
   try {
-    const built = await build(options, parallelPath, stamp);
+    built = await build(options, parallelPath, { at, record, stamp });
     await hooks.afterBuild?.(parallelPath);
-    const counted = check(parallelPath, built, loader.state);
+    counted = check(parallelPath, built, loader.state);
     await hooks.beforeSwap?.(parallelPath);
-    renameSync(parallelPath, indexPath);
-    return {
-      project,
-      rows: built.rows,
-      stamp,
-      tables: counted,
-      vector: built.answer.vector,
-      vectors: built.answer.vector
-        ? built.rows
-        : 0,
-      why: built.answer.why,
-    };
+    swapInBuild(indexPath, parallelPath, built.name);
   } catch (error) {
     removeParallel(parallelPath);
     throw error;
   }
+  pruneBuilds(indexPath, keepBuilds, loader.state);
+  return {
+    build: built.name,
+    project,
+    rows: built.rows,
+    stamp,
+    tables: counted,
+    vector: built.answer.vector,
+    vectors: built.answer.vector
+      ? built.rows
+      : 0,
+    why: built.answer.why,
+  };
 }

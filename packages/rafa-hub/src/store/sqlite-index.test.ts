@@ -5,7 +5,8 @@
  * the half answers. That covers the index file attached on open,
  * capabilities from the loader, the embedder and `ref_links`, the
  * connector's `sqliteVec` answer over a stubbed macOS loader that names
- * its library or refuses it, which rows of the store its index holds and
+ * its library or refuses it, the named build each rebuild makes and what
+ * it records, which rows of the store its index holds and
  * with what beside them, a file of the shape before the hit's text built
  * again at open and one of this shape attached as it is, and the file
  * attached again after a rebuild or a push renames a new one in.
@@ -22,13 +23,16 @@
 import type { QuotableTemplate } from './contract-quotables.js';
 import type { HubConnector, HubIndex, HubStore, IndexSearchHit } from './port.js';
 import type { WirePayload } from '@open-tomato/rafa/store';
-import type { IndexEmbedder, PrepareOptions } from '@open-tomato/rafa-index';
+import type { EmbeddingRecord, IndexEmbedder, PrepareOptions } from '@open-tomato/rafa-index';
 
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { COLLAPSE_RULE_VERSION } from '@open-tomato/rafa/triage/bug-key';
+import { heldBuilds } from '@open-tomato/rafa-index/build-files';
 import { createLoaderState } from '@open-tomato/rafa-index/loader';
+import { readIndexMeta } from '@open-tomato/rafa-index/schema';
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
@@ -58,6 +62,9 @@ const FIXTURE_EMBEDDER: IndexEmbedder = {
     1,
   ]))),
 };
+
+/** The record {@link FIXTURE_EMBEDDER}'s vectors are made under. */
+const RECORD: EmbeddingRecord = { dimension: 3, hash: 'fixture-hash', model: 'fixture-model', precision: 'full' };
 
 /** The word the finding a case pushes holds in its `what`, and one no row holds. */
 const HELD = 'zebrafish';
@@ -150,7 +157,7 @@ describe('the sqlite connector\'s index half', () => {
   const connect = async (options: { embedder?: IndexEmbedder; loader?: PrepareOptions } = {}): Promise<{ store: HubStore; index: HubIndex }> => {
     const hub = await connectSqliteHub(
       { directory, now: () => new Date(T0) },
-      { embedder: options.embedder, loader: { state: createLoaderState(), ...options.loader }, project: PROJECT },
+      { embedder: options.embedder, embeddingRecord: RECORD, loader: { state: createLoaderState(), ...options.loader }, project: PROJECT },
     );
     opened.push(hub.store);
     return hub;
@@ -309,6 +316,42 @@ describe('the sqlite connector\'s index half', () => {
     });
   });
 
+  describe('its named builds', () => {
+    it('makes one at open and one at each rebuild, the index file a link to the last, the first one\'s bytes kept', async () => {
+      const { index, store } = await connect();
+      const [first] = heldBuilds(indexPath);
+      const before = sha256(first?.path ?? '');
+      await store.push({ device: A, payload: payload(A, 1) });
+
+      const rebuilt = await index.rebuild({ full: true, project: PROJECT });
+
+      const builds = heldBuilds(indexPath);
+      expect(builds.map((build) => build.name)).toEqual(['20261109T100000000Z-0-fts', '20261109T100000001Z-1-fts']);
+      expect(rebuilt.stamp).toBe('20261109T100000001Z');
+      expect(inodeOf(indexPath)).toBe(inodeOf(builds[1]?.path ?? ''));
+      expect(sha256(first?.path ?? '')).toBe(before);
+    });
+
+    it('records the collapse rule\'s version, the marks of the quotable tables and the embedding record in it', async () => {
+      const { index, store } = await connect({ embedder: FIXTURE_EMBEDDER });
+      await store.push({ device: A, payload: payload(A, 1) });
+      await index.rebuild({ full: true, project: PROJECT });
+
+      const database = new Database(indexPath, { readonly: true });
+      const build = readIndexMeta(database)?.build;
+      database.close();
+
+      expect(build).toMatchObject({
+        collapseVersion: COLLAPSE_RULE_VERSION,
+        embedding: RECORD,
+        madeAt: T0,
+        marks: { blockers: 0, changes: 0, findings: 1, out_of_scope_bugs: 0 },
+        name: '20261109T100000001Z-1-fixturehash',
+        rows: 1,
+      });
+    });
+  });
+
   describe('an index of the old shape', () => {
     it('refuses a search over one renamed in while the hub runs, naming the rebuild, which answers after it', async () => {
       const { index, store } = await connect();
@@ -416,7 +459,7 @@ describe('the sqlite connector\'s index half', () => {
     it('answers not loaded with the loader\'s why when the stubbed loader names no library, an embedder given', async () => {
       const hub = await connectSqliteHub(
         { directory, now: () => new Date(T0) },
-        { embedder: FIXTURE_EMBEDDER, loader: { state: createLoaderState(), ...stubbedLoader(false) }, project: PROJECT },
+        { embedder: FIXTURE_EMBEDDER, embeddingRecord: RECORD, loader: { state: createLoaderState(), ...stubbedLoader(false) }, project: PROJECT },
       );
       opened.push(hub.store);
 

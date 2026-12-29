@@ -31,7 +31,7 @@ import { describe, expect, it, spyOn } from 'bun:test';
 
 import { createLoaderState, loadVector, openWithVector } from './loader.js';
 import { NO_EMBEDDER } from './rebuild.js';
-import { createIndexSchema, FTS_TABLE, META_TABLE, VECTOR_TABLE } from './schema.js';
+import { createIndexSchema, FTS_TABLE, META_TABLE, VECTOR_TABLE, writeIndexMeta } from './schema.js';
 import { DEFAULT_LIMIT, ftsQuery, IndexSearchRefusal, MAX_LIMIT, search } from './search.js';
 
 /** The keywords the fixture embedder counts, one dimension each. */
@@ -83,12 +83,18 @@ const VECTOR_OFF: VectorAnswer = { vector: false, why: 'fixture: built without v
 
 /** Plant the index tables and rows; with `vector`, on a database the extension is loaded into. */
 function plantIndex(database: Database, vector: boolean): void {
-  const meta = { dimension: KEYWORDS.length, project: 'fixture-project', stamp: '20261108T230000Z' };
-  if (vector) {
-    createIndexSchema(database, meta, VECTOR_ON);
-  } else {
-    createIndexSchema(database, { ...meta, dimension: null }, VECTOR_OFF);
-  }
+  const dimension = vector
+    ? KEYWORDS.length
+    : null;
+  createIndexSchema(database, dimension, vector
+    ? VECTOR_ON
+    : VECTOR_OFF);
+  writeIndexMeta(database, {
+    build: { collapseVersion: 1, embedding: null, madeAt: '2026-11-08T23:00:00.000Z', marks: {}, name: 'fixture-build', rows: ROWS.length, specsDigest: 'fixture-digest' },
+    dimension,
+    project: 'fixture-project',
+    stamp: '20261108T230000000Z',
+  });
   for (const [table, store, seq, body, embedding, date] of ROWS) {
     database.run(
       `INSERT INTO ${FTS_TABLE} (row_table, origin_store, origin_seq, body, kind, row_date, collapse_key) VALUES (?, ?, ?, ?, ?, ?, ?)`,

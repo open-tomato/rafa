@@ -62,7 +62,7 @@ import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 import { HUB_CONNECTORS } from './connectors.js';
 import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
 import { builders, hubStoreContract, readTemplate } from './contract.js';
-import { hubIndexContract, INDEX_CONTRACT_EMBEDDER } from './index-contract.js';
+import { hubIndexContract, INDEX_CONTRACT_EMBEDDER, indexContractEmbeddingRecord } from './index-contract.js';
 import { plantSqliteRefLinks, SQLITE_INDEX_PROBE } from './sqlite-index-probe.js';
 import { connectSqliteHub, openSqliteHubStore } from './sqlite.js';
 import { openMemoryHubStore } from './testdata/memory-store.js';
@@ -116,6 +116,7 @@ const INDEX_SETUPS: Readonly<Record<string, IndexSetup>> = Object.freeze({
   sqlite: {
     connect: (context, setup) => connectSqliteHub(context, {
       embedder: setup.embedder,
+      embeddingRecord: indexContractEmbeddingRecord(setup.embedder.dimension),
       loader: setup.holdExtensionOff
         ? { library: null, platform: 'darwin', state: createLoaderState() }
         : { state: createLoaderState() },

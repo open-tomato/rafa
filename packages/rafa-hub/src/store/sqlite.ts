@@ -126,7 +126,7 @@ import type {
 } from './port.js';
 import type { SqliteHubIndex, SqliteVecAnswer } from './sqlite-index.js';
 import type { Catalogue, HubMigrationCatalogue, ProjectStore } from './sqlite-project.js';
-import type { IndexEmbedder, PrepareOptions } from '@open-tomato/rafa-index';
+import type { EmbeddingRecord, IndexEmbedder, PrepareOptions } from '@open-tomato/rafa-index';
 
 import { join, resolve } from 'node:path';
 
@@ -193,6 +193,8 @@ export interface SqliteHubStoreOptions {
 export interface SqliteHubConnectorOptions extends SqliteHubStoreOptions {
   /** The embedder vector search embeds with; without one, `vector` is `false`. */
   readonly embedder?: IndexEmbedder;
+  /** The record the embedder's vectors are made under, needed by a build that embeds: `model`, `hash`, `dimension` and `precision`. */
+  readonly embeddingRecord?: EmbeddingRecord;
   /** The loader's inputs (the install record's `sqliteLibrary` is its `library`), the process's own when left out. */
   readonly loader?: PrepareOptions;
   /** The project an index built at open records; {@link DEFAULT_INDEX_PROJECT} when left out. */
@@ -358,6 +360,7 @@ export async function connectSqliteHub(context: HubStoreContext, options: Sqlite
   const routed = openRoutedStore(context, layout, catalogue);
   const openHalf = (place: ProjectPlace): Promise<SqliteHubIndex> => openSqliteHubIndex({
     embedder: options.embedder,
+    embeddingRecord: options.embeddingRecord,
     indexPath: indexFileName(place.storePath),
     loaderState: options.loader?.state,
     now: context.now,

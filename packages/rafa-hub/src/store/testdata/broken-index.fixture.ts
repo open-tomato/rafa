@@ -24,7 +24,7 @@ import { createLoaderState } from '@open-tomato/rafa-index/loader';
 import { Database } from 'bun:sqlite';
 
 import { DEFAULT_STORE_FILE } from '../../config.js';
-import { hubIndexContract, INDEX_CONTRACT_EMBEDDER } from '../index-contract.js';
+import { hubIndexContract, INDEX_CONTRACT_EMBEDDER, indexContractEmbeddingRecord } from '../index-contract.js';
 import { plantSqliteRefLinks, SQLITE_INDEX_PROBE } from '../sqlite-index-probe.js';
 import { connectSqliteHub } from '../sqlite.js';
 
@@ -121,6 +121,7 @@ const connect: HubIndexConnector = async (context, setup) => {
   const holdOff = setup.holdExtensionOff || NEVER_LOADS;
   const hub = await connectSqliteHub(context, {
     embedder: setup.embedder,
+    embeddingRecord: indexContractEmbeddingRecord(setup.embedder.dimension),
     loader: holdOff
       ? { library: null, platform: 'darwin', state: createLoaderState() }
       : { state: createLoaderState() },

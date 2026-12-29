@@ -11,8 +11,11 @@
  * `mergeStore` builds every merge in a new file and renames it over the
  * store, so an index table inside it would be gone after the next push.
  * The index is never written in place. {@link HubIndex.rebuild} runs
- * `rebuildIndex`, which builds a file beside the index, checks it and
- * renames it over the index in one step.
+ * `rebuildIndex`, which builds a file beside the index, checks it, keeps it
+ * as the named build `<store>.index.<build>.sqlite` and puts the index
+ * file's name on it in one step, as a hard link. The index file is the
+ * only one this half attaches, and a named build is never written again
+ * (`build-files.ts` in `rafa-index`).
  *
  * ## One index per project
  *
@@ -30,7 +33,7 @@
  * The index half holds one read-only connection on the store file, with
  * the index file attached to it as {@link INDEX_SCHEMA}. The store is its
  * `main`, which `links` walks, and the index is the attached schema, which
- * `search` reads. Both files are replaced by a rename while the hub runs:
+ * `search` reads. Both names are put on another file while the hub runs:
  * the store by every push that adds rows, the index by every rebuild. A
  * connection that opened the old file keeps reading it. So before each
  * `search` and `links` the half reads both files' device and inode and
@@ -114,14 +117,13 @@ import type {
   IndexSearchRequest,
   IndexSearchResult,
 } from './port.js';
-import type { IndexEmbedder, IndexTableSpec, LoaderState, RebuildIndexResult, VectorAnswer } from '@open-tomato/rafa-index';
+import type { EmbeddingRecord, IndexEmbedder, IndexTableSpec, LoaderState, RebuildIndexResult, VectorAnswer } from '@open-tomato/rafa-index';
 import type { Database } from 'bun:sqlite';
 
-import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 
 import { QUOTABLE_ROWS, quoteOf } from '@open-tomato/rafa/store/quotable-rows';
-import { strippedText } from '@open-tomato/rafa/triage/bug-key';
+import { COLLAPSE_RULE_VERSION, strippedText } from '@open-tomato/rafa/triage/bug-key';
 import {
   holdsOldIndex,
   holdsRefLinks,
@@ -152,10 +154,12 @@ export interface SqliteHubIndexOptions {
   readonly prepared: VectorAnswer;
   /** The project a build at open records. A rebuild records its request's project. */
   readonly project: string;
-  /** The clock rebuild stamps are taken from. */
+  /** The clock a build is stamped by. */
   readonly now: () => Date;
   /** The embedder. Without one, `vector` is `false`. */
   readonly embedder?: IndexEmbedder;
+  /** The record the embedder's vectors are made under, which each build holding vectors records and is named by. */
+  readonly embeddingRecord?: EmbeddingRecord;
   /** The loader's process state, the module's own when left out; a test hands a fresh one. */
   readonly loaderState?: LoaderState;
 }
@@ -232,14 +236,6 @@ function quotableSpecs(database: Database, catalogue: readonly string[]): readon
   }));
 }
 
-/** A rebuild stamp: the clock, compact, then a short random tail so two rebuilds never share one. */
-function rebuildStamp(now: () => Date): string {
-  const clock = now()
-    .toISOString()
-    .replace(/[-:.]/g, '');
-  return `${clock}-${randomUUID().slice(0, 8)}`;
-}
-
 /** The refusal of a call whose index file is gone. */
 function indexGone(indexPath: string): Error {
   return new Error(`hub index: ${indexPath} is not there; rebuild the index (rafa-hub index rebuild)`);
@@ -269,7 +265,7 @@ function toRebuildResult(built: RebuildIndexResult, state: VectorState): IndexRe
  * module note.
  */
 export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promise<SqliteHubIndex> {
-  const { embedder, indexPath, loaderState, now, prepared, storePath, tables } = options;
+  const { embedder, embeddingRecord, indexPath, loaderState, now, prepared, storePath, tables } = options;
 
   /** Opens the store read-only and loads `sqlite-vec` into it when the loader answered `true`. */
   const openStore = (): { readonly database: Database; readonly store: FileIdentity; readonly loaded: VectorAnswer } => {
@@ -327,19 +323,21 @@ export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promis
   /** Rebuilds the index file from the store's quotable rows. */
   const build = (project: string): Promise<RebuildIndexResult> => rebuildIndex({
     collapseKey: strippedText,
+    collapseVersion: COLLAPSE_RULE_VERSION,
     embedder: state.vector
       ? embedder
       : undefined,
+    embeddingRecord,
     indexPath,
     loader: { state: loaderState },
+    now,
     project,
     quote: (spec, row) => quoteOf({ ...spec, quotable: true }, row),
-    stamp: rebuildStamp(now),
     storePath,
     tables: specsNow(),
   });
 
-  /** Whether the index file is there in this build's shape, read on a connection of its own, closed before a build renames over the file. */
+  /** Whether the index file is there in this build's shape, read on a connection of its own, closed before a build is swapped in. */
   const holdsIndex = (): boolean => {
     if (identityOf(indexPath) === null) return false;
     const reader = openDatabase(indexPath, { readonly: true }, loaderState);

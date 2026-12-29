@@ -51,7 +51,8 @@ then keeps:
 - `rafa-hub.sqlite`, the store, unless `hub.storePath` names another file.
   Under `hub.projects`, each project's `storePath` names its own.
 - `rafa-hub.devices.sqlite`, the devices table.
-- `rafa-hub.index.sqlite`, the index, [described here](#the-index).
+- `rafa-hub.index.sqlite`, the index, and one `rafa-hub.index.<build>.sqlite` per
+  build of it, [described here](#the-index).
 - `rafa-hub.keys.sqlite`, under `api-key` only, with the keys and the login.
   It sits in the install record's `dataDir`, which is `/data`.
 
@@ -484,11 +485,15 @@ the default store, `rafa-hub.sqlite` beside the config, that is
 `rafa-hub.devices.sqlite`. A push that adds rows writes a new store file and
 renames it over the old one, so tables inside the store would vanish on the next
 push; that is why the index is a file of its own. The index is never migrated. A
-rebuild builds `<store>.index.sqlite.rebuild-<stamp>` beside the live file,
-checks its counts and renames it over the live file in one step, so a search
-reads a whole index. Deleting the index file is safe: a hub that starts builds
-the index again, and a running hub's searches fail with a message naming
-`rafa-hub index rebuild` until the rebuild runs.
+rebuild builds `<store>.index.sqlite.rebuild-<stamp>`, checks its counts and
+keeps it as a named build, `<store>.index.<build>.sqlite`, which is never written
+again. `<store>.index.sqlite` is a hard link to the build that searches read, and
+the rebuild moves it to the new build in one step, so a search reads a whole
+index. The store's directory must therefore be one that takes hard links.
+Earlier builds stay on disk, each a full copy of the index. Deleting
+`<store>.index.sqlite` is safe: a hub that starts builds the index again, and a
+running hub's searches fail with a message naming `rafa-hub index rebuild` until
+the rebuild runs.
 
 The hub rebuilds the index after a push that adds rows, unless
 `hub.index.rebuildAfterPush` is `false`. To rebuild by hand, run this on the
@@ -509,7 +514,7 @@ A failed rebuild prints one line on standard error and leaves that project's
 live index as it was. The other projects are still rebuilt, and the command
 exits 1. A refused config or a store that does not open prints one line on
 standard error and exits 1 without rebuilding anything. A server
-already running over the store picks up the new index file on its next query,
+already running over the store picks up the new build on its next query,
 so it needs no restart. In the Docker container, run it with
 `docker exec <container> rafa-hub index rebuild`.
 

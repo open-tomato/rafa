@@ -544,15 +544,20 @@ describe('the SQLite hub store serving projects', () => {
       expect(projects).toEqual([{ id: P, name: 'team/parser' }, { id: Q, name: 'team/cache' }]);
     });
 
-    it('keeps each project\'s store, devices and index files under its own storePath', async () => {
+    it('keeps each project\'s store, devices, index and build files under its own storePath', async () => {
       const { store, index } = await connect();
       await store.push({ device: A, project: P, payload: payload([commit(A, 1)]) });
       await store.push({ device: B, project: Q, payload: payload([commit(B, 1)]) });
       await index.rebuild({ project: Q });
 
       const expected = ['team.sqlite', devicesFileName('team.sqlite'), indexFileName('team.sqlite')].sort();
-      expect(readdirSync(join(directory, 'parser')).sort()).toEqual(expected);
-      expect(readdirSync(join(directory, 'cache')).sort()).toEqual(expected);
+      const build = /^team\.index\.\d{8}T\d{9}Z-0-fts\.sqlite$/;
+      const inParser = readdirSync(join(directory, 'parser'));
+      const inCache = readdirSync(join(directory, 'cache'));
+      expect(inParser.filter((name) => !build.test(name)).sort()).toEqual(expected);
+      expect(inCache.filter((name) => !build.test(name)).sort()).toEqual(expected);
+      // One build made as each index opened, and the rebuild's beside it in the project it named.
+      expect([inParser.length, inCache.length]).toEqual([expected.length + 1, expected.length + 2]);
       expect(readdirSync(directory).sort()).toEqual(['cache', 'parser']);
     });
 
