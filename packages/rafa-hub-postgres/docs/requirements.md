@@ -127,8 +127,9 @@ vectors and their HNSW index once an embedder is given. Full text costs about
 build before any row is in it (measured on 8,621 quoted rows; the hub's README
 gives the figures). A vector costs 8.2 KB a row under `vector` and 4.1 to 4.3 KB
 under `halfvec`, at 768 dimensions (derived), because each vector is stored
-twice: in the table and in the HNSW index. A build covers the quotable rows only
-(#1653), so the other tables are not in it.
+twice: in the table and in the HNSW index. A build holds the quotable rows only
+(#1653), plus a copy of `ref_links` when the project has one and a one-row
+meta table, so no other table is in it.
 
 A rebuild fills a new build while the serving build answers, then points the
 project at the new build in one step. A delta copies the serving build's rows
@@ -207,9 +208,10 @@ A sandbox under 200 MB holds a client on full text only, about 35 MB
 
 No measurement here shows a hub under 200 MB. The spike's hub ran inside a 200
 MiB container with 12,660 rows and `halfvec` at 768 dimensions: 47 MiB idle, a
-sampled peak of 141 MiB, 92 MiB afterwards, and 55 MB on disk (measured). 200
-MiB is about 210 MB, above a sandbox's limit, so a hub under 200 MB is not
-measured.
+sampled peak of 141 MiB, 92 MiB afterwards, and 55 MB on disk for the whole
+database (measured). That disk figure is the spike hub's, not a build's cost;
+a build's cost is the per-row figure in "What a build costs". 200 MiB is about
+210 MB, above a sandbox's limit, so a hub under 200 MB is not measured.
 
 ## Not measured yet
 
