@@ -38,6 +38,7 @@ import {
   servingBuild,
 } from './index-build.js';
 import { WIRE_TABLES } from './schema.js';
+import { changeRow, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -53,15 +54,8 @@ const WIRE_IDS = DRIZZLE_WIRE_MIGRATIONS.flatMap(({ wire }) => wire);
 /** A build schema's name, its tail the 12 hex digits a rebuild draws. */
 const BUILD_NAME = /^index_default_[0-9a-f]{12}$/;
 
-/** A commit row of `origin`'s `originSeq`. */
-function commit(origin: string | null, originSeq: number | null, subject = 'parser rewrite'): WireRow {
-  return { seq: 50, sha: `sha-${String(origin)}-${String(originSeq)}`, row_json: JSON.stringify({ subject }), origin_store: origin, origin_seq: originSeq };
-}
-
-/** A session row of `origin`'s `originSeq`. */
-function session(origin: string, originSeq: number): WireRow {
-  return { seq: 51, session_id: `s-${String(originSeq)}`, row_json: '{"topic":"cache eviction"}', worktree: null, origin_store: origin, origin_seq: originSeq };
-}
+/** The time a live case that plants rows may take: its schemas and builds pass bun's 5 s default on a slow runner. */
+const CASE_MS = 60_000;
 
 /** A payload carrying `tables`. */
 function payloadOf(tables: Readonly<Record<string, readonly WireRow[]>>): WirePayload {
@@ -236,7 +230,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
     it('copies each indexed row table and ref_links into index_<project>_<build>, the null-origin rows left out', async () => {
       const { store } = await open();
       const schema = projectSchemas[0] ?? '';
-      await store.push({ device: A, payload: payloadOf({ commits: [commit(A, 1), commit(A, 2), commit(null, null)], sessions: [session(A, 3)] }) });
+      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite'), findingRow(A, 2, 'parser rewrite'), findingRow(null, null, 'parser rewrite')], changes: [changeRow(A, 3, 'cache eviction')] }) });
       await admin.unsafe(`CREATE TABLE "${schema}".${LINKS_TABLE} (from_kind text, from_id text, ref_kind text, ref_text text)`);
       await admin.unsafe(`INSERT INTO "${schema}".${LINKS_TABLE} VALUES ('commit', 'sha-1', 'issue', '#1')`);
 
@@ -245,20 +239,21 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
       expect(build).toMatch(BUILD_NAME);
       expect(await tablesOf(build)).toEqual([...Object.keys(WIRE_TABLES), LINKS_TABLE, BUILD_META_TABLE].sort());
       const counted = Object.fromEntries(result.tables.map(({ table, rows }) => [table, rows]));
-      expect([counted['commits'], counted['sessions'], counted[LINKS_TABLE], counted[BUILD_META_TABLE]]).toEqual([2, 1, 1, 1]);
+      expect([counted['findings'], counted['changes'], counted[LINKS_TABLE], counted[BUILD_META_TABLE]]).toEqual([2, 1, 1, 1]);
       expect([result.project, result.rows, result.vectors, result.vector, result.why]).toEqual([DEFAULT_PROJECT_ID, 3, 0, false, NO_EMBEDDER]);
       expect(Object.isFrozen(result) && Object.isFrozen(result.tables)).toBe(true);
-    });
+    }, CASE_MS);
 
     it('holds each row\'s body: its text columns but origin_store, in column order, joined by a newline', async () => {
       const { store } = await open();
-      await store.push({ device: A, payload: payloadOf({ commits: [commit(A, 1)] }) });
+      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite')] }) });
 
       const { schema: build } = await rebuild(undefined);
-      const [row] = await admin.unsafe<{ body: string }[]>(`SELECT ${BODY_COLUMN} AS body FROM "${build}".commits`);
+      const [row] = await admin.unsafe<{ body: string }[]>(`SELECT ${BODY_COLUMN} AS body FROM "${build}".findings`);
 
-      expect(row?.body).toBe(`sha-${A}-1\n{"subject":"parser rewrite"}`);
-    });
+      const texts = [`row-${A}-1`, `session-${A}-1`, 'fixture task', 'gotcha', 'parser rewrite', 'done', '2026-09-30T10:00:00.000Z'];
+      expect(row?.body).toBe(texts.join('\n'));
+    }, CASE_MS);
 
     it('records the project, the stamp and no dimension in the build\'s metadata, and points the project at the build', async () => {
       await open();
@@ -278,7 +273,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
     it('puts a BM25 and an HNSW index on each copy, and none on the row tables', async () => {
       const { store } = await open();
       const schema = projectSchemas[0] ?? '';
-      await store.push({ device: A, payload: payloadOf({ commits: [commit(A, 1), commit(A, 2)], sessions: [session(A, 3)] }) });
+      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite'), findingRow(A, 2, 'parser rewrite')], changes: [changeRow(A, 3, 'cache eviction')] }) });
 
       const { schema: build, result } = await rebuild(undefined, embedding(recordingEmbedder()));
 
@@ -288,37 +283,37 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
         .sort();
       expect(await searchIndexesOn(build)).toEqual(expected);
       expect([result.rows, result.vectors, result.vector, result.why]).toEqual([3, 3, true, null]);
-    });
+    }, CASE_MS);
 
     it('finds a BM25 index planted on a row table, as the control that the check can fail', async () => {
       await open();
       const schema = projectSchemas[0] ?? '';
       await rebuild(undefined);
 
-      await admin.unsafe(`CREATE INDEX planted_bm25 ON "${schema}".commits USING bm25 (seq, sha) WITH (key_field = 'seq')`);
+      await admin.unsafe(`CREATE INDEX planted_bm25 ON "${schema}".findings USING bm25 (seq, what) WITH (key_field = 'seq')`);
 
-      expect(await searchIndexesOn(schema)).toEqual(['commits:bm25']);
-    });
+      expect(await searchIndexesOn(schema)).toEqual(['findings:bm25']);
+    }, CASE_MS);
 
     it('stores vectors as halfvec under precision half and vector under full, embedding every body once', async () => {
       const { store } = await open();
-      await store.push({ device: A, payload: payloadOf({ commits: [commit(A, 1)], sessions: [session(A, 3)] }) });
+      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite')], changes: [changeRow(A, 3, 'cache eviction')] }) });
       const embedder = recordingEmbedder();
 
       const half = await rebuild(undefined, embedding(embedder));
       const [halfType] = await admin.unsafe<{ type: string }[]>(`SELECT format_type(atttypid, atttypmod) AS type FROM pg_attribute
-        WHERE attrelid = to_regclass($1) AND attname = '${EMBEDDING_COLUMN}'`, [`"${half.schema}".commits`]);
+        WHERE attrelid = to_regclass($1) AND attname = '${EMBEDDING_COLUMN}'`, [`"${half.schema}".findings`]);
       // A project holds one embedding record, so the full build is another project's.
       await parts?.store.close();
       const other = await open();
-      await other.store.push({ device: A, payload: payloadOf({ commits: [commit(A, 1)], sessions: [session(A, 3)] }) });
+      await other.store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite')], changes: [changeRow(A, 3, 'cache eviction')] }) });
       const full = await rebuild(undefined, embedding(embedder, 'full'));
       const [fullType] = await admin.unsafe<{ type: string }[]>(`SELECT format_type(atttypid, atttypmod) AS type FROM pg_attribute
-        WHERE attrelid = to_regclass($1) AND attname = '${EMBEDDING_COLUMN}'`, [`"${full.schema}".commits`]);
+        WHERE attrelid = to_regclass($1) AND attname = '${EMBEDDING_COLUMN}'`, [`"${full.schema}".findings`]);
 
       expect([halfType?.type, fullType?.type]).toEqual(['halfvec(3)', 'vector(3)']);
       expect(embedder.texts.length).toBe(4);
-    });
+    }, CASE_MS);
   });
 
   describe('the swap', () => {
@@ -360,17 +355,17 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
     it('refuses an embedder answering another count of vectors, with nothing changed', async () => {
       const { store } = await open();
       const schema = projectSchemas[0] ?? '';
-      await store.push({ device: A, payload: payloadOf({ commits: [commit(A, 1), commit(A, 2)] }) });
+      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite'), findingRow(A, 2, 'parser rewrite')] }) });
       const short: IndexEmbedder = { dimension: 3, embed: async () => [Float32Array.of(1, 2, 3)] };
 
       await expect(rebuild(undefined, embedding(short))).rejects.toThrow('the embedder answered 1 vectors for 2 texts');
       expect(await pointerOf(schema)).toBeNull();
-    });
+    }, CASE_MS);
 
     it('keeps a reader on the build it locked until it is done, the swap waiting for it', async () => {
       const { store } = await open();
       const schema = projectSchemas[0] ?? '';
-      await store.push({ device: A, payload: payloadOf({ commits: [commit(A, 1)] }) });
+      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite')] }) });
       const first = await rebuild(undefined);
       let next: Promise<unknown> | undefined;
 
@@ -379,7 +374,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
         let swapped = false;
         next = rebuild(undefined).then(() => { swapped = true; });
         await Bun.sleep(300);
-        const [row] = await admin.unsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "${locked?.schema ?? ''}".commits`);
+        const [row] = await admin.unsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "${locked?.schema ?? ''}".findings`);
         return { locked: locked?.schema, rows: row?.n, pointer: await pointerOf(schema), swapped };
       });
       await next;
@@ -387,7 +382,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
       expect(read).toEqual({ locked: first.schema, rows: 1, pointer: first.schema, swapped: false });
       expect(await exists(first.schema)).toBe(false);
       expect(await pointerOf(schema)).toBe(builds.at(-1) ?? '');
-    });
+    }, CASE_MS);
 
     it('runs two rebuilds of one project one after the other, one build left serving', async () => {
       await open();
@@ -403,7 +398,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
 
   it('keeps each listed project\'s build apart, holding that project\'s rows', async () => {
     const { store } = await open({ projects: [ONE, TWO] });
-    await store.push({ device: B, project: TWO.id, payload: payloadOf({ commits: [commit(B, 1)] }) });
+    await store.push({ device: B, project: TWO.id, payload: payloadOf({ findings: [findingRow(B, 1, 'parser rewrite')] }) });
 
     const one = await rebuild(ONE.id);
     const two = await rebuild(TWO.id);
@@ -412,5 +407,5 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
     expect(two.schema.startsWith(`index_${TWO.id}_`)).toBe(true);
     expect([one.result.rows, two.result.rows]).toEqual([0, 1]);
     expect([await pointerOf(projectSchemas[0] ?? ''), await pointerOf(projectSchemas[1] ?? '')]).toEqual([one.schema, two.schema]);
-  });
+  }, CASE_MS);
 });

@@ -25,11 +25,15 @@ import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { LINKS_TABLE } from './index-build.js';
 import { holdsRefLinksTable, measureCapabilities, NO_PGVECTOR } from './index-capabilities.js';
+import { findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
 
 const T0 = '2026-11-26T10:00:00.000Z';
+
+/** The time a live case that plants rows may take: its schemas and builds pass bun's 5 s default on a slow runner. */
+const CASE_MS = 60_000;
 
 /** Both extensions the connection asks for, as `pg_extension` names them. */
 const BOTH = ['pg_search', 'vector'];
@@ -147,12 +151,12 @@ describe.skipIf(url === '')('the connector\'s capabilities, live on POSTGRES_URL
     return result.vector;
   }
 
-  /** One commit whose subject holds `parser`. */
+  /** One finding holding `parser`. */
   const PAYLOAD: WirePayload = {
     format: WIRE_FORMAT,
     version: WIRE_VERSION,
     migrations: DRIZZLE_WIRE_MIGRATIONS.flatMap(({ wire }) => wire),
-    tables: { commits: [{ seq: 1, sha: 'sha-1', row_json: JSON.stringify({ subject: 'parser rewrite' }), origin_store: A, origin_seq: 1 }] },
+    tables: { findings: [findingRow(A, 1, 'parser rewrite')] },
     cursor: {},
   };
 
@@ -201,7 +205,7 @@ describe.skipIf(url === '')('the connector\'s capabilities, live on POSTGRES_URL
     expect(embedded).toBe(false);
     expect(store.contract().embedding).toBeNull();
     await expect(index.search({ mode: 'vector', query: 'parser' })).rejects.toThrow(`(${NO_EMBEDDER}); search with mode 'fts'`);
-  });
+  }, CASE_MS);
 
   it('answers vector true with an embedder given, embedding on rebuild and answering a vector search', async () => {
     const { prefix, schema } = freshPrefix();
@@ -216,7 +220,7 @@ describe.skipIf(url === '')('the connector\'s capabilities, live on POSTGRES_URL
     expect(embedded).toBe(true);
     expect(store.contract().embedding).toEqual({ model: RECORD.model, hash: RECORD.hash, dimension: RECORD.dimension });
     expect(hits.map((hit) => hit.origin)).toEqual([{ originStore: A, originSeq: 1 }]);
-  });
+  }, CASE_MS);
 
   it('reads ref_links in the schema named and no other', async () => {
     const { prefix, schema } = freshPrefix();

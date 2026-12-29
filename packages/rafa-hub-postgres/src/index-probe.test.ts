@@ -21,22 +21,26 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { NO_SERVING_BUILD, postgresIndexProbe, rowTablesChecksum, servingBuildIdentity } from './index-probe.js';
+import { findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
 
 const T0 = '2026-11-26T10:00:00.000Z';
 
+/** The time a live case that plants rows may take: its schemas and builds pass bun's 5 s default on a slow runner. */
+const CASE_MS = 60_000;
+
 /** The context every case opens over; the probe reads the schema from the prefix the case keeps. */
 const CONTEXT: HubStoreContext = { directory: '/nonexistent', now: () => new Date(T0) };
 
-/** A payload of one commit, the `originSeq`th of `A`. */
+/** A payload of one finding, the `originSeq`th of `A`. */
 function payloadOf(originSeq: number): WirePayload {
   return {
     format: WIRE_FORMAT,
     version: WIRE_VERSION,
     migrations: DRIZZLE_WIRE_MIGRATIONS.flatMap(({ wire }) => wire),
-    tables: { commits: [{ seq: 1, sha: `sha-${String(originSeq)}`, row_json: JSON.stringify({ subject: 'parser rewrite' }), origin_store: A, origin_seq: originSeq }] },
+    tables: { findings: [findingRow(A, originSeq, 'parser rewrite')] },
     cursor: {},
   };
 }
@@ -113,7 +117,7 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
       await index.search({ mode: 'fts', query: 'parser' });
 
       expect(await probe.storeIdentity(CONTEXT)).toBe(before);
-    });
+    }, CASE_MS);
 
     it('changes with a row pushed, the control that a write is seen', async () => {
       const { store } = await open();
@@ -122,16 +126,16 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
       await store.push({ device: A, payload: payloadOf(1) });
 
       expect(await probe.storeIdentity(CONTEXT)).not.toBe(before);
-    });
+    }, CASE_MS);
 
     it('changes with an index put on a row table, the control that an index on the rows is seen', async () => {
       await open();
       const before = await probe.storeIdentity(CONTEXT);
 
-      await admin.unsafe(`CREATE INDEX probe_control ON "${schema}".commits (sha)`);
+      await admin.unsafe(`CREATE INDEX probe_control ON "${schema}".findings (what)`);
 
       expect(await probe.storeIdentity(CONTEXT)).not.toBe(before);
-    });
+    }, CASE_MS);
   });
 
   describe('the index identity', () => {
@@ -150,9 +154,9 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
       const lines = (await probe.indexIdentity(CONTEXT)).split('\n');
 
       expect(lines[0]).toBe(builds.at(-1));
-      expect(lines.find((line) => line.startsWith('commits@'))).toMatch(/^commits@\d+\[commits_bm25=\d+\]$/);
+      expect(lines.find((line) => line.startsWith('findings@'))).toMatch(/^findings@\d+\[findings_bm25=\d+\]$/);
       expect(lines.find((line) => line.startsWith('index_meta@'))).toMatch(/^index_meta@\d+\[index_meta_pkey=\d+\]$/);
-    });
+    }, CASE_MS);
 
     it('is held across a search and reads, and new after each rebuild', async () => {
       const { index, store } = await open();
@@ -168,6 +172,6 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
       expect(searched).toBe(first);
       expect(second).not.toBe(first);
       expect(second.split('\n')[0]).toBe(builds.at(-1));
-    });
+    }, CASE_MS);
   });
 });

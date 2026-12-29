@@ -24,6 +24,7 @@ import { describe, expect, it } from 'bun:test';
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { reembeddingWhy } from './reembed-job.js';
+import { findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const CONTEXT: HubStoreContext = { directory: '/nonexistent', now: () => new Date('2026-11-26T10:00:00.000Z') };
@@ -37,12 +38,12 @@ const RECORD: EmbeddingRecord = Object.freeze({ model: 'fixture-reopen', hash: '
 /** The store origin of the device the reopen case pushes as. */
 const DEVICE = 'aaaaaaaa-0000-4000-8000-00000000000a';
 
-/** One commit row holding the word the reopen case searches for. */
+/** One finding holding the word the reopen case searches for. */
 const ONE_ROW: WirePayload = {
   format: WIRE_FORMAT,
   version: WIRE_VERSION,
   migrations: DRIZZLE_WIRE_MIGRATIONS.flatMap(({ wire }) => wire),
-  tables: { commits: [{ seq: 1, sha: 'sha-1', row_json: JSON.stringify({ subject: 'parser change' }), origin_store: DEVICE, origin_seq: 1 }] },
+  tables: { findings: [findingRow(DEVICE, 1, 'parser change')] },
   cursor: {},
 };
 

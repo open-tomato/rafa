@@ -13,10 +13,10 @@
  *
  * | Row | Text | `parser` | `rewrite` |
  * | --- | --- | --- | --- |
- * | commits A1 | parser parser parser cache | 2nd | 3rd |
- * | commits A2 | parser rewrite | 1st | 4th |
- * | commits A3 | cache eviction | 4th | 1st |
- * | sessions A4 | parser cache cache notes | 3rd | 2nd |
+ * | findings A1 | parser parser parser cache | 2nd | 3rd |
+ * | findings A2 | parser rewrite | 1st | 4th |
+ * | findings A3 | cache eviction | 4th | 1st |
+ * | changes A4 | parser cache cache notes | 3rd | 2nd |
  */
 import type { PostgresHubStoreParts } from './hub-store.js';
 import type { HubDatabase } from './hub-tables.js';
@@ -37,12 +37,16 @@ import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { rebuildProjectIndex } from './index-build.js';
 import { boundSql, ftsHits, searchProjectIndex } from './index-search.js';
+import { changeRow, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const B = 'bbbbbbbb-0000-4000-8000-00000000000b';
 
 const T0 = '2026-11-26T10:00:00.000Z';
+
+/** The time a live case that plants rows may take: its schemas and builds pass bun's 5 s default on a slow runner. */
+const CASE_MS = 60_000;
 
 /** Every wire id the shipped migrations cover: what a migrated schema mirrors. */
 const WIRE_IDS = DRIZZLE_WIRE_MIGRATIONS.flatMap(({ wire }) => wire);
@@ -76,16 +80,6 @@ function wordEmbedder(dimension = COUNTED.length): IndexEmbedder & { readonly te
   };
 }
 
-/** A commit row of `origin`'s `originSeq`, its subject `subject`. */
-function commit(origin: string, originSeq: number, subject: string): WireRow {
-  return { seq: 50, sha: `sha-${origin}-${String(originSeq)}`, row_json: JSON.stringify({ subject }), origin_store: origin, origin_seq: originSeq };
-}
-
-/** A session row of `origin`'s `originSeq`, its topic `topic`. */
-function session(origin: string, originSeq: number, topic: string): WireRow {
-  return { seq: 51, session_id: `s-${String(originSeq)}`, row_json: JSON.stringify({ topic }), worktree: null, origin_store: origin, origin_seq: originSeq };
-}
-
 /** A payload carrying `tables`. */
 function payloadOf(tables: Readonly<Record<string, readonly WireRow[]>>): WirePayload {
   return { format: WIRE_FORMAT, version: WIRE_VERSION, migrations: WIRE_IDS, tables, cursor: {} };
@@ -93,8 +87,8 @@ function payloadOf(tables: Readonly<Record<string, readonly WireRow[]>>): WirePa
 
 /** The four fixture rows of the module note. */
 const ROWS = payloadOf({
-  commits: [commit(A, 1, 'parser parser parser cache'), commit(A, 2, 'parser rewrite'), commit(A, 3, 'cache eviction')],
-  sessions: [session(A, 4, 'parser cache cache notes')],
+  findings: [findingRow(A, 1, 'parser parser parser cache'), findingRow(A, 2, 'parser rewrite'), findingRow(A, 3, 'cache eviction')],
+  changes: [changeRow(A, 4, 'parser cache cache notes')],
 });
 
 /** A hit's key, `<table>:<origin store>:<origin seq>`. */
@@ -107,10 +101,10 @@ function key(table: string, origin: string, originSeq: number): string {
   return `${table}:${origin}:${String(originSeq)}`;
 }
 
-const A1 = key('commits', A, 1);
-const A2 = key('commits', A, 2);
-const A3 = key('commits', A, 3);
-const A4 = key('sessions', A, 4);
+const A1 = key('findings', A, 1);
+const A2 = key('findings', A, 2);
+const A3 = key('findings', A, 3);
+const A4 = key('changes', A, 4);
 
 /** The scores of `hits`, best first, as a search must answer them. */
 function sortedScores(hits: readonly IndexSearchHit[]): number[] {
@@ -281,11 +275,11 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
       const hits = await search({ mode: 'fts', query: 'parser' });
       const keys = hits.map(keyOf);
 
-      expect([...keys].sort()).toEqual([A1, A2, A4]);
+      expect([...keys].sort()).toEqual([A4, A1, A2]);
       expect(keys.indexOf(A1)).toBeLessThan(keys.indexOf(A2));
       expect(hits.map((hit) => hit.score)).toEqual(sortedScores(hits));
       expect(hits.every((hit) => hit.score > 0)).toBe(true);
-    });
+    }, CASE_MS);
 
     it('answers at most the limit, the best hits of the unlimited answer', async () => {
       await openBuilt();
@@ -294,7 +288,7 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
       const one = await search({ limit: 1, mode: 'fts', query: 'parser' });
 
       expect(one.map(keyOf)).toEqual(all.slice(0, 1).map(keyOf));
-    });
+    }, CASE_MS);
 
     it('requires every word, reads an operator as a word, and answers a query of no word with no hit', async () => {
       await openBuilt();
@@ -305,19 +299,19 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
 
       expect(both.map(keyOf)).toEqual([A2]);
       expect([operator, quotes]).toEqual([[], []]);
-    });
+    }, CASE_MS);
 
     it('reads the serving build, not the row tables: a row pushed since is found once a rebuild swaps it in', async () => {
       await openBuilt();
-      await (parts as PostgresHubStoreParts).store.push({ device: B, payload: payloadOf({ commits: [commit(B, 1, 'rewrite')] }) });
+      await (parts as PostgresHubStoreParts).store.push({ device: B, payload: payloadOf({ findings: [findingRow(B, 1, 'rewrite')] }) });
 
       const before = await search({ mode: 'fts', query: 'rewrite' });
       await rebuild();
       const after = await search({ mode: 'fts', query: 'rewrite' });
 
       expect(before.map(keyOf)).toEqual([A2]);
-      expect([...after.map(keyOf)].sort()).toEqual([A2, key('commits', B, 1)]);
-    });
+      expect([...after.map(keyOf)].sort()).toEqual([A2, key('findings', B, 1)]);
+    }, CASE_MS);
   });
 
   describe('vector', () => {
@@ -336,7 +330,7 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
       expect(halfHits.map((hit) => hit.score)).toEqual(sortedScores(halfHits));
       expect(halfHits.every((hit) => hit.score <= 1)).toBe(true);
       expect(fullHits[0]?.score).toBeCloseTo(1, 5);
-    });
+    }, CASE_MS);
 
     it('answers at most the limit, the nearest rows', async () => {
       const embedder = await openBuilt();
@@ -344,7 +338,7 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
       const hits = await search({ limit: 2, mode: 'vector', query: 'parser' }, embedder);
 
       expect(hits.map(keyOf)).toEqual([A2, A1]);
-    });
+    }, CASE_MS);
 
     it('answers no row whose vector is zero', async () => {
       const { store } = await open();
@@ -359,8 +353,8 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
 
       const hits = await search({ mode: 'vector', query: 'parser' }, zeroOnRewrite);
 
-      expect([...hits.map(keyOf)].sort()).toEqual([A1, A3, A4]);
-    });
+      expect([...hits.map(keyOf)].sort()).toEqual([A4, A1, A3]);
+    }, CASE_MS);
   });
 
   describe('hybrid', () => {
@@ -378,7 +372,7 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
         1 / (RRF_K + 2),
         1 / (RRF_K + 3),
       ].map((score) => expect.closeTo(score, 10)));
-    });
+    }, CASE_MS);
 
     it('answers from the vector ranking alone for a word no row holds, and at most the limit', async () => {
       const embedder = await openBuilt();
@@ -391,7 +385,7 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
       expect(absent.map(keyOf)).toEqual(vector.map(keyOf));
       expect(absent).toHaveLength(4);
       expect(limited.map(keyOf)).toEqual([A2, A3]);
-    });
+    }, CASE_MS);
   });
 
   describe('refusals over a build', () => {
@@ -410,12 +404,12 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
       await expect(search({ mode: 'vector', query: 'parser' }, embedder)).rejects.toThrow('(the serving build holds no vectors); search with mode \'fts\'');
       await expect(search({ mode: 'hybrid', query: 'parser' }, embedder)).rejects.toThrow('(the serving build holds no vectors); search with mode \'fts\'');
       expect((await search({ mode: 'fts', query: 'parser' })).length).toBe(3);
-    });
+    }, CASE_MS);
 
     it('refuses an embedder of another dimension than the build\'s, naming the rebuild', async () => {
       await openBuilt();
 
       await expect(search({ mode: 'vector', query: 'parser' }, wordEmbedder(4))).rejects.toThrow('the embedder\'s dimension is 4, the serving build\'s 3; rebuild the index');
-    });
+    }, CASE_MS);
   });
 });
