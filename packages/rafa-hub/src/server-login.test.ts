@@ -31,6 +31,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { openApiKeyIdentity } from './identity/api-key.js';
 import { openSqliteKeyStore } from './identity/key-store.js';
 import { openSqliteLoginStore } from './identity/login-store.js';
+import { openKeyGrants } from './key-grants.js';
 import { BASIC_CHALLENGE, openBasicLogin } from './login/basic.js';
 import { OAUTH_SESSION_COOKIE, openOAuthLogin } from './login/oauth.js';
 import { startStandInOAuth } from './login/testdata/stand-in-oauth.js';
@@ -56,6 +57,7 @@ const CLIENT_ID = 'rafa-hub-login-routes-client';
 const CLIENT_SECRET = 'stand-in-client-secret-0002';
 const SECRET_VARIABLE = 'RAFA_HUB_LOGIN_ROUTES_SECRET';
 const ALLOWED = { id: 583231, login: 'ada' };
+const GRANTS = openKeyGrants([{ id: 'default', name: 'open-tomato/rafa' }]);
 
 /** A request to `path` on the hub. */
 function hubRequest(path: string, init: { readonly method?: string; readonly headers?: Record<string, string> } = {}): Request {
@@ -90,7 +92,7 @@ let now: Date;
 
 /** The routes over this case's stores and log, behind `login`. */
 function routes(login: HubLogin, keys: HubKeyStore = store) {
-  return openLoginRoutes({ login, store: keys, log: (entry) => logged.push(entry) });
+  return openLoginRoutes({ login, store: keys, grants: GRANTS, log: (entry) => logged.push(entry) });
 }
 
 /** The basic login over this case's login store, its login set. */
@@ -381,7 +383,7 @@ describe('server.ts with the login and key routes', () => {
     };
     const routed = login === undefined
       ? {}
-      : { login: openLoginRoutes({ login, store: keys, log }), keys: openKeyRoutes({ login, store: keys, log }) };
+      : { login: openLoginRoutes({ login, store: keys, grants: GRANTS, log }), keys: openKeyRoutes({ login, store: keys, grants: GRANTS, log }) };
     const server = startHubServer({
       port: 0,
       hostname: '127.0.0.1',

@@ -40,11 +40,13 @@ import { HUB_CONFIG_ENV } from './config.js';
 import { keyDigest, keysFileName, openSqliteKeyStore } from './identity/key-store.js';
 import { LOGIN_PASSWORD_VARIABLE, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
 import { INSTALL_RECORD_FILE } from './install-record.js';
+import { openKeyGrants } from './key-grants.js';
 import { openBasicLogin } from './login/basic.js';
 import { openOAuthLogin } from './login/oauth.js';
 import { openKeyRoutes } from './server-keys.js';
 
 const HUB = 'http://hub.test';
+const GRANTS = openKeyGrants([{ id: 'default', name: 'open-tomato/rafa' }]);
 const USER = 'ada';
 const PASSWORD = 'correct horse battery staple';
 const BOOT_VARIABLE = 'RAFA_HUB_CLI_BOOT_KEY';
@@ -480,7 +482,7 @@ describe('runKeys', () => {
 
   /** The key routes behind the basic login over the case's keys file. */
   function basicHub(): HubFetch {
-    return through(openKeyRoutes({ login: openBasicLogin({ store: login }), store: keys, log: () => undefined }));
+    return through(openKeyRoutes({ login: openBasicLogin({ store: login }), store: keys, grants: GRANTS, log: () => undefined }));
   }
 
   /** The env reaching {@link HUB} signed in as the login. */
@@ -575,7 +577,7 @@ describe('runKeys', () => {
       },
       env: { [OAUTH_SECRET_VARIABLE]: 'oauth-client-secret' },
     });
-    return through(openKeyRoutes({ login: oauth, store: keys, log: () => undefined }));
+    return through(openKeyRoutes({ login: oauth, store: keys, grants: GRANTS, log: () => undefined }));
   }
 
   it('points to the hub\'s /login page in one line under an OAuth login, asking nothing', async () => {

@@ -43,8 +43,9 @@
  * which keeps a set one), logging `login.set` with the user, or
  * `login.incomplete` naming the variable left empty; under `oauth` the
  * provider's, its client secret read now. The key routes and the key
- * page are opened over that login and handed to the server, which
- * answers them `404` under `github`. Stopping the server closes both
+ * page are opened over that login, each handed what its user may grant a
+ * key over the listed projects (`key-grants.ts`), and handed to the
+ * server, which answers them `404` under `github`. Stopping the server closes both
  * stores.
  *
  * The hub serves plain HTTP, so under `basic`, listening on a hostname
@@ -195,6 +196,7 @@ import { openApiKeyIdentity } from './identity/api-key.js';
 import { GITHUB_API, openGitHubIdentity } from './identity/github.js';
 import { openSqliteKeyStore, resolveKeysFile } from './identity/key-store.js';
 import { bootstrapLoginFromEnv, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
+import { openKeyGrants } from './key-grants.js';
 import { openBasicLogin } from './login/basic.js';
 import { openOAuthLogin } from './login/oauth.js';
 import { openKeyRoutes } from './server-keys.js';
@@ -337,11 +339,12 @@ async function openLoginRoutesOver(
   const origins = callbackUrl === null
     ? []
     : [callbackUrl];
+  const grants = openKeyGrants(servedProjects(config));
   return {
     login,
     routes: {
-      login: openLoginRoutes({ login, store, log, origins }),
-      keys: openKeyRoutes({ login, store, log, origins }),
+      login: openLoginRoutes({ login, store, grants, log, origins }),
+      keys: openKeyRoutes({ login, store, grants, log, origins }),
     },
   };
 }

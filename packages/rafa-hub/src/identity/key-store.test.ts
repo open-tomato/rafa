@@ -456,7 +456,9 @@ describe('openSqliteKeyStore, a key\'s picks', () => {
     await store.create('ci', 'markos', EVERY);
     expect(await refusalOf(store.revoke('laptop', '*'))).toBe('last-pick');
     await store.grant('laptop', { project: 'alpha', level: 'read' });
-    expect((await store.revoke('laptop', '*')).projects).toEqual([{ project: 'alpha', level: 'read' }]);
+    const revoked = await store.revoke('laptop', '*');
+    expect(revoked.key.projects).toEqual([{ project: 'alpha', level: 'read' }]);
+    expect(revoked.pick).toEqual({ project: '*', level: 'full' });
     expect(await picksOf('ci')).toEqual([...EVERY]);
   });
 });

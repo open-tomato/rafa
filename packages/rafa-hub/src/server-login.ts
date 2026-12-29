@@ -59,6 +59,7 @@
  */
 import type { HubKey, HubKeyStore } from './identity/key-store.js';
 import type { IdentityRefusalReason } from './identity/port.js';
+import type { KeyGrants } from './key-grants.js';
 import type { HubLogin, LoginRefusalReason } from './login/basic.js';
 import type { OAuthCallbackRefusalReason, OAuthLogin } from './login/oauth.js';
 import type { HubLog } from './server.js';
@@ -154,6 +155,8 @@ export interface LoginRoutesOptions {
   readonly login: HubLogin;
   /** The keys the page lists. */
   readonly store: HubKeyStore;
+  /** What the login's user may grant a key (`key-grants.ts`), the function the key routes are handed. */
+  readonly grants: KeyGrants;
   /** Where `login.signed-in`, `login.refused` and `login.signed-out` go. */
   readonly log: HubLog;
   /** Origins the hub is reached at beyond each request's own, as the key routes take them. */

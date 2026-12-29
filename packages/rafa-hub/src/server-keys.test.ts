@@ -1,16 +1,19 @@
 /**
  * The key routes (`server-keys.ts`): the list, the create answering the
- * plain key once, the pause and the delete, each behind the login; the
+ * plain key once, the pause and the delete, what the user may grant, and
+ * a pick set and removed, each behind the login; every pick refused; the
  * same-origin and JSON-body checks refusing before the login is asked;
  * the body, name, query, path and method refusals; the store's
  * refusals by status; and no log line holding a key or its digest.
  *
  * Every case opens its own key store in `:memory:` and a stand-in login
- * serving `Authorization: Basic ok` as {@link USER}, counting its checks;
+ * serving `Authorization: Basic ok` as {@link USER}, counting its checks,
+ * over the grants of a hub listing {@link ALPHA} and {@link BETA};
  * the challenge case opens the real basic login over a `:memory:` login
  * store.
  */
-import type { HubKeyRefusalReason, HubKeyStore } from './identity/key-store.js';
+import type { HubKeyPick, HubKeyRefusalReason, HubKeyStore } from './identity/key-store.js';
+import type { KeyGrants } from './key-grants.js';
 import type { HubLogin, LoginAnswer } from './login/basic.js';
 import type { KeyRouteAnswer } from './server-keys.js';
 import type { HubLogEntry } from './server.js';
@@ -19,13 +22,19 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { HubKeyRefused, keyDigest, openSqliteKeyStore } from './identity/key-store.js';
 import { openSqliteLoginStore } from './identity/login-store.js';
+import { openKeyGrants } from './key-grants.js';
 import { BASIC_CHALLENGE, openBasicLogin } from './login/basic.js';
-import { isKeyPath, KEYS_ROUTE, MAX_KEY_BODY_BYTES, openKeyRoutes } from './server-keys.js';
+import { createBodyCap, GRANTABLE_ROUTE, isKeyPath, KEYS_ROUTE, MAX_KEY_BODY_BYTES, openKeyRoutes } from './server-keys.js';
 
 const HUB = 'http://hub.test';
 const USER = 'ada';
 const SIGNED_IN = 'Basic ok';
 const JSON_TYPE = 'application/json';
+const ALPHA = 'a'.repeat(40);
+const BETA = 'b'.repeat(40);
+/** A project id the hub does not list. */
+const UNLISTED = 'c'.repeat(40);
+const GRANTS = openKeyGrants([{ id: ALPHA, name: 'alpha' }, { id: BETA, name: 'beta' }]);
 const FIXED_NOW = new Date('2026-11-17T10:00:00.000Z');
 
 /** A request to `path` on the hub, signed in unless `headers` says otherwise. */
@@ -61,7 +70,7 @@ const standIn: HubLogin = {
 
 /** The routes over this case's store, log and login. */
 function routes(login: HubLogin = standIn, origins?: readonly string[]) {
-  return openKeyRoutes({ login, store, log: (entry) => logged.push(entry), ...origins === undefined
+  return openKeyRoutes({ login, store, grants: GRANTS, log: (entry) => logged.push(entry), ...origins === undefined
     ? {}
     : { origins } });
 }
@@ -72,6 +81,17 @@ async function created(name: string): Promise<string> {
   expect(answer.response.status).toBe(201);
   const { data } = await bodyOf(answer) as { data: { plain: string } };
   return data.plain;
+}
+
+/** Creates `name` holding `projects` through the routes. */
+async function createdWith(name: string, projects: readonly HubKeyPick[]): Promise<void> {
+  const answer = await routes().serve(hubRequest('POST', KEYS_ROUTE, { name, projects }));
+  expect(answer.response.status).toBe(201);
+}
+
+/** The picks the store holds for the key named `name`. */
+async function picksOf(name: string): Promise<readonly HubKeyPick[] | undefined> {
+  return (await store.list()).find((key) => key.name === name)?.projects;
 }
 
 beforeEach(() => {
@@ -141,7 +161,7 @@ describe('a store refusal', () => {
     };
     for (const [reason, status] of Object.entries(statuses) as [HubKeyRefusalReason, number][]) {
       const refusing: HubKeyStore = { ...store, create: () => Promise.reject(new HubKeyRefused(reason, 'ci', `refused as ${reason}`)) };
-      const { serve } = openKeyRoutes({ login: standIn, store: refusing, log: (entry) => logged.push(entry) });
+      const { serve } = openKeyRoutes({ login: standIn, store: refusing, grants: GRANTS, log: (entry) => logged.push(entry) });
       const answer = await serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci' }));
       expect([reason, answer.response.status]).toEqual([reason, status]);
       expect(await bodyOf(answer)).toEqual({ success: false, error: `refused as ${reason}` });
@@ -151,7 +171,7 @@ describe('a store refusal', () => {
 });
 
 describe('POST /v1/keys', () => {
-  it('creates a key at full on every project', async () => {
+  it('creates a key at full on every project from a body without projects', async () => {
     const plain = await created('ci');
     expect((await store.findByDigest(keyDigest(plain)))?.projects).toEqual([{ project: '*', level: 'full' }]);
   });
@@ -207,7 +227,7 @@ describe('POST /v1/keys', () => {
     expect((await routes().serve(hubRequest('POST', KEYS_ROUTE, {}))).response.status).toBe(400);
     const extra = await routes().serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci', createdBy: 'mallory' }));
     expect(extra.response.status).toBe(400);
-    expect(await bodyOf(extra)).toEqual({ success: false, error: 'The body names "createdBy"; expected name.' });
+    expect(await bodyOf(extra)).toEqual({ success: false, error: 'The body names "createdBy"; expected name, projects.' });
     expect(await store.list()).toEqual([]);
   });
 });
@@ -259,11 +279,243 @@ describe('DELETE /v1/keys/<name>', () => {
   });
 });
 
+describe('a pick no user may give', () => {
+  /** Each pick refused, with what its refusal says of it. */
+  const refused: readonly [string, unknown, string][] = [
+    ['an unlisted project', { project: UNLISTED, level: 'read' }, `project ${UNLISTED} you may not grant`],
+    ['every project at once', { project: '*', level: 'read' }, 'project * you may not grant'],
+    ['a project that is no id', { project: 'rafa_Secret-Pasted', level: 'read' }, 'a project you may not grant'],
+    ['an unknown level', { project: ALPHA, level: 'admin' }, 'expected read or full'],
+    ['no level', { project: ALPHA }, 'expected read or full'],
+    ['no project', { level: 'read' }, 'names no project'],
+    ['another field', { project: ALPHA, level: 'read', repository: 'x' }, 'expected project, level'],
+    ['a list', [ALPHA, 'read'], 'is not a JSON object'],
+  ];
+
+  it('is refused 400 in a create, naming its place in the list, and creates nothing', async () => {
+    for (const [what, pick, said] of refused) {
+      const answer = await routes().serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci', projects: [{ project: BETA, level: 'full' }, pick] }));
+      const { error } = await bodyOf(answer) as { error: string };
+      expect([what, answer.response.status, error]).toEqual([what, 400, expect.stringContaining(said)]);
+      expect(error).toStartWith('projects[1] ');
+      expect(JSON.stringify([error, answer.fields])).not.toContain('Secret');
+    }
+    expect(await store.list()).toEqual([]);
+    expect(logged).toEqual([]);
+  });
+
+  it('is refused 400 in a grant, leaving the key as it was', async () => {
+    await createdWith('ci', [{ project: BETA, level: 'full' }]);
+    logged = [];
+    for (const [what, pick, said] of refused) {
+      const answer = await routes().serve(hubRequest('POST', '/v1/keys/ci/projects', pick));
+      const { error } = await bodyOf(answer) as { error: string };
+      expect([what, answer.response.status, error]).toEqual([what, 400, expect.stringContaining(said)]);
+      expect(JSON.stringify([error, answer.fields])).not.toContain('Secret');
+    }
+    expect(await picksOf('ci')).toEqual([{ project: BETA, level: 'full' }]);
+    expect(logged).toEqual([]);
+  });
+
+  it('is refused 400 above the highest level the user may grant there, and served at it', async () => {
+    const readOnly: KeyGrants = (user) => Promise.resolve(user === USER
+      ? [{ project: ALPHA, name: 'alpha', level: 'read' }]
+      : []);
+    const { serve } = openKeyRoutes({ login: standIn, store, grants: readOnly, log: (entry) => logged.push(entry) });
+
+    const above = await serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci', projects: [{ project: ALPHA, level: 'full' }] }));
+    expect(above.response.status).toBe(400);
+    expect(await bodyOf(above)).toMatchObject({ error: `projects[0] gives full on project ${ALPHA}, where you may grant read at most.` });
+    expect((await serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci', projects: [{ project: ALPHA, level: 'read' }] }))).response.status).toBe(201);
+  });
+});
+
+describe('GET /v1/keys/projects', () => {
+  it('answers 401 with no login, naming no project', async () => {
+    const answer = await routes().serve(hubRequest('GET', GRANTABLE_ROUTE, undefined, { authorization: 'none' }));
+    expect(answer.response.status).toBe(401);
+    expect(await answer.response.text()).not.toContain(ALPHA);
+  });
+
+  it('answers each project the user may grant with its name and highest level, never cached', async () => {
+    const answer = await routes().serve(hubRequest('GET', GRANTABLE_ROUTE));
+    expect(answer.response.status).toBe(200);
+    expect(answer.response.headers.get('cache-control')).toBe('no-store');
+    expect(answer.user).toBe(USER);
+    expect(await bodyOf(answer)).toEqual({
+      success: true,
+      data: { projects: [{ project: ALPHA, name: 'alpha', level: 'full' }, { project: BETA, name: 'beta', level: 'full' }] },
+    });
+  });
+
+  it('answers the list even when a key is named projects', async () => {
+    await created('projects');
+    const answer = await routes().serve(hubRequest('GET', GRANTABLE_ROUTE));
+    expect(await bodyOf(answer)).toMatchObject({ data: { projects: [{ project: ALPHA }, { project: BETA }] } });
+  });
+});
+
+describe('POST /v1/keys with projects', () => {
+  it('refuses no pick, a project picked twice and a projects that is no list with 400, creating nothing', async () => {
+    const twice = [{ project: ALPHA, level: 'read' }, { project: ALPHA, level: 'full' }];
+    for (const projects of [[], twice, null, ALPHA, { project: ALPHA, level: 'read' }]) {
+      const answer = await routes().serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci', projects }));
+      expect([projects, answer.response.status]).toEqual([projects, 400]);
+    }
+    expect(await store.list()).toEqual([]);
+  });
+
+  it('creates a key holding those picks alone, answering and listing them', async () => {
+    const projects = [{ project: ALPHA, level: 'read' }, { project: BETA, level: 'full' }] as const;
+    const answer = await routes().serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci', projects }));
+    expect(answer.response.status).toBe(201);
+    expect(await bodyOf(answer)).toMatchObject({ data: { key: { name: 'ci', projects } } });
+    const listed = await routes().serve(hubRequest('GET', KEYS_ROUTE));
+    expect(await bodyOf(listed)).toMatchObject({ data: { keys: [{ name: 'ci', projects }] } });
+  });
+
+  it('takes a pick for each of 100 listed projects, indented, a body over the other routes\' cap', async () => {
+    const hundred = Array.from({ length: 100 }, (_, at) => ({ id: at.toString(16).padStart(40, '0'), name: `project ${String(at)}` }));
+    const projects = hundred.map(({ id }) => ({ project: id, level: 'full' }));
+    const body = JSON.stringify({ name: 'a'.repeat(64), projects }, null, 2);
+    expect(body.length).toBeGreaterThan(MAX_KEY_BODY_BYTES);
+
+    const hundredRoutes = openKeyRoutes({ login: standIn, store, grants: openKeyGrants(hundred), log: (entry) => logged.push(entry) });
+    const answer = await hundredRoutes.serve(hubRequest('POST', KEYS_ROUTE, body));
+    expect(answer.response.status).toBe(201);
+    expect(await picksOf('a'.repeat(64))).toHaveLength(100);
+
+    const control = await routes().serve(hubRequest('POST', KEYS_ROUTE, body));
+    expect(control.response.status).toBe(400);
+    expect(await bodyOf(control)).toEqual({ success: false, error: `The body is over ${String(createBodyCap(2))} bytes.` });
+  });
+});
+
+describe('POST /v1/keys/<name>/projects', () => {
+  it('answers 404 for an unknown key, 409 for a deleted one and 400 for a name off the pattern, logging no grant', async () => {
+    await createdWith('gone', [{ project: ALPHA, level: 'read' }]);
+    await routes().serve(hubRequest('DELETE', '/v1/keys/gone', {}));
+    logged = [];
+    const statuses = [];
+    for (const name of ['nobody', 'gone', 'NoBody']) {
+      statuses.push((await routes().serve(hubRequest('POST', `/v1/keys/${name}/projects`, { project: BETA, level: 'full' }))).response.status);
+    }
+    expect(statuses).toEqual([404, 409, 400]);
+    expect(await picksOf('gone')).toEqual([{ project: ALPHA, level: 'read' }]);
+    expect(logged).toEqual([]);
+  });
+
+  it('refuses a body over the cap of a key route with 400', async () => {
+    await created('ci');
+    const body = `${JSON.stringify({ project: ALPHA, level: 'read' })}${' '.repeat(MAX_KEY_BODY_BYTES)}`;
+    const answer = await routes().serve(hubRequest('POST', '/v1/keys/ci/projects', body));
+    expect(answer.response.status).toBe(400);
+    expect(await picksOf('ci')).toEqual([{ project: '*', level: 'full' }]);
+  });
+
+  it('adds a pick, then sets its level, answering the key and logging each key.granted', async () => {
+    await createdWith('ci', [{ project: ALPHA, level: 'full' }]);
+    logged = [];
+    const added = await routes().serve(hubRequest('POST', '/v1/keys/ci/projects', { project: BETA, level: 'read' }));
+    expect(added.response.status).toBe(200);
+    expect(await bodyOf(added)).toMatchObject({ data: { key: { projects: [{ project: ALPHA, level: 'full' }, { project: BETA, level: 'read' }] } } });
+    expect(added.fields).toEqual({ name: 'ci', project: BETA });
+
+    await routes().serve(hubRequest('POST', '/v1/keys/ci/projects', { project: BETA, level: 'full' }));
+    expect(await picksOf('ci')).toEqual([{ project: ALPHA, level: 'full' }, { project: BETA, level: 'full' }]);
+    expect(logged).toEqual([
+      { level: 'info', event: 'key.granted', name: 'ci', project: BETA, projectLevel: 'read', user: USER },
+      { level: 'info', event: 'key.granted', name: 'ci', project: BETA, projectLevel: 'full', user: USER },
+    ]);
+  });
+});
+
+describe('DELETE /v1/keys/<name>/projects/<project>', () => {
+  it('answers 404 for an unknown key and for a pick the key does not hold, repeating no text that is no id', async () => {
+    await createdWith('ci', [{ project: ALPHA, level: 'read' }, { project: BETA, level: 'read' }]);
+    logged = [];
+    for (const path of [`nobody/projects/${ALPHA}`, `ci/projects/${UNLISTED}`, 'ci/projects/*', 'ci/projects/rafa_Secret-Pasted', 'ci/projects/%E0%A4%A']) {
+      const answer = await routes().serve(hubRequest('DELETE', `/v1/keys/${path}`, {}));
+      expect([path, answer.response.status]).toEqual([path, 404]);
+      expect(JSON.stringify([await bodyOf(answer), answer.fields])).not.toContain('Secret');
+    }
+    expect(await picksOf('ci')).toHaveLength(2);
+    expect(logged).toEqual([]);
+  });
+
+  it('answers 409 for a deleted key and for the last pick, naming pause and delete, and keeps both', async () => {
+    await createdWith('gone', [{ project: ALPHA, level: 'read' }, { project: BETA, level: 'read' }]);
+    await routes().serve(hubRequest('DELETE', '/v1/keys/gone', {}));
+    await createdWith('ci', [{ project: ALPHA, level: 'read' }]);
+    logged = [];
+
+    expect((await routes().serve(hubRequest('DELETE', `/v1/keys/gone/projects/${ALPHA}`, {}))).response.status).toBe(409);
+    const last = await routes().serve(hubRequest('DELETE', `/v1/keys/ci/projects/${ALPHA}`, {}));
+    expect(last.response.status).toBe(409);
+    expect(await bodyOf(last)).toMatchObject({ error: expect.stringMatching(/pause or delete/) as unknown });
+    expect(await picksOf('gone')).toHaveLength(2);
+    expect(await picksOf('ci')).toHaveLength(1);
+    expect(logged).toEqual([]);
+  });
+
+  it('refuses a body naming any field with 400, removing nothing', async () => {
+    await createdWith('ci', [{ project: ALPHA, level: 'read' }, { project: BETA, level: 'read' }]);
+    expect((await routes().serve(hubRequest('DELETE', `/v1/keys/ci/projects/${ALPHA}`, { level: 'read' }))).response.status).toBe(400);
+    expect(await picksOf('ci')).toHaveLength(2);
+  });
+
+  it('removes one pick, answering the key and logging key.revoked with the level it held', async () => {
+    await createdWith('ci', [{ project: ALPHA, level: 'read' }, { project: BETA, level: 'full' }]);
+    logged = [];
+    const answer = await routes().serve(hubRequest('DELETE', `/v1/keys/ci/projects/${BETA}`, {}));
+    expect(answer.response.status).toBe(200);
+    expect(await bodyOf(answer)).toMatchObject({ data: { key: { name: 'ci', projects: [{ project: ALPHA, level: 'read' }] } } });
+    expect(answer.fields).toEqual({ name: 'ci', project: BETA });
+    expect(logged).toEqual([{ level: 'info', event: 'key.revoked', name: 'ci', project: BETA, projectLevel: 'full', user: USER }]);
+  });
+
+  it('removes a pick on a project the hub no longer lists, which it refuses to grant', async () => {
+    await store.create('ci', USER, [{ project: UNLISTED, level: 'full' }, { project: ALPHA, level: 'read' }]);
+    expect((await routes().serve(hubRequest('POST', '/v1/keys/ci/projects', { project: UNLISTED, level: 'read' }))).response.status).toBe(400);
+    expect((await routes().serve(hubRequest('DELETE', `/v1/keys/ci/projects/${UNLISTED}`, {}))).response.status).toBe(200);
+    expect(await picksOf('ci')).toEqual([{ project: ALPHA, level: 'read' }]);
+  });
+
+  it('removes the pick on every project, written * or %2A, once the key holds another', async () => {
+    for (const [name, written] of [['one', '*'], ['two', '%2A']] as const) {
+      await created(name);
+      expect((await routes().serve(hubRequest('DELETE', `/v1/keys/${name}/projects/${written}`, {}))).response.status).toBe(409);
+      await routes().serve(hubRequest('POST', `/v1/keys/${name}/projects`, { project: ALPHA, level: 'full' }));
+      expect((await routes().serve(hubRequest('DELETE', `/v1/keys/${name}/projects/${written}`, {}))).response.status).toBe(200);
+      expect(await picksOf(name)).toEqual([{ project: ALPHA, level: 'full' }]);
+    }
+  });
+});
+
+describe('a key named projects', () => {
+  it('is granted, revoked, paused and deleted by the routes of any key', async () => {
+    await createdWith('projects', [{ project: ALPHA, level: 'read' }]);
+    const sent: readonly [string, string, unknown][] = [
+      ['POST', '/v1/keys/projects/projects', { project: BETA, level: 'full' }],
+      ['DELETE', `/v1/keys/projects/projects/${ALPHA}`, {}],
+      ['POST', '/v1/keys/projects/pause', {}],
+      ['DELETE', '/v1/keys/projects', {}],
+    ];
+    for (const [method, path, body] of sent) {
+      expect([path, (await routes().serve(hubRequest(method, path, body))).response.status]).toEqual([path, 200]);
+    }
+    expect(await store.list()).toMatchObject([{ name: 'projects', paused: true, deleted: true, projects: [{ project: BETA, level: 'full' }] }]);
+    expect(logged.map(({ event }) => event)).toEqual(['key.created', 'key.granted', 'key.revoked', 'key.paused', 'key.deleted']);
+  });
+});
+
 describe('the same-origin check', () => {
   const mutating: readonly [string, string, unknown][] = [
     ['POST', KEYS_ROUTE, { name: 'ci' }],
     ['POST', '/v1/keys/kept/pause', {}],
     ['DELETE', '/v1/keys/kept', {}],
+    ['POST', '/v1/keys/kept/projects', { project: ALPHA, level: 'full' }],
+    ['DELETE', '/v1/keys/kept/projects/*', {}],
   ];
 
   const crossSite: readonly Record<string, string>[] = [
@@ -284,7 +536,7 @@ describe('the same-origin check', () => {
       }
     }
     expect(checks).toBe(0);
-    expect(await store.list()).toMatchObject([{ name: 'kept', paused: false, deleted: false }]);
+    expect(await store.list()).toMatchObject([{ name: 'kept', paused: false, deleted: false, projects: [{ project: '*', level: 'full' }] }]);
   });
 
   it('serves the hub\'s own origin, no Origin (the CLI) and an origin the opener lists', async () => {
@@ -317,6 +569,17 @@ describe('the JSON-body check', () => {
     expect(await store.list()).toEqual([]);
   });
 
+  it('refuses a grant and a revoke sent as a form with 415 before the login is asked', async () => {
+    await createdWith('ci', [{ project: ALPHA, level: 'read' }, { project: BETA, level: 'read' }]);
+    checks = 0;
+    const form = { 'content-type': 'application/x-www-form-urlencoded' };
+    const grant = await routes().serve(hubRequest('POST', '/v1/keys/ci/projects', JSON.stringify({ project: ALPHA, level: 'full' }), form));
+    const revoke = await routes().serve(hubRequest('DELETE', `/v1/keys/ci/projects/${ALPHA}`, '{}', form));
+    expect([grant.response.status, revoke.response.status]).toEqual([415, 415]);
+    expect(checks).toBe(0);
+    expect(await picksOf('ci')).toEqual([{ project: ALPHA, level: 'read' }, { project: BETA, level: 'read' }]);
+  });
+
   it('takes application/json with parameters, in any case', async () => {
     const answer = await routes().serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci' }, { 'content-type': 'Application/JSON; charset=utf-8' }));
     expect(answer.response.status).toBe(201);
@@ -326,9 +589,10 @@ describe('the JSON-body check', () => {
     for (const body of ['{"name":', '["ci"]', 'null', '"ci"', '']) {
       expect((await routes().serve(hubRequest('POST', KEYS_ROUTE, body))).response.status).toBe(400);
     }
-    const big = JSON.stringify({ name: 'ci', pad: 'x'.repeat(MAX_KEY_BODY_BYTES) });
+    const big = JSON.stringify({ name: 'ci' }).padEnd(createBodyCap(2) + 1);
     expect((await routes().serve(hubRequest('POST', KEYS_ROUTE, big))).response.status).toBe(400);
     expect(await store.list()).toEqual([]);
+    expect((await routes().serve(hubRequest('POST', KEYS_ROUTE, big.slice(0, -1)))).response.status).toBe(201);
   });
 });
 
@@ -352,6 +616,23 @@ describe('the login', () => {
     }
   });
 
+  it('answers 401 on each route of a key\'s picks with no login, changing nothing', async () => {
+    await createdWith('ci', [{ project: ALPHA, level: 'read' }, { project: BETA, level: 'read' }]);
+    const sent: readonly [string, string, unknown][] = [
+      ['GET', GRANTABLE_ROUTE, undefined],
+      ['POST', '/v1/keys/ci/projects', { project: ALPHA, level: 'full' }],
+      ['DELETE', `/v1/keys/ci/projects/${ALPHA}`, {}],
+    ];
+    for (const [method, path, body] of sent) {
+      const request = hubRequest(method, path, body);
+      request.headers.delete('authorization');
+      const answer = await routes().serve(request);
+      expect([path, answer.response.status, answer.refusal]).toEqual([path, 401, 'unauthenticated']);
+      expect(answer.response.headers.get('www-authenticate')).toBe(BASIC_CHALLENGE);
+    }
+    expect(await picksOf('ci')).toEqual([{ project: ALPHA, level: 'read' }, { project: BETA, level: 'read' }]);
+  });
+
   it('answers 503 when the login is unavailable', async () => {
     const down: HubLogin = {
       mode: 'basic',
@@ -365,7 +646,7 @@ describe('the login', () => {
 
 describe('paths, methods and queries', () => {
   it('answers 404 for a path below /v1/keys no route serves', async () => {
-    for (const path of ['/v1/keys/', '/v1/keys/ci/resume', '/v1/keys/ci/pause/now']) {
+    for (const path of ['/v1/keys/', '/v1/keys/ci/resume', '/v1/keys/ci/pause/now', '/v1/keys/ci/projects/', `/v1/keys/ci/projects/${ALPHA}/now`]) {
       expect((await routes().serve(hubRequest('POST', path, {}))).response.status).toBe(404);
     }
   });
@@ -376,12 +657,16 @@ describe('paths, methods and queries', () => {
     expect(list.response.headers.get('allow')).toBe('GET, POST');
     expect((await routes().serve(hubRequest('GET', '/v1/keys/ci'))).response.headers.get('allow')).toBe('DELETE');
     expect((await routes().serve(hubRequest('GET', '/v1/keys/ci/pause'))).response.headers.get('allow')).toBe('POST');
+    expect((await routes().serve(hubRequest('GET', '/v1/keys/ci/projects'))).response.headers.get('allow')).toBe('POST');
+    expect((await routes().serve(hubRequest('POST', GRANTABLE_ROUTE, {}))).response.headers.get('allow')).toBe('GET, DELETE');
+    expect((await routes().serve(hubRequest('POST', `/v1/keys/ci/projects/${ALPHA}`, {}))).response.headers.get('allow')).toBe('DELETE');
     expect(checks).toBe(0);
   });
 
   it('refuses any query parameter with 400', async () => {
     const answer = await routes().serve(hubRequest('GET', `${KEYS_ROUTE}?deleted=false`));
     expect(answer.response.status).toBe(400);
+    expect((await routes().serve(hubRequest('GET', `${GRANTABLE_ROUTE}?user=grace`))).response.status).toBe(400);
     expect(checks).toBe(0);
   });
 });
@@ -392,11 +677,13 @@ describe('store errors and logs', () => {
     await expect(routes().serve(hubRequest('GET', KEYS_ROUTE))).rejects.toThrow('disk gone');
   });
 
-  it('logs no key and no digest over a create, pause and delete', async () => {
+  it('logs no key and no digest over a create, grant, revoke, pause and delete', async () => {
     const plain = await created('ci');
+    await routes().serve(hubRequest('POST', '/v1/keys/ci/projects', { project: ALPHA, level: 'read' }));
+    await routes().serve(hubRequest('DELETE', '/v1/keys/ci/projects/*', {}));
     await routes().serve(hubRequest('POST', '/v1/keys/ci/pause', {}));
     await routes().serve(hubRequest('DELETE', '/v1/keys/ci', {}));
-    expect(logged.map(({ event }) => event)).toEqual(['key.created', 'key.paused', 'key.deleted']);
+    expect(logged.map(({ event }) => event)).toEqual(['key.created', 'key.granted', 'key.revoked', 'key.paused', 'key.deleted']);
     const lines = logged.map((entry) => JSON.stringify(entry)).join('\n');
     expect(lines).not.toContain(plain);
     expect(lines).not.toContain(keyDigest(plain));

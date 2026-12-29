@@ -761,7 +761,7 @@ Each key's life runs through these states:
   standard output, the one time anyone sees it. The key is `rafa_` followed by
   32 random bytes in base64url. The hub keeps only its SHA-256 digest and never
   logs the key.
-- **Active.** The key serves every hub action. Each request it serves stamps
+- **Active.** The key serves what its picks open. Each request it serves stamps
   its last use, which `rafa-hub keys list` shows.
 - **Paused.** `rafa-hub keys pause <name>` refuses the key as forbidden, with a
   message naming the key's name. This release has no command that unpauses it.
@@ -775,8 +775,10 @@ equals a variable `hub.auth.apiKeys` names. `rafa-hub keys list` prints one line
 per key, deleted ones included: its name, its state, who created it and when,
 and its last use, `never` when it has served nothing.
 
-The key routes are `GET` and `POST /v1/keys`, `POST /v1/keys/<name>/pause` and
-`DELETE /v1/keys/<name>`. The mutating ones need a same-origin `Origin` or none,
+The key routes are `GET` and `POST /v1/keys`, `GET /v1/keys/projects`,
+`POST /v1/keys/<name>/pause`, `DELETE /v1/keys/<name>`,
+`POST /v1/keys/<name>/projects` and
+`DELETE /v1/keys/<name>/projects/<project>`. The mutating ones need a same-origin `Origin` or none,
 which the CLI sends, and a JSON body, so a page on another site cannot drive
 them with the browser's cached basic credentials. Under `github` they answer
 `404`.

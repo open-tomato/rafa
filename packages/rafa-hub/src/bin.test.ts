@@ -683,11 +683,11 @@ describe('isLoopbackHostname', () => {
 describe('runHub over two listed projects under hub.auth.adapter api-key', () => {
   const KEYED = { RAFA_HUB_BIN_KEY: API_KEY };
 
-  /** Starts the hub over the two-project config, answers it. */
-  async function startTwo(): Promise<HubServer> {
+  /** Starts the hub over the two-project config and `env`, answers it. */
+  async function startTwo(env: Readonly<Record<string, string>> = {}): Promise<HubServer> {
     const config = writeTwoProjectConfig();
     writeFileSync(config, `${readFileSync(config, 'utf8').replace('port: 7373', `port: ${String(await freePort())}`)}  auth:\n    adapter: api-key\n    apiKeys:\n      - RAFA_HUB_BIN_KEY\n`);
-    const server = await runHub({ [HUB_CONFIG_ENV]: config, ...KEYED }, { log: () => undefined, githubApi: 'http://127.0.0.1:9' });
+    const server = await runHub({ [HUB_CONFIG_ENV]: config, ...KEYED, ...env }, { log: () => undefined, githubApi: 'http://127.0.0.1:9' });
     if (server === null) throw new Error('the hub refused its config');
     running = [...running, server];
     return server;
@@ -750,6 +750,25 @@ describe('runHub over two listed projects under hub.auth.adapter api-key', () =>
     expect(body.error).toBe(`rafa-hub: project ${unlisted} is not served here; add it under hub.projects`);
     expect(commitsIn(TWO_PROJECTS[0].storePath)).toBe(0);
     expect(commitsIn(TWO_PROJECTS[1].storePath)).toBe(0);
+  });
+
+  it('offers both projects by name on GET /v1/keys/projects, and a key picked for the second alone opens no other', async () => {
+    const server = await startTwo({ [LOGIN_USER_VARIABLE]: LOGIN_USER, [LOGIN_PASSWORD_VARIABLE]: LOGIN_PASSWORD });
+    const authorization = basic(LOGIN_USER, LOGIN_PASSWORD);
+
+    const offered = await fetch(`${server.url}/v1/keys/projects`, { headers: { authorization } });
+    const created = await fetch(`${server.url}/v1/keys`, {
+      method: 'POST',
+      headers: { authorization, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'laptop', projects: [{ project: TWO_PROJECTS[1].id, level: 'full' }] }),
+    });
+    const { data } = await created.json() as { readonly data: { readonly plain: string } };
+    const toAlpha = await pushTo(server, `&project=${TWO_PROJECTS[0].id}`, data.plain);
+    const toBeta = await pushTo(server, `&project=${TWO_PROJECTS[1].id}`, data.plain);
+
+    expect(await offered.json()).toEqual({ success: true, data: { projects: TWO_PROJECTS.map(({ id, name }) => ({ project: id, name, level: 'full' })) } });
+    expect([toAlpha.status, toBeta.status]).toEqual([403, 200]);
+    expect(commitsIn(TWO_PROJECTS[0].storePath)).toBe(0);
   });
 
   it('names both projects on GET /v1/status', async () => {

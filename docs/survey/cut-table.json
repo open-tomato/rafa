@@ -6372,7 +6372,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 64,
+        "test": 65,
         "testSupport": 9
       },
       "files": [
@@ -6415,6 +6415,7 @@
         "packages/rafa-hub/src/index-builds.integration.test.ts",
         "packages/rafa-hub/src/install-record.integration.test.ts",
         "packages/rafa-hub/src/install-record.test.ts",
+        "packages/rafa-hub/src/key-grants.test.ts",
         "packages/rafa-hub/src/login/basic.test.ts",
         "packages/rafa-hub/src/login/oauth.test.ts",
         "packages/rafa-hub/src/login/testdata/stand-in-oauth.ts",
@@ -6483,7 +6484,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 65,
+        "packages/rafa-hub/": 66,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },

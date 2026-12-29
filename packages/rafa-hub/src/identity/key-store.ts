@@ -136,6 +136,13 @@ export interface CreatedHubKey {
   readonly plain: string;
 }
 
+/** What {@link HubKeyStore.revoke} answers: the row, and the pick it no longer holds. */
+export interface RevokedHubKeyPick {
+  readonly key: HubKey;
+  /** The pick removed, at the level it held. */
+  readonly pick: HubKeyPick;
+}
+
 /** Why the store refused a call. */
 export type HubKeyRefusalReason =
   | 'invalid-name'
@@ -188,13 +195,13 @@ export interface HubKeyStore {
   readonly grant: (name: string, pick: HubKeyPick) => Promise<HubKey>;
   /**
    * Removes the pick on `project` from the key named `name`, and answers
-   * its row.
+   * its row beside the pick removed.
    *
    * @throws {HubKeyRefused} `unknown` when no row holds `name`, `deleted`
    *   when its key is deleted, `unknown-pick` when it holds no pick on
    *   `project`, `last-pick` when it holds no other.
    */
-  readonly revoke: (name: string, project: string) => Promise<HubKey>;
+  readonly revoke: (name: string, project: string) => Promise<RevokedHubKeyPick>;
   /** The key whose digest is `digest`, paused or deleted as it is, or undefined. */
   readonly findByDigest: (digest: string) => Promise<HubKey | undefined>;
   /** Every key, deleted ones included, oldest first. */
@@ -472,16 +479,17 @@ export function openSqliteKeyStore(options: SqliteKeyStoreOptions): HubKeyStore 
     return known(name);
   });
 
-  const revoke = (name: string, project: string): HubKey => write(() => {
+  const revoke = (name: string, project: string): RevokedHubKeyPick => write(() => {
     const { projects } = editable(name);
-    if (!projects.some((pick) => pick.project === project)) {
+    const pick = projects.find((held) => held.project === project);
+    if (pick === undefined) {
       throw new HubKeyRefused('unknown-pick', name, `key ${name} holds no pick on project ${project}`);
     }
     if (projects.length === 1) {
       throw new HubKeyRefused('last-pick', name, `project ${project} is the last one key ${name} opens, so it stays; pause or delete the key to stop it`);
     }
     db.query(REMOVE_PICK).run({ name, project });
-    return known(name);
+    return Object.freeze({ key: known(name), pick });
   });
 
   const pause = (name: string): HubKey => {
