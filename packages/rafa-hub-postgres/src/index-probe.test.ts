@@ -90,9 +90,9 @@ describe.skipIf(url === '')('postgresIndexProbe, live on POSTGRES_URL', () => {
     if (pointer !== undefined) builds.push(pointer.build_schema);
   }
 
-  /** Rebuilds the project, recording the build it swapped in for the drop. */
+  /** Rebuilds the project from zero, so a build is swapped in with no row pushed, recording it for the drop. */
   async function rebuild(index: HubIndex): Promise<void> {
-    await index.rebuild({ project: DEFAULT_PROJECT_ID });
+    await index.rebuild({ project: DEFAULT_PROJECT_ID, full: true });
     await recordBuild();
   }
 

@@ -12,6 +12,9 @@ export { checkKeepBuilds } from './src/build-files.js';
 
 export { buildName, readBuildName, shortHash, specsDigest, stampAfter } from './src/build-name.js';
 
+export type { RebuildMade, TableMarks, WantedBuild } from './src/delta.js';
+export { madeAs, reachesMarks } from './src/delta.js';
+
 export type { EmbeddingPrecision, EmbeddingRecord } from './src/embedding-record.js';
 export {
   checkEmbeddingRecord,

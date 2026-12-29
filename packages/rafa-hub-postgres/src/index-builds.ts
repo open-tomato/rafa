@@ -232,8 +232,8 @@ export async function recordBuild(tx: HubTransaction, build: FinishedBuild): Pro
   return name;
 }
 
-/** The schema the pointer names, `null` before the first rebuild. */
-async function servingSchema(tx: HubTransaction): Promise<string | null> {
+/** The schema the pointer names, `null` before the first rebuild, read with no lock: for a caller holding that of {@link lockBuildChanges}. */
+export async function servingSchema(tx: HubTransaction): Promise<string | null> {
   const [row] = await tx
     .select({ schema: hubIndexServing.buildSchema })
     .from(hubIndexServing)

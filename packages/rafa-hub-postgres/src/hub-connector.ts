@@ -24,7 +24,10 @@
  * old shape is refused, naming the rebuild, until one.
  *
  * `rebuild` builds the project's index as a named build, a schema of its
- * own, and swaps it in (`index-build.ts`). The builds before it are kept,
+ * own, and swaps it in (`index-build.ts`). It copies the serving build and
+ * adds the rows pushed since, makes no build when nothing was added, and
+ * starts from zero when the request says `full` or the serving build
+ * cannot be copied (`index-delta.ts`). The builds before it are kept,
  * the oldest past the context's `keepBuilds` deleted after each build,
  * the open's and the re-embed job's included (`index-builds.ts`). It
  * embeds with the embedder only while the project's vector answer is

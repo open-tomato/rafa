@@ -176,10 +176,10 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
     return parts;
   }
 
-  /** Rebuilds the project `project` names. */
+  /** Rebuilds the project `project` names from zero, as each case here is about a whole build; the deltas are `index-delta.test.ts`'s. */
   async function rebuild(project: string | undefined, extra: Partial<IndexBuildOptions> = {}): Promise<Awaited<ReturnType<typeof rebuildProjectIndex>>> {
     const place = await (parts as PostgresHubStoreParts).placeOf(project);
-    return rebuildProjectIndex({ db, place, request: { project: place.id }, now: () => new Date(T0), ...extra });
+    return rebuildProjectIndex({ db, place, request: { project: place.id, full: true }, now: () => new Date(T0), ...extra });
   }
 
   /** Whether the schema `name` is there, as a connection outside every rebuild sees it. */

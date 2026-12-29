@@ -120,8 +120,9 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
 
   const open = (schemaPrefix: string, context: HubStoreContext = CONTEXT): ReturnType<typeof connectPostgresHub> => connectPostgresHub(context, { urlVariable: 'POSTGRES_URL', schemaPrefix });
 
-  /** Puts `build` back to the old shape, its tables of quoted rows holding no kind, date or collapse key. */
-  async function makeOld(admin: SQL, build: string | undefined): Promise<void> {
+  /** Puts `build` of the project's `schema` back to the old shape, its tables of quoted rows holding no kind, date or collapse key, and takes its name, which no build of that shape had. */
+  async function makeOld(admin: SQL, schema: string, build: string | undefined): Promise<void> {
+    await admin.unsafe(`DELETE FROM "${schema}".hub_index_builds WHERE build_schema = $1`, [String(build)]);
     for (const table of QUOTED_TABLES) {
       await admin.unsafe(`ALTER TABLE "${String(build)}"."${table}" DROP COLUMN index_kind, DROP COLUMN index_date, DROP COLUMN index_collapse_key`);
     }
@@ -160,14 +161,14 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
       )).map((row) => row.build_schema);
       const first = await open(prefix);
       const opened = await servingBuild();
-      await first.index.rebuild({ project: DEFAULT_PROJECT_ID });
+      await first.index.rebuild({ project: DEFAULT_PROJECT_ID, full: true });
       const rebuilt = await servingBuild();
       await first.store.close();
       const all = await held();
 
       const second = await open(prefix, { ...CONTEXT, keepBuilds: 1 });
       const reopened = await held();
-      await second.index.rebuild({ project: DEFAULT_PROJECT_ID });
+      await second.index.rebuild({ project: DEFAULT_PROJECT_ID, full: true });
       await second.store.close();
 
       expect(all).toEqual([opened ?? '', rebuilt ?? '']);
@@ -185,7 +186,11 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
       expect((await store.status()).devices).toEqual([]);
       expect(index.capabilities()).toEqual({ fts: true, vector: false, graph: false });
       expect(store.contract().capabilities).toEqual({ fts: true, vector: false, graph: false, projection: false });
-      const rebuilt = await index.rebuild({ project: DEFAULT_PROJECT_ID });
+      const kept = await index.rebuild({ project: DEFAULT_PROJECT_ID });
+      expect(await servingBuild()).toBe(opened);
+      const rebuilt = await index.rebuild({ project: DEFAULT_PROJECT_ID, full: true });
+      expect(rebuilt).toEqual({ ...kept, stamp: rebuilt.stamp });
+      expect(rebuilt.stamp).not.toBe(kept.stamp);
       expect([rebuilt.project, rebuilt.rows, rebuilt.vector, rebuilt.why]).toEqual([DEFAULT_PROJECT_ID, 0, false, 'no embedder configured']);
       expect(await servingBuild()).not.toBe(opened);
       expect((await index.search({ mode: 'fts', query: 'x' })).hits).toEqual([]);
@@ -257,7 +262,7 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
       }
       await built.store.close();
       const old = [await servingBuild(ONE.id), await servingBuild(TWO.id)];
-      for (const build of old) await makeOld(admin, build);
+      for (const [at, { id }] of projects.entries()) await makeOld(admin, projectSchemaName(prefix, id), old[at]);
 
       const { store, index } = await connectPostgresHub({ ...CONTEXT, projects }, embedding);
       try {

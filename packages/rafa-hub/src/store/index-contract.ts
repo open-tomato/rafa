@@ -31,8 +31,10 @@
  *   - **A rebuild beside a push**: the store's identity is the one the
  *     push left, whatever the rebuild did, and the index's identity is a
  *     new one, since a rebuild builds its index beside the serving one and
- *     swaps it in. The case that adds no row asks for a full rebuild,
- *     since any other may leave the serving index as it is.
+ *     swaps it in. The two cases that hold the index's identity to be new
+ *     ask for a full rebuild: one adds no row, and in the other the
+ *     rebuild may read the store before the push commits, when any other
+ *     may leave the serving index as it is.
  *   - **A second push** keeps the index attached and answering.
  *   - **What a search answers**: a table, an origin pair, a score, a text,
  *     a kind and a date per hit, in frozen records, and the text of no
@@ -584,7 +586,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const indexBefore = await indexIdentity();
 
         const pushing = store.push({ device: B, payload: pushOf(B) });
-        const rebuilding = index.rebuild({ project: PROJECT });
+        const rebuilding = index.rebuild({ project: PROJECT, full: true });
         const pushed = await pushing;
         const storeAfterPush = await storeIdentity();
         const rebuilt = await rebuilding;

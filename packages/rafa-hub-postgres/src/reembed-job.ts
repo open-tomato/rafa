@@ -12,7 +12,8 @@
  * ## What it does
  *
  * The job is one rebuild (`index-build.ts`) under the configured
- * embedder and record, with `replaceRecord`: it fills a new build schema
+ * embedder and record, with `replaceRecord`, which always starts from
+ * zero: it copies nothing of the serving build, fills a new build schema
  * from the row tables, embeds every body and makes its HNSW index, all
  * inside the rebuild's transaction, while the serving build goes on
  * answering `fts` searches. Then, in that transaction, it writes the

@@ -143,10 +143,10 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
     return schema;
   }
 
-  /** Rebuilds the project, embedding with `embedder` under `record` when given. */
+  /** Rebuilds the project from zero, embedding with `embedder` under `record` when given. */
   async function rebuild(embedder?: IndexEmbedder, record?: EmbeddingRecord): Promise<string> {
     const place = await (parts as PostgresHubStoreParts).placeOf(undefined);
-    const built = await rebuildProjectIndex({ db, place, request: { project: place.id }, now: CONTEXT.now, embedder, record });
+    const built = await rebuildProjectIndex({ db, place, request: { project: place.id, full: true }, now: CONTEXT.now, embedder, record });
     return built.schema;
   }
 

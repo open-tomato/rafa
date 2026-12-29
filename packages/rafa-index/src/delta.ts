@@ -14,12 +14,16 @@
  *   - no index file is there, or the one there was made before builds had
  *     names, so it holds no mark;
  *   - the serving build's vectors were made under another embedding
- *     record, or one of the two builds holds none ({@link copyableBuild});
+ *     record, or one of the two builds holds none;
  *   - its collapse keys were made by another version of the rule;
  *   - its table specs have another digest, a table more or less among
- *     them;
+ *     them ({@link madeAs} compares these three);
  *   - a table's highest `seq` is below the build's mark there, so the
  *     store was put in place of the one it read ({@link reachesMarks}).
+ *
+ * The hub's `postgres` connector holds its builds in schemas and copies
+ * them with SQL, and asks {@link madeAs} and {@link reachesMarks} the same
+ * questions, so both connectors start from zero for the same reasons.
  *
  * Otherwise only the rows above the marks are read. When one of them is
  * kept the rebuild is a `delta`. When none is, it is `none`: no file is
@@ -76,6 +80,13 @@ function sameVectors(left: EmbeddingRecord | null, right: EmbeddingRecord | null
     : sameEmbeddingRecord(left, right);
 }
 
+/** Whether `build` was made as a build wanted as `wanted` would be: one embedding record or none in both, one collapse version, one specs digest. */
+export function madeAs(build: WantedBuild, wanted: WantedBuild): boolean {
+  return sameVectors(build.embedding, wanted.embedding)
+    && build.collapseVersion === wanted.collapseVersion
+    && build.specsDigest === wanted.specsDigest;
+}
+
 /** The metadata of the index file, refusing a file that cannot be read, since a rebuild from zero replaces it unread. */
 function servingMeta(indexPath: string, state: LoaderState | undefined): ReturnType<typeof readIndexMeta> {
   const database = openDatabase(indexPath, { readonly: true }, state);
@@ -100,10 +111,7 @@ export function copyableBuild(indexPath: string, wanted: WantedBuild, state?: Lo
   const meta = servingMeta(indexPath, state);
   const build = meta?.build ?? null;
   if (meta === null || build === null) return null;
-  const same = sameVectors(build.embedding, wanted.embedding)
-    && build.collapseVersion === wanted.collapseVersion
-    && build.specsDigest === wanted.specsDigest;
-  return same
+  return madeAs(build, wanted)
     ? { ...meta, build }
     : null;
 }

@@ -126,7 +126,9 @@ rows times that cost. A build covers the quotable rows only (#1653), so the
 other tables are not in it.
 
 A rebuild fills a new build while the serving build answers, then points the
-project at the new build in one step. The older builds are kept, each a full
+project at the new build in one step. It copies the serving build's rows and
+vectors and embeds only the rows added since. It makes the indexes again over
+every row, and it makes no build when nothing was added. The older builds are kept, each a full
 copy of its rows and indexes, so the disk an index takes is the cost above times
 the builds kept, and one more while a rebuild runs. No setting says how many to
 keep yet, so every build stays on disk.

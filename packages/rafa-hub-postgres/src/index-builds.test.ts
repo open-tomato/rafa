@@ -106,10 +106,10 @@ describe.skipIf(url === '')('the named builds, live on POSTGRES_URL', () => {
     await parts?.store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, seq, `parser ${what}`)] }) });
   }
 
-  /** Rebuilds the project. */
+  /** Rebuilds the project from zero, so each call makes a build whether or not a row was pushed; the deltas are `index-delta.test.ts`'s. */
   async function rebuild(extra: Partial<IndexBuildOptions> = {}): Promise<IndexBuild> {
     const place = await (parts as PostgresHubStoreParts).placeOf(undefined);
-    return rebuildProjectIndex({ db, place, request: { project: place.id }, now: () => new Date(T0), ...extra });
+    return rebuildProjectIndex({ db, place, request: { project: place.id, full: true }, now: () => new Date(T0), ...extra });
   }
 
   /** Rebuilds the project with vectors under `record`, storing it over any other as a re-embed does. */
