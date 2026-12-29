@@ -233,7 +233,8 @@ four keys: `id`, the project's root commit sha as 40 lowercase hex characters;
 
 A push or a pull names its project by `project`, and one naming none is the
 first listed project's. A push or a pull naming a project that is not listed is
-answered `404` with this line:
+answered `404` with this line, or `403` when the caller may not sync every
+listed project:
 
 ```text
 rafa-hub: project <id> is not served here; add it under hub.projects
