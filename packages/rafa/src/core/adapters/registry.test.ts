@@ -347,10 +347,10 @@ describe('registering an adapter', () => {
   });
 
   it('names the port a refused version belongs to', () => {
-    const store = addOn({ port: 'store', kind: 'homelab', portVersion: 2 });
+    const store = addOn({ port: 'store', kind: 'selfhosted', portVersion: 2 });
 
     expect(() => BASE.register(store)).toThrow(
-      'adapter registry: store/homelab implements store port version 2,'
+      'adapter registry: store/selfhosted implements store port version 2,'
         + ' and core serves store port version 1',
     );
   });
@@ -559,13 +559,13 @@ describe('the active registry and CORE_ADAPTER_REGISTRY', () => {
       const empty = activeAdapterRegistry();
       const replaced = registerAdapters([addOn(), addOn({ kind: 'linear' })]);
       const first = activeAdapterRegistry();
-      registerAdapters([addOn({ port: 'store', kind: 'homelab' })]);
+      registerAdapters([addOn({ port: 'store', kind: 'selfhosted' })]);
 
       expect(replaced).toBe(empty);
       expect(replaced.kinds('tracker')).toEqual([]);
       expect(first.kinds('tracker')).toEqual(['obsidian', 'linear']);
       expect(first.kinds('store')).toEqual([]);
-      expect(activeAdapterRegistry().kinds('store')).toEqual(['homelab']);
+      expect(activeAdapterRegistry().kinds('store')).toEqual(['selfhosted']);
       expect(activeAdapterRegistry().kinds('tracker')).toEqual(['obsidian', 'linear']);
     });
   });

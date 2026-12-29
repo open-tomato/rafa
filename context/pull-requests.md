@@ -800,8 +800,8 @@ Four `trust.*` settings are read at the project level, from
 - `trust.linkHosts.wellKnown`: documentation hosts. It defaults to `react.dev`,
   `eslint.org`, `bun.sh`, `developer.mozilla.org`, `nodejs.org` and
   `typescriptlang.org`. A project's list replaces that default whole.
-- `trust.linkHosts.private`: hosts no tracked file may name, such as a
-  homelab's. It defaults to empty and is read only from the gitignored
+- `trust.linkHosts.private`: hosts no tracked file may name, such as a home
+  server's. It defaults to empty and is read only from the gitignored
   `.rafa/config.local.yaml` and the user scope's files. The same key in the
   tracked `.rafa/config.yaml` is refused at load, naming the key and the file.
   Anything generated from private hosts goes to `.claude/settings.local.json`

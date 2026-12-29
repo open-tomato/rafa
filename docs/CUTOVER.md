@@ -15,14 +15,14 @@ Before beginning, ensure:
   feature branch
 - All phase 0 plan tasks are complete and merged to `main` in this repo
 - Current working directory is the sibling:
-  `/Users/marcos/projects/agentic-research`
+  `~/projects/agentic-research`
 
 ## Step 1: Install the Global rafa Snapshot
 
 Ensure the built `@open-tomato/rafa` snapshot is installed globally:
 
 ```bash
-cd /Users/marcos/projects/open-tomato/rafa
+cd ~/projects/open-tomato/rafa
 bun run snapshot
 ```
 
@@ -56,7 +56,7 @@ Repoint the `ralph` script in `package.json` to call the global `rafa`:
 In the sibling repository:
 
 ```bash
-cd /Users/marcos/projects/agentic-research
+cd ~/projects/agentic-research
 ```
 
 Test the new entry point:
@@ -267,7 +267,7 @@ After the cutover commit is merged and the rollback is documented:
 1. **Verify the sibling runs with rafa:**
 
    ```bash
-   cd /Users/marcos/projects/agentic-research
+   cd ~/projects/agentic-research
    bun run ralph --help
    ```
 
@@ -321,7 +321,7 @@ If `which rafa` returns nothing, reinstall the snapshot. A plain
 there, so force it over that directory:
 
 ```bash
-cd /Users/marcos/projects/open-tomato/rafa
+cd ~/projects/open-tomato/rafa
 bun run snapshot --force
 ```
 

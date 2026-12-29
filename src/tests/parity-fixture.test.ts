@@ -357,16 +357,16 @@ const ABSENCE_CASES: readonly AbsenceCase[] = [
 describe('where the resolver looks', () => {
   it('derives both defaults from the sibling checkout under the home', () => {
     // The log directory name is the one measured on disk, not re-derived.
-    expect(parityFixturePaths({ env: {}, home: '/Users/marcos' })).toEqual({
+    expect(parityFixturePaths({ env: {}, home: '/Users/alex' })).toEqual({
       logDir:
-        '/Users/marcos/.claude/projects/-Users-marcos-projects-agentic-research',
+        '/Users/alex/.claude/projects/-Users-alex-projects-agentic-research',
       logDirSource: 'default',
-      storeDir: '/Users/marcos/projects/agentic-research/.ralph/effort',
+      storeDir: '/Users/alex/projects/agentic-research/.ralph/effort',
       storeDirSource: 'default',
       sessionsPath:
-        '/Users/marcos/projects/agentic-research/.ralph/effort/sessions.ndjson',
+        '/Users/alex/projects/agentic-research/.ralph/effort/sessions.ndjson',
       commitsPath:
-        '/Users/marcos/projects/agentic-research/.ralph/effort/commits.ndjson',
+        '/Users/alex/projects/agentic-research/.ralph/effort/commits.ndjson',
     });
   });
 

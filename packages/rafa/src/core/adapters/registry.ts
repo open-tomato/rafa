@@ -105,7 +105,7 @@
  * which answers `SelectedEffortStore`: the port plus `path`. That is
  * what `selectEffortStore` hands its callers, and what it hands them is
  * the adapter's store. No module under `src/` outside a test reads
- * `path`, so a store with no file behind it, such as the homelab store
+ * `path`, so a store with no file behind it, such as a self-hosted store
  * the phase 1 table names as a later add-on, is where that answer is
  * next decided.
  *
