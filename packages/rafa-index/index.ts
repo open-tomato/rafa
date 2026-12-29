@@ -13,10 +13,12 @@ export { DEFAULT_DEPTH, holdsRefLinks, IndexLinksRefusal, links, MAX_DEPTH, REF_
 export type { LoaderState, PrepareOptions, VectorAnswer } from './src/loader.js';
 export { loadVector, openDatabase, prepareSqlite } from './src/loader.js';
 
-export type { IndexEmbedder, RebuildIndexResult } from './src/rebuild.js';
+export type { IndexEmbedder, IndexTableSpec, RebuildIndexResult } from './src/rebuild.js';
 export { IndexRebuildRefusal, NO_EMBEDDER, rebuildIndex } from './src/rebuild.js';
 
 export { fusionSql } from './src/fusion.js';
+
+export { FTS_TABLE, holdsOldIndex } from './src/schema.js';
 
 export type { SearchMode } from './src/search.js';
 export { DEFAULT_LIMIT, IndexSearchRefusal, MAX_LIMIT, search, SEARCH_MODES } from './src/search.js';

@@ -57,7 +57,10 @@ function readRow(storePath: string, table: string, originStore: string, originSe
 /**
  * Each fault, as a change to the working connector. `index-in-store`
  * writes its rebuild's stamp into a table of the store file. `answers-bodies`
- * adds the row's columns to each hit of a search. `vector-without-load`
+ * adds the whole row, its unquoted columns too, to each hit of a search.
+ * `answers-other-text` answers each hit the first line of its text alone,
+ * so a finding loses its cause and its resolution.
+ * `vector-without-load`
  * is told to hold the extension off, as no load is made, and answers
  * `vector: true` all the same.
  */
@@ -86,6 +89,15 @@ const FAULTS: Readonly<Record<string, Plant>> = {
           ...hit,
           row: readRow(storePath, hit.table, hit.origin.originStore, hit.origin.originSeq),
         }))),
+      });
+    },
+  })),
+  'answers-other-text': (hub) => withIndex(hub, (index) => ({
+    ...index,
+    search: async (request: IndexSearchRequest): Promise<IndexSearchResult> => {
+      const found = await index.search(request);
+      return Object.freeze({
+        hits: Object.freeze(found.hits.map((hit) => Object.freeze({ ...hit, text: hit.text.split('\n')[0] ?? '' }))),
       });
     },
   })),

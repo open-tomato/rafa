@@ -10,8 +10,11 @@
  *   - `indexIdentity()` is the index file's device and inode, so a
  *     rebuild that builds a file beside the index and renames it over
  *     the old one changes it.
+ *   - `collapseKeys()` is the `collapse_key` of each row the index file's
+ *     full-text table holds, by `table:store/seq`, read through a
+ *     read-only connection.
  *
- * `contract.test.ts` hands both to the suite for `sqlite`, and so does
+ * `contract.test.ts` hands the probe to the suite for `sqlite`, and so does
  * `testdata/broken-index.fixture.ts`, whose `index-in-store` fault is
  * the control that the store identity can change.
  */
@@ -21,6 +24,7 @@ import type { HubStoreContext } from './port.js';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { FTS_TABLE } from '@open-tomato/rafa-index';
 import { Database } from 'bun:sqlite';
 
 import { DEFAULT_STORE_FILE } from '../config.js';
@@ -50,6 +54,27 @@ function sha256Of(path: string): string {
     .digest('hex');
 }
 
+/** A row of the index file's full-text table, its key columns and its collapse key. */
+interface KeyRow {
+  readonly row_table: string;
+  readonly origin_store: string;
+  readonly origin_seq: number;
+  readonly collapse_key: string;
+}
+
+/** The collapse key of each row the index file at `path` holds, by `table:store/seq`, frozen. */
+function collapseKeysOf(path: string): Readonly<Record<string, string>> {
+  const database = new Database(path, { readonly: true });
+  try {
+    const rows = database
+      .query<KeyRow, []>(`SELECT row_table, origin_store, origin_seq, collapse_key FROM ${FTS_TABLE}`)
+      .all();
+    return Object.freeze(Object.fromEntries(rows.map((row) => [`${row.row_table}:${row.origin_store}/${String(row.origin_seq)}`, row.collapse_key])));
+  } finally {
+    database.close();
+  }
+}
+
 /** Runs `work` now, answering its value or its throw as a promise. */
 function settle<T>(work: () => T): Promise<T> {
   return new Promise((resolve) => {
@@ -57,10 +82,11 @@ function settle<T>(work: () => T): Promise<T> {
   });
 }
 
-/** The store file's sha256 and the index file's inode, read from the context's directory. */
+/** The store file's sha256, the index file's inode and its collapse keys, read from the context's directory. */
 export const SQLITE_INDEX_PROBE: HubIndexProbe = Object.freeze({
   storeIdentity: (context: HubStoreContext) => settle(() => sha256Of(storePathOf(context))),
   indexIdentity: (context: HubStoreContext) => settle(() => inodeOf(indexPathOf(context))),
+  collapseKeys: (context: HubStoreContext) => settle(() => collapseKeysOf(indexPathOf(context))),
 });
 
 /** Plants a `ref_links` table in the store file, holding the links given, each with the role `mentions`. */

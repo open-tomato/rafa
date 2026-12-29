@@ -2,11 +2,13 @@
  * The index schema: the tables an index file holds, created once on a
  * fresh file by {@link createIndexSchema}. The index is derived from the
  * store and is rebuilt, never migrated, so there is no schema version:
- * a new shape is a new rebuild.
+ * a new shape is a new rebuild. {@link holdsOldIndex} tells a file whose
+ * `index_fts` was made before it held the `kind`, `row_date` and
+ * `collapse_key` columns, which a search refuses and its opener rebuilds.
  *
  * | Table | Kind | Holds |
  * | --- | --- | --- |
- * | `index_fts` | FTS5 | one row per indexed store row: `row_table`, `origin_store`, `origin_seq`, unindexed, and its `body`, indexed |
+ * | `index_fts` | FTS5 | one row per indexed store row: `row_table`, `origin_store`, `origin_seq`, `kind`, `row_date` and `collapse_key`, unindexed, and its `body`, indexed |
  * | `index_vectors` | `vec0` | one row per embedded store row: its `embedding` and the same three key columns, auxiliary |
  * | `index_meta` | table | one row: the `project`, the embedder's `dimension` (null with no embedder) and the build `stamp` |
  *
@@ -15,7 +17,21 @@
  * A store row is named by its table and its origin pair, as the wire
  * names it: `row_table`, `origin_store`, `origin_seq`. Both search
  * tables carry the three columns, so the fusion query joins an FTS hit
- * to a vector hit on them, and a search answers them and never a body.
+ * to a vector hit on them.
+ *
+ * The columns are unindexed in both, so finding a row by its key reads
+ * the whole table. A build therefore writes a store row under one `rowid`
+ * in both tables, and a search reads each hit's text by it.
+ *
+ * ## Beside the body
+ *
+ * `body` is the text the row is quoted by. `kind` is what a reader calls
+ * the row, `row_date` its date as the store holds it, null when it holds
+ * none, and `collapse_key` the key rows of like text share, which can be
+ * empty. The three are unindexed, so no word of them is ever a hit, and
+ * the vector table does not repeat them: a vector hit's are read from
+ * `index_fts` by its `rowid`. A search answers the body, the kind and the
+ * date in each hit, and never the collapse key.
  *
  * ## The vector table
  *
@@ -45,6 +61,9 @@ export const VECTOR_TABLE = 'index_vectors';
 /** The metadata table, one row. */
 export const META_TABLE = 'index_meta';
 
+/** The columns `index_fts` gained beside its body, which an index of the older shape lacks. */
+const ADDED_COLUMNS: readonly string[] = Object.freeze(['kind', 'row_date', 'collapse_key']);
+
 /** The largest dimension `sqlite-vec` 0.1.9 takes on a `vec0` column. */
 export const MAX_DIMENSION = 8192;
 
@@ -70,7 +89,10 @@ const CREATE_FTS = `CREATE VIRTUAL TABLE ${FTS_TABLE} USING fts5(
   row_table UNINDEXED,
   origin_store UNINDEXED,
   origin_seq UNINDEXED,
-  body
+  body,
+  kind UNINDEXED,
+  row_date UNINDEXED,
+  collapse_key UNINDEXED
 )`;
 
 /** The statement creating the metadata table, held to one row by its key. */
@@ -116,7 +138,7 @@ function checkMeta(meta: IndexMeta, answer: VectorAnswer): void {
 /**
  * The search and metadata tables an index holds under the answer given,
  * in creation order: the vector table only when `vector` is `true`. The
- * rebuild checks the count of each search table against the rows it read.
+ * rebuild checks the count of each search table against the rows it kept.
  */
 export function indexTables(answer: VectorAnswer): readonly string[] {
   return answer.vector
@@ -146,6 +168,20 @@ export function createIndexSchema(database: Database, meta: IndexMeta, answer: V
     );
   })();
   return tables;
+}
+
+/**
+ * Whether the index in the database's schema `schema` is of the older
+ * shape: it holds `index_fts`, and that table lacks one of the columns
+ * beside the body. `false` for a database with no `index_fts`, which
+ * holds no index at all, and for an index of this shape holding no row.
+ */
+export function holdsOldIndex(database: Database, schema = 'main'): boolean {
+  const columns = database
+    .query<{ readonly name: string }, [string, string]>('SELECT name FROM pragma_table_info(?, ?)')
+    .all(FTS_TABLE, schema)
+    .map((column) => column.name);
+  return columns.length > 0 && !ADDED_COLUMNS.every((column) => columns.includes(column));
 }
 
 /** The metadata row of an index, or `null` for a database that holds no metadata table. */

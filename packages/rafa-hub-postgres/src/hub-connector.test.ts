@@ -9,21 +9,26 @@
  * case opens both halves under a schema prefix of its own and drops only
  * the schema that prefix made and the build it serves. One reopens with
  * an embedder a hub whose builds were made with none, and reads the
- * re-embed job make vectors of them, within {@link REOPEN_MS}.
+ * re-embed job make vectors of them, within {@link REOPEN_MS}. The last
+ * reopen a hub whose builds are put back to the shape before a hit's text:
+ * the first project's is built again at open, another's is refused until
+ * its rebuild, and a build with no quotable table serves on.
  */
 import type { EmbeddingRecord } from './embedding-record.js';
 import type { ReembedOutcome } from './reembed-job.js';
 import type { WirePayload } from '@open-tomato/rafa/store';
-import type { HubStoreContext } from '@open-tomato/rafa-hub-port';
+import type { HubServedProject, HubStoreContext } from '@open-tomato/rafa-hub-port';
 import type { IndexEmbedder } from '@open-tomato/rafa-index';
 
 import { WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
+import { IndexSearchRefusal } from '@open-tomato/rafa-index';
 import { SQL } from 'bun';
 import { describe, expect, it } from 'bun:test';
 
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { reembeddingWhy } from './reembed-job.js';
+import { COLLECTED_AT, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const CONTEXT: HubStoreContext = { directory: '/nonexistent', now: () => new Date('2026-11-26T10:00:00.000Z') };
@@ -31,18 +36,28 @@ const CONTEXT: HubStoreContext = { directory: '/nonexistent', now: () => new Dat
 /** The time the reopen case may take. */
 const REOPEN_MS = 5_000;
 
+/** The time a case over an old build may take: its schemas and builds pass bun's 5 s default on a slow runner. */
+const CASE_MS = 60_000;
+
+/** The two projects the old-build case serves, the first the one the open builds for. */
+const ONE: HubServedProject = { id: '1'.repeat(40), name: 'open-tomato/one' };
+const TWO: HubServedProject = { id: '2'.repeat(40), name: 'open-tomato/two' };
+
+/** The tables whose rows a build quotes. */
+const QUOTED_TABLES = ['findings', 'blockers', 'out_of_scope_bugs', 'changes'];
+
 /** The record the reopen's embedder makes its vectors under. */
 const RECORD: EmbeddingRecord = Object.freeze({ model: 'fixture-reopen', hash: 'sha256-reopen', dimension: 3, precision: 'half' });
 
 /** The store origin of the device the reopen case pushes as. */
 const DEVICE = 'aaaaaaaa-0000-4000-8000-00000000000a';
 
-/** One commit row holding the word the reopen case searches for. */
+/** One finding holding the word the reopen case searches for. */
 const ONE_ROW: WirePayload = {
   format: WIRE_FORMAT,
   version: WIRE_VERSION,
   migrations: DRIZZLE_WIRE_MIGRATIONS.flatMap(({ wire }) => wire),
-  tables: { commits: [{ seq: 1, sha: 'sha-1', row_json: JSON.stringify({ subject: 'parser change' }), origin_store: DEVICE, origin_seq: 1 }] },
+  tables: { findings: [findingRow(DEVICE, 1, 'parser change')] },
   cursor: {},
 };
 
@@ -79,30 +94,42 @@ describe('connectPostgresHub, before it connects', () => {
 const url = process.env['POSTGRES_URL']?.trim() ?? '';
 
 describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
-  /** Runs `work` under a fresh schema prefix, dropping after it the project schema and the build that schema serves. */
-  async function underPrefix(work: (prefix: string, servingBuild: () => Promise<string | undefined>) => Promise<void>): Promise<void> {
+  /** Runs `work` under a fresh schema prefix, dropping after it each of `projects`' schemas and the build that schema serves. `servingBuild` reads the first's when it is named none. */
+  async function underPrefix(
+    work: (prefix: string, servingBuild: (project?: string) => Promise<string | undefined>, admin: SQL) => Promise<void>,
+    projects: readonly string[] = [DEFAULT_PROJECT_ID],
+  ): Promise<void> {
     const prefix = `test_connector_${crypto
       .randomUUID()
       .replaceAll('-', '')
       .slice(0, 6)}`;
-    const schema = projectSchemaName(prefix, DEFAULT_PROJECT_ID);
     const admin = new SQL(url);
-    const servingBuild = async (): Promise<string | undefined> => {
+    const servingBuild = async (project = projects[0] ?? DEFAULT_PROJECT_ID): Promise<string | undefined> => {
+      const schema = projectSchemaName(prefix, project);
       const [pointer] = await admin.unsafe<{ build_schema: string }[]>(`SELECT build_schema FROM "${schema}".hub_index_serving`);
       return pointer?.build_schema;
     };
     try {
-      await work(prefix, servingBuild);
+      await work(prefix, servingBuild, admin);
     } finally {
-      // A case that failed before the schema was made has no pointer to read.
-      const build = await servingBuild().catch(() => undefined);
-      if (build !== undefined) await admin.unsafe(`DROP SCHEMA IF EXISTS "${build}" CASCADE`);
-      await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      for (const project of projects) {
+        // A case that failed before the schema was made has no pointer to read.
+        const build = await servingBuild(project).catch(() => undefined);
+        if (build !== undefined) await admin.unsafe(`DROP SCHEMA IF EXISTS "${build}" CASCADE`);
+        await admin.unsafe(`DROP SCHEMA IF EXISTS "${projectSchemaName(prefix, project)}" CASCADE`);
+      }
       await admin.close();
     }
   }
 
   const open = (schemaPrefix: string): ReturnType<typeof connectPostgresHub> => connectPostgresHub(CONTEXT, { urlVariable: 'POSTGRES_URL', schemaPrefix });
+
+  /** Puts `build` back to the old shape, its tables of quoted rows holding no kind, date or collapse key. */
+  async function makeOld(admin: SQL, build: string | undefined): Promise<void> {
+    for (const table of QUOTED_TABLES) {
+      await admin.unsafe(`ALTER TABLE "${String(build)}"."${table}" DROP COLUMN index_kind, DROP COLUMN index_date, DROP COLUMN index_collapse_key`);
+    }
+  }
 
   it('builds the index at open when none serves the project, so a search and a walk answer before any rebuild', async () => {
     await underPrefix(async (prefix, servingBuild) => {
@@ -196,4 +223,56 @@ describe.skipIf(url === '')('connectPostgresHub, live on POSTGRES_URL', () => {
       }
     });
   }, REOPEN_MS);
+
+  it('refuses another project\'s old build naming the rebuild, in each mode, and answers hits with text from the first\'s, built again at open', async () => {
+    await underPrefix(async (prefix, servingBuild, admin) => {
+      const projects = [ONE, TWO];
+      const embedder = gatedEmbedder();
+      embedder.release();
+      const embedding = { urlVariable: 'POSTGRES_URL', schemaPrefix: prefix, embedder, embeddingRecord: RECORD };
+      const built = await connectPostgresHub({ ...CONTEXT, projects }, embedding);
+      for (const { id } of projects) {
+        await built.store.push({ device: DEVICE, project: id, payload: ONE_ROW });
+        await built.index.rebuild({ project: id });
+      }
+      await built.store.close();
+      const old = [await servingBuild(ONE.id), await servingBuild(TWO.id)];
+      for (const build of old) await makeOld(admin, build);
+
+      const { store, index } = await connectPostgresHub({ ...CONTEXT, projects }, embedding);
+      try {
+        for (const mode of ['fts', 'vector', 'hybrid'] as const) {
+          const refused = await index.search({ mode, project: TWO.id, query: 'parser' }).catch((error: unknown) => error);
+          expect(refused).toBeInstanceOf(IndexSearchRefusal);
+          expect((refused as Error).message).toBe(
+            `index search: project ${TWO.id} has an index of an older shape, which holds no kind or date beside its text; rebuild the index (rafa-hub index rebuild)`,
+          );
+        }
+        const first = await index.search({ mode: 'fts', project: ONE.id, query: 'parser' });
+        expect(first.hits.map(({ date, kind, text }) => [text, kind, date])).toEqual([['parser change', 'finding', COLLECTED_AT]]);
+        expect([await servingBuild(ONE.id) === old[0], await servingBuild(TWO.id) === old[1]]).toEqual([false, true]);
+
+        await index.rebuild({ project: TWO.id });
+        const second = await index.search({ mode: 'fts', project: TWO.id, query: 'parser' });
+        expect(second.hits.map(({ kind, text }) => [text, kind])).toEqual([['parser change', 'finding']]);
+      } finally {
+        await store.close();
+      }
+    }, [ONE.id, TWO.id]);
+  }, CASE_MS);
+
+  it('leaves a serving build with no quotable table as it is when the connector opens again, a search over it answering no hit', async () => {
+    await underPrefix(async (prefix, servingBuild, admin) => {
+      const first = await open(prefix);
+      await first.store.close();
+      const built = await servingBuild();
+      for (const table of QUOTED_TABLES) await admin.unsafe(`DROP TABLE "${String(built)}"."${table}"`);
+
+      const { store, index } = await open(prefix);
+
+      expect((await index.search({ mode: 'fts', query: 'parser' })).hits).toEqual([]);
+      expect(await servingBuild()).toBe(built);
+      await store.close();
+    });
+  }, CASE_MS);
 });

@@ -19,6 +19,10 @@
  * the extension off by giving no embedder. Both answers of the gate are
  * held by `bun test` spawned on `testdata/postgres-gate.fixture.ts`.
  *
+ * The index suite's rows are built by `contract-quotables.ts`, whose
+ * builders are held on their own: a row per table the registry quotes,
+ * each word in a quoted column only, taken by the `sqlite` store.
+ *
  * The row suite also runs against the in-memory stand-in
  * (`testdata/memory-store.ts`), which is no connector, then against the
  * stand-in with one rule broken at a time, so a suite whose cases could
@@ -37,23 +41,30 @@
  * The index suite has its controls the same way, over the `sqlite`
  * connector with one rule broken (`testdata/broken-index.fixture.ts`,
  * fault named in `RAFA_HUB_INDEX_FAULT`): an index kept inside the store
- * file, a search answering row bodies, and `vector: true` answered with
- * no load. Each is held to fail its named case, in the run as configured
- * or in the run with the extension off, and the `none` run is held to pass.
+ * file, a search answering row bodies, one answering another text than the
+ * row is quoted by, and `vector: true` answered with no load. Each is held
+ * to fail its named case, in the run as configured or in the run with the
+ * extension off, and the `none` run is held to pass.
  */
 import type { HubIndexConnector, HubIndexLinkPlanter, HubIndexProbe } from './index-contract.js';
 import type { HubServedProject, HubStore } from './port.js';
+import type { WirePayload, WireRow } from '@open-tomato/rafa/store';
+import type { QuotableEntry } from '@open-tomato/rafa/store/quotable-rows';
 
+import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { QUOTABLE_ROWS, quoteOf } from '@open-tomato/rafa/store/quotable-rows';
 import { createLoaderState } from '@open-tomato/rafa-index/loader';
-import { afterEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it, setDefaultTimeout } from 'bun:test';
 
 import { HUB_CONNECTORS } from './connectors.js';
+import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
 import { builders, hubStoreContract, readTemplate } from './contract.js';
 import { hubIndexContract, INDEX_CONTRACT_EMBEDDER } from './index-contract.js';
 import { plantSqliteRefLinks, SQLITE_INDEX_PROBE } from './sqlite-index-probe.js';
-import { connectSqliteHub } from './sqlite.js';
+import { connectSqliteHub, openSqliteHubStore } from './sqlite.js';
 import { openMemoryHubStore } from './testdata/memory-store.js';
 import { openNoProjectionHubStore } from './testdata/no-projection-store.js';
 import {
@@ -77,6 +88,16 @@ interface IndexSetup {
 }
 
 const POSTGRES = postgresGate(process.env);
+
+/**
+ * The limit of a case, and of a hook, that names none. A Postgres contract
+ * case makes schemas of its own and runs close to bun's 5 s default; one
+ * that passes it leaves its query running while its schemas are dropped,
+ * which fails the run again outside any test.
+ */
+const CONTRACT_CASE_TIMEOUT_MS = 60_000;
+
+setDefaultTimeout(CONTRACT_CASE_TIMEOUT_MS);
 
 /** The `postgres` index setup; its URL is empty, and nothing of it is called, while the gate is closed. */
 const POSTGRES_INDEX = postgresIndexSetup(POSTGRES.open
@@ -228,6 +249,79 @@ describe('the in-memory stand-in\'s status over two projects', () => {
   });
 });
 
+describe('the quotable row builders', () => {
+  const template = readQuotableTemplate();
+  const { blocker, bug, change, finding, payload } = quotableBuilders(() => template);
+
+  /** One row of each quotable table, every quoted column holding a word of its own. */
+  const oneOfEach = (): WirePayload => payload({
+    blockers: [blocker(DEVICE, 4, { what: 'numbat' })],
+    changes: [change(DEVICE, 3, { summary: 'ocelot' })],
+    findings: [finding(DEVICE, 1, { what: 'axolotl', cause: 'quokka', resolution: 'wombat' })],
+    out_of_scope_bugs: [bug(DEVICE, 2, { what: 'pangolin' })],
+  });
+
+  /** The one row of each table a payload carries, by table name. */
+  const rowsByTable = (sent: WirePayload): [string, WireRow][] => Object.entries(sent.tables)
+    .flatMap(([table, rows]) => rows.map((row): [string, WireRow] => [table, row]));
+
+  it('builds a row for each table the registry quotes, and for no other', () => {
+    const quotable = Object.keys(QUOTABLE_ROWS).filter((table) => QUOTABLE_ROWS[table]?.quotable === true);
+
+    expect(rowsByTable(oneOfEach()).map(([table]) => table)
+      .sort()).toEqual(quotable.sort());
+  });
+
+  it('builds rows whose quote is the words given, none for a security bug', () => {
+    const rows = [...rowsByTable(oneOfEach()), ['out_of_scope_bugs', bug(DEVICE, 5, { what: 'pangolin', security: 1 })] as const];
+
+    const quotes = Object.fromEntries(rows.map(([table, row]) => [
+      `${table} ${String(row['origin_seq'])}`,
+      quoteOf(QUOTABLE_ROWS[table] as QuotableEntry, row),
+    ]));
+
+    expect(quotes).toEqual({
+      'blockers 4': 'numbat',
+      'changes 3': 'ocelot',
+      'findings 1': 'axolotl\nquokka\nwombat',
+      'out_of_scope_bugs 2': 'pangolin',
+      'out_of_scope_bugs 5': null,
+    });
+  });
+
+  it('puts each word given in its quoted column and in no other', () => {
+    const holding = (word: string): string[] => rowsByTable(oneOfEach())
+      .flatMap(([table, row]) => Object.entries(row)
+        .filter(([, value]) => String(value).includes(word))
+        .map(([column]) => `${table}.${column}`));
+
+    expect(['numbat', 'ocelot', 'axolotl', 'quokka', 'wombat', 'pangolin'].flatMap(holding)).toEqual([
+      'blockers.what',
+      'changes.summary',
+      'findings.what',
+      'findings.cause',
+      'findings.resolution',
+      'out_of_scope_bugs.what',
+    ]);
+  });
+
+  it('builds rows the sqlite store takes, and takes once when pushed again', async () => {
+    const directory = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-hub-quotable-rows-')));
+    const store = openSqliteHubStore({ directory, now: () => new Date(PUSHED_AT) });
+    try {
+      const first = await store.push({ device: DEVICE, payload: oneOfEach() });
+      const again = await store.push({ device: DEVICE, payload: oneOfEach() });
+      const { rows } = await store.status();
+
+      expect([first.added, again.added]).toEqual([4, 0]);
+      expect([rows['blockers'], rows['changes'], rows['findings'], rows['out_of_scope_bugs']]).toEqual([1, 1, 1, 1]);
+    } finally {
+      await store.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
 /** The package directory, whose `tsconfig.json` maps the core subpaths. */
 const PACKAGE_DIR = join(import.meta.dir, '..', '..');
 
@@ -363,8 +457,13 @@ const INDEX_FAULT_CASES: readonly (readonly [string, readonly string[]])[] = [
     'a rebuild beside a push > leaves the store\'s identity unchanged by a rebuild run alone',
   ]],
   ['answers-bodies', [
-    'what a search answers > holds only a table, an origin pair and a score per hit, in frozen records, for fts',
-    'what a search answers > holds no row body: no sha, subject or topic text is in the answer',
+    'what a search answers > holds only a table, an origin pair, a score, a text, a kind and a date per hit, in frozen records, for fts',
+    'what a search answers > holds the text of no unquoted column of a row it answers, in any mode',
+  ]],
+  ['answers-other-text', [
+    'what the index quotes > answers a finding\'s three columns, one to a line, whichever column holds the word, in any mode',
+    'what the index quotes > answers fixed rows\' text as stored and holds their collapse key, each the literal written here',
+    `${EXTENSION_OFF_MARK}what the index quotes > answers a finding's three columns, one to a line, whichever column holds the word, in any mode`,
   ]],
   ['vector-without-load', [
     'vector search on > answers a vector search with every row, nearest first, a score of at most one',

@@ -63,6 +63,7 @@ import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { inProjectSchema } from './hub-tables.js';
 import { rebuildProjectIndex, servingBuild } from './index-build.js';
+import { changeRow, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -96,14 +97,14 @@ const EMBEDDER: IndexEmbedder = Object.freeze({
 /** The embedding record {@link EMBEDDER}'s vectors are made under. */
 const RECORD: EmbeddingRecord = Object.freeze({ model: 'fixture-lengths', hash: 'fixture', dimension: 3, precision: 'half' });
 
-/** A commit row of origin A's `originSeq`. */
-function commit(originSeq: number): WireRow {
-  return { seq: 50, sha: `sha-${String(originSeq)}`, row_json: JSON.stringify({ subject: `parser change ${String(originSeq)}` }), origin_store: A, origin_seq: originSeq };
+/** A finding of origin A's `originSeq`, holding {@link QUERY}. */
+function finding(originSeq: number): WireRow {
+  return findingRow(A, originSeq, `parser change ${String(originSeq)}`);
 }
 
-/** A session row of origin A's `originSeq`. */
-function session(originSeq: number): WireRow {
-  return { seq: 51, session_id: `s-${String(originSeq)}`, row_json: JSON.stringify({ topic: `parser notes ${String(originSeq)}` }), worktree: null, origin_store: A, origin_seq: originSeq };
+/** A change of origin A's `originSeq`, holding {@link QUERY}. */
+function change(originSeq: number): WireRow {
+  return changeRow(A, originSeq, `parser notes ${String(originSeq)}`);
 }
 
 /** A payload carrying `tables`. */
@@ -112,10 +113,10 @@ function payloadOf(tables: Readonly<Record<string, readonly WireRow[]>>): WirePa
 }
 
 /** The rows the serving build is made over. */
-const SERVING_ROWS = payloadOf({ commits: [commit(1), commit(2)], sessions: [session(3)] });
+const SERVING_ROWS = payloadOf({ findings: [finding(1), finding(2)], changes: [change(3)] });
 
 /** The rows pushed once the serving build is up, which only a new build holds. */
-const ADDED_ROWS = payloadOf({ commits: [commit(4)], sessions: [session(5), session(6)] });
+const ADDED_ROWS = payloadOf({ findings: [finding(4)], changes: [change(5), change(6)] });
 
 /** The key of `table`'s row of origin A's `originSeq`. */
 function key(table: string, originSeq: number): string {
@@ -123,10 +124,10 @@ function key(table: string, originSeq: number): string {
 }
 
 /** Every key the serving build answers, sorted. */
-const SERVING_KEYS: readonly string[] = [key('commits', 1), key('commits', 2), key('sessions', 3)].sort();
+const SERVING_KEYS: readonly string[] = [key('findings', 1), key('findings', 2), key('changes', 3)].sort();
 
 /** Every key the new build answers, sorted. */
-const NEW_KEYS: readonly string[] = [...SERVING_KEYS, key('commits', 4), key('sessions', 5), key('sessions', 6)].sort();
+const NEW_KEYS: readonly string[] = [...SERVING_KEYS, key('findings', 4), key('changes', 5), key('changes', 6)].sort();
 
 /** The build an answer was read from, or what it held when it is neither's whole answer. */
 function buildOf(hits: readonly IndexSearchHit[]): string {

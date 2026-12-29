@@ -16,12 +16,12 @@
  * 3. Build the parallel file: open it through the loader, which runs
  *    before the store is opened so macOS's library can still be named,
  *    create the schema, then read the store, opened read-only, and write
- *    one full-text row per row read and, with vector search on, one
- *    vector row per row read. The parallel file is closed once written.
+ *    one full-text row per row kept and, with vector search on, one
+ *    vector row per row kept. The parallel file is closed once written.
  * 4. Check the parallel file on a connection of its own, so the bytes
  *    checked are the ones the rename swaps in: `PRAGMA integrity_check`
  *    must answer `ok`, and every index table ({@link indexTables}) must
- *    hold the rows the build read, the metadata table one.
+ *    hold the rows the build kept, the metadata table one.
  * 5. Run the test hook {@link RebuildIndexHooks.beforeSwap}, then rename
  *    the parallel file over the index file, which replaces it in one
  *    step: a reader that opened the old file keeps reading it, and one
@@ -33,14 +33,26 @@
  *
  * ## What is read
  *
- * The caller names the store tables, and each must carry the origin pair
- * (`origin_store`, `origin_seq`). A row is indexed under its table and
- * origin pair, and its body is the row's text columns other than
- * `origin_store`, in column order, the null ones left out, joined by a
- * newline. A text column is one SQLite gives text affinity: its declared
- * type, read with `PRAGMA table_info` at rebuild, holds `CHAR`, `CLOB` or
- * `TEXT` and no `INT`. A row whose origin pair is null names no row a
- * search can answer, so it is not read.
+ * The caller hands one {@link IndexTableSpec} per store table, plain data,
+ * and the two functions a row's text and key come from. A table must
+ * carry the origin pair (`origin_store`, `origin_seq`) and every column
+ * its spec names, and one that lacks a column is refused naming it:
+ * SQLite reads a double-quoted name it does not know as a string, so the
+ * column's name would be indexed as its text.
+ *
+ * Each row is handed to {@link RebuildIndexOptions.quote} with its spec,
+ * holding the origin pair and the spec's quoted, date and skip columns. A
+ * row it answers `null` for is left out, so which rows are quoted is the
+ * caller's rule and this module restates none of it, the skip rule
+ * included. A row kept is indexed under its table and origin pair, with
+ * the text answered as its body, its spec's kind, its date column as
+ * stored, and the key {@link RebuildIndexOptions.collapseKey} answers for
+ * the text. A row whose origin pair is null names no row a search can
+ * answer, so it is never read.
+ *
+ * A kept row's full-text row and its vector row are written under one
+ * `rowid`, its place among the rows kept, by which a search reads the
+ * text of a hit.
  *
  * ## Vectors
  *
@@ -75,6 +87,29 @@ export class IndexRebuildRefusal extends Error {
   }
 }
 
+/** Rows left out of a table: those whose `column` holds `value`, as the caller's quote compares them. */
+export interface IndexSkipRule {
+  readonly column: string;
+  readonly value: string | number;
+}
+
+/** One store table to index, as plain data. */
+export interface IndexTableSpec {
+  /** The store table, which carries the origin pair and every column named below. */
+  readonly name: string;
+  /** The columns whose text is quoted, in the order the quote joins them. */
+  readonly columns: readonly string[];
+  /** What a reader calls one row of the table, written beside its text. */
+  readonly kind: string;
+  /** The column holding the row's date, written as stored. */
+  readonly dateColumn: string;
+  /** The rows never quoted. Absent when every row may be. */
+  readonly skip?: IndexSkipRule;
+}
+
+/** The text a row of `spec`'s table is indexed by, or `null` to leave the row out. */
+export type IndexQuote = (spec: IndexTableSpec, row: Readonly<Record<string, unknown>>) => string | null;
+
 /** The embedder a rebuild hands each batch of bodies to. */
 export interface IndexEmbedder {
   /** The length of every vector it answers, a whole number from 1 to the schema's cap. */
@@ -97,8 +132,12 @@ export interface RebuildIndexOptions {
   readonly indexPath: string;
   /** The store file the rows are read from, opened read-only. */
   readonly storePath: string;
-  /** The store tables to index, each carrying the origin pair, each named once. */
-  readonly tables: readonly string[];
+  /** The store tables to index, each named once. */
+  readonly tables: readonly IndexTableSpec[];
+  /** Answers each row's text, or `null` for a row to leave out. */
+  readonly quote: IndexQuote;
+  /** Answers the key a kept row's text collapses on, written as answered, an empty one too. */
+  readonly collapseKey: (text: string) => string;
   /** The project whose rows the index holds, recorded in its metadata. */
   readonly project: string;
   /** The build stamp, naming the parallel file; letters, digits, `_` and `-`. A stamp of the clock when left out. */
@@ -123,7 +162,7 @@ export interface RebuildIndexResult {
   readonly project: string;
   /** The build stamp recorded in the index's metadata. */
   readonly stamp: string;
-  /** The rows read from the store, one full-text row each. */
+  /** The rows kept, one full-text row each: those with an origin pair the quote answered a text for. */
   readonly rows: number;
   /** The rows embedded, one vector row each: `rows` with vector search on, 0 with it off. */
   readonly vectors: number;
@@ -147,19 +186,22 @@ export const PARALLEL_SUFFIX = '.rebuild-';
 /** The characters a stamp may hold, so it stays one file name. */
 const STAMP_PATTERN = /^[\w-]+$/;
 
-/** One store row as the build read it. */
-interface ReadRow {
+/** The columns naming a row, which every indexed table carries. */
+const ORIGIN_COLUMNS: readonly string[] = Object.freeze(['origin_store', 'origin_seq']);
+
+/** One store row as the build keeps it. */
+interface KeptRow {
   readonly table: string;
   readonly originStore: string;
   readonly originSeq: number;
-  readonly body: string;
+  readonly text: string;
+  readonly kind: string;
+  readonly date: string | null;
+  readonly collapseKey: string;
 }
 
-/** A column as `PRAGMA table_info` answers it. */
-interface ColumnInfo {
-  readonly name: string;
-  readonly type: string;
-}
+/** What a build reads the store's rows by. */
+type RowReading = Pick<RebuildIndexOptions, 'collapseKey' | 'quote' | 'tables'>;
 
 /** The parallel file of `indexPath` for `stamp`. */
 export function parallelIndexPath(indexPath: string, stamp: string): string {
@@ -178,20 +220,12 @@ function quoted(name: string): string {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-/** Whether SQLite gives a column of this declared type text affinity. */
-function isTextColumn(type: string): boolean {
-  const declared = type.toUpperCase();
-  if (declared.includes('INT')) {
-    return false;
-  }
-  return ['CHAR', 'CLOB', 'TEXT'].some((word) => declared.includes(word));
-}
-
 /** Refuse the options before any file is touched. */
-function checkOptions(tables: readonly string[], stamp: string): void {
+function checkOptions(specs: readonly IndexTableSpec[], stamp: string): void {
   if (!STAMP_PATTERN.test(stamp)) {
     throw new IndexRebuildRefusal(`the stamp ${JSON.stringify(stamp)} holds a character other than a letter, a digit, _ or -`);
   }
+  const tables = specs.map((spec) => spec.name);
   const twice = tables.find((table, at) => tables.indexOf(table) !== at);
   if (twice !== undefined) {
     throw new IndexRebuildRefusal(`the table ${twice} is named twice, so its rows would be indexed twice`);
@@ -224,62 +258,86 @@ function removeParallel(parallelPath: string): void {
   }
 }
 
-/** The text columns of a store table indexed into its body, refusing a table the build cannot key. */
-function bodyColumns(store: Database, table: string): readonly string[] {
-  const columns = store.query<ColumnInfo, []>(`PRAGMA main.table_info(${quoted(table)})`).all();
-  if (columns.length === 0) {
-    throw new IndexRebuildRefusal(`the store holds no table ${table}`);
-  }
-  const names = columns.map((column) => column.name);
-  if (!names.includes('origin_store') || !names.includes('origin_seq')) {
-    throw new IndexRebuildRefusal(`the store table ${table} carries no origin pair (origin_store, origin_seq)`);
-  }
-  return columns
-    .filter((column) => column.name !== 'origin_store' && isTextColumn(column.type))
+/** The columns read for a spec: the origin pair, then every column it names, each once. Refuses a table lacking any. */
+function selectedColumns(store: Database, spec: IndexTableSpec): readonly string[] {
+  const { columns, dateColumn, name, skip } = spec;
+  const held = store
+    .query<{ readonly name: string }, []>(`PRAGMA main.table_info(${quoted(name)})`)
+    .all()
     .map((column) => column.name);
+  if (held.length === 0) {
+    throw new IndexRebuildRefusal(`the store holds no table ${name}`);
+  }
+  if (ORIGIN_COLUMNS.some((column) => !held.includes(column))) {
+    throw new IndexRebuildRefusal(`the store table ${name} carries no origin pair (${ORIGIN_COLUMNS.join(', ')})`);
+  }
+  const skipColumns = skip === undefined
+    ? []
+    : [skip.column];
+  const named = [...new Set([...ORIGIN_COLUMNS, ...columns, dateColumn, ...skipColumns])];
+  const missing = named.filter((column) => !held.includes(column));
+  if (missing.length > 0) {
+    throw new IndexRebuildRefusal(`the store table ${name} lacks a column its spec names: ${missing.join(', ')}`);
+  }
+  return named;
 }
 
-/** The rows of one store table with an origin pair, each with its body. */
-function readTable(store: Database, table: string): readonly ReadRow[] {
-  const columns = bodyColumns(store, table);
-  const selected = ['origin_store', 'origin_seq', ...columns].map(quoted).join(', ');
+/** The rows of one store table the build keeps: those with an origin pair the quote answers a text for. */
+function readTable(store: Database, spec: IndexTableSpec, reading: RowReading): readonly KeptRow[] {
+  const selected = selectedColumns(store, spec)
+    .map(quoted)
+    .join(', ');
   const rows = store
-    .query<Record<string, string | number | null>, []>(
-      `SELECT ${selected} FROM main.${quoted(table)}`
+    .query<Record<string, unknown>, []>(
+      `SELECT ${selected} FROM main.${quoted(spec.name)}`
         + ' WHERE origin_store IS NOT NULL AND origin_seq IS NOT NULL ORDER BY origin_store, origin_seq',
     )
     .all();
-  return rows.map((row) => ({
-    body: columns
-      .map((column) => row[column])
-      .filter((value) => value !== null && value !== undefined)
-      .map(String)
-      .join('\n'),
-    originSeq: Number(row.origin_seq),
-    originStore: String(row.origin_store),
-    table,
-  }));
+  return rows.flatMap((row) => {
+    const text = reading.quote(spec, row);
+    if (text === null) {
+      return [];
+    }
+    const date = row[spec.dateColumn] ?? null;
+    return [{
+      collapseKey: reading.collapseKey(text),
+      date: date === null
+        ? null
+        : String(date),
+      kind: spec.kind,
+      originSeq: Number(row.origin_seq),
+      originStore: String(row.origin_store),
+      table: spec.name,
+      text,
+    }];
+  });
 }
 
-/** Every row of the named tables, read from the store opened read-only in one read transaction. */
-function readStore(storePath: string, tables: readonly string[], state: LoaderState | undefined): readonly ReadRow[] {
+/** Every row kept of the tables named, read from the store opened read-only in one read transaction. */
+function readStore(storePath: string, reading: RowReading, state: LoaderState | undefined): readonly KeptRow[] {
   const store = openDatabase(storePath, { readonly: true }, state);
   try {
-    return store.transaction(() => tables.flatMap((table) => readTable(store, table)))();
+    return store.transaction(() => reading.tables.flatMap((spec) => readTable(store, spec, reading)))();
   } finally {
     store.close();
   }
 }
 
-/** Write one full-text row per row read, in one transaction. */
-function writeFullText(database: Database, rows: readonly ReadRow[]): void {
-  const insert = database.prepare<unknown, [string, string, number, string]>(
-    `INSERT INTO ${FTS_TABLE} (row_table, origin_store, origin_seq, body) VALUES (?, ?, ?, ?)`,
+/** The `rowid` of the row kept at `at`, the same in both search tables. */
+function rowidAt(at: number): number {
+  return at + 1;
+}
+
+/** Write one full-text row per row kept, in one transaction. */
+function writeFullText(database: Database, rows: readonly KeptRow[]): void {
+  const insert = database.prepare<unknown, [number, string, string, number, string, string, string | null, string]>(
+    `INSERT INTO ${FTS_TABLE} (rowid, row_table, origin_store, origin_seq, body, kind, row_date, collapse_key)`
+      + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   );
   database.transaction(() => {
-    for (const row of rows) {
-      insert.run(row.table, row.originStore, row.originSeq, row.body);
-    }
+    rows.forEach((row, at) => {
+      insert.run(rowidAt(at), row.table, row.originStore, row.originSeq, row.text, row.kind, row.date, row.collapseKey);
+    });
   })();
 }
 
@@ -294,18 +352,18 @@ function checkVectors(vectors: readonly Float32Array[], texts: number, dimension
   }
 }
 
-/** Embed every body, {@link EMBED_BATCH} at a time, and write one vector row per row read. */
-async function writeVectors(database: Database, rows: readonly ReadRow[], embedder: IndexEmbedder): Promise<void> {
-  const insert = database.prepare<unknown, [Float32Array, string, string, number]>(
-    `INSERT INTO ${VECTOR_TABLE} (embedding, row_table, origin_store, origin_seq) VALUES (?, ?, ?, ?)`,
+/** Embed every body, {@link EMBED_BATCH} at a time, and write one vector row per row kept. */
+async function writeVectors(database: Database, rows: readonly KeptRow[], embedder: IndexEmbedder): Promise<void> {
+  const insert = database.prepare<unknown, [number, Float32Array, string, string, number]>(
+    `INSERT INTO ${VECTOR_TABLE} (rowid, embedding, row_table, origin_store, origin_seq) VALUES (?, ?, ?, ?, ?)`,
   );
   for (let start = 0; start < rows.length; start += EMBED_BATCH) {
     const batch = rows.slice(start, start + EMBED_BATCH);
-    const vectors = await embedder.embed(batch.map((row) => row.body));
+    const vectors = await embedder.embed(batch.map((row) => row.text));
     checkVectors(vectors, batch.length, embedder.dimension);
     database.transaction(() => {
       batch.forEach((row, at) => {
-        insert.run(vectors[at] as Float32Array, row.table, row.originStore, row.originSeq);
+        insert.run(rowidAt(start + at), vectors[at] as Float32Array, row.table, row.originStore, row.originSeq);
       });
     })();
   }
@@ -321,7 +379,7 @@ function rebuildAnswer(loaded: VectorAnswer, embedder: IndexEmbedder | undefined
     : { vector: true, why: null };
 }
 
-/** What the build step answers: the rows it read and the answer it built under. */
+/** What the build step answers: the rows it kept and the answer it built under. */
 interface Built {
   readonly rows: number;
   readonly answer: VectorAnswer;
@@ -329,14 +387,14 @@ interface Built {
 
 /** Build the parallel file and close it. See the module note's step 3. */
 async function build(options: RebuildIndexOptions, parallelPath: string, stamp: string): Promise<Built> {
-  const { embedder, loader = {}, project, storePath, tables } = options;
+  const { embedder, loader = {}, project, storePath } = options;
   const opened = openWithVector(parallelPath, loader);
   const { database } = opened;
   try {
     const answer = rebuildAnswer(opened, embedder);
     const dimension = embedder?.dimension ?? null;
     createIndexSchema(database, { dimension, project, stamp }, answer);
-    const rows = readStore(storePath, tables, loader.state);
+    const rows = readStore(storePath, options, loader.state);
     writeFullText(database, rows);
     if (answer.vector && embedder !== undefined) {
       await writeVectors(database, rows, embedder);
@@ -347,7 +405,7 @@ async function build(options: RebuildIndexOptions, parallelPath: string, stamp: 
   }
 }
 
-/** The rows each index table should hold after a build that read `rows`. */
+/** The rows each index table should hold after a build that kept `rows`. */
 function expectedRows(table: string, rows: number): number {
   return table === META_TABLE
     ? 1
@@ -381,7 +439,7 @@ function check(parallelPath: string, built: Built, state: LoaderState | undefine
       const rows = database.query<{ readonly n: number }, []>(`SELECT count(*) AS n FROM main.${quoted(table)}`).get()?.n ?? 0;
       const expected = expectedRows(table, built.rows);
       if (rows !== expected) {
-        throw new IndexRebuildRefusal(`the rebuilt ${table} holds ${String(rows)} rows, the build read ${String(expected)}`);
+        throw new IndexRebuildRefusal(`the rebuilt ${table} holds ${String(rows)} rows, the build kept ${String(expected)}`);
       }
       return { rows, table };
     });

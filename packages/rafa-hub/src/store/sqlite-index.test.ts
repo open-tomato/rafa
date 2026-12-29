@@ -5,32 +5,37 @@
  * the half answers. That covers the index file attached on open,
  * capabilities from the loader, the embedder and `ref_links`, the
  * connector's `sqliteVec` answer over a stubbed macOS loader that names
- * its library or refuses it, and the file attached again after a rebuild
- * or a push renames a new one in.
+ * its library or refuses it, which rows of the store its index holds and
+ * with what beside them, a file of the shape before the hit's text built
+ * again at open and one of this shape attached as it is, and the file
+ * attached again after a rebuild or a push renames a new one in.
  *
  * Stores are made under the temporary directory, as the contract suite
- * makes them: the connector creates its own, and a push carries a commit
- * built from a real export. A `ref_links` table is planted in the store
+ * makes them: the connector creates its own, and a push carries a finding
+ * built from a real export (`contract-quotables.ts`), the word a search
+ * looks for in its `what`. A `ref_links` table is planted in the store
  * file with `bun:sqlite`, with the four columns the walk reads, since no
  * migration holds it yet (#1436). The loader runs on a state of the
  * test's own, so no other file's opens reach its answer. The embedder is
  * a fixture that counts two letters, so no model runs.
  */
+import type { QuotableTemplate } from './contract-quotables.js';
 import type { HubConnector, HubIndex, HubStore, IndexSearchHit } from './port.js';
-import type { CommitEffortRow, WirePayload, WireRow } from '@open-tomato/rafa/store';
+import type { WirePayload } from '@open-tomato/rafa/store';
 import type { IndexEmbedder, PrepareOptions } from '@open-tomato/rafa-index';
 
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { decodeWirePayload, exportWirePayload, openSqliteStore, WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
 import { createLoaderState } from '@open-tomato/rafa-index/loader';
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { DEFAULT_STORE_FILE } from '../config.js';
 
+import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
+import { builders } from './contract.js';
 import { compiledWith, INDEX_SCHEMA } from './sqlite-index.js';
 import { connectSqliteHub, indexFileName, openSqliteHubStore } from './sqlite.js';
 
@@ -54,41 +59,25 @@ const FIXTURE_EMBEDDER: IndexEmbedder = {
   ]))),
 };
 
-/** A commit row from a real export, its key and origin pair set by the case. */
-let template: { readonly migrations: readonly string[]; readonly commit: WireRow } | undefined;
+/** The word the finding a case pushes holds in its `what`, and one no row holds. */
+const HELD = 'zebrafish';
+const UNHELD = 'quokka';
 
-function readTemplate(): NonNullable<typeof template> {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-hub-index-template-')));
-  try {
-    const store = openSqliteStore(root);
-    store.append('commits', [{ sha: 'f'.repeat(40), timestamp: T0 } as CommitEffortRow]);
-    const exported = exportWirePayload({ path: store.path('commits') });
-    const commit = exported.tables['commits']?.[0];
-    if (commit === undefined) throw new Error('the template export holds no commit');
-    return { migrations: exported.migrations, commit };
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-}
+/** A real export's finding, its quoted text and origin pair set by the case. */
+let template: QuotableTemplate | undefined;
 
-function held(): NonNullable<typeof template> {
+/** The template read before the cases. */
+function readFilled(): QuotableTemplate {
   if (template === undefined) throw new Error('the template was not read');
   return template;
 }
 
-/** The sha of the commit `origin` created as its `originSeq`th row. */
-function shaOf(origin: string, originSeq: number): string {
-  return new Bun.CryptoHasher('sha1')
-    .update(`${origin}:${String(originSeq)}`)
-    .digest('hex');
-}
+const { blocker, bug, change, finding, payload: payloadOf } = quotableBuilders(readFilled);
+const { commit } = builders(readFilled);
 
-/** A payload of one commit created by `origin` as its `originSeq`th row. */
+/** A payload of one finding created by `origin` as its `originSeq`th row, {@link HELD} its `what`. */
 function payload(origin: string, originSeq: number): WirePayload {
-  const sha = shaOf(origin, originSeq);
-  const commit = { ...held().commit, seq: originSeq, sha, row_json: JSON.stringify({ sha, timestamp: T0 }), origin_store: origin, origin_seq: originSeq };
-  const built = { format: WIRE_FORMAT, version: WIRE_VERSION, migrations: held().migrations, tables: { commits: [commit] }, cursor: { commits: originSeq } };
-  return decodeWirePayload(JSON.stringify(built));
+  return payloadOf({ findings: [finding(origin, originSeq, { what: HELD })] });
 }
 
 /** A hit's key as one string: `table:store/seq`. */
@@ -100,6 +89,48 @@ function keyOf(hit: IndexSearchHit): string {
 function inodeOf(path: string): string {
   const stats = statSync(path);
   return `${String(stats.dev)}:${String(stats.ino)}`;
+}
+
+/** A file's sha256, hex. */
+function sha256(path: string): string {
+  return new Bun.CryptoHasher('sha256')
+    .update(readFileSync(path))
+    .digest('hex');
+}
+
+/** One full-text row of an index file: its key, its text and what stands beside it. */
+interface IndexedRow {
+  readonly key: string;
+  readonly body: string;
+  readonly kind: string;
+  readonly row_date: string;
+  readonly collapse_key: string;
+}
+
+/** Every full-text row of the index file at `path`, by key. */
+function indexedRows(path: string): readonly IndexedRow[] {
+  const database = new Database(path, { readonly: true });
+  try {
+    return database
+      .query<IndexedRow, []>('SELECT row_table || \'/\' || origin_seq AS key, body, kind, row_date, collapse_key FROM index_fts ORDER BY key')
+      .all();
+  } finally {
+    database.close();
+  }
+}
+
+/** Puts an index of the old shape at `path`: its full-text table holds no kind, date or collapse key, and one row whose text the store does not hold. */
+function plantOldIndex(path: string): void {
+  rmSync(path, { force: true });
+  const database = new Database(path);
+  try {
+    database.run('CREATE VIRTUAL TABLE index_fts USING fts5(row_table UNINDEXED, origin_store UNINDEXED, origin_seq UNINDEXED, body)');
+    database.run('INSERT INTO index_fts VALUES (\'findings\', ?, 1, ?)', [A, UNHELD]);
+    database.run('CREATE TABLE index_meta (id INTEGER PRIMARY KEY CHECK (id = 1), project TEXT NOT NULL, dimension INTEGER, stamp TEXT NOT NULL)');
+    database.run('INSERT INTO index_meta VALUES (1, ?, NULL, \'20261109T100000000Z-old\')', [PROJECT]);
+  } finally {
+    database.close();
+  }
 }
 
 /** What a rejected call rejected with, as a message. */
@@ -144,7 +175,7 @@ describe('the sqlite connector\'s index half', () => {
   };
 
   beforeAll(() => {
-    template = readTemplate();
+    template = readQuotableTemplate();
   });
   beforeEach(() => {
     directory = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-hub-sqlite-index-')));
@@ -257,11 +288,11 @@ describe('the sqlite connector\'s index half', () => {
         opened.push(hub.store);
         return hub;
       });
-      const found = await index.search({ mode: 'fts', query: shaOf(A, 1) });
-      const missing = await index.search({ mode: 'fts', query: shaOf(A, 2) });
+      const found = await index.search({ mode: 'fts', query: HELD });
+      const missing = await index.search({ mode: 'fts', query: UNHELD });
 
       expect(readdirSync(directory)).toContain(indexFileName(DEFAULT_STORE_FILE));
-      expect(found.hits.map(keyOf)).toEqual([`commits:${A}/1`]);
+      expect(found.hits.map(keyOf)).toEqual([`findings:${A}/1`]);
       expect(missing.hits).toEqual([]);
     });
 
@@ -275,6 +306,56 @@ describe('the sqlite connector\'s index half', () => {
 
       expect(inodeOf(indexPath)).toBe(before);
       expect(INDEX_SCHEMA).toBe('hub_index');
+    });
+  });
+
+  describe('an index of the old shape', () => {
+    it('refuses a search over one renamed in while the hub runs, naming the rebuild, which answers after it', async () => {
+      const { index, store } = await connect();
+      await store.push({ device: A, payload: payload(A, 1) });
+      plantOldIndex(indexPath);
+
+      const refused = await refusal(index.search({ mode: 'fts', query: UNHELD }));
+      await index.rebuild({ project: PROJECT });
+      const answered = await index.search({ mode: 'fts', query: HELD });
+
+      expect(refused).toContain('of an older shape');
+      expect(refused).toContain('rebuild the index');
+      expect(answered.hits.map((hit) => hit.text)).toEqual([HELD]);
+    });
+
+    it('is built again at open from the store\'s rows, so a hit answers its text, kind and date', async () => {
+      const plain = openSqliteHubStore({ directory, now: () => new Date(T0) });
+      await plain.push({ device: A, payload: payload(A, 1) });
+      await plain.close();
+      plantOldIndex(indexPath);
+      const planted = inodeOf(indexPath);
+      const stored = sha256(storePath);
+
+      const { index } = await connect();
+      const { hits } = await index.search({ mode: 'fts', query: HELD });
+
+      expect(hits.map(({ date, kind, text }) => [text, kind, date])).toEqual([[HELD, 'finding', '2026-09-30T10:00:00.000Z']]);
+      expect((await index.search({ mode: 'fts', query: UNHELD })).hits).toEqual([]);
+      expect(inodeOf(indexPath)).not.toBe(planted);
+      expect(sha256(storePath)).toBe(stored);
+      expect(readdirSync(directory).filter((name) => name.includes('.rebuild-'))).toEqual([]);
+    });
+
+    it('is not one built over a store with no quotable table, which is attached as it is', async () => {
+      await makeStore();
+      const store = new Database(storePath);
+      for (const table of ['findings', 'blockers', 'out_of_scope_bugs', 'changes']) store.run(`DROP TABLE ${table}`);
+      store.close();
+      const first = await connect();
+      await first.store.close();
+      opened = [];
+      const built = inodeOf(indexPath);
+
+      const { index } = await connect();
+
+      expect((await index.search({ mode: 'fts', query: HELD })).hits).toEqual([]);
+      expect(inodeOf(indexPath)).toBe(built);
     });
   });
 
@@ -344,6 +425,83 @@ describe('the sqlite connector\'s index half', () => {
     });
   });
 
+  describe('the rows it holds', () => {
+    /** When the template's rows were collected. */
+    const COLLECTED_AT = '2026-09-30T10:00:00.000Z';
+
+    /** A store holding one kept row of each quotable table, and beside them a commit, a security bug, a finding holding an artifact alone and one whose origin is then taken off. */
+    const plantRows = async (): Promise<void> => {
+      const plain = openSqliteHubStore({ directory, now: () => new Date(T0) });
+      await plain.push({
+        device: A,
+        payload: payloadOf({
+          blockers: [blocker(A, 1, { what: 'no key' })],
+          changes: [change(A, 1, { summary: 'adds 3 flags' })],
+          commits: [commit(A, 1)],
+          findings: [
+            finding(A, 1, { cause: 'a cause', resolution: 'a fix', what: 'src/a.ts fails' }),
+            { ...finding(A, 2, { what: 'an artifact alone' }), what: null },
+            finding(A, 3, { what: 'an old finding' }),
+          ],
+          out_of_scope_bugs: [bug(A, 1, { what: 'a bug' }), bug(A, 2, { security: 1, what: 'a leak' })],
+        }),
+      });
+      await plain.close();
+      const store = new Database(storePath);
+      try {
+        store.run('UPDATE findings SET origin_store = NULL, origin_seq = NULL WHERE origin_seq = 3');
+      } finally {
+        store.close();
+      }
+    };
+
+    it('leaves out an unquotable table, a security bug, an empty row and a row with no origin, and writes the rest by core\'s quote and key', async () => {
+      await plantRows();
+
+      const { index } = await connect();
+      const rebuilt = await index.rebuild({ project: PROJECT });
+
+      expect(rebuilt.rows).toBe(4);
+      expect(indexedRows(indexPath)).toEqual([
+        { body: 'no key', collapse_key: 'no key', key: 'blockers/1', kind: 'blocker', row_date: COLLECTED_AT },
+        { body: 'adds 3 flags', collapse_key: 'adds flags', key: 'changes/1', kind: 'change', row_date: COLLECTED_AT },
+        { body: 'src/a.ts fails\na cause\na fix', collapse_key: 'a.ts fails a cause a fix', key: 'findings/1', kind: 'finding', row_date: COLLECTED_AT },
+        { body: 'a bug', collapse_key: 'a bug', key: 'out_of_scope_bugs/1', kind: 'bug', row_date: COLLECTED_AT },
+      ]);
+    });
+
+    it('leaves the store file\'s sha256 as it was, through the build at open and a rebuild', async () => {
+      await plantRows();
+      const before = sha256(storePath);
+
+      const { index } = await connect();
+      await index.rebuild({ project: PROJECT });
+
+      expect(sha256(storePath)).toBe(before);
+    });
+
+    it('indexes the quotable tables the store holds, when it lacks one', async () => {
+      await plantRows();
+      const store = new Database(storePath);
+      store.run('DROP TABLE changes');
+      store.close();
+
+      await connect();
+
+      expect(indexedRows(indexPath).map((row) => row.key)).toEqual(['blockers/1', 'findings/1', 'out_of_scope_bugs/1']);
+    });
+
+    it('refuses to open over a quotable table lacking its skip column, naming it', async () => {
+      await makeStore();
+      const store = new Database(storePath);
+      store.run('ALTER TABLE out_of_scope_bugs RENAME COLUMN security TO secured');
+      store.close();
+
+      expect(await refusal(connect())).toContain('the store table out_of_scope_bugs lacks a column its spec names: security');
+      expect(existsSync(indexPath)).toBe(false);
+    });
+  });
+
   describe('attaching again', () => {
     it('attaches the index again after a rebuild renames a new file in, a push having swapped the store first', async () => {
       const { index, store } = await connect({ embedder: FIXTURE_EMBEDDER });
@@ -351,18 +509,18 @@ describe('the sqlite connector\'s index half', () => {
       const indexBefore = inodeOf(indexPath);
 
       await store.push({ device: A, payload: payload(A, 1) });
-      const beforeRebuild = await index.search({ mode: 'fts', query: shaOf(A, 1) });
+      const beforeRebuild = await index.search({ mode: 'fts', query: HELD });
       const rebuilt = await index.rebuild({ project: PROJECT });
-      const byText = await index.search({ mode: 'fts', query: shaOf(A, 1) });
+      const byText = await index.search({ mode: 'fts', query: HELD });
       const byVector = await index.search({ mode: 'vector', query: 'a' });
 
       expect(inodeOf(storePath)).not.toBe(storeBefore);
       expect(beforeRebuild.hits).toEqual([]);
       expect([rebuilt.rows, rebuilt.vectors, rebuilt.vector, rebuilt.why]).toEqual([1, 1, true, null]);
       expect(inodeOf(indexPath)).not.toBe(indexBefore);
-      expect(byText.hits.map(keyOf)).toEqual([`commits:${A}/1`]);
-      expect(byVector.hits.map(keyOf)).toEqual([`commits:${A}/1`]);
-      expect(Object.keys(byVector.hits[0] ?? {}).sort()).toEqual(['origin', 'score', 'table']);
+      expect(byText.hits.map(keyOf)).toEqual([`findings:${A}/1`]);
+      expect(byVector.hits.map(keyOf)).toEqual([`findings:${A}/1`]);
+      expect(Object.keys(byVector.hits[0] ?? {}).sort()).toEqual(['date', 'kind', 'origin', 'score', 'table', 'text']);
     });
 
     it('attaches the store again after a new store file is renamed over it, as a merge does', async () => {

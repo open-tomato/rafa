@@ -4269,8 +4269,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 238,
-        "test": 179,
+        "source": 239,
+        "test": 180,
         "testSupport": 9
       },
       "files": [
@@ -4545,6 +4545,8 @@
         "packages/rafa/src/effort/store/push-scope-migration.test.ts",
         "packages/rafa/src/effort/store/push-selection.test.ts",
         "packages/rafa/src/effort/store/push-selection.ts",
+        "packages/rafa/src/effort/store/quotable-rows.test.ts",
+        "packages/rafa/src/effort/store/quotable-rows.ts",
         "packages/rafa/src/effort/store/reading-supersedes-migration.test.ts",
         "packages/rafa/src/effort/store/rebuild-aside.test.ts",
         "packages/rafa/src/effort/store/rebuild-aside.ts",
@@ -4704,7 +4706,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 428
+        "packages/rafa/": 430
       },
       "folders": [
         "packages/rafa/"

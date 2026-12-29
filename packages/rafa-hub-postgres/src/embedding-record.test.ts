@@ -37,11 +37,15 @@ import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { EMBEDDING_COLUMN, rebuildProjectIndex } from './index-build.js';
+import { changeRow, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
 const T0 = '2026-11-26T10:00:00.000Z';
 const CONTEXT: HubStoreContext = { directory: '/nonexistent', now: () => new Date(T0) };
+
+/** The time a live case that plants rows may take: its schemas and builds pass bun's 5 s default on a slow runner. */
+const CASE_MS = 60_000;
 
 /** The record a case's first vector build is made under. */
 const RECORD: EmbeddingRecord = Object.freeze({ model: 'nomic-embed-text', hash: 'sha256-aaaa', dimension: 3, precision: 'half' });
@@ -59,14 +63,14 @@ function recordingEmbedder(dimension = RECORD.dimension): IndexEmbedder & { read
   };
 }
 
-/** One commit and one session of origin A: the rows a case's builds embed. */
+/** One finding and one change of origin A: the rows a case's builds embed. */
 const ROWS: WirePayload = {
   format: WIRE_FORMAT,
   version: WIRE_VERSION,
   migrations: DRIZZLE_WIRE_MIGRATIONS.flatMap(({ wire }) => wire),
   tables: {
-    commits: [{ seq: 50, sha: 'sha-1', row_json: '{"subject":"parser rewrite"}', origin_store: A, origin_seq: 1 }],
-    sessions: [{ seq: 51, session_id: 's-2', row_json: '{"topic":"cache eviction"}', worktree: null, origin_store: A, origin_seq: 2 }],
+    findings: [findingRow(A, 1, 'parser rewrite')],
+    changes: [changeRow(A, 2, 'cache eviction')],
   },
   cursor: {},
 };
@@ -206,10 +210,10 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
     return row?.build_schema;
   }
 
-  /** The type of the vector column of `build`'s copy of `commits`, as `format_type` names it. */
+  /** The type of the vector column of `build`'s copy of `findings`, as `format_type` names it. */
   async function vectorTypeOf(build: string): Promise<string | undefined> {
     const [row] = await admin.unsafe<{ type: string }[]>(`SELECT format_type(atttypid, atttypmod) AS type FROM pg_attribute
-      WHERE attrelid = to_regclass($1) AND attname = '${EMBEDDING_COLUMN}'`, [`"${build}".commits`]);
+      WHERE attrelid = to_regclass($1) AND attname = '${EMBEDDING_COLUMN}'`, [`"${build}".findings`]);
     return row?.type;
   }
 
@@ -257,13 +261,13 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
     await rebuild();
 
     expect([before, await storedOf(schema)]).toEqual([none, none]);
-  });
+  }, CASE_MS);
 
   it('records the first vector build\'s record in the store metadata', async () => {
     const { schema } = await recorded();
 
     expect(await storedOf(schema)).toEqual({ ...RECORD });
-  });
+  }, CASE_MS);
 
   it('builds again under the same record, and leaves it as it is under a build with no embedder, as the control', async () => {
     const { schema, serving } = await recorded();
@@ -274,19 +278,19 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
     expect([again, textOnly].includes(serving)).toBe(false);
     expect(await pointerOf(schema)).toBe(textOnly);
     expect(await storedOf(schema)).toEqual({ ...RECORD });
-  });
+  }, CASE_MS);
 
   it('refuses a vector write under another model, naming both records', async () => {
     await expectRefused({ ...RECORD, model: 'all-minilm' });
-  });
+  }, CASE_MS);
 
   it('refuses a vector write under another dimension, naming both records', async () => {
     await expectRefused({ ...RECORD, dimension: 4 });
-  });
+  }, CASE_MS);
 
   it('refuses a vector write under precision full against a stored half, naming both records', async () => {
     await expectRefused({ ...RECORD, precision: 'full' });
-  });
+  }, CASE_MS);
 
   it('chooses the halfvec or vector column from the record\'s precision', async () => {
     await open();
@@ -297,7 +301,7 @@ describe.skipIf(url === '')('the embedding record, live on POSTGRES_URL', () => 
 
     expect([await vectorTypeOf(half), await vectorTypeOf(full)]).toEqual(['halfvec(3)', 'vector(3)']);
     expect((await storedOf(fullSchema))?.['precision']).toBe('full');
-  });
+  }, CASE_MS);
 
   it('records the connector\'s record at its open build, and writes another one\'s only through its re-embed of the same project', async () => {
     const prefix = freshPrefix();

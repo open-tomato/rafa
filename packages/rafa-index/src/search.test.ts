@@ -1,15 +1,19 @@
 /**
  * Search over an index (`search.ts`), its refusals first: an unknown
  * mode, an empty query, a limit that is not a whole number from 1 to
- * 100, a database holding no index or no schema of the name, and a
+ * 100, a database holding no index, an index of an older shape or no
+ * schema of the name, and a
  * `vector` or `hybrid` request with vector search off by each measure,
  * refused naming `fts` before the embedder is called. Then the three
  * modes over a planted index whose order and scores the test spells,
- * each answering only (table, origin pair, score), and the same search
- * over the index attached to another connection. Controls show that the
- * raw query text would be read as FTS5 syntax, that the zero vector
- * would be a vector hit without the distance bound, and that a limit of
- * 1 and of 100 are taken.
+ * each answering (table, origin pair, score, text, kind, date) and
+ * nothing else, each hit its own row's, and the same search over the
+ * index attached to another connection. The statements a search runs are
+ * handed to `EXPLAIN QUERY PLAN`, so none scans the full-text table.
+ * Controls show that the raw query text would be read as FTS5 syntax,
+ * that the zero vector would be a vector hit without the distance bound,
+ * that a read by key is a scan, and that a limit of 1 and of 100 are
+ * taken.
  *
  * The index is planted with `bun:sqlite` through the schema module, and
  * the embedder is a fixture counting keywords, so every vector is known.
@@ -23,11 +27,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Database } from 'bun:sqlite';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 
 import { createLoaderState, loadVector, openWithVector } from './loader.js';
 import { NO_EMBEDDER } from './rebuild.js';
-import { createIndexSchema, FTS_TABLE, VECTOR_TABLE } from './schema.js';
+import { createIndexSchema, FTS_TABLE, META_TABLE, VECTOR_TABLE } from './schema.js';
 import { DEFAULT_LIMIT, ftsQuery, IndexSearchRefusal, MAX_LIMIT, search } from './search.js';
 
 /** The keywords the fixture embedder counts, one dimension each. */
@@ -49,19 +53,28 @@ function keywordEmbedder(): IndexEmbedder & { readonly calls: string[][] } {
   };
 }
 
-/** A planted row: table, origin store, origin seq, body, and its vector as `vec0` JSON. */
-type PlantedRow = readonly [table: string, store: string, seq: number, body: string, vector: string];
+/** A planted row: table, origin store, origin seq, body, its vector as `vec0` JSON, and its date. */
+type PlantedRow = readonly [table: string, store: string, seq: number, body: string, vector: string, date: string | null];
+
+/** The collapse key every planted row holds, which no hit may answer. */
+const COLLAPSE_KEY = 'fixture-collapse-key';
+
+/** The kind a planted row of `table` holds. */
+function kindOf(table: string): string {
+  return `${table}-kind`;
+}
 
 /**
  * The planted index. Full text for `parser`: a:2 (twice, short) then
  * a:1. Vectors are the fixture embedder's of each body, so a:3, holding
- * no keyword, has the zero vector and no cosine distance.
+ * no keyword, has the zero vector and no cosine distance. a:1 and b:1
+ * share a sequence number, and a:1 holds no date.
  */
 const ROWS: readonly PlantedRow[] = [
-  ['tasks', 'store-a', 1, 'write the parser', '[1,0,0]'],
-  ['tasks', 'store-a', 2, 'ship parser parser', '[2,0,1]'],
-  ['bugs', 'store-b', 1, 'the index is slow', '[0,1,0]'],
-  ['tasks', 'store-a', 3, 'nothing here', '[0,0,0]'],
+  ['tasks', 'store-a', 1, 'write the parser', '[1,0,0]', null],
+  ['tasks', 'store-a', 2, 'ship parser parser', '[2,0,1]', '2026-09-30T10:00:00.000Z'],
+  ['bugs', 'store-b', 1, 'the index is slow', '[0,1,0]', '2026-10-01'],
+  ['tasks', 'store-a', 3, 'nothing here', '[0,0,0]', '2026-10-02'],
 ];
 
 /** The schema answers of a planted index, with vector search on and off. */
@@ -76,8 +89,11 @@ function plantIndex(database: Database, vector: boolean): void {
   } else {
     createIndexSchema(database, { ...meta, dimension: null }, VECTOR_OFF);
   }
-  for (const [table, store, seq, body, embedding] of ROWS) {
-    database.run(`INSERT INTO ${FTS_TABLE} (row_table, origin_store, origin_seq, body) VALUES (?, ?, ?, ?)`, [table, store, seq, body]);
+  for (const [table, store, seq, body, embedding, date] of ROWS) {
+    database.run(
+      `INSERT INTO ${FTS_TABLE} (row_table, origin_store, origin_seq, body, kind, row_date, collapse_key) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [table, store, seq, body, kindOf(table), date, COLLAPSE_KEY],
+    );
     if (vector) {
       database.run(`INSERT INTO ${VECTOR_TABLE} (embedding, row_table, origin_store, origin_seq) VALUES (?, ?, ?, ?)`, [embedding, table, store, seq]);
     }
@@ -147,6 +163,25 @@ describe('search, a request refused', () => {
       .toBe('index search: no database is attached as idx');
     expect((await refusal({ ...empty, schema: 'x; DROP' }, { mode: 'fts', query: 'parser' })).message)
       .toBe('index search: schema "x; DROP" is not an SQL identifier');
+  });
+});
+
+describe('search, an index of an older shape', () => {
+  it('refuses every mode naming the rebuild, a word it holds or not, before embedding', async () => {
+    const embedder = keywordEmbedder();
+    const target = plantedTarget(embedder);
+    target.database.run(`DROP TABLE ${FTS_TABLE}`);
+    target.database.run(`CREATE VIRTUAL TABLE ${FTS_TABLE} USING fts5(row_table UNINDEXED, origin_store UNINDEXED, origin_seq UNINDEXED, body)`);
+    target.database.run(`INSERT INTO ${FTS_TABLE} VALUES ('tasks', 'store-a', 1, 'write the parser')`);
+    expect(target.database.query(`SELECT count(*) AS n FROM ${META_TABLE}`).get()).toEqual({ n: 1 });
+
+    for (const mode of ['fts', 'vector', 'hybrid'] as const) {
+      for (const query of ['parser', 'absent']) {
+        expect((await refusal(target, { mode, query })).message)
+          .toBe('index search: the index is of an older shape, which holds no kind or date beside its text; rebuild the index');
+      }
+    }
+    expect(embedder.calls).toEqual([]);
   });
 });
 
@@ -284,15 +319,86 @@ describe('search, hybrid', () => {
 });
 
 describe('search, the answer', () => {
-  it('holds only (table, origin pair, score) in every mode, frozen', async () => {
+  it('refuses a vector hit whose row the full-text table does not hold, rather than answer it with no text', async () => {
+    const target = plantedTarget();
+    target.database.run(`DELETE FROM ${FTS_TABLE} WHERE row_table = 'bugs'`);
+
+    expect((await refusal(target, { mode: 'vector', query: 'parser' })).message)
+      .toBe('index search: the index holds no text for the hit bugs store-b/1; rebuild the index');
+    // Control: a full-text search finds no such row, so it is answered.
+    expect(keys((await search(target, { mode: 'fts', query: 'parser' })).hits)).toEqual(['tasks:store-a:2', 'tasks:store-a:1']);
+  });
+
+  it('refuses a vector hit whose rowid is another row\'s in the full-text table, rather than answer that row\'s text', async () => {
+    const target = plantedTarget();
+    target.database.run(`UPDATE ${FTS_TABLE} SET rowid = rowid + 10 WHERE row_table = 'bugs'`);
+    target.database.run(`UPDATE ${FTS_TABLE} SET rowid = 3 WHERE origin_seq = 3`);
+
+    for (const mode of ['vector', 'hybrid'] as const) {
+      expect((await refusal(target, { mode, query: 'parser' })).message)
+        .toBe('index search: the index holds no text for the hit bugs store-b/1; rebuild the index');
+    }
+  });
+
+  it('scans the full-text table in no mode: each statement reads it by a match or by rowid', async () => {
+    const target = plantedTarget();
+    const { database } = target;
+    /** How the engine reads the full-text table in `sql`, one line per read. */
+    const reads = (sql: string): readonly string[] => database
+      .prepare<{ readonly detail: string }, []>(`EXPLAIN QUERY PLAN ${sql}`)
+      .all()
+      .map((row) => row.detail)
+      .filter((detail) => detail.includes(`${FTS_TABLE} VIRTUAL TABLE`));
+    /** Whether a read names no constraint after the plan's number, which is a scan of every row. */
+    const isScan = (detail: string): boolean => /INDEX \d+:$/u.test(detail);
+
+    for (const mode of ['fts', 'vector', 'hybrid'] as const) {
+      const query = spyOn(database, 'query');
+      await search(target, { mode, query: 'parser' });
+      const statements = query.mock.calls.map(([sql]) => sql);
+      query.mockRestore();
+      const details = statements.filter((sql) => /^(?:SELECT|WITH)/u.test(sql)).flatMap(reads);
+
+      expect(details.length).toBeGreaterThan(0);
+      expect(details.filter(isScan)).toEqual([]);
+    }
+    // Control: a read by the key columns is a scan.
+    expect(reads(`SELECT body FROM ${FTS_TABLE} WHERE row_table = 'bugs' AND origin_seq = 1`).filter(isScan)).toHaveLength(1);
+  });
+
+  it('answers each hit its own row\'s text, kind and date, a row with no date a null, in every mode', async () => {
+    const target = plantedTarget();
+    const quotes = new Map(ROWS.map(([table, store, seq, body, , date]) => [`${table}:${store}:${String(seq)}`, { date, kind: kindOf(table), text: body }]));
+    const found: string[] = [];
+    for (const mode of ['fts', 'vector', 'hybrid'] as const) {
+      const { hits } = await search(target, { mode, query: 'parser' });
+      hits.forEach((hit, at) => {
+        expect({ date: hit.date, kind: hit.kind, text: hit.text }).toEqual(quotes.get(keys(hits)[at] ?? '') ?? { date: '', kind: '', text: '' });
+      });
+      found.push(...hits.map((hit) => `${mode} ${hit.text}`));
+    }
+    expect(found).toEqual([
+      'fts ship parser parser',
+      'fts write the parser',
+      'vector write the parser',
+      'vector ship parser parser',
+      'vector the index is slow',
+      'hybrid write the parser',
+      'hybrid ship parser parser',
+      'hybrid the index is slow',
+    ]);
+  });
+
+  it('holds only (table, origin pair, score, text, kind, date) in every mode, frozen, and never the collapse key', async () => {
     const target = plantedTarget();
     for (const mode of ['fts', 'vector', 'hybrid'] as const) {
       const result = await search(target, { mode, query: 'parser' });
       expect(Object.keys(result)).toEqual(['hits']);
       expect(result.hits.length).toBeGreaterThan(0);
       expect(Object.isFrozen(result) && Object.isFrozen(result.hits)).toBe(true);
+      expect(JSON.stringify(result)).not.toContain(COLLAPSE_KEY);
       for (const hit of result.hits) {
-        expect(Object.keys(hit).sort()).toEqual(['origin', 'score', 'table']);
+        expect(Object.keys(hit).sort()).toEqual(['date', 'kind', 'origin', 'score', 'table', 'text']);
         expect(Object.keys(hit.origin).sort()).toEqual(['originSeq', 'originStore']);
         expect([typeof hit.table, typeof hit.origin.originStore, typeof hit.origin.originSeq, typeof hit.score])
           .toEqual(['string', 'string', 'number', 'number']);

@@ -5,8 +5,9 @@
  * table on a database without `sqlite-vec` throws, so leaving it out is
  * what keeps such a database usable. The tables created under
  * `vector: true` follow, over a real `sqlite-vec` load: the key columns
- * of both search tables, a vector query answering them, and the
- * metadata row read back.
+ * of both search tables, a vector query answering them, the metadata
+ * row read back, and an index of the shape before the text table's three
+ * added columns told apart from one of this shape.
  */
 import type { VectorAnswer } from './loader.js';
 import type { IndexMeta } from './schema.js';
@@ -18,6 +19,7 @@ import { createLoaderState, openWithVector } from './loader.js';
 import {
   createIndexSchema,
   FTS_TABLE,
+  holdsOldIndex,
   indexTables,
   MAX_DIMENSION,
   META_TABLE,
@@ -126,6 +128,22 @@ describe('createIndexSchema under vector: true', () => {
     expect(database.query(`SELECT count(*) AS n FROM ${FTS_TABLE} WHERE ${FTS_TABLE} MATCH 'bugs'`).get()).toEqual({ n: 0 });
   });
 
+  it('holds a row\'s kind, date and collapse key beside its body, no word of them a hit', () => {
+    const database = new Database(':memory:');
+    createIndexSchema(database, META, VECTOR_OFF);
+    database.run(
+      `INSERT INTO ${FTS_TABLE} (row_table, origin_store, origin_seq, body, kind, row_date, collapse_key) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ['tasks', 'store-a', 4, 'rebuild the index', 'chore', '2026-09-30', 'stripped'],
+    );
+    const matches = (word: string): unknown[] => database
+      .query(`SELECT kind, row_date, collapse_key FROM ${FTS_TABLE} WHERE ${FTS_TABLE} MATCH ?`)
+      .all(word);
+    expect(matches('rebuild')).toEqual([{ collapse_key: 'stripped', kind: 'chore', row_date: '2026-09-30' }]);
+    for (const word of ['chore', '2026', 'stripped']) {
+      expect(matches(word)).toEqual([]);
+    }
+  });
+
   it('keys a vector hit by table and origin pair, and refuses a vector off the dimension', () => {
     const { answer, database } = vectorDatabase();
     createIndexSchema(database, META, answer);
@@ -146,6 +164,36 @@ describe('createIndexSchema under vector: true', () => {
     const { answer, database } = vectorDatabase();
     createIndexSchema(database, META, answer);
     expect(database.query('PRAGMA integrity_check').all()).toEqual([{ integrity_check: 'ok' }]);
+  });
+});
+
+describe('holdsOldIndex', () => {
+  /** The full-text table as a build made it before it held a kind, a date and a collapse key. */
+  const OLD_FTS = `CREATE VIRTUAL TABLE ${FTS_TABLE} USING fts5(row_table UNINDEXED, origin_store UNINDEXED, origin_seq UNINDEXED, body)`;
+
+  it('answers true for a full-text table lacking the added columns, or one of them', () => {
+    const old = new Database(':memory:');
+    old.run(OLD_FTS);
+    const partial = new Database(':memory:');
+    partial.run(OLD_FTS.replace('body)', 'body, kind UNINDEXED, row_date UNINDEXED)'));
+
+    expect([holdsOldIndex(old), holdsOldIndex(partial)]).toEqual([true, true]);
+  });
+
+  it('answers false for an index of this shape, holding no row, and for a database with no full-text table', () => {
+    const current = new Database(':memory:');
+    createIndexSchema(current, META, VECTOR_OFF);
+
+    expect([holdsOldIndex(current), holdsOldIndex(new Database(':memory:'))]).toEqual([false, false]);
+  });
+
+  it('reads the schema named, not the main one', () => {
+    const database = new Database(':memory:');
+    createIndexSchema(database, META, VECTOR_OFF);
+    database.run('ATTACH DATABASE \':memory:\' AS beside');
+    database.run(OLD_FTS.replace(FTS_TABLE, `beside.${FTS_TABLE}`));
+
+    expect([holdsOldIndex(database), holdsOldIndex(database, 'beside')]).toEqual([false, true]);
   });
 });
 

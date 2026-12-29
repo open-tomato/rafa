@@ -1,8 +1,9 @@
 /**
  * The connector's probe for the hub index contract suite: how the suite
  * reads, from outside the connector, the identity of a project's rows and
- * of the index serving it. Each answer is an opaque string the suite only
- * compares with an earlier one.
+ * of the index serving it, and the collapse keys that index holds. Each
+ * identity is an opaque string the suite only compares with an earlier
+ * one.
  *
  *   - {@link rowTablesChecksum}, the store's identity: a sha256 over every
  *     table of the project's schema but the pointer `hub_index_serving`,
@@ -16,8 +17,11 @@
  *     indexes' names and relfilenodes, in name order; `none` for a
  *     project no build serves yet. A rebuild swaps in a new schema of
  *     new tables, so it changes; a search leaves it.
+ *   - {@link servingCollapseKeys}, the collapse key of each row the serving
+ *     build holds, by `table:store/seq`: what no search answers, since a
+ *     hit carries no key. None for a project no build serves yet.
  *
- * {@link postgresIndexProbe} wraps the two over a URL, opening a client of
+ * {@link postgresIndexProbe} wraps the three over a URL, opening a client of
  * its own for each reading and closing it after, and is what the package's
  * entry exports: it takes and answers plain values alone, the leak rule's
  * shape, with `schemaOf` naming the project schema a case's context opened.
@@ -26,7 +30,7 @@ import type { HubStoreContext } from '@open-tomato/rafa-hub-port';
 
 import { SQL } from 'bun';
 
-import { quoted } from './index-build.js';
+import { KEY_COLUMN, quoted } from './index-build.js';
 import { SCHEMA_NAME } from './migrator.js';
 
 /** The pointer table, the one table of the project's schema the store identity leaves out. */
@@ -43,12 +47,14 @@ export interface PostgresIndexProbeOptions {
   readonly schemaOf: (context: HubStoreContext) => string;
 }
 
-/** The two readings, in the shape the index contract suite's probe takes. */
+/** The three readings, in the shape the index contract suite's probe takes. */
 export interface PostgresIndexProbe {
   /** The project's row tables' checksum: {@link rowTablesChecksum}. */
   readonly storeIdentity: (context: HubStoreContext) => Promise<string>;
   /** The serving build's tables and their indexes' relfilenodes: {@link servingBuildIdentity}. */
   readonly indexIdentity: (context: HubStoreContext) => Promise<string>;
+  /** The serving build's collapse keys, by `table:store/seq`: {@link servingCollapseKeys}. */
+  readonly collapseKeys: (context: HubStoreContext) => Promise<Readonly<Record<string, string>>>;
 }
 
 /** `schema`, refused when it is no name the connector quotes safely. */
@@ -85,13 +91,18 @@ export async function rowTablesChecksum(client: SQL, schema: string): Promise<st
   return sha256Of(lines.join('\n'));
 }
 
-/** The serving build's tables and their indexes' relfilenodes; see the module note. */
-export async function servingBuildIdentity(client: SQL, schema: string): Promise<string> {
+/** The schema of the build the pointer of the project's `schema` names, or `null` before its first rebuild. */
+async function servingBuildSchema(client: SQL, schema: string): Promise<string | null> {
   const [pointer] = await client.unsafe<{ build_schema: string }[]>(
     `SELECT build_schema FROM ${quoted(checkedSchema(schema))}.${quoted(POINTER_TABLE)} WHERE id = 1`,
   );
-  if (pointer === undefined) return NO_SERVING_BUILD;
-  const build = pointer.build_schema;
+  return pointer?.build_schema ?? null;
+}
+
+/** The serving build's tables and their indexes' relfilenodes; see the module note. */
+export async function servingBuildIdentity(client: SQL, schema: string): Promise<string> {
+  const build = await servingBuildSchema(client, schema);
+  if (build === null) return NO_SERVING_BUILD;
   const tables = await client.unsafe<{ name: string; node: string; indexes: string }[]>(
     `SELECT c.relname AS name, c.relfilenode::text AS node,
         coalesce(string_agg(i.relname || '=' || i.relfilenode::text, ',' ORDER BY i.relname), '') AS indexes
@@ -104,6 +115,26 @@ export async function servingBuildIdentity(client: SQL, schema: string): Promise
     [build],
   );
   return [build, ...tables.map((table) => `${table.name}@${table.node}[${table.indexes}]`)].join('\n');
+}
+
+/** The collapse key of each row the serving build holds, frozen; see the module note. */
+export async function servingCollapseKeys(client: SQL, schema: string): Promise<Readonly<Record<string, string>>> {
+  const build = await servingBuildSchema(client, schema);
+  if (build === null) return Object.freeze({});
+  // The build's tables of quoted rows are those holding the key column.
+  const tables = await client.unsafe<{ table_name: string }[]>(
+    'SELECT table_name FROM information_schema.columns WHERE table_schema = $1 AND column_name = $2 ORDER BY table_name',
+    [build, KEY_COLUMN],
+  );
+  const keys: (readonly [string, string])[] = [];
+  for (const { table_name: table } of tables) {
+    // `origin_seq` is a bigint, which raw SQL answers as text.
+    const rows = await client.unsafe<{ origin_store: string; origin_seq: string; collapse_key: string }[]>(
+      `SELECT origin_store, origin_seq, ${quoted(KEY_COLUMN)} AS collapse_key FROM ${quoted(checkedSchema(build))}.${quoted(table)}`,
+    );
+    keys.push(...rows.map((row) => [`${table}:${row.origin_store}/${String(row.origin_seq)}`, row.collapse_key] as const));
+  }
+  return Object.freeze(Object.fromEntries(keys));
 }
 
 /** Runs `read` on a client of its own opened on `url`, closing it after. */
@@ -122,5 +153,6 @@ export function postgresIndexProbe(options: PostgresIndexProbeOptions): Postgres
   return Object.freeze({
     storeIdentity: (context: HubStoreContext) => withClient(url, (client) => rowTablesChecksum(client, schemaOf(context))),
     indexIdentity: (context: HubStoreContext) => withClient(url, (client) => servingBuildIdentity(client, schemaOf(context))),
+    collapseKeys: (context: HubStoreContext) => withClient(url, (client) => servingCollapseKeys(client, schemaOf(context))),
   });
 }

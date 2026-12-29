@@ -1,7 +1,9 @@
 /**
  * `MERGE_RULES` against the schema every migration builds and against
  * every production edit under the root's `src/` and core's
- * `packages/rafa/src/`.
+ * `packages/rafa/src/`, and `QUOTABLE_ROWS` against both: an entry for
+ * each merged table and none for any other, and no column named that
+ * its table lacks.
  *
  * The schema is read from a real store under `tmpdir()`, brought through
  * `bringForward` with the migrations as its seam, so a scratch migration
@@ -17,6 +19,7 @@
  */
 import type { MergeRule } from '@open-tomato/rafa/store/merge-rules';
 import type { SqliteMigration } from '@open-tomato/rafa/store/migrations';
+import type { QuotableEntry } from '@open-tomato/rafa/store/quotable-rows';
 
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,6 +32,7 @@ import { bringForward } from '@open-tomato/rafa/store/bring-forward';
 import { MERGE_RULES, SET_ONCE } from '@open-tomato/rafa/store/merge-rules';
 import { SQLITE_MIGRATIONS } from '@open-tomato/rafa/store/migrations';
 import { ORIGIN_TABLES } from '@open-tomato/rafa/store/origins';
+import { QUOTABLE_ROWS } from '@open-tomato/rafa/store/quotable-rows';
 
 import { SWEEP_TIMEOUT } from '../../../sweep-timeout.js';
 
@@ -163,6 +167,43 @@ function schemaFaults(schema: LiveSchema, rules: Readonly<Record<string, MergeRu
     .filter((name) => !Object.hasOwn(schema, name))
     .map((name) => `${name}: MERGE_RULES entry with no table`);
   return [...fromSchema, ...fromRules].sort();
+}
+
+/** What is wrong with one merged table's registry entry against the table it names. */
+function entryFaults(name: string, table: LiveTable | undefined, entry: QuotableEntry): string[] {
+  if (!entry.quotable) {
+    return entry.reason.trim() === ''
+      ? [`${name}: unquotable with a blank reason`]
+      : [];
+  }
+
+  const has = new Set(table?.columns);
+  const named = [
+    ...entry.columns.map((column) => ({ role: 'quoted', column })),
+    { role: 'date', column: entry.dateColumn },
+    ...(entry.skip === undefined
+      ? []
+      : [{ role: 'skip', column: entry.skip.column }]),
+  ];
+  return named
+    .filter(({ column }) => !has.has(column))
+    .map(({ role, column }) => `${name}: ${role} column ${column} is not a column`);
+}
+
+/** Every way `registry` disagrees with `rules` and `schema`, one line each, sorted. */
+function registryFaults(
+  schema: LiveSchema,
+  rules: Readonly<Record<string, MergeRule>>,
+  registry: Readonly<Record<string, QuotableEntry>>,
+): string[] {
+  const merged = Object.keys(rules).filter((name) => rules[name]?.scope === 'merged');
+  const fromRules = merged
+    .filter((name) => !Object.hasOwn(registry, name))
+    .map((name) => `${name}: merged with no QUOTABLE_ROWS entry`);
+  const fromRegistry = Object.entries(registry).flatMap(([name, entry]) => (merged.includes(name)
+    ? entryFaults(name, schema[name], entry)
+    : [`${name}: QUOTABLE_ROWS entry with no merged table`]));
+  return [...fromRules, ...fromRegistry].sort();
 }
 
 /** One production edit found in source. */
@@ -418,5 +459,77 @@ describe('MERGE_RULES against every production edit under src/', () => {
       'unreadable edit in planted.ts: DO UPDATE',
       'unreadable edit in planted.ts: UPDATE ${table} SET note = ?',
     ]);
+  });
+});
+
+/** `QUOTABLE_ROWS` with `scratch_notes` entered as `entry`. */
+function withScratchEntry(entry: QuotableEntry): Readonly<Record<string, QuotableEntry>> {
+  return { ...QUOTABLE_ROWS, scratch_notes: entry };
+}
+
+/** A quotable entry for `scratch_notes`, naming only columns it has. */
+const SCRATCH_QUOTED: QuotableEntry = {
+  quotable: true,
+  columns: ['note'],
+  kind: 'note',
+  dateColumn: 'id',
+  skip: { column: 'seq', value: 1 },
+};
+
+/** The registry faults of a store brought through every migration and then the scratch table. */
+function scratchRegistryFaults(registry: Readonly<Record<string, QuotableEntry>>): string[] {
+  return withStore(
+    [...SQLITE_MIGRATIONS, scratchTable(WITH_ORIGIN, ORIGIN_INDEX)],
+    (db) => registryFaults(liveSchema(db), WITH_SCRATCH, registry),
+  );
+}
+
+describe('QUOTABLE_ROWS against MERGE_RULES and the schema every migration builds', () => {
+  const schema = withStore(SQLITE_MIGRATIONS, liveSchema);
+
+  it('fails on a merged scratch table with no entry (control)', () => {
+    expect(scratchRegistryFaults(QUOTABLE_ROWS)).toEqual(['scratch_notes: merged with no QUOTABLE_ROWS entry']);
+  });
+
+  it('passes the same scratch table once it has its entry (control)', () => {
+    expect(scratchRegistryFaults(withScratchEntry(SCRATCH_QUOTED))).toEqual([]);
+  });
+
+  it('fails on an entry with no merged table, a local one or one no migration creates (control)', () => {
+    const registry = {
+      ...QUOTABLE_ROWS,
+      merges: { quotable: false, reason: 'Local.' },
+      ref_links: { quotable: false, reason: 'No such table.' },
+    } as const;
+
+    expect(registryFaults(schema, MERGE_RULES, registry)).toEqual([
+      'merges: QUOTABLE_ROWS entry with no merged table',
+      'ref_links: QUOTABLE_ROWS entry with no merged table',
+    ]);
+  });
+
+  it('fails on an entry naming a quoted, date or skip column its table lacks (control)', () => {
+    const registry = withScratchEntry({
+      quotable: true,
+      columns: ['note', 'body'],
+      kind: 'note',
+      dateColumn: 'collected_at',
+      skip: { column: 'security', value: 1 },
+    });
+
+    expect(scratchRegistryFaults(registry)).toEqual([
+      'scratch_notes: date column collected_at is not a column',
+      'scratch_notes: quoted column body is not a column',
+      'scratch_notes: skip column security is not a column',
+    ]);
+  });
+
+  it('fails on an unquotable entry whose reason is blank (control)', () => {
+    expect(scratchRegistryFaults(withScratchEntry({ quotable: false, reason: ' \n\t' })))
+      .toEqual(['scratch_notes: unquotable with a blank reason']);
+  });
+
+  it('gives every merged table an entry and no other, a reason to each unquoted one and a real column to each quoted one', () => {
+    expect(registryFaults(schema, MERGE_RULES, QUOTABLE_ROWS)).toEqual([]);
   });
 });

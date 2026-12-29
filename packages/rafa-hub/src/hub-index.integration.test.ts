@@ -5,9 +5,9 @@
  * `packages/rafa-index`), behind the real repository-permission identity
  * over a stand-in GitHub (`identity/testdata/stand-in-github.ts`).
  *
- * Two fixture devices push over HTTP, each a store made under the
- * temporary directory through `@open-tomato/rafa/store` and exported as
- * a device would, its rows given the device's origin. After each push,
+ * Two fixture devices push over HTTP, each a payload of findings built
+ * from a real export (`store/contract-quotables.ts`), its rows given the
+ * device's origin and each holding its word in `what`. After each push,
  * which merges the rows into a new store file and renames it over the
  * old one, the index file is still attached and `fts` answers, first
  * straight after the push and then once the rebuild the push started has
@@ -26,21 +26,23 @@
  */
 import type { StandInGitHub } from './identity/testdata/stand-in-github.js';
 import type { HubLogEntry, HubServer } from './server.js';
+import type { QuotableTemplate } from './store/contract-quotables.js';
 import type { HubIndex, HubStore } from './store/port.js';
-import type { WirePayload, WireRow } from '@open-tomato/rafa/store';
+import type { WirePayload } from '@open-tomato/rafa/store';
 
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { encodeWirePayload, exportWirePayload, openSqliteStore, WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
+import { encodeWirePayload } from '@open-tomato/rafa/store';
 import { createLoaderState } from '@open-tomato/rafa-index/loader';
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { HUB_CONFIG_ENV } from './config.js';
 import { openGitHubIdentity } from './identity/github.js';
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
 import { HUB_ROUTES, startHubServer } from './server.js';
+import { quotableBuilders, readQuotableTemplate } from './store/contract-quotables.js';
 import { connectSqliteHub, indexFileName } from './store/sqlite.js';
 
 const BIN = join(import.meta.dir, 'bin.ts');
@@ -58,7 +60,7 @@ const REBUILD_WITHIN_MS = 15_000;
 /** The case's own timeout: two pushes, their rebuilds and a child. */
 const CASE_TIMEOUT_MS = 60_000;
 
-/** The words each fixture row carries in its `row_json`, one apiece. */
+/** The words each fixture finding carries in its `what`, one apiece. */
 const ZEBRAFISH = 'zebrafish';
 const QUOKKA = 'quokka';
 const AXOLOTL = 'axolotl';
@@ -69,6 +71,16 @@ let github: StandInGitHub;
 let hub: HubServer | null = null;
 let logged: HubLogEntry[] = [];
 let held: { store: HubStore; index: HubIndex } | null = null;
+let template: QuotableTemplate | undefined;
+
+const { finding, payload } = quotableBuilders(() => {
+  if (template === undefined) throw new Error('the template was not read');
+  return template;
+});
+
+beforeAll(() => {
+  template = readQuotableTemplate();
+});
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-hub-index-')));
@@ -118,22 +130,12 @@ function connected(): { readonly store: HubStore; readonly index: HubIndex } {
 }
 
 /**
- * A fixture device's export: a fresh store under `root` holding one
- * commit per word, exported as the device would push it, every row given
- * `origin` and its place in the list as its origin sequence.
+ * A fixture device's push: one finding per word, the word in its `what`,
+ * each given `origin` and its place in the list as its origin sequence.
+ * A row built twice is one row.
  */
 function devicePayload(origin: string, words: readonly string[]): WirePayload {
-  const directory = mkdtempSync(join(root, 'device-'));
-  const store = openSqliteStore(directory);
-  store.append('commits', words.map((word) => ({
-    sha: new Bun.CryptoHasher('sha1').update(word)
-      .digest('hex'),
-    timestamp: '2026-11-09T10:00:00.000Z',
-    subject: `${word} sighted`,
-  }) as never));
-  const exported = exportWirePayload({ path: store.path('commits') });
-  const rows = (exported.tables['commits'] ?? []).map((row, at): WireRow => ({ ...row, origin_store: origin, origin_seq: at + 1 }));
-  return { format: WIRE_FORMAT, version: WIRE_VERSION, migrations: exported.migrations, tables: { commits: rows }, cursor: {} };
+  return payload({ findings: words.map((word, at) => finding(origin, at + 1, { what: `${word} sighted` })) });
 }
 
 /** Pushes `payload` over HTTP as `device`, answering how many rows it added. */

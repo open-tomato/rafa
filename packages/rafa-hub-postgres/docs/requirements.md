@@ -122,8 +122,8 @@ model adds its memory to whichever role runs it, so a role that must stay under
 A build's cost is quoted per row, never as one total. A row costs 8.2 KB under
 `vector` and 4.1 to 4.3 KB under `halfvec`, at 768 dimensions (derived), because
 each vector is stored twice: in the table and in the HNSW index. A build is its
-rows times that cost. Today a build covers every row. Once #1653 lands, it
-covers the quotable rows only.
+rows times that cost. A build covers the quotable rows only (#1653), so the
+other tables are not in it.
 
 A rebuild fills a new build while the serving build answers, then points the
 project at the new build in one step. This release keeps one build per project.

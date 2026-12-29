@@ -28,9 +28,9 @@
  * the `sqlite` one, which answers a `sqliteVec` the line must not hold.
  *
  * `rafa-hub index rebuild` runs over a store the `sqlite` connector made
- * under the case's root, seeded with one commit pushed from a real
- * export (`@open-tomato/rafa/store`), so the counts it prints are read
- * from rows rather than from an empty index.
+ * under the case's root, seeded with one finding pushed from a real
+ * export (`store/contract-quotables.ts`), a row the index holds, so the
+ * counts it prints are read from rows rather than from an empty index.
  *
  * The `config.yaml` cases start the hub from a named YAML file, from the
  * `rafa-hub.yaml` read beside a missing named `.ts` file, and, as the
@@ -56,6 +56,7 @@ import { LOGIN_PASSWORD_VARIABLE, LOGIN_USER_VARIABLE, openSqliteLoginStore } fr
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
 import { INSTALL_RECORD_FILE } from './install-record.js';
 import { HUB_ROUTES } from './server.js';
+import { quotableBuilders, readQuotableTemplate } from './store/contract-quotables.js';
 import { connectSqliteHub } from './store/sqlite.js';
 
 const BIN = join(import.meta.dir, 'bin.ts');
@@ -108,15 +109,21 @@ function exportedCommit(): { readonly migrations: readonly string[]; readonly co
   return { migrations: exported.migrations, commit: { ...commit, origin_store: DEVICE, origin_seq: 1 } };
 }
 
-/** Makes the hub's store under the case's root through the connector and pushes one commit into it. */
+/** A payload of one finding created by {@link DEVICE}, a row the index holds. */
+function findingPayload(): WirePayload {
+  const template = readQuotableTemplate();
+  const { finding, payload } = quotableBuilders(() => template);
+  return payload({ findings: [finding(DEVICE, 1, { what: 'a seeded finding' })] });
+}
+
+/** Makes the hub's store under the case's root through the connector and pushes one finding into it. */
 async function seedStore(): Promise<void> {
   mkdirStore();
-  const { migrations, commit } = exportedCommit();
   const hub = await connectSqliteHub({ directory: join(root, 'store'), now: () => new Date(T0) }, { fileName: 'rafa-hub.sqlite' });
   try {
     const pushed = await hub.store.push({
       device: DEVICE,
-      payload: { format: WIRE_FORMAT, version: WIRE_VERSION, migrations, tables: { commits: [commit] }, cursor: {} },
+      payload: findingPayload(),
     });
     if (pushed.added !== 1) throw new Error(`the seed push added ${String(pushed.added)} rows, not 1`);
   } finally {
@@ -141,9 +148,8 @@ function writeTwoProjectConfig(): string {
   return path;
 }
 
-/** Pushes one commit into the first of {@link TWO_PROJECTS} alone, through the connector over both. */
+/** Pushes one finding into the first of {@link TWO_PROJECTS} alone, through the connector over both. */
 async function seedFirstOfTwo(): Promise<void> {
-  const { migrations, commit } = exportedCommit();
   const hub = await connectSqliteHub(
     { directory: root, now: () => new Date(T0), projects: TWO_PROJECTS.map(({ id, name }) => ({ id, name })) },
     { storeFiles: TWO_PROJECTS.map(({ id, storePath }) => ({ id, storePath })) },
@@ -152,7 +158,7 @@ async function seedFirstOfTwo(): Promise<void> {
     const pushed = await hub.store.push({
       device: DEVICE,
       project: TWO_PROJECTS[0].id,
-      payload: { format: WIRE_FORMAT, version: WIRE_VERSION, migrations, tables: { commits: [commit] }, cursor: {} },
+      payload: findingPayload(),
     });
     if (pushed.added !== 1) throw new Error(`the seed push added ${String(pushed.added)} rows, not 1`);
   } finally {

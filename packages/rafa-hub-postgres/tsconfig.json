@@ -2,9 +2,10 @@
   "$schema": "https://json.schemastore.org/tsconfig",
   "extends": "../../tsconfig.packages.json",
   // Composite, so `tsc --build tsconfig.references.json` builds it with the
-  // other members. It references core, for the wire's row shapes, the hub's
-  // store port, whose `HubStore` and `HubIndex` the connector implements, and
-  // the index, whose ranking the connector's index half shares.
+  // other members. It references core, for the wire's row shapes and the
+  // registry of the rows an index quotes, the hub's store port, whose
+  // `HubStore` and `HubIndex` the connector implements, and the index, whose
+  // ranking the connector's index half shares.
   "compilerOptions": {
     "composite": true,
     "noEmit": false,
