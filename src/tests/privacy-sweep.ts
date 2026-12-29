@@ -34,6 +34,32 @@ export const BASE_BANNED: ReadonlyMap<string, string> = new Map([
   ['3e55007b27d65a0fbaa4843c40842f60e47aeb882a55c3e076c61e4fd3c4c96a', 'the maintainer\'s home path prefix'],
 ]);
 
+/**
+ * The list the repository-wide sweep reads: the base list, plus the
+ * machines, the disk, the domain, the mail handle, the Linux home path and
+ * the private repositories no tracked file anywhere may name. The add-ons
+ * keep their own neighbours (the design workbench repositories, the local
+ * baselines folder) in their own lists, because a name one add-on must
+ * not spell can be another one's public parent.
+ */
+export const REPO_BANNED: ReadonlyMap<string, string> = new Map([
+  ...BASE_BANNED,
+  ['7d445240c97cb8b39b22030981d77679608f91c7a4000e41a1794cde953a1846', 'a private machine name (1)'],
+  ['982945308d3682d16636fd628c314e293499e99c00120acd9b693f5ab16e1648', 'a private machine name (3)'],
+  ['831ce4a48d424b3b8d752655a4451e1669262c24c47cb90ea5ec90d1e7d56312', 'a private machine name (4)'],
+  ['52f3141f5cb06025c96c6794e35f5611a578919d0deb4d934136acaba06d4b82', 'a private machine name (5)'],
+  ['4bc7c278e449fa5530bad133774f806ddcfba35b8a43b327e5345822831dfff5', 'a private machine name (6)'],
+  ['a60755a3b272981e54482bedfa9f443288912829bd65eabf75f899a25dc32bf2', 'a private disk name'],
+  ['83ad19e0d265a97b2d61e77a68ea8a9168fb6a5fc9301fca4deb447b37c6ee29', 'the private domain'],
+  ['406369d8caab5757e24e4aa1d0b7e21d2f5de9d5e728764c676b54d1996780a0', 'the maintainer\'s personal mail handle'],
+  ['67eed59cf4f9c9c73f23fd8afa6b3abd6984a6f461a567ceff34cca0ea8b8f91', 'the maintainer\'s home path (Linux)'],
+  ['174a9fc08b0122f393c8eae63583efc39d646a7575b5126e5cbaf9a789788432', 'a private repository (1)'],
+  ['8fd92190dd20034fd950b51363a4603a0631cd7f9c0751a62de217b6d2f1dc60', 'a private repository (2)'],
+  ['7c239ce23c100870ee8a79f1b0f1f61e3f1157b947e7b4f64c2894121d0db3b9', 'a private repository (3)'],
+  ['e1395868b87dec977d4ff43535a248056f8733b2c43df483a1d698ff32076947', 'a private repository (4)'],
+  ['9fdd8ade8a4a784b5cc162dcf0ee925a5642e35cb5f9e6271d9b3a991edf6024', 'a private repository (5)'],
+]);
+
 /** One banned term found: the file, relative to the folder it was listed from, and the term's label. */
 export interface SweepHit {
   readonly file: string;
