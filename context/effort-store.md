@@ -833,6 +833,58 @@ expand-and-contract (parallel change); #234 already uses "contract" for
 a breaking migration, and expand-first lets migration name everything,
 today and in the future.
 
+### Quotable rows
+
+**`QUOTABLE_ROWS` names the rows a search index may quote.**
+`packages/rafa/src/effort/store/quotable-rows.ts` has one entry per merged
+table of `MERGE_RULES`, sixteen in all. A quotable entry names the columns
+whose text is quoted, in the order they join, the kind a reader labels a quote
+with, the date column it is shown with, and at most one skip rule. An
+unquotable entry says why in words. A `local` table has no entry. Four tables
+are quotable, all dated by `collected_at`:
+
+| Table | Quoted columns, in order | Kind | Skip rule |
+| --- | --- | --- | --- |
+| `findings` | `what`, `cause`, `resolution` | `finding` | none |
+| `blockers` | `what` | `blocker` | none |
+| `out_of_scope_bugs` | `what` | `bug` | `security` is `1` |
+| `changes` | `summary` | `change` | none |
+
+The other twelve are unquotable, each with its reason in the file.
+
+**`quoteOf` is the one place the row rules are written.** It answers `null` for
+a row of an unquotable table, for a row the skip rule names, and for text that
+is blank once trimmed. Otherwise it joins the entry's columns in their order
+with a newline, leaving out any NULL or empty column, and answers the joined
+text as stored, untrimmed. The skip rule compares both values as text: SQLite
+answers `security` as `1`, and Postgres answers a `bigint` read through raw SQL
+as `"1"`. A NULL matches no rule, and a column the record lacks reads as NULL,
+so a caller must select the skip column or it quotes the rows it means to skip.
+Both connectors call `quoteOf` and take the collapse key from core's
+`strippedText`; no SQL restates a row rule.
+
+**Rows with no origin: 8,807 in this repository's store.** That is the count
+read on 22 Dec 2026 from this repository's effort store under `.rafa/effort/`.
+A row is stamped with its origin pair at insert, and nothing stamps a row
+afterwards. Every row with no origin is dated 13 to 29 Sep 2026, before the
+`row-origins` runtime. Of the 8,807, 4,531 hold text the entries above would
+quote: `findings` 2,870, `out_of_scope_bugs` 900, `changes` 756 and `blockers`
+5. They are pushed and pulled like any row, and the index leaves them out,
+since it names a row by its origin pair. A project that starts on a current
+rafa holds none. A later read of another clone's store gave other counts, and
+the same shape.
+
+**Why a row is not found**, checked in this order:
+
+1. Its table is unquotable. A task report's text is the instruction the task
+   was given; what the task did is in `changes`, which is quotable.
+2. Its quoted text is empty, such as a finding that holds only an `artifact`.
+3. It is a security bug: a row of `out_of_scope_bugs` with `security = 1` is
+   never quoted, on the hub or on a device.
+4. It has no origin: it was written before 29 Sep 2026 by a rafa that did not
+   stamp origins. Such a row is in the store and not in the index. A project
+   that starts today has none.
+
 ### Store metadata
 
 **`store_meta` is a single-row table (`id = 1`) that identifies the
@@ -1294,6 +1346,12 @@ commit:**
   table with a `session_id`. `row-scope.sweep.test.ts` fails on a merged
   table with no entry, an entry naming no merged table and an entry naming
   a column its table lacks;
+- for a merged table, **its entry in `QUOTABLE_ROWS`**
+  (`store/quotable-rows.ts`): quotable, with its columns, kind, date column
+  and skip rule, or unquotable with the reason in words. The default is no
+  entry, which fails the build; it is never "quoted".
+  `merge-rules.sweep.test.ts` fails a merged table with no entry and an
+  entry naming no merged table;
 - for a merged table, **one fixture row in each builder that plants
   every merged table**: `FIXTURES` in `merge-union.test.ts` and in
   `fixture-extract.test.ts`, and `taskRows` in
