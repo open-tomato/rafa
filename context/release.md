@@ -312,7 +312,8 @@ changelog, since a tag names a version a section already holds.
 **The lock** (`release.moveLock: true`): the release commit also writes
 `rafa.lock` at the repository root, the record of which rafa the project was
 last brought to (`packages/rafa/src/project/lock.ts`), to the version
-settle folds to. It goes in the same commit as the version file and the
+settle folds to. The write takes the lock's `rafa` section alone and keeps a
+`hub` or `project` section byte for byte. It goes in the same commit as the version file and the
 changelog, and the commit creates it when the base holds none. The lock step
 reads git objects only, as the rest of the reading does: the manifest and
 `rafa.lock` at the base commit are read as blobs, never from a checkout. Two

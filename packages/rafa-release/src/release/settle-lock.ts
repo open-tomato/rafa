@@ -5,8 +5,12 @@
  *
  * ```text
  * readSettleLock(git, commit, versionFile, version) → the plan, or a problem; writes nothing
- * writeSettleLock(root, version)                    → the lock, written at the worktree root
+ * writeSettleLock(root, version)                    → the `rafa` section, written at the worktree root
  * ```
+ *
+ * The write takes the lock's `rafa` section alone (`writeLockSection`): a
+ * `hub` or `project` section the lock holds keeps its bytes, and a lock
+ * holding neither is written whole, in format 1.
  *
  * The reading is git-only, as the rest of `./settle.ts`'s reading is:
  * the manifest and the lock at `commit` are read as blobs
@@ -33,7 +37,7 @@ import type { GitRunner } from '@open-tomato/rafa/core/git';
 
 import { gitSaid } from '@open-tomato/rafa/core/git';
 
-import { LOCK_FILE, ProjectLockError, parseProjectLock, writeProjectLock } from '../project/lock.js';
+import { LOCK_FILE, ProjectLockError, parseProjectLock, writeLockSection } from '../project/lock.js';
 
 import { gitPathOf, readManifestName } from './version.js';
 
@@ -48,7 +52,7 @@ export const RAFA_PACKAGE_NAME = '@open-tomato/rafa';
 export interface SettleLockPlan {
   /** The lock's path at the repository root: `rafa.lock`. */
   readonly path: typeof LOCK_FILE;
-  /** The version the lock records at the commit read, or null when the tree holds no lock. */
+  /** The version the lock records at the commit read, or null when the tree holds no lock or one with no `rafa` section. */
   readonly from: string | null;
   /** The version the release commit writes into it. */
   readonly to: string;
@@ -106,7 +110,13 @@ export function readSettleLock(
   return { path: LOCK_FILE, from: lock.from, to: version };
 }
 
-/** Writes the lock recording `version` at the worktree's `root`. */
+/**
+ * Writes `version` into the `rafa` section of the lock at the worktree's
+ * `root`, creating the lock when there is none; see the module note.
+ *
+ * @throws ProjectLockError, with nothing written, for a lock there that
+ * does not read as one.
+ */
 export function writeSettleLock(root: string, version: string): void {
-  writeProjectLock(root, version);
+  writeLockSection(root, 'rafa', version);
 }

@@ -962,6 +962,22 @@ describe('readSettle and buildSettle under release.moveLock', () => {
     ]);
   });
 
+  it('commits a version 2 lock with rafa moved and hub and project byte for byte', async () => {
+    const hub = `"hub": {"adoption" :"required", "project":"${'0123456789'.repeat(4)}",\t"id": "3f0c1f5e-8f0a-4c3b-9a35-0f6f1f3a2b1c"}`;
+    const project = `"project":{ "keys": { "a": [1, 2.50] }, "digest": "sha256:${'ab'.repeat(32)}" }`;
+    const lockAt = (version: string): string => `{ "lockfileVersion": 2, ${hub},\n  "rafa":  "${version}", ${project} }\n`;
+    const w = world({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: lockAt('0.4.0') });
+    landTwo(w);
+
+    const built = await buildIn(w, LOCK_SETTINGS);
+
+    expect(built.build.outcome).toBe('built');
+    expect(built.status).toBe('');
+    expect(built.files[LOCK_FILE]).toContain(hub);
+    expect(built.files[LOCK_FILE]).toContain(project);
+    expect(built.files[LOCK_FILE]).toBe(lockAt('0.5.0'));
+  });
+
   it('creates a missing lock at the folded version in the release commit', async () => {
     const w = world({ 'package.json': RAFA_MANIFEST });
     const { second } = landTwo(w);

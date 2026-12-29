@@ -17,7 +17,9 @@
  *   3. **Deprecations.** The step a deprecated feature's own migration
  *      will run in (#718). None is registered yet, so it reads empty.
  *   4. **The lock.** `rafa.lock`, written at the installed version
- *      unless it already records it. It sits at the top level of the
+ *      unless it already records it. The write takes the lock's `rafa`
+ *      section alone, so a `hub` or `project` section keeps its bytes.
+ *      It sits at the top level of the
  *      checkout the command runs in, which is the project root in the
  *      main checkout and the worktree in a linked one: the lock is
  *      tracked, so it belongs to the branch checked out where the person
@@ -39,7 +41,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { listBoardLabels, missingBoardLabels, setUpLabels } from '@open-tomato/rafa-board';
-import { writeProjectLock } from '@open-tomato/rafa-release';
+import { writeLockSection } from '@open-tomato/rafa-release';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { SCOPE_DIR } from '@open-tomato/rafa/project/scope';
@@ -75,7 +77,7 @@ export interface UpdatePlan {
   readonly stateRoot: string;
   /** The directory `rafa.lock` is read from and written to; see the module note. */
   readonly lockRoot: string;
-  /** The version the lock records, null when there is no lock. */
+  /** The version the lock records, null when there is no lock or it holds no `rafa` section. */
   readonly from: string | null;
   /** The installed version the project is brought to. */
   readonly to: string;
@@ -220,7 +222,7 @@ export async function applyUpdatePlan(plan: UpdatePlan, gh: GhRunner | null): Pr
     : [];
   if (plan.lock !== 'unchanged') {
     try {
-      writeProjectLock(plan.lockRoot, plan.to);
+      writeLockSection(plan.lockRoot, 'rafa', plan.to);
     } catch (error) {
       throw new UpdateStepError('lock', messageOf(error), [...folders, ...createdLabels(labels)]);
     }

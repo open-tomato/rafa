@@ -4,7 +4,7 @@ import type { SubjectSpec } from '@open-tomato/rafa/cli/registry';
 import type { Prompter } from '@open-tomato/rafa/core/command';
 import type { GhRunner } from '@open-tomato/rafa-board/adapters/tracker/github';
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -24,6 +24,21 @@ const INSTALLED = '0.34.2';
 const GITHUB_REMOTE = 'https://github.com/example/project.git';
 /** The path of the one paginated `gh api` call that reads every label. */
 const LABELS_PATH = 'repos/{owner}/{repo}/labels?per_page=100';
+
+/** The bytes rafa wrote a lock at `version` as before the lock had sections. */
+function v1AtBase(version: string): string {
+  return `{\n  "lockfileVersion": 1,\n  "rafa": "${version}"\n}\n`;
+}
+
+/** The `hub` and `project` members of a format 2 lock, spaced as no JSON round trip gives back. */
+const HUB_MEMBER = `"hub": {"adoption" :"required",\t"id": "3f0c1f5e-8f0a-4c3b-9a35-0f6f1f3a2b1c" , "project":"${'0123456789'.repeat(4)}"}`;
+const PROJECT_MEMBER = `"project":{ "keys": { "b": "}, \\"rafa\\": 1", "a": [1, 2.50] },
+      "digest": "sha256:${'ab'.repeat(32)}" }`;
+
+/** A format 2 lock at `version`, with `rafa` between the two hub sections. */
+function v2Lock(version: string): string {
+  return `{ ${HUB_MEMBER},\n  "rafa":  "${version}", "lockfileVersion": 2,\n\t${PROJECT_MEMBER}\n}`;
+}
 
 let scope = '';
 let project: PlantedProject;
@@ -157,6 +172,33 @@ describe('rafa update current', () => {
     expect(run.exitCode).toBe(0);
     expect(run.stdout).toContain(`update 0.34.0 → ${INSTALLED}`);
     expect(readFileSync(join(project.root, LOCK_FILE), 'utf8')).toBe(projectLockText(INSTALLED));
+  });
+
+  it('writes a version 1 lock as the bytes the base wrote, moving one or adopting', async () => {
+    const held = plantComplete();
+    const adopted = await update(['current', '--yes'], seamsOf(newWorld(), { held }));
+
+    expect(adopted.exitCode).toBe(0);
+    expect(readFileSync(join(project.root, LOCK_FILE), 'utf8')).toBe(v1AtBase(INSTALLED));
+
+    writeFileSync(join(project.root, LOCK_FILE), v1AtBase('0.34.0'));
+    const moved = await update(['current', '--yes'], seamsOf(newWorld(), { held }));
+
+    expect(moved.stdout).toContain(`update 0.34.0 → ${INSTALLED}`);
+    expect(readFileSync(join(project.root, LOCK_FILE), 'utf8')).toBe(v1AtBase(INSTALLED));
+  });
+
+  it('moves rafa in a version 2 lock and keeps hub and project byte for byte', async () => {
+    const held = plantComplete();
+    writeFileSync(join(project.root, LOCK_FILE), v2Lock('0.34.0'));
+    const run = await update(['current', '--yes'], seamsOf(newWorld(), { held }));
+
+    const written = readFileSync(join(project.root, LOCK_FILE), 'utf8');
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).toContain(`update 0.34.0 → ${INSTALLED}`);
+    expect(written).toContain(HUB_MEMBER);
+    expect(written).toContain(PROJECT_MEMBER);
+    expect(written).toBe(v2Lock(INSTALLED));
   });
 
   it('says there is nothing to change at the same version with nothing missing, asking nothing', async () => {
