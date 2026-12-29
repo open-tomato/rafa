@@ -27,16 +27,11 @@
  * `sqliteVec` the line holds; under `postgres` the stand-in connector is
  * the `sqlite` one, which answers a `sqliteVec` the line must not hold.
  *
- * `rafa-hub index rebuild` runs over a store the `sqlite` connector made
- * under the case's root, seeded with one finding pushed from a real
- * export (`store/contract-quotables.ts`), a row the index holds, so the
- * counts it prints are read from rows rather than from an empty index.
- *
  * The `config.yaml` cases start the hub from a named YAML file, from the
  * `rafa-hub.yaml` read beside a missing named `.ts` file, and, as the
  * control, from a `.ts` file, which logs none.
  */
-import type { SqliteHubOpener } from './bin.js';
+import type { SqliteHubOpener } from './hub-connect.js';
 import type { HubLogEntry, HubServer } from './server.js';
 import type { CommitEffortRow, WirePayload, WireRow } from '@open-tomato/rafa/store';
 
@@ -49,14 +44,13 @@ import { createLoaderState } from '@open-tomato/rafa-index/loader';
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { hubCommandOf, HUB_VERSION, isLoopbackHostname, runHub, runIndexRebuild } from './bin.js';
+import { hubCommandOf, HUB_VERSION, isLoopbackHostname, runHub } from './bin.js';
 import { HUB_CONFIG_ENV } from './config.js';
 import { keysFileName } from './identity/key-store.js';
 import { LOGIN_PASSWORD_VARIABLE, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
 import { INSTALL_RECORD_FILE } from './install-record.js';
 import { HUB_ROUTES } from './server.js';
-import { quotableBuilders, readQuotableTemplate } from './store/contract-quotables.js';
 import { connectSqliteHub } from './store/sqlite.js';
 
 const BIN = join(import.meta.dir, 'bin.ts');
@@ -109,28 +103,6 @@ function exportedCommit(): { readonly migrations: readonly string[]; readonly co
   return { migrations: exported.migrations, commit: { ...commit, origin_store: DEVICE, origin_seq: 1 } };
 }
 
-/** A payload of one finding created by {@link DEVICE}, a row the index holds. */
-function findingPayload(): WirePayload {
-  const template = readQuotableTemplate();
-  const { finding, payload } = quotableBuilders(() => template);
-  return payload({ findings: [finding(DEVICE, 1, { what: 'a seeded finding' })] });
-}
-
-/** Makes the hub's store under the case's root through the connector and pushes one finding into it. */
-async function seedStore(): Promise<void> {
-  mkdirStore();
-  const hub = await connectSqliteHub({ directory: join(root, 'store'), now: () => new Date(T0) }, { fileName: 'rafa-hub.sqlite' });
-  try {
-    const pushed = await hub.store.push({
-      device: DEVICE,
-      payload: findingPayload(),
-    });
-    if (pushed.added !== 1) throw new Error(`the seed push added ${String(pushed.added)} rows, not 1`);
-  } finally {
-    await hub.store.close();
-  }
-}
-
 /** The two projects of {@link writeTwoProjectConfig}, each with its store file under the case's root. */
 const TWO_PROJECTS = [
   { id: 'a'.repeat(40), name: 'alpha', repository: 'open-tomato/alpha', storePath: 'alpha/rafa-hub.sqlite' },
@@ -146,24 +118,6 @@ function writeTwoProjectConfig(): string {
   const path = join(root, 'hub.yaml');
   writeFileSync(path, `hub:\n  port: 7373\n  projects:\n${entries.join('')}`);
   return path;
-}
-
-/** Pushes one finding into the first of {@link TWO_PROJECTS} alone, through the connector over both. */
-async function seedFirstOfTwo(): Promise<void> {
-  const hub = await connectSqliteHub(
-    { directory: root, now: () => new Date(T0), projects: TWO_PROJECTS.map(({ id, name }) => ({ id, name })) },
-    { storeFiles: TWO_PROJECTS.map(({ id, storePath }) => ({ id, storePath })) },
-  );
-  try {
-    const pushed = await hub.store.push({
-      device: DEVICE,
-      project: TWO_PROJECTS[0].id,
-      payload: findingPayload(),
-    });
-    if (pushed.added !== 1) throw new Error(`the seed push added ${String(pushed.added)} rows, not 1`);
-  } finally {
-    await hub.store.close();
-  }
 }
 
 /** A log collecting its entries. */
@@ -668,31 +622,6 @@ describe('isLoopbackHostname', () => {
   });
 });
 
-describe('runIndexRebuild', () => {
-  it('answers 1 with one line naming every problem when the config is refused, writing nothing to out', async () => {
-    const out: string[] = [];
-    const err: string[] = [];
-
-    const code = await runIndexRebuild({}, { out: (line) => out.push(line), err: (line) => err.push(line) });
-
-    expect(code).toBe(1);
-    expect(out).toEqual([]);
-    expect(err).toHaveLength(1);
-    expect(err[0]).toContain('the config was refused');
-    expect(err[0]).toContain(`${HUB_CONFIG_ENV} is not set`);
-  });
-
-  it('answers 1 with one line when hub.storePath\'s directory is not there', async () => {
-    const err: string[] = [];
-
-    const code = await runIndexRebuild({ [HUB_CONFIG_ENV]: writeConfig(7373) }, { out: () => undefined, err: (line) => err.push(line) });
-
-    expect(code).toBe(1);
-    expect(err).toHaveLength(1);
-    expect(err[0]).toContain(`the store at ${join(root, 'store', 'rafa-hub.sqlite')} did not open`);
-  });
-});
-
 describe('runHub over two listed projects under hub.auth.adapter api-key', () => {
   const KEYED = { RAFA_HUB_BIN_KEY: API_KEY };
 
@@ -776,35 +705,16 @@ describe('runHub over two listed projects under hub.auth.adapter api-key', () =>
   });
 });
 
-describe('runIndexRebuild over two listed projects', () => {
-  it('rebuilds each project\'s index from its own store, one counts line each in hub.projects order, and answers 0', async () => {
-    const config = writeTwoProjectConfig();
-    await seedFirstOfTwo();
-    const out: string[] = [];
-    const err: string[] = [];
-
-    const code = await runIndexRebuild({ [HUB_CONFIG_ENV]: config }, { out: (line) => out.push(line), err: (line) => err.push(line) });
-
-    expect(err).toEqual([]);
-    expect(code).toBe(0);
-    expect(out).toHaveLength(2);
-    expect(out[0]).toContain(`rafa-hub index rebuild: ${TWO_PROJECTS[0].id} rebuilt at `);
-    expect(out[0]).toContain(': 1 rows, 0 vectors');
-    expect(out[1]).toContain(`rafa-hub index rebuild: ${TWO_PROJECTS[1].id} rebuilt at `);
-    expect(out[1]).toContain(': 0 rows, 0 vectors');
-    for (const { storePath } of TWO_PROJECTS) {
-      expect(await Bun.file(join(root, dirname(storePath), 'rafa-hub.index.sqlite')).exists()).toBe(true);
-    }
-  });
-});
-
 describe('hubCommandOf', () => {
   it.each([
     [[], 'serve'],
-    [['index', 'rebuild'], 'index-rebuild'],
-    [['index'], null],
     [['rebuild', 'index'], null],
-    [['index', 'rebuild', 'now'], null],
+    [['builds'], null],
+    [['index', 'builds'], 'index'],
+    [['index', 'rollback', '20261109T100000000Z-1-fts', '--project=a'], 'index'],
+    [['index', 'rebuild', '--full'], 'index'],
+    [['index'], 'index'],
+    [['index', 'rebuild', 'now'], 'index'],
     [['login'], 'login'],
     [['login', 'ada'], null],
     [['keys', 'list'], 'keys'],
@@ -918,43 +828,12 @@ describe('bin.ts as a process', () => {
     expect(events.at(-1)).toBe('stopped');
   }, READY_WITHIN_MS + 5_000);
 
-  it('runs index rebuild over hub.storePath, printing one line with its counts and exiting 0', async () => {
-    await seedStore();
-    const env = { ...process.env, [HUB_CONFIG_ENV]: writeConfig(7373) };
-
-    const child = Bun.spawn([process.execPath, BIN, 'index', 'rebuild'], { env, stdout: 'pipe', stderr: 'pipe' });
-    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-
-    expect(stderr).toBe('');
-    expect(code).toBe(0);
-    const lines = stdout.split('\n').filter((line) => line !== '');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain(`rafa-hub index rebuild: ${REPOSITORY} rebuilt at `);
-    expect(lines[0]).toContain(': 1 rows, 0 vectors');
-    expect(await Bun.file(join(root, 'store', 'rafa-hub.index.sqlite')).exists()).toBe(true);
-  }, READY_WITHIN_MS);
-
-  it('exits 1 with one line naming hub.store.sqliteLibrary when it is relative, opening no store', async () => {
-    mkdirStore();
-    const env = { ...process.env, [HUB_CONFIG_ENV]: writeConfig(7373, '  store:\n    sqliteLibrary: lib/libsqlite3.dylib\n') };
-
-    const child = Bun.spawn([process.execPath, BIN, 'index', 'rebuild'], { env, stdout: 'pipe', stderr: 'pipe' });
-    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-
-    expect(code).toBe(1);
-    expect(stdout).toBe('');
-    const lines = stderr.split('\n').filter((line) => line !== '');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('hub.store.sqliteLibrary is "lib/libsqlite3.dylib", expected an absolute path');
-    expect(await Bun.file(join(root, 'store', 'rafa-hub.sqlite')).exists()).toBe(false);
-  }, READY_WITHIN_MS);
-
   it('exits 1 with the usage line for arguments naming no command', async () => {
-    const child = Bun.spawn([process.execPath, BIN, 'index'], { env: process.env, stdout: 'pipe', stderr: 'pipe' });
+    const child = Bun.spawn([process.execPath, BIN, 'rebuild', 'index'], { env: process.env, stdout: 'pipe', stderr: 'pipe' });
     const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
 
     expect(code).toBe(1);
-    expect(stderr).toBe('rafa-hub: index is not a command; usage: rafa-hub (serves the hub), rafa-hub index rebuild, rafa-hub login, rafa-hub health, rafa-hub install [--data-dir=<path>] [--sqlite-library=<path>] [--model=<id> [--model-path=<path>] [--model-dimension=<n>]], or rafa-hub keys <list | create <name> | pause <name> | delete <name>> [--hub=<url>]\n');
+    expect(stderr).toBe('rafa-hub: rebuild index is not a command; usage: rafa-hub (serves the hub), rafa-hub index <builds | rollback <build> [--project=<id>] | rebuild [--full]>, rafa-hub login, rafa-hub health, rafa-hub install [--data-dir=<path>] [--sqlite-library=<path>] [--model=<id> [--model-path=<path>] [--model-dimension=<n>]], or rafa-hub keys <list | create <name> | pause <name> | delete <name>> [--hub=<url>]\n');
   });
 
   it('runs install, writing the record beside the config file and printing one line', async () => {
@@ -1215,40 +1094,6 @@ describe('runHub and the SQLite library', () => {
     }]);
     expect(handed).toEqual([]);
     expect(await answersAt(port)).toBe(false);
-  });
-});
-
-describe('runIndexRebuild and the SQLite library', () => {
-  it('hands the loader the library the install record names, printing no warning', async () => {
-    mkdirStore();
-    const library = join(root, 'lib', 'libsqlite3.so');
-    writeInstallRecord({ sqliteLibrary: library });
-    const { connectSqlite, handed } = recordingSqlite();
-    const err: string[] = [];
-
-    const code = await runIndexRebuild({ [HUB_CONFIG_ENV]: writeConfig(7373) }, { out: () => undefined, err: (line) => err.push(line), connectSqlite });
-
-    expect(err).toEqual([]);
-    expect(code).toBe(0);
-    expect(handed).toEqual([library]);
-  });
-
-  it('answers 1 with one line naming both libraries when the record and hub.store.sqliteLibrary differ, opening nothing', async () => {
-    mkdirStore();
-    writeInstallRecord({ sqliteLibrary: join(root, 'lib', 'libsqlite3.so') });
-    const { connectSqlite, handed } = recordingSqlite();
-    const err: string[] = [];
-
-    const code = await runIndexRebuild(
-      { [HUB_CONFIG_ENV]: writeConfig(7373, `  store:\n    sqliteLibrary: ${join(root, 'other', 'libsqlite3.so')}\n`) },
-      { out: () => undefined, err: (line) => err.push(line), connectSqlite },
-    );
-
-    expect(code).toBe(1);
-    expect(err).toHaveLength(1);
-    expect(err[0]).toStartWith('rafa-hub index rebuild: the config was refused: ');
-    expect(err[0]).toContain('expected one library: remove hub.store.sqliteLibrary');
-    expect(handed).toEqual([]);
   });
 });
 

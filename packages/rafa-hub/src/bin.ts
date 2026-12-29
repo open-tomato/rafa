@@ -96,13 +96,11 @@
  * The SQLite library the store and index load is the record's
  * `sqliteLibrary`. For one release the operator file's
  * `hub.store.sqliteLibrary` is still read (`chooseSqliteLibrary` in
- * `config-store.ts`): named there, it loads, and one `config.deprecated`
+ * `config-store.ts`, through
+ * `sqliteLibraryAt` in `hub-connect.ts`): named there, it loads, and one `config.deprecated`
  * warning naming `rafa-hub install` is logged once the hub listens; a
  * record and a file naming different libraries are one `config.refused`
- * line, the start opening nothing. `rafa-hub index rebuild` loads the
- * library the same way and refuses the same mismatch, reading the record
- * before the config as the start does; its warnings are the serving
- * start's, so it prints neither the missing-record line nor this one.
+ * line, the start opening nothing.
  *
  * ## The start under `postgres`
  *
@@ -116,21 +114,14 @@
  * line, and the command exits 1 without listening, the keys and login
  * stores already opened closed again.
  *
- * ## `rafa-hub index rebuild`
+ * ## `rafa-hub index`
  *
- * Reads the same config, opens the same connector and runs one
- * `index.rebuild` per listed project, in `hub.projects` order: the
- * default project's records `hub.repository`, a listed project's its
- * id. Each rebuild prints one line, its counts on standard output or
- * its failure on standard error, and a failed one does not stop the
- * next. The command exits 0 when no rebuild failed, one with no new row
- * to add included, and 1 otherwise. It opens the connector `hub.store.engine` names, as the
- * hub does. A refused config and a connector that does not open each
- * print one line on standard error, and the command exits 1; so do
- * arguments naming no command, the line holding {@link HUB_USAGE}. A
- * rebuild swaps a new index file in, and a server already running over
- * the same store picks it up by its inode on its following query, so
- * the two need no signal between them.
+ * `rafa-hub index builds|rollback|rebuild` lists the index builds of each
+ * listed project, puts an earlier one back and makes a new one. It reads
+ * the same record and config and opens the same connector as the start
+ * (`hub-connect.ts`); it lives in `cli-index.ts`, whose module note says
+ * what each command prints and refuses. Every argument list that opens
+ * with `index` goes there, so the command names what it did not read.
  *
  * ## `rafa-hub login` and `rafa-hub keys`
  *
@@ -152,15 +143,18 @@
  * `rafa-hub health` asks `/health` of the hub at `127.0.0.1` on its
  * `hub.port`, exiting 0 on `200`; it lives in `cli-health.ts`.
  *
- * {@link runHub} and {@link runIndexRebuild}, like `cli-keys.ts`'s
+ * {@link runHub}, like `cli-index.ts`'s `runIndex`, `cli-keys.ts`'s
  * `runLogin` and `runKeys`, `cli-install.ts`'s `runInstall` and
- * `cli-health.ts`'s `runHealth`, are the whole command but the
- * process's exit, so a test runs them in process; importing this file starts
- * nothing.
+ * `cli-health.ts`'s `runHealth`, is the whole command but the process's
+ * exit, so a test runs it in process; importing this file starts nothing.
+ *
+ * Arguments naming no command print one line on standard error holding
+ * {@link HUB_USAGE}, and the command exits 1.
  */
 import type { HubConfigLocation } from './config-file.js';
 import type { SqliteLibraryChoice } from './config-store.js';
 import type { HubConfig } from './config.js';
+import type { HubEnv, HubOpeners, PostgresHubOpener, SqliteHubOpener } from './hub-connect.js';
 import type { HubKeyStore, KeysFilePlace } from './identity/key-store.js';
 import type { HubLoginStore } from './identity/login-store.js';
 import type { HubIdentity } from './identity/port.js';
@@ -169,35 +163,29 @@ import type { HubLogin } from './login/basic.js';
 import type { HubKeyRoutes } from './server-keys.js';
 import type { HubLoginRoutes } from './server-login.js';
 import type { HubConnected, HubLog, HubServer } from './server.js';
-import type { HubServedProject, HubStoreContext, IndexRebuildResult } from './store/port.js';
-import type { SqliteHubConnectorOptions } from './store/sqlite.js';
-import type { PostgresHubOptions } from '@open-tomato/rafa-hub-postgres';
 
 import { mkdirSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
-
-import { connectPostgresHub } from '@open-tomato/rafa-hub-postgres';
+import { dirname } from 'node:path';
 
 import packageJson from '../package.json';
 
 import { HEALTH_USAGE, HEALTH_WORD, isHealthCommand, runHealth } from './cli-health.js';
+import { INDEX_USAGE, INDEX_WORD, runIndex } from './cli-index.js';
 import { INSTALL_USAGE, INSTALL_WORD, installCommandOf, runInstall } from './cli-install.js';
 import { isLoginCommand, keysCommandOf, KEYS_USAGE, runKeys, runLogin } from './cli-keys.js';
 import { DEFAULT_MAX_PAYLOAD_ROWS, isDangerousPayloadCap, MAX_PAYLOAD_ROWS_KEY } from './config-dangerous.js';
 import { readHubConfig, yamlConfigWarning } from './config-file.js';
-import { chooseSqliteLibrary, DEFAULT_POSTGRES_URL_VARIABLE } from './config-store.js';
 import { HUB_CONFIG_ENV, HubConfigError } from './config.js';
+import { connectHub, hubOpeners, readInstallAtStart, servedProjects, sqliteLibraryAt } from './hub-connect.js';
 import { openApiKeyIdentity } from './identity/api-key.js';
 import { GITHUB_API, openGitHubIdentity, projectRepositoryResolver } from './identity/github.js';
 import { openSqliteKeyStore, resolveKeysFile } from './identity/key-store.js';
 import { bootstrapLoginFromEnv, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
-import { readInstallRecord } from './install-record.js';
 import { openBasicLogin } from './login/basic.js';
 import { openOAuthLogin } from './login/oauth.js';
 import { openKeyRoutes } from './server-keys.js';
 import { openLoginRoutes } from './server-login.js';
 import { DEFAULT_HOSTNAME, jsonLineLog, startHubServer } from './server.js';
-import { connectSqliteHub, servesOneProject } from './store/sqlite.js';
 
 /** The hub's version, as its `package.json` names it. */
 export const HUB_VERSION: string = packageJson.version;
@@ -205,29 +193,11 @@ export const HUB_VERSION: string = packageJson.version;
 /** The signals that stop the hub. */
 const STOP_SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 
-/** The arguments that run `rafa-hub index rebuild`. */
-export const INDEX_REBUILD_ARGS: readonly string[] = Object.freeze(['index', 'rebuild']);
-
 /** What `rafa-hub` takes, as a refused argument list says it. */
-export const HUB_USAGE: string = `usage: rafa-hub (serves the hub), rafa-hub index rebuild, rafa-hub login, ${HEALTH_USAGE}, ${INSTALL_USAGE}, or ${KEYS_USAGE}`;
+export const HUB_USAGE: string = `usage: rafa-hub (serves the hub), ${INDEX_USAGE}, rafa-hub login, ${HEALTH_USAGE}, ${INSTALL_USAGE}, or ${KEYS_USAGE}`;
 
 /** What one run of `rafa-hub` does, by its arguments. */
-export type HubCommand = 'serve' | 'index-rebuild' | 'login' | 'keys' | 'install' | 'health';
-
-/** Opens the `postgres` connector: `connectPostgresHub`'s shape. */
-export type PostgresHubOpener = (context: HubStoreContext, options: PostgresHubOptions) => Promise<HubConnected>;
-
-/** Opens the `sqlite` connector: `connectSqliteHub`'s shape. */
-export type SqliteHubOpener = (context: HubStoreContext, options: SqliteHubConnectorOptions) => Promise<HubConnected>;
-
-/** The connectors {@link connectHub} opens, one per engine. */
-interface HubOpeners {
-  readonly connectPostgres: PostgresHubOpener;
-  readonly connectSqlite: SqliteHubOpener;
-}
-
-/** The environment `rafa-hub` reads its config file's name, its keys and its URL variable from. */
-type HubEnv = Readonly<Record<string, string | undefined>>;
+export type HubCommand = 'serve' | 'index' | 'login' | 'keys' | 'install' | 'health';
 
 /** What {@link runHub} may vary beyond the environment. */
 export interface RunHubOptions {
@@ -276,26 +246,6 @@ function refusalOf(what: string, error: unknown): HubConfigError {
 function keysFileAt(install: HubInstallReading | null, config: HubConfig): KeysFilePlace {
   if (install === null) throw new HubConfigError([`${HUB_CONFIG_ENV} is not set, so no install record names the keys file's dataDir`]);
   return resolveKeysFile(install.record.dataDir, config.storePath);
-}
-
-/**
- * The SQLite library a hub over `install`'s record and `config`'s
- * `hub.store.sqliteLibrary`, read from the file `env` names, loads
- * (`chooseSqliteLibrary`), with the warning the key gives.
- *
- * @throws {HubConfigError} When no config file is named, so no record
- *   was read, or the record and the file name different libraries.
- */
-function sqliteLibraryAt(install: HubInstallReading | null, config: HubConfig, env: HubEnv): SqliteLibraryChoice {
-  const named = env[HUB_CONFIG_ENV];
-  if (install === null || named === undefined) throw new HubConfigError([`${HUB_CONFIG_ENV} is not set, so no install record names the SQLite library`]);
-
-  const choice = chooseSqliteLibrary(
-    { path: install.path, library: install.record.sqliteLibrary },
-    { path: resolve(named), library: config.sqliteLibrary },
-  );
-  if (choice.value === undefined) throw new HubConfigError(choice.problems);
-  return choice.value;
 }
 
 /**
@@ -419,20 +369,6 @@ function warnDangerousPayloadCap(maxPayloadRows: number | null, log: HubLog): vo
   });
 }
 
-/**
- * Reads the install record beside the config file `env` names, for this
- * hub's {@link HUB_VERSION}; null when no config file is named, which
- * {@link readHubConfig} then refuses.
- *
- * @throws {HubConfigError} When the record is refused.
- */
-async function readInstallAtStart(env: HubEnv): Promise<HubInstallReading | null> {
-  const named = env[HUB_CONFIG_ENV];
-  return named === undefined || named.trim() === ''
-    ? null
-    : readInstallRecord(named, HUB_VERSION);
-}
-
 /** Logs one `keys.old-place` warning when the keys file at `place` was found beside `hub.storePath` alone. */
 function warnOldKeysFile(place: KeysFilePlace | undefined, log: HubLog): void {
   const warning = place?.warning ?? null;
@@ -475,7 +411,7 @@ export async function runHub(env: Readonly<Record<string, string | undefined>>, 
   const closeOpened = (): void => {
     for (const file of opened.splice(0).reverse()) file.close();
   };
-  const openers: HubOpeners = { connectPostgres: options.connectPostgres ?? connectPostgresHub, connectSqlite: options.connectSqlite ?? connectSqliteHub };
+  const openers = hubOpeners(options);
   let install;
   let config;
   let location;
@@ -485,7 +421,7 @@ export async function runHub(env: Readonly<Record<string, string | undefined>>, 
   let keyLogin: OpenedLogin | undefined;
   let connected: HubConnected | undefined;
   try {
-    install = await readInstallAtStart(env);
+    install = await readInstallAtStart(env, HUB_VERSION);
     ({ config, ...location } = await readHubConfig(env));
     library = sqliteLibraryAt(install, config, env);
     keysFile = config.authAdapter === 'api-key'
@@ -574,40 +510,6 @@ function openIdentity(config: HubConfig, env: Readonly<Record<string, string | u
   return openGitHubIdentity({ repository: projectRepositoryResolver(config.projects), cacheForMs: config.cacheForMs, apiBase });
 }
 
-/** The projects `config` lists, by `id` and `name` alone, as the port and `/v1/status` know them. */
-function servedProjects(config: HubConfig): readonly HubServedProject[] {
-  return config.projects.map(({ id, name }) => Object.freeze({ id, name }));
-}
-
-/**
- * Opens the connector `hub.store.engine` names over `config`'s projects
- * and its payload cap: under `postgres` by `openers.connectPostgres`, its
- * URL read from `env` by the variable `hub.store.postgres.urlVariable`
- * names, and answers its store and index alone, so the `store.opened`
- * line holds no `sqliteVec`; under `sqlite` by `openers.connectSqlite`,
- * each project's store and index in its file, the loader handed
- * `sqliteLibrary`, the library {@link chooseSqliteLibrary} picked, and
- * answers the connector's `sqliteVec` with them.
- */
-function connectHub(config: HubConfig, sqliteLibrary: string | null, env: HubEnv, openers: HubOpeners): Promise<HubConnected> {
-  const { storePath, repository, projects, maxPayloadRows } = config;
-  const context: HubStoreContext = { directory: dirname(storePath), now: () => new Date(), projects: servedProjects(config), maxPayloadRows };
-  if (config.storeEngine === 'postgres') {
-    const opened = openers.connectPostgres(context, { urlVariable: config.postgresUrlVariable ?? DEFAULT_POSTGRES_URL_VARIABLE, env });
-    return opened.then(({ store, index }) => ({ store, index }));
-  }
-
-  return openers.connectSqlite(
-    context,
-    {
-      fileName: basename(storePath),
-      storeFiles: projects.map(({ id, storePath: file }) => ({ id, storePath: file })),
-      loader: { library: sqliteLibrary },
-      project: repository,
-    },
-  );
-}
-
 /**
  * The connector opened before the hub listens: under `postgres` alone,
  * whose open reads the URL variable and the extensions, and undefined
@@ -638,24 +540,6 @@ function firstThen(first: HubConnected | undefined, open: () => Promise<HubConne
   };
 }
 
-/** The store `rafa-hub index rebuild`'s refusal names: the file under `sqlite`, the engine under `postgres`. */
-function storeNamed(config: HubConfig): string {
-  return config.storeEngine === 'postgres'
-    ? 'the postgres store'
-    : `the store at ${config.storePath}`;
-}
-
-/**
- * The project each listed project's rebuild names: `hub.repository` for
- * the one default project, which the index records, and each listed
- * project's id otherwise, which routes the rebuild to its index.
- */
-function rebuildProjects(config: HubConfig): readonly string[] {
-  return servesOneProject(config.projects)
-    ? [config.repository]
-    : config.projects.map(({ id }) => id);
-}
-
 /** The command `args` (the process's arguments past the script) name, or null for any other. */
 export function hubCommandOf(args: readonly string[]): HubCommand | null {
   if (args.length === 0) return 'serve';
@@ -665,6 +549,7 @@ export function hubCommandOf(args: readonly string[]): HubCommand | null {
       ? null
       : 'keys';
   }
+  if (args[0] === INDEX_WORD) return 'index';
   if (args[0] === INSTALL_WORD) {
     return installCommandOf(args.slice(1)) === null
       ? null
@@ -675,26 +560,8 @@ export function hubCommandOf(args: readonly string[]): HubCommand | null {
       ? 'health'
       : null;
   }
-
-  const isRebuild = args.length === INDEX_REBUILD_ARGS.length
-    && args.every((arg, at) => arg === INDEX_REBUILD_ARGS[at]);
-  return isRebuild
-    ? 'index-rebuild'
-    : null;
+  return null;
 }
-
-/** What {@link runIndexRebuild} may vary beyond the environment. */
-export interface RunIndexRebuildOptions {
-  /** Where the counts line goes; standard output when left out. */
-  readonly out?: (line: string) => void;
-  /** Where a refusal's line goes; standard error when left out. */
-  readonly err?: (line: string) => void;
-  /** Opens the connector under `hub.store.engine: sqlite`; `connectSqliteHub` when left out. */
-  readonly connectSqlite?: SqliteHubOpener;
-}
-
-/** The prefix every line of `rafa-hub index rebuild` opens with. */
-const REBUILD_PREFIX = 'rafa-hub index rebuild';
 
 /** One thrown value's message, on one line. */
 function oneLine(error: unknown): string {
@@ -702,67 +569,6 @@ function oneLine(error: unknown): string {
     ? error.message
     : String(error);
   return message.replace(/\s*\n\s*/g, '; ');
-}
-
-/** The line a rebuild that did not fail prints, with the counts of the index now served. */
-export function rebuiltLine(result: IndexRebuildResult): string {
-  const tables = result.tables
-    .map((table) => `${table.table} ${String(table.rows)}`)
-    .join(', ');
-  const vector = result.vector
-    ? 'vector on'
-    : `vector off: ${result.why ?? 'no reason given'}`;
-  return `${REBUILD_PREFIX}: ${result.project} rebuilt at ${result.stamp}: ${String(result.rows)} rows, ${String(result.vectors)} vectors (${tables}); ${vector}`;
-}
-
-/**
- * Reads the install record beside the config `env` names, then the
- * config, opens its connector over the SQLite library the two pick, runs
- * one rebuild of each listed project's index in turn and closes the
- * store, answering the exit code: 0 when none failed, each printing its
- * counts line on `out`, or 1 when one failed, its
- * line on `err`, the others still run. A refused record or config, two
- * different libraries, and a connector that did not open answer 1 with
- * one line on `err` and run no rebuild.
- * Never exits the process.
- */
-export async function runIndexRebuild(env: Readonly<Record<string, string | undefined>>, options: RunIndexRebuildOptions = {}): Promise<number> {
-  const out = options.out ?? ((line: string) => process.stdout.write(`${line}\n`));
-  const err = options.err ?? ((line: string) => process.stderr.write(`${line}\n`));
-  let config;
-  let library;
-  try {
-    const install = await readInstallAtStart(env);
-    ({ config } = await readHubConfig(env));
-    library = sqliteLibraryAt(install, config, env);
-  } catch (error) {
-    if (!(error instanceof HubConfigError)) throw error;
-
-    err(`${REBUILD_PREFIX}: the config was refused: ${error.problems.join('; ')}`);
-    return 1;
-  }
-
-  let connected;
-  try {
-    connected = await connectHub(config, library.library, env, { connectPostgres: connectPostgresHub, connectSqlite: options.connectSqlite ?? connectSqliteHub });
-  } catch (error) {
-    err(`${REBUILD_PREFIX}: ${storeNamed(config)} did not open: ${oneLine(error)}`);
-    return 1;
-  }
-  let code = 0;
-  try {
-    for (const project of rebuildProjects(config)) {
-      try {
-        out(rebuiltLine(await connected.index.rebuild({ project })));
-      } catch (error) {
-        err(`${REBUILD_PREFIX}: ${project}'s rebuild failed, and its live index is as it was: ${oneLine(error)}`);
-        code = 1;
-      }
-    }
-    return code;
-  } finally {
-    await connected.store.close();
-  }
 }
 
 /** Serves the hub until a stop signal, exiting 1 when its config is refused. */
@@ -783,7 +589,7 @@ if (import.meta.main) {
     process.stderr.write(`rafa-hub: ${process.argv.slice(2).join(' ')} is not a command; ${HUB_USAGE}\n`);
     process.exit(1);
   }
-  if (command === 'index-rebuild') process.exit(await runIndexRebuild(process.env));
+  if (command === 'index') process.exit(await runIndex(process.argv.slice(3), process.env, HUB_VERSION));
   if (command === 'login') process.exit(await runLogin(process.env, HUB_VERSION));
   if (command === 'keys') process.exit(await runKeys(process.argv.slice(3), process.env));
   if (command === 'install') process.exit(await runInstall(process.argv.slice(3), process.env, HUB_VERSION));

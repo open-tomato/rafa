@@ -510,10 +510,17 @@ rafa-hub index rebuild
 
 It reads the same config as the server and rebuilds the index of every listed
 project in turn. For each one it prints one line on standard output, and exits 0
-once all of them are rebuilt. A line names the project (`hub.repository` with
-`hub.projects` left out, the project's id otherwise), the stamp, the row and
-vector counts per table, and the vector state, which reads `vector off: no
-embedder configured` in this release.
+once none of them failed. A line names the project (`hub.repository` with
+`hub.projects` left out, the project's id otherwise), the build that serves now
+with its stamp, whether it was made in full, as a delta or not at all, the row
+and vector counts per table, and the vector state, which reads `vector off: no
+embedder configured` in this release. `rafa-hub index rebuild --full` copies
+nothing from the build before it.
+
+`rafa-hub index builds` lists each project's builds, oldest first, the one
+searches read marked `(current)`. `rafa-hub index rollback <build>` makes one of
+them current again, until a later rebuild makes a new build; add
+`--project=<id>` when two projects hold a build of that name.
 
 A failed rebuild prints one line on standard error and leaves that project's
 live index as it was. The other projects are still rebuilt, and the command

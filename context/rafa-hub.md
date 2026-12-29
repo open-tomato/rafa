@@ -33,8 +33,9 @@ runs. A flag left out keeps the value the record already holds, so a start that
 passes only `--data-dir` keeps a library or a model recorded earlier. Nothing
 else writes the file.
 
-The reader is `readInstallRecord`, called at start by `bin.ts` and by the key
-commands in `cli-keys.ts`. It answers as follows:
+The reader is `readInstallRecord`, called through `hub-connect.ts` at start and
+by `rafa-hub index` (`cli-index.ts`), and by the key commands in `cli-keys.ts`.
+It answers as follows:
 
 - No file: the defaults (`dataDir` the config file's directory, no library, no
   models) and one warning line.
