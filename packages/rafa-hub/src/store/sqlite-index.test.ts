@@ -5,8 +5,9 @@
  * the half answers. That covers the index file attached on open,
  * capabilities from the loader, the embedder and `ref_links`, the
  * connector's `sqliteVec` answer over a stubbed macOS loader that names
- * its library or refuses it, and the file attached again after a rebuild
- * or a push renames a new one in.
+ * its library or refuses it, which rows of the store its index holds and
+ * with what beside them, and the file attached again after a rebuild or a
+ * push renames a new one in.
  *
  * Stores are made under the temporary directory, as the contract suite
  * makes them: the connector creates its own, and a push carries a finding
@@ -22,7 +23,7 @@ import type { HubConnector, HubIndex, HubStore, IndexSearchHit } from './port.js
 import type { WirePayload } from '@open-tomato/rafa/store';
 import type { IndexEmbedder, PrepareOptions } from '@open-tomato/rafa-index';
 
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -33,6 +34,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test
 import { DEFAULT_STORE_FILE } from '../config.js';
 
 import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
+import { builders } from './contract.js';
 import { compiledWith, INDEX_SCHEMA } from './sqlite-index.js';
 import { connectSqliteHub, indexFileName, openSqliteHubStore } from './sqlite.js';
 
@@ -63,10 +65,14 @@ const UNHELD = 'quokka';
 /** A real export's finding, its quoted text and origin pair set by the case. */
 let template: QuotableTemplate | undefined;
 
-const { finding, payload: payloadOf } = quotableBuilders(() => {
+/** The template read before the cases. */
+function readFilled(): QuotableTemplate {
   if (template === undefined) throw new Error('the template was not read');
   return template;
-});
+}
+
+const { blocker, bug, change, finding, payload: payloadOf } = quotableBuilders(readFilled);
+const { commit } = builders(readFilled);
 
 /** A payload of one finding created by `origin` as its `originSeq`th row, {@link HELD} its `what`. */
 function payload(origin: string, originSeq: number): WirePayload {
@@ -82,6 +88,34 @@ function keyOf(hit: IndexSearchHit): string {
 function inodeOf(path: string): string {
   const stats = statSync(path);
   return `${String(stats.dev)}:${String(stats.ino)}`;
+}
+
+/** A file's sha256, hex. */
+function sha256(path: string): string {
+  return new Bun.CryptoHasher('sha256')
+    .update(readFileSync(path))
+    .digest('hex');
+}
+
+/** One full-text row of an index file: its key, its text and what stands beside it. */
+interface IndexedRow {
+  readonly key: string;
+  readonly body: string;
+  readonly kind: string;
+  readonly row_date: string;
+  readonly collapse_key: string;
+}
+
+/** Every full-text row of the index file at `path`, by key. */
+function indexedRows(path: string): readonly IndexedRow[] {
+  const database = new Database(path, { readonly: true });
+  try {
+    return database
+      .query<IndexedRow, []>('SELECT row_table || \'/\' || origin_seq AS key, body, kind, row_date, collapse_key FROM index_fts ORDER BY key')
+      .all();
+  } finally {
+    database.close();
+  }
 }
 
 /** What a rejected call rejected with, as a message. */
@@ -323,6 +357,83 @@ describe('the sqlite connector\'s index half', () => {
 
       expect(hub.sqliteVec).toEqual({ loaded: false, why: `Database.setCustomSQLite(${STUB_LIBRARY}) loaded no library` });
       expect(hub.index.capabilities().vector).toBe(false);
+    });
+  });
+
+  describe('the rows it holds', () => {
+    /** When the template's rows were collected. */
+    const COLLECTED_AT = '2026-09-30T10:00:00.000Z';
+
+    /** A store holding one kept row of each quotable table, and beside them a commit, a security bug, a finding holding an artifact alone and one whose origin is then taken off. */
+    const plantRows = async (): Promise<void> => {
+      const plain = openSqliteHubStore({ directory, now: () => new Date(T0) });
+      await plain.push({
+        device: A,
+        payload: payloadOf({
+          blockers: [blocker(A, 1, { what: 'no key' })],
+          changes: [change(A, 1, { summary: 'adds 3 flags' })],
+          commits: [commit(A, 1)],
+          findings: [
+            finding(A, 1, { cause: 'a cause', resolution: 'a fix', what: 'src/a.ts fails' }),
+            { ...finding(A, 2, { what: 'an artifact alone' }), what: null },
+            finding(A, 3, { what: 'an old finding' }),
+          ],
+          out_of_scope_bugs: [bug(A, 1, { what: 'a bug' }), bug(A, 2, { security: 1, what: 'a leak' })],
+        }),
+      });
+      await plain.close();
+      const store = new Database(storePath);
+      try {
+        store.run('UPDATE findings SET origin_store = NULL, origin_seq = NULL WHERE origin_seq = 3');
+      } finally {
+        store.close();
+      }
+    };
+
+    it('leaves out an unquotable table, a security bug, an empty row and a row with no origin, and writes the rest by core\'s quote and key', async () => {
+      await plantRows();
+
+      const { index } = await connect();
+      const rebuilt = await index.rebuild({ project: PROJECT });
+
+      expect(rebuilt.rows).toBe(4);
+      expect(indexedRows(indexPath)).toEqual([
+        { body: 'no key', collapse_key: 'no key', key: 'blockers/1', kind: 'blocker', row_date: COLLECTED_AT },
+        { body: 'adds 3 flags', collapse_key: 'adds flags', key: 'changes/1', kind: 'change', row_date: COLLECTED_AT },
+        { body: 'src/a.ts fails\na cause\na fix', collapse_key: 'a.ts fails a cause a fix', key: 'findings/1', kind: 'finding', row_date: COLLECTED_AT },
+        { body: 'a bug', collapse_key: 'a bug', key: 'out_of_scope_bugs/1', kind: 'bug', row_date: COLLECTED_AT },
+      ]);
+    });
+
+    it('leaves the store file\'s sha256 as it was, through the build at open and a rebuild', async () => {
+      await plantRows();
+      const before = sha256(storePath);
+
+      const { index } = await connect();
+      await index.rebuild({ project: PROJECT });
+
+      expect(sha256(storePath)).toBe(before);
+    });
+
+    it('indexes the quotable tables the store holds, when it lacks one', async () => {
+      await plantRows();
+      const store = new Database(storePath);
+      store.run('DROP TABLE changes');
+      store.close();
+
+      await connect();
+
+      expect(indexedRows(indexPath).map((row) => row.key)).toEqual(['blockers/1', 'findings/1', 'out_of_scope_bugs/1']);
+    });
+
+    it('refuses to open over a quotable table lacking its skip column, naming it', async () => {
+      await makeStore();
+      const store = new Database(storePath);
+      store.run('ALTER TABLE out_of_scope_bugs RENAME COLUMN security TO secured');
+      store.close();
+
+      expect(await refusal(connect())).toContain('the store table out_of_scope_bugs lacks a column its spec names: security');
+      expect(existsSync(indexPath)).toBe(false);
     });
   });
 

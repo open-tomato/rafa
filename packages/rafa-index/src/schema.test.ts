@@ -126,6 +126,22 @@ describe('createIndexSchema under vector: true', () => {
     expect(database.query(`SELECT count(*) AS n FROM ${FTS_TABLE} WHERE ${FTS_TABLE} MATCH 'bugs'`).get()).toEqual({ n: 0 });
   });
 
+  it('holds a row\'s kind, date and collapse key beside its body, no word of them a hit', () => {
+    const database = new Database(':memory:');
+    createIndexSchema(database, META, VECTOR_OFF);
+    database.run(
+      `INSERT INTO ${FTS_TABLE} (row_table, origin_store, origin_seq, body, kind, row_date, collapse_key) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      ['tasks', 'store-a', 4, 'rebuild the index', 'chore', '2026-09-30', 'stripped'],
+    );
+    const matches = (word: string): unknown[] => database
+      .query(`SELECT kind, row_date, collapse_key FROM ${FTS_TABLE} WHERE ${FTS_TABLE} MATCH ?`)
+      .all(word);
+    expect(matches('rebuild')).toEqual([{ collapse_key: 'stripped', kind: 'chore', row_date: '2026-09-30' }]);
+    for (const word of ['chore', '2026', 'stripped']) {
+      expect(matches(word)).toEqual([]);
+    }
+  });
+
   it('keys a vector hit by table and origin pair, and refuses a vector off the dimension', () => {
     const { answer, database } = vectorDatabase();
     createIndexSchema(database, META, answer);

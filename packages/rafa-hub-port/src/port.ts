@@ -364,7 +364,7 @@ export interface IndexRebuildResult {
   readonly project: string;
   /** The build stamp recorded in the index's metadata. */
   readonly stamp: string;
-  /** The rows read from the store, one full-text row each. */
+  /** The rows indexed, one full-text row each. */
   readonly rows: number;
   /** The rows embedded, one vector row each: `rows` with vector search on, 0 with it off. */
   readonly vectors: number;

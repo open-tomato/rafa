@@ -16,7 +16,7 @@
  *
  * ## What it covers
  *
- *   - **rebuild**: the rows read, one full-text row each, the vector rows
+ *   - **rebuild**: the rows indexed, one full-text row each, the vector rows
  *     the capability allows, the project recorded, a new stamp each time.
  *   - **`fts` search**: a word finds the rows holding it across tables,
  *     the limit holds, operators and quotes are plain words.

@@ -6,7 +6,7 @@
  *
  * | Table | Kind | Holds |
  * | --- | --- | --- |
- * | `index_fts` | FTS5 | one row per indexed store row: `row_table`, `origin_store`, `origin_seq`, unindexed, and its `body`, indexed |
+ * | `index_fts` | FTS5 | one row per indexed store row: `row_table`, `origin_store`, `origin_seq`, `kind`, `row_date` and `collapse_key`, unindexed, and its `body`, indexed |
  * | `index_vectors` | `vec0` | one row per embedded store row: its `embedding` and the same three key columns, auxiliary |
  * | `index_meta` | table | one row: the `project`, the embedder's `dimension` (null with no embedder) and the build `stamp` |
  *
@@ -16,6 +16,15 @@
  * names it: `row_table`, `origin_store`, `origin_seq`. Both search
  * tables carry the three columns, so the fusion query joins an FTS hit
  * to a vector hit on them, and a search answers them and never a body.
+ *
+ * ## Beside the body
+ *
+ * `body` is the text the row is quoted by. `kind` is what a reader calls
+ * the row, `row_date` its date as the store holds it, null when it holds
+ * none, and `collapse_key` the key rows of like text share, which can be
+ * empty. The three are unindexed, so no word of them is ever a hit, and
+ * the vector table does not repeat them: a vector hit's are read from
+ * `index_fts` by its key.
  *
  * ## The vector table
  *
@@ -70,7 +79,10 @@ const CREATE_FTS = `CREATE VIRTUAL TABLE ${FTS_TABLE} USING fts5(
   row_table UNINDEXED,
   origin_store UNINDEXED,
   origin_seq UNINDEXED,
-  body
+  body,
+  kind UNINDEXED,
+  row_date UNINDEXED,
+  collapse_key UNINDEXED
 )`;
 
 /** The statement creating the metadata table, held to one row by its key. */
@@ -116,7 +128,7 @@ function checkMeta(meta: IndexMeta, answer: VectorAnswer): void {
 /**
  * The search and metadata tables an index holds under the answer given,
  * in creation order: the vector table only when `vector` is `true`. The
- * rebuild checks the count of each search table against the rows it read.
+ * rebuild checks the count of each search table against the rows it kept.
  */
 export function indexTables(answer: VectorAnswer): readonly string[] {
   return answer.vector

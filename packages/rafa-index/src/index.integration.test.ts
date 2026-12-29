@@ -15,7 +15,7 @@
  * vocabulary of words plus one constant, so which rows a query is near
  * is spelled by the fixture and no model runs.
  */
-import type { IndexEmbedder } from './rebuild.js';
+import type { IndexEmbedder, IndexTableSpec } from './rebuild.js';
 import type { IndexSearchHit, IndexSearchRequest, SearchTarget } from './search.js';
 import type { Database } from 'bun:sqlite';
 
@@ -34,7 +34,10 @@ import { search } from './search.js';
 
 const VOCABULARY = ['parser', 'lexer', 'token', 'ship', 'review', 'friday'] as const;
 const DIMENSION = VOCABULARY.length + 1;
-const TABLES = ['tasks', 'bugs'] as const;
+const TABLES: readonly IndexTableSpec[] = [
+  { columns: ['title', 'notes'], dateColumn: 'collected_at', kind: 'task', name: 'tasks' },
+  { columns: ['summary'], dateColumn: 'collected_at', kind: 'bug', name: 'bugs' },
+];
 const PROJECT = 'fixture-project';
 
 /** A deterministic fixture embedder: each vocabulary word's count in the text, then a constant one. */
@@ -79,13 +82,13 @@ let opened: Database[] = [];
 /** Plant the fixture store: two indexed tables and a `ref_links` table of two hops, a cycle and a dead end. */
 function plantStore(path: string): void {
   const store = new SqliteDatabase(path);
-  store.run('CREATE TABLE tasks (seq INTEGER PRIMARY KEY, title TEXT, notes TEXT, origin_store TEXT, origin_seq INTEGER)');
-  store.run('CREATE TABLE bugs (seq INTEGER PRIMARY KEY, summary TEXT, origin_store TEXT, origin_seq INTEGER)');
-  store.run('INSERT INTO tasks VALUES (1, \'write the parser\', \'tokens first\', \'store-a\', 1)');
-  store.run('INSERT INTO tasks VALUES (2, \'ship the parser\', NULL, \'store-a\', 2)');
-  store.run('INSERT INTO tasks VALUES (3, \'review the lexer\', \'by friday\', \'store-b\', 7)');
-  store.run('INSERT INTO bugs VALUES (1, \'parser drops a token\', \'store-a\', 3)');
-  store.run('INSERT INTO bugs VALUES (2, \'lexer loops\', \'store-b\', 8)');
+  store.run('CREATE TABLE tasks (seq INTEGER PRIMARY KEY, title TEXT, notes TEXT, collected_at TEXT, origin_store TEXT, origin_seq INTEGER)');
+  store.run('CREATE TABLE bugs (seq INTEGER PRIMARY KEY, summary TEXT, collected_at TEXT, origin_store TEXT, origin_seq INTEGER)');
+  store.run('INSERT INTO tasks VALUES (1, \'write the parser\', \'tokens first\', \'2026-09-30\', \'store-a\', 1)');
+  store.run('INSERT INTO tasks VALUES (2, \'ship the parser\', NULL, \'2026-09-30\', \'store-a\', 2)');
+  store.run('INSERT INTO tasks VALUES (3, \'review the lexer\', \'by friday\', \'2026-09-30\', \'store-b\', 7)');
+  store.run('INSERT INTO bugs VALUES (1, \'parser drops a token\', \'2026-09-30\', \'store-a\', 3)');
+  store.run('INSERT INTO bugs VALUES (2, \'lexer loops\', \'2026-09-30\', \'store-b\', 8)');
   store.run('CREATE TABLE ref_links (from_kind TEXT NOT NULL, from_id TEXT NOT NULL, role TEXT NOT NULL, ref_kind TEXT NOT NULL, ref_text TEXT NOT NULL)');
   const insert = store.prepare('INSERT INTO ref_links VALUES (?, ?, ?, ?, ?)');
   insert.run('commit', 'abc123', 'fixes', 'issue', '#1');
@@ -99,7 +102,7 @@ function plantStore(path: string): void {
 /** Add one task to the planted store, so a second rebuild reads a row the first did not. */
 function addTask(): void {
   const store = new SqliteDatabase(storePath);
-  store.run('INSERT INTO tasks VALUES (9, \'ship the lexer\', NULL, \'store-a\', 9)');
+  store.run('INSERT INTO tasks VALUES (9, \'ship the lexer\', NULL, \'2026-09-30\', \'store-a\', 9)');
   store.close();
 }
 
@@ -113,6 +116,7 @@ function sha256(path: string): string {
 /** One rebuild of the fixture store, the loader on a state of the test's own. */
 function rebuild(stamp: string, beforeSwap?: (parallelPath: string) => void | Promise<void>): ReturnType<typeof rebuildIndex> {
   return rebuildIndex({
+    collapseKey: (text) => text,
     embedder: FIXTURE_EMBEDDER,
     hooks: beforeSwap === undefined
       ? undefined
@@ -120,6 +124,10 @@ function rebuild(stamp: string, beforeSwap?: (parallelPath: string) => void | Pr
     indexPath,
     loader: { state: createLoaderState() },
     project: PROJECT,
+    quote: (spec, row) => spec.columns
+      .map((column) => row[column])
+      .filter((value) => typeof value === 'string')
+      .join('\n'),
     stamp,
     storePath,
     tables: TABLES,
@@ -189,7 +197,7 @@ describe('search over the rebuilt index', () => {
     expect(scores(hits)).toEqual([...scores(hits)].sort((a, b) => b - a));
   });
 
-  it('finds a word of a row\'s second text column and nothing for an absent word', async () => {
+  it('finds a word of a row\'s second quoted column and nothing for an absent word', async () => {
     await rebuild('one');
     const target = openIndex();
 

@@ -14,10 +14,13 @@
  * Payloads here are built as the contract suite builds them. A real
  * store is opened under the temporary directory and given one commit,
  * then exported, and the row's key and origin pair are set by the case.
+ * The cases that rebuild or search an index push findings instead
+ * (`contract-quotables.ts`), since the index holds no commit.
  * A device behind the hub names a prefix of this build's migration ids;
  * a hub ahead of this build is handed this build's catalogue with one
  * fixture migration after it, adding a column to `commits`.
  */
+import type { QuotableTemplate } from './contract-quotables.js';
 import type { HubServedProject, HubStore, HubStoreContext } from './port.js';
 import type { HubMigrationCatalogue, SqliteHub, SqliteHubStoreFile } from './sqlite.js';
 import type { CommitEffortRow, WirePayload, WireRow } from '@open-tomato/rafa/store';
@@ -41,6 +44,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test
 
 import { DEFAULT_PROJECT_ID, DEFAULT_STORE_FILE } from '../config.js';
 
+import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
 import {
   connectSqliteHub,
   devicesFileName,
@@ -412,8 +416,15 @@ describe('the SQLite hub store serving projects', () => {
     return connected;
   };
 
+  let quotables: QuotableTemplate | undefined;
+  const { finding, payload: payloadOf } = quotableBuilders(() => {
+    if (quotables === undefined) throw new Error('the quotable template was not read');
+    return quotables;
+  });
+
   beforeAll(() => {
     template = readTemplate();
+    quotables = readQuotableTemplate();
   });
   beforeEach(() => {
     directory = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-hub-sqlite-projects-')));
@@ -546,8 +557,8 @@ describe('the SQLite hub store serving projects', () => {
 
     it('rebuilds the index of the project a rebuild names, leaving the other\'s index file as it was', async () => {
       const { store, index } = await connect();
-      await store.push({ device: A, project: P, payload: payload([commit(A, 1)]) });
-      await store.push({ device: B, project: Q, payload: payload([commit(B, 1), commit(B, 2)]) });
+      await store.push({ device: A, project: P, payload: payloadOf({ findings: [finding(A, 1, { what: 'one' })] }) });
+      await store.push({ device: B, project: Q, payload: payloadOf({ findings: [finding(B, 1, { what: 'two' }), finding(B, 2, { what: 'three' })] }) });
       await index.rebuild({ project: P });
       const parserIndex = hashOf(indexFileName(storeOf(P)));
 
@@ -562,10 +573,8 @@ describe('the SQLite hub store serving projects', () => {
 
     it('searches the index of the project a search names, and the first listed project\'s for one naming none', async () => {
       const { store, index } = await connect();
-      const ours = commit(A, 1);
-      const theirs = commit(B, 1);
-      await store.push({ device: A, project: P, payload: payload([ours]) });
-      await store.push({ device: B, project: Q, payload: payload([theirs]) });
+      await store.push({ device: A, project: P, payload: payloadOf({ findings: [finding(A, 1, { what: 'zebrafish' })] }) });
+      await store.push({ device: B, project: Q, payload: payloadOf({ findings: [finding(B, 1, { what: 'quokka' })] }) });
       await index.rebuild({ project: P });
       await index.rebuild({ project: Q });
 
@@ -573,12 +582,12 @@ describe('the SQLite hub store serving projects', () => {
         await index.search({ mode: 'fts', project, query })
       ).hits.map((hit) => hit.origin.originStore);
 
-      expect(await originsOf(String(theirs['sha']), Q)).toEqual([B]);
-      expect(await originsOf(String(theirs['sha']), P)).toEqual([]);
-      expect(await originsOf(String(ours['sha']), P)).toEqual([A]);
-      expect(await originsOf(String(ours['sha']), Q)).toEqual([]);
-      expect(await originsOf(String(ours['sha']))).toEqual([A]);
-      expect(await originsOf(String(theirs['sha']))).toEqual([]);
+      expect(await originsOf('quokka', Q)).toEqual([B]);
+      expect(await originsOf('quokka', P)).toEqual([]);
+      expect(await originsOf('zebrafish', P)).toEqual([A]);
+      expect(await originsOf('zebrafish', Q)).toEqual([]);
+      expect(await originsOf('zebrafish')).toEqual([A]);
+      expect(await originsOf('quokka')).toEqual([]);
     });
   });
 

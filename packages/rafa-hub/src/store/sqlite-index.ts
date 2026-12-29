@@ -82,13 +82,20 @@
  *
  * ## What a rebuild reads
  *
- * The tables indexed are the catalogue tables the store holds whose rows
- * carry an origin pair (`origin_store`, `origin_seq`), read from the store
- * at each rebuild, since a push can bring the store forward to a table it
- * did not hold. A rebuild of any scope builds the whole file: the swap
- * replaces the whole file, so a scope names the least the rebuild must
- * hold. It embeds only when `vector` is `true`, so the vector half is
- * built under the answer `capabilities()` gives.
+ * The tables indexed are those core's registry, `QUOTABLE_ROWS`, holds a
+ * quotable entry for, of the catalogue tables the store holds, in
+ * catalogue order. They are read from the store at each rebuild, since a
+ * push can bring the store forward to a table it did not hold. Each is
+ * handed to `rebuildIndex` as a spec, plain data from its entry, with the
+ * two functions a row's text and key come from: core's `quoteOf`, which
+ * holds every row rule, and core's `strippedText`. A row `quoteOf` answers
+ * nothing for is not indexed, nor is one with no origin pair, and a table
+ * lacking a column its entry names fails the rebuild, naming it.
+ *
+ * A rebuild of any scope builds the whole file: the swap replaces the
+ * whole file, so a scope names the least the rebuild must hold. It embeds
+ * only when `vector` is `true`, so the vector half is built under the
+ * answer `capabilities()` gives.
  */
 import type {
   HubIndexCapabilities,
@@ -100,12 +107,14 @@ import type {
   IndexSearchRequest,
   IndexSearchResult,
 } from './port.js';
-import type { IndexEmbedder, LoaderState, RebuildIndexResult, VectorAnswer } from '@open-tomato/rafa-index';
+import type { IndexEmbedder, IndexTableSpec, LoaderState, RebuildIndexResult, VectorAnswer } from '@open-tomato/rafa-index';
 import type { Database } from 'bun:sqlite';
 
 import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 
+import { QUOTABLE_ROWS, quoteOf } from '@open-tomato/rafa/store/quotable-rows';
+import { strippedText } from '@open-tomato/rafa/triage/bug-key';
 import {
   holdsRefLinks,
   IndexRebuildRefusal,
@@ -123,16 +132,13 @@ export const INDEX_SCHEMA = 'hub_index';
 /** The compile option an engine with FTS5 answers `1` for. */
 const FTS5_OPTION = 'ENABLE_FTS5';
 
-/** The columns a store table must carry to be indexed. */
-const ORIGIN_COLUMNS: readonly string[] = Object.freeze(['origin_store', 'origin_seq']);
-
 /** What the index half is opened with. */
 export interface SqliteHubIndexOptions {
   /** The store file, opened read-only. */
   readonly storePath: string;
   /** The index file, attached to the read connection; built at open when it is not there. */
   readonly indexPath: string;
-  /** This build's catalogue tables. Those the store holds with an origin pair are indexed. */
+  /** This build's catalogue tables. Those the store holds with a quotable entry are indexed. */
   readonly tables: readonly string[];
   /** The loader's answer, taken by the connector before it opened any database. */
   readonly prepared: VectorAnswer;
@@ -202,14 +208,19 @@ export function compiledWith(database: Database, option: string): boolean {
   return row?.used === 1;
 }
 
-/** The catalogue tables the store at `main` holds whose rows carry an origin pair, in catalogue order. */
-export function indexedTables(database: Database, catalogue: readonly string[]): readonly string[] {
-  return Object.freeze(catalogue.filter((table) => {
-    const columns = database
-      .query<{ readonly name: string }, [string]>('SELECT name FROM pragma_table_info(?, \'main\')')
-      .all(table)
-      .map((column) => column.name);
-    return ORIGIN_COLUMNS.every((column) => columns.includes(column));
+/** The specs of the quotable catalogue tables the store at `main` holds, in catalogue order. */
+function quotableSpecs(database: Database, catalogue: readonly string[]): readonly IndexTableSpec[] {
+  const held = new Set(database
+    .query<{ readonly name: string }, []>('SELECT name FROM main.sqlite_master WHERE type = \'table\'')
+    .all()
+    .map((table) => table.name));
+  return Object.freeze(catalogue.flatMap((name): readonly IndexTableSpec[] => {
+    const entry = QUOTABLE_ROWS[name];
+    if (entry === undefined || !entry.quotable || !held.has(name)) {
+      return [];
+    }
+    const { columns, dateColumn, kind, skip } = entry;
+    return [Object.freeze({ columns, dateColumn, kind, name, skip })];
   }));
 }
 
@@ -295,27 +306,29 @@ export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promis
     throw error;
   }
 
-  /** The tables a rebuild reads, from a read connection of its own, so a rebuild needs no index attached. */
-  const tablesNow = (): readonly string[] => {
+  /** The specs of the tables a rebuild reads, from a read connection of its own, so a rebuild needs no index attached. */
+  const specsNow = (): readonly IndexTableSpec[] => {
     const reader = openDatabase(storePath, { readonly: true }, loaderState);
     try {
-      return indexedTables(reader, tables);
+      return quotableSpecs(reader, tables);
     } finally {
       reader.close();
     }
   };
 
-  /** Rebuilds the index file from the store's indexed tables. */
+  /** Rebuilds the index file from the store's quotable rows. */
   const build = (project: string): Promise<RebuildIndexResult> => rebuildIndex({
+    collapseKey: strippedText,
     embedder: state.vector
       ? embedder
       : undefined,
     indexPath,
     loader: { state: loaderState },
     project,
+    quote: (spec, row) => quoteOf({ ...spec, quotable: true }, row),
     stamp: rebuildStamp(now),
     storePath,
-    tables: tablesNow(),
+    tables: specsNow(),
   });
 
   let attached: Attached | null;
