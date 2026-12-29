@@ -7,11 +7,11 @@
  *
  * | Mode | Finds by | Score, higher is better |
  * | --- | --- | --- |
- * | `fts` | `pg_search`'s `&&&` on each copy's body, its BM25 index | `paradedb.score`, the BM25 score |
- * | `vector` | `pgvector`'s cosine distance `<=>` on each copy's vector, its HNSW index | `1 - distance`, the cosine similarity |
+ * | `fts` | `pg_search`'s `&&&` on each table's body, its BM25 index | `paradedb.score`, the BM25 score |
+ * | `vector` | `pgvector`'s cosine distance `<=>` on each table's vector, its HNSW index | `1 - distance`, the cosine similarity |
  * | `hybrid` | both, fused by `rafa-index`'s `fusionSql` | the reciprocal-rank fusion score |
  *
- * Each copied table of the build (`index-build.ts`) is searched on its
+ * Each table of quoted rows of the build (`index-build.ts`) is searched on its
  * own, at most the limit of hits each, and the hits of every table are
  * ranked together, best first, the key (table, origin pair) breaking
  * ties, and cut at the limit: a whole number from 1 to `rafa-index`'s
@@ -123,7 +123,7 @@ interface CheckedRequest {
   readonly limit: number;
 }
 
-/** The copied tables of a build: those holding a body, and those of them holding a vector. */
+/** The tables of quoted rows of a build: those holding a body, and those of them holding a vector. */
 interface BuildTables {
   readonly fts: readonly string[];
   readonly vector: readonly string[];
@@ -232,7 +232,7 @@ function literal(text: string): string {
   return `'${text.replaceAll('\'', '\'\'')}'`;
 }
 
-/** The copied tables of `build`, in `WIRE_TABLES` order. */
+/** The tables of quoted rows of `build`, in `WIRE_TABLES` order. */
 async function tablesOf(tx: HubTransaction, build: string): Promise<BuildTables> {
   // Drizzle's bun-sql result types its rows loosely; they are the two text columns selected.
   const rows = await tx.execute<{ table_name: string; column_name: string }>(sql`SELECT table_name, column_name

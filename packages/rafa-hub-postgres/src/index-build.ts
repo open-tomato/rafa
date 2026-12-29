@@ -15,17 +15,14 @@
  * {@link BUILD_ID_LENGTH} hex digits, so a 40-character project id still
  * makes a name within Postgres's 63. It holds:
  *
- *   - a copy of each row table `sqlite-index.ts` indexes: each wire table
- *     the project's schema holds with the origin pair (`origin_store`,
- *     `origin_seq`), in `WIRE_TABLES` order, every column copied, the rows
- *     with a null origin pair left out, as the SQLite rebuild leaves them
- *     out. Each copy adds {@link BODY_COLUMN}, the row's text columns other
- *     than `origin_store`, in column order, the null ones left out, joined
- *     by a newline: the body the SQLite rebuild indexes;
- *   - the BM25 index (`pg_search`) of each copy, `<table>_bm25`, over
- *     `seq`, its key field, and the body;
- *   - with an embedder, {@link EMBEDDING_COLUMN} on each copy, one vector
- *     per row embedded from its body, and its HNSW index (`pgvector`),
+ *   - a table of quoted rows for each wire table core's registry,
+ *     `QUOTABLE_ROWS`, holds a quotable entry for and the project's schema
+ *     holds, by the same name, in `WIRE_TABLES` order; see below. An
+ *     unquotable table makes none;
+ *   - the BM25 index (`pg_search`) of each such table, `<table>_bm25`,
+ *     over `seq`, its key field, and the body;
+ *   - with an embedder, {@link EMBEDDING_COLUMN} on each such table, one
+ *     vector per row embedded from its body, and its HNSW index (`pgvector`),
  *     `<table>_hnsw`, by cosine distance, the column chosen from the
  *     embedding record's precision (`embedding-record.ts`): `halfvec`
  *     under `half`, `vector` under `full`;
@@ -34,6 +31,20 @@
  *   - {@link BUILD_META_TABLE}, one row: the project the request named, the
  *     stamp, when it was built, and the dimension and precision of its
  *     vectors (both null with no embedder).
+ *
+ * ## The quoted rows
+ *
+ * Each row of a quotable table is read by its entry's columns and handed
+ * to core's `quoteOf`, which holds every row rule: this module restates
+ * none, in SQL or in code. A row it answers nothing for is left out, and
+ * one with no origin pair, which no search could name, is never read. A
+ * row kept is written as its `seq`, its origin pair, the text answered
+ * ({@link BODY_COLUMN}), its entry's kind ({@link KIND_COLUMN}), its date
+ * column as stored ({@link DATE_COLUMN}) and the key core's `strippedText`
+ * answers for the text ({@link KEY_COLUMN}), and as no other column of the
+ * row, {@link INSERT_BATCH} rows to a statement. A row table lacking a
+ * column its entry names fails the rebuild with Postgres's own error,
+ * which names it.
  *
  * ## The embedding record
  *
@@ -57,8 +68,8 @@
  * The project's schema holds the pointer, `hub_index_serving`
  * (`schema.ts`): one row naming the serving build, none before the first
  * rebuild. The rebuild runs in one repeatable-read transaction, so every
- * row table is copied at one point of its history: it makes the build's
- * schema, copies, embeds and indexes, then locks the pointer table `IN
+ * row table is read at one point of its history: it makes the build's
+ * schema, quotes, embeds and indexes, then locks the pointer table `IN
  * EXCLUSIVE MODE`, repoints it at the new build and drops the old build's
  * schema.
  * Nothing of the build is seen before that transaction commits, so no
@@ -108,11 +119,14 @@
 import type { EmbeddingPrecision, EmbeddingRecord } from './embedding-record.js';
 import type { ProjectSchema } from './hub-projects.js';
 import type { HubDatabase, HubTransaction } from './hub-tables.js';
+import type { QuotableTable } from '@open-tomato/rafa/store/quotable-rows';
 import type { IndexRebuildRequest, IndexRebuildResult } from '@open-tomato/rafa-hub-port';
 import type { IndexEmbedder } from '@open-tomato/rafa-index';
 
 import { randomUUID } from 'node:crypto';
 
+import { QUOTABLE_ROWS, quoteOf } from '@open-tomato/rafa/store/quotable-rows';
+import { strippedText } from '@open-tomato/rafa/triage/bug-key';
 import { IndexRebuildRefusal, NO_EMBEDDER } from '@open-tomato/rafa-index';
 import { eq, sql } from 'drizzle-orm';
 
@@ -137,10 +151,19 @@ export const BUILD_SCHEMA_PREFIX = 'index_';
 /** The hex digits of a build's random tail. */
 export const BUILD_ID_LENGTH = 12;
 
-/** The column each copied table holds its row's body in. */
+/** The column each table of quoted rows holds its row's text in. */
 export const BODY_COLUMN = 'index_body';
 
-/** The column each copied table holds its row's vector in, with an embedder. */
+/** The column each table of quoted rows holds what a reader calls its row in, such as `finding`. */
+export const KIND_COLUMN = 'index_kind';
+
+/** The column each table of quoted rows holds its row's date in, as stored. */
+export const DATE_COLUMN = 'index_date';
+
+/** The column each table of quoted rows holds the key its row's text collapses on in. */
+export const KEY_COLUMN = 'index_collapse_key';
+
+/** The column each table of quoted rows holds its row's vector in, with an embedder. */
 export const EMBEDDING_COLUMN = 'index_embedding';
 
 /** The build's one-row metadata table. */
@@ -148,6 +171,9 @@ export const BUILD_META_TABLE = 'index_meta';
 
 /** The link table a build copies when the project's schema holds it. */
 export const LINKS_TABLE = 'ref_links';
+
+/** How many quoted rows one `INSERT` of a build writes. */
+export const INSERT_BATCH = 500;
 
 /** How many bodies one call of the embedder is handed, as `rafa-index`'s rebuild hands them. */
 export const EMBED_BATCH = 64;
@@ -158,11 +184,14 @@ export const HNSW_MAX_DIMENSION: Readonly<Record<EmbeddingPrecision, number>> = 
 /** pgvector's name in `pg_extension`. */
 const VECTOR_EXTENSION = 'vector';
 
-/** The columns a row table must carry to be copied. */
-const ORIGIN_COLUMNS: readonly string[] = Object.freeze(['origin_store', 'origin_seq']);
+/** The columns naming a row: the hub's cursor, the BM25 index's key field, and the origin pair. */
+const ROW_KEY: readonly string[] = Object.freeze(['seq', 'origin_store', 'origin_seq']);
 
-/** The column types a body is read from: Postgres's text types. */
-const TEXT_TYPES: readonly string[] = Object.freeze(['text', 'character varying', 'character']);
+/** The columns a build adds to a row's key, which no row table may name. */
+const OWN_COLUMNS: readonly string[] = Object.freeze([BODY_COLUMN, KIND_COLUMN, DATE_COLUMN, KEY_COLUMN, EMBEDDING_COLUMN]);
+
+/** A table of quoted rows' columns and types, which each batch of rows is read back by too. */
+const QUOTED_COLUMNS = `seq bigint, origin_store text, origin_seq bigint, ${BODY_COLUMN} text, ${KIND_COLUMN} text, ${DATE_COLUMN} text, ${KEY_COLUMN} text`;
 
 /** The build a project's searches read: its schema and stamp. */
 export interface ServingBuild {
@@ -215,15 +244,16 @@ type IndexTableRows = IndexRebuildResult['tables'][number];
 interface ColumnRow extends Record<string, unknown> {
   readonly table_name: string;
   readonly column_name: string;
-  readonly data_type: string;
 }
 
-/** A row table to copy, with its columns in order and those its body is read from. */
+/** A row table whose rows are quoted, with its registry entry. */
 interface CopiedTable {
   readonly table: string;
-  readonly columns: readonly string[];
-  readonly body: readonly string[];
+  readonly entry: QuotableTable;
 }
+
+/** A row read by its entry's columns; Postgres answers its `seq` and `origin_seq`, each a bigint, as text. */
+type ReadRow = Readonly<Record<string, unknown>>;
 
 /** What the project's schema holds that a build copies. */
 interface Copied {
@@ -287,24 +317,23 @@ function vectorPlan(options: IndexBuildOptions): VectorPlan | null {
   return { embedder, record: checkEmbeddingRecord(options.record, embedder) };
 }
 
-/** The row tables `schema` holds with the origin pair, in `WIRE_TABLES` order, and whether it holds `ref_links`. */
+/** The quotable row tables `schema` holds, in `WIRE_TABLES` order, and whether it holds `ref_links`. */
 async function copiedOf(tx: HubTransaction, schema: string): Promise<Copied> {
-  // Drizzle's bun-sql result types its rows loosely; they are the three text columns selected.
-  const rows = await tx.execute<ColumnRow>(sql`SELECT table_name, column_name, data_type FROM information_schema.columns
+  // Drizzle's bun-sql result types its rows loosely; they are the two text columns selected.
+  const rows = await tx.execute<ColumnRow>(sql`SELECT table_name, column_name FROM information_schema.columns
     WHERE table_schema = ${schema} ORDER BY table_name, ordinal_position`) as unknown as readonly ColumnRow[];
-  const columnsOf = (table: string): readonly ColumnRow[] => rows.filter((row) => row.table_name === table);
+  const columnsOf = (table: string): readonly string[] => rows
+    .filter((row) => row.table_name === table)
+    .map((row) => row.column_name);
   const tables = Object.keys(WIRE_TABLES).flatMap((table): CopiedTable[] => {
-    const columns = columnsOf(table);
-    const names = columns.map((column) => column.column_name);
-    if (!ORIGIN_COLUMNS.every((column) => names.includes(column))) return [];
-    const own = names.filter((name) => name === BODY_COLUMN || name === EMBEDDING_COLUMN);
+    const entry = QUOTABLE_ROWS[table];
+    const names = columnsOf(table);
+    if (entry === undefined || !entry.quotable || names.length === 0) return [];
+    const own = names.filter((name) => OWN_COLUMNS.includes(name));
     if (own.length > 0) {
       throw new IndexRebuildRefusal(`the row table ${table} holds ${own.join(', ')}, which the index build names as its own`);
     }
-    const body = columns
-      .filter((column) => column.column_name !== 'origin_store' && TEXT_TYPES.includes(column.data_type))
-      .map((column) => column.column_name);
-    return [{ table, columns: names, body }];
+    return [{ table, entry }];
   });
   return { tables, links: columnsOf(LINKS_TABLE).length > 0 };
 }
@@ -318,14 +347,45 @@ async function countOf(tx: HubTransaction, build: string, table: string, embedde
   return { rows: Number(counted?.rows ?? 0), vectors: Number(counted?.vectors ?? 0) };
 }
 
-/** Copies one row table into the build, its body beside it, and makes its BM25 index. */
-async function copyTable(tx: HubTransaction, from: string, build: string, table: CopiedTable): Promise<void> {
-  const target = `${quoted(build)}.${quoted(table.table)}`;
-  const body = ['E\'\\n\'', ...table.body.map(quoted)].join(', ');
-  await tx.execute(sql.raw(`CREATE TABLE ${target} AS SELECT ${table.columns.map(quoted).join(', ')}, concat_ws(${body}) AS ${quoted(BODY_COLUMN)}
-    FROM ${quoted(from)}.${quoted(table.table)}
+/** The rows of `table` with an origin pair, each by its key and every column its entry names. */
+async function readRows(tx: HubTransaction, from: string, { entry, table }: CopiedTable): Promise<readonly ReadRow[]> {
+  const { columns, dateColumn, skip } = entry;
+  const skipColumns = skip === undefined
+    ? []
+    : [skip.column];
+  const selected = [...new Set([...ROW_KEY, ...columns, dateColumn, ...skipColumns])];
+  return tx.execute<Record<string, unknown>>(sql.raw(`SELECT ${selected.map(quoted).join(', ')} FROM ${quoted(from)}.${quoted(table)}
     WHERE origin_store IS NOT NULL AND origin_seq IS NOT NULL ORDER BY origin_store, origin_seq`));
-  await tx.execute(sql.raw(`CREATE INDEX ${quoted(`${table.table}_bm25`)} ON ${target} USING bm25 (seq, ${quoted(BODY_COLUMN)}) WITH (key_field = 'seq')`));
+}
+
+/** The row as the build writes it, by {@link QUOTED_COLUMNS}, or none when `quoteOf` leaves it out. */
+function quotedRow(entry: QuotableTable, row: ReadRow): readonly ReadRow[] {
+  const text = quoteOf(entry, row);
+  if (text === null) return [];
+  return [{
+    seq: row['seq'],
+    origin_store: row['origin_store'],
+    origin_seq: row['origin_seq'],
+    [BODY_COLUMN]: text,
+    [KIND_COLUMN]: entry.kind,
+    [DATE_COLUMN]: row[entry.dateColumn],
+    [KEY_COLUMN]: strippedText(text),
+  }];
+}
+
+/** Writes the quoted rows of one row table into the build, {@link INSERT_BATCH} at a time, and makes their BM25 index. */
+async function copyTable(tx: HubTransaction, from: string, build: string, copied: CopiedTable): Promise<void> {
+  const { entry, table } = copied;
+  const target = `${quoted(build)}.${quoted(table)}`;
+  await tx.execute(sql.raw(`CREATE TABLE ${target} (${QUOTED_COLUMNS})`));
+  const read = await readRows(tx, from, copied);
+  const kept = read.flatMap((row) => quotedRow(entry, row));
+  for (let start = 0; start < kept.length; start += INSERT_BATCH) {
+    const batch = JSON.stringify(kept.slice(start, start + INSERT_BATCH));
+    await tx.execute(sql`INSERT INTO ${sql.raw(target)}
+      SELECT given.* FROM jsonb_to_recordset(CAST(${batch} AS text)::jsonb) AS given(${sql.raw(QUOTED_COLUMNS)})`);
+  }
+  await tx.execute(sql.raw(`CREATE INDEX ${quoted(`${table}_bm25`)} ON ${target} USING bm25 (seq, ${quoted(BODY_COLUMN)}) WITH (key_field = 'seq')`));
 }
 
 /** Refuses an embedder's answer for a batch that is not one vector of its dimension per text. */
@@ -353,7 +413,7 @@ async function vectorSchemaOf(tx: HubTransaction): Promise<string> {
   return String(found.schema);
 }
 
-/** Embeds every body of one copied table, {@link EMBED_BATCH} at a time, and makes its HNSW index. */
+/** Embeds every body of one table of quoted rows, {@link EMBED_BATCH} at a time, and makes its HNSW index. */
 async function embedTable(tx: HubTransaction, build: string, table: string, plan: VectorPlan, vectorSchema: string): Promise<void> {
   const { embedder, record } = plan;
   const { type, ops } = vectorColumnOf(record);

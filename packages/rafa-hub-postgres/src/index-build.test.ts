@@ -1,9 +1,9 @@
 /**
  * The connector's index rebuild over a real Postgres where `POSTGRES_URL`
- * is set: a build is a schema `index_<project>_<build>` holding a copy of
- * each indexed row table with its body, a copy of `ref_links` and the
- * build's metadata; its BM25 and HNSW indexes sit on the copies and none
- * on the row tables; a rebuild repoints the project in one transaction
+ * is set: a build is a schema `index_<project>_<build>` holding a table
+ * of quoted rows for each quotable row table, a copy of `ref_links` and
+ * the build's metadata; its BM25 and HNSW indexes sit on the build's
+ * tables and none on the row tables; a rebuild repoints the project in one transaction
  * and drops the old build, and one that fails changes nothing. Each case
  * opens its store under a schema prefix no other case or run holds, and
  * drops only the project schemas that prefix made and the build schemas
@@ -19,6 +19,7 @@ import type { HubServedProject, HubStoreContext } from '@open-tomato/rafa-hub-po
 import type { IndexEmbedder } from '@open-tomato/rafa-index';
 
 import { WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
+import { strippedText } from '@open-tomato/rafa/triage/bug-key';
 import { IndexRebuildRefusal, NO_EMBEDDER } from '@open-tomato/rafa-index';
 import { SQL } from 'bun';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test';
@@ -31,14 +32,17 @@ import {
   BODY_COLUMN,
   BUILD_META_TABLE,
   buildSchemaName,
+  DATE_COLUMN,
   EMBEDDING_COLUMN,
   HNSW_MAX_DIMENSION,
+  INSERT_BATCH,
+  KEY_COLUMN,
+  KIND_COLUMN,
   LINKS_TABLE,
   rebuildProjectIndex,
   servingBuild,
 } from './index-build.js';
-import { WIRE_TABLES } from './schema.js';
-import { changeRow, findingRow } from './testdata/quotable-rows.js';
+import { bugRow, changeRow, COLLECTED_AT, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -50,6 +54,9 @@ const TWO: HubServedProject = { id: '2'.repeat(40), name: 'open-tomato/two' };
 
 /** Every wire id the shipped migrations cover: what a migrated schema mirrors. */
 const WIRE_IDS = DRIZZLE_WIRE_MIGRATIONS.flatMap(({ wire }) => wire);
+
+/** The tables whose rows a build quotes, in `WIRE_TABLES` order, written out so a change to the registry is seen here. */
+const QUOTED_TABLES = ['findings', 'blockers', 'out_of_scope_bugs', 'changes'];
 
 /** A build schema's name, its tail the 12 hex digits a rebuild draws. */
 const BUILD_NAME = /^index_default_[0-9a-f]{12}$/;
@@ -212,6 +219,12 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
     return rows.map((row) => `${row.on_table}:${row.method}`);
   }
 
+  /** Every row of `table` in `build`, whole, by origin pair; Postgres answers a bigint as text. */
+  async function rowsOf(build: string, table: string): Promise<Record<string, unknown>[]> {
+    const rows = await admin.unsafe<Record<string, unknown>[]>(`SELECT * FROM "${build}"."${table}" ORDER BY origin_store, origin_seq`);
+    return rows.map((row) => ({ ...row }));
+  }
+
   beforeAll(() => {
     admin = new SQL(url);
   });
@@ -227,32 +240,87 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
   });
 
   describe('what a build holds', () => {
-    it('copies each indexed row table and ref_links into index_<project>_<build>, the null-origin rows left out', async () => {
+    it('leaves out a security bug and a row with no origin', async () => {
       const { store } = await open();
       const schema = projectSchemas[0] ?? '';
-      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite'), findingRow(A, 2, 'parser rewrite'), findingRow(null, null, 'parser rewrite')], changes: [changeRow(A, 3, 'cache eviction')] }) });
+      await store.push({ device: A, payload: payloadOf({ out_of_scope_bugs: [bugRow(A, 1, 'token leak', 1), bugRow(A, 2, 'wrong total', 0), bugRow(null, null, 'orphan bug', 0)], findings: [findingRow(null, null, 'orphan finding')] }) });
+      // The control: the row table holds all three, so what the build lacks it left out.
+      expect(await admin.unsafe(`SELECT what FROM "${schema}".out_of_scope_bugs`)).toHaveLength(3);
+
+      const { schema: build, result } = await rebuild(undefined);
+
+      expect((await rowsOf(build, 'out_of_scope_bugs')).map((row) => [row['origin_seq'], row[BODY_COLUMN]])).toEqual([['2', 'wrong total']]);
+      expect(await rowsOf(build, 'findings')).toEqual([]);
+      expect(result.rows).toBe(1);
+    }, CASE_MS);
+
+    it('leaves out a row whose quoted columns hold nothing', async () => {
+      const { store } = await open();
+      const empty: WireRow = { ...findingRow(A, 1, ''), what: null, artifact: 'only an artifact' };
+      await store.push({ device: A, payload: payloadOf({ findings: [empty, findingRow(A, 2, ' \n '), findingRow(A, 3, 'parser rewrite')] }) });
+
+      const { schema: build, result } = await rebuild(undefined);
+
+      expect((await rowsOf(build, 'findings')).map((row) => row['origin_seq'])).toEqual(['3']);
+      expect(result.rows).toBe(1);
+    }, CASE_MS);
+
+    it('makes a table for each quotable row table and none for an unquotable one holding rows', async () => {
+      const { store } = await open();
+      const schema = projectSchemas[0] ?? '';
+      const commit: WireRow = { seq: 50, sha: 'sha-1', row_json: '{"subject":"parser rewrite"}', origin_store: A, origin_seq: 9 };
+      await store.push({ device: A, payload: payloadOf({ commits: [commit], findings: [findingRow(A, 1, 'parser rewrite'), findingRow(A, 2, 'parser rewrite')], changes: [changeRow(A, 3, 'cache eviction')] }) });
       await admin.unsafe(`CREATE TABLE "${schema}".${LINKS_TABLE} (from_kind text, from_id text, ref_kind text, ref_text text)`);
       await admin.unsafe(`INSERT INTO "${schema}".${LINKS_TABLE} VALUES ('commit', 'sha-1', 'issue', '#1')`);
+      expect(await admin.unsafe(`SELECT sha FROM "${schema}".commits`)).toHaveLength(1);
 
       const { schema: build, result } = await rebuild(undefined);
 
       expect(build).toMatch(BUILD_NAME);
-      expect(await tablesOf(build)).toEqual([...Object.keys(WIRE_TABLES), LINKS_TABLE, BUILD_META_TABLE].sort());
-      const counted = Object.fromEntries(result.tables.map(({ table, rows }) => [table, rows]));
-      expect([counted['findings'], counted['changes'], counted[LINKS_TABLE], counted[BUILD_META_TABLE]]).toEqual([2, 1, 1, 1]);
+      expect(await tablesOf(build)).toEqual([...QUOTED_TABLES, LINKS_TABLE, BUILD_META_TABLE].sort());
+      expect(result.tables).toEqual([
+        { table: 'findings', rows: 2 },
+        { table: 'blockers', rows: 0 },
+        { table: 'out_of_scope_bugs', rows: 0 },
+        { table: 'changes', rows: 1 },
+        { table: LINKS_TABLE, rows: 1 },
+        { table: BUILD_META_TABLE, rows: 1 },
+      ]);
       expect([result.project, result.rows, result.vectors, result.vector, result.why]).toEqual([DEFAULT_PROJECT_ID, 3, 0, false, NO_EMBEDDER]);
       expect(Object.isFrozen(result) && Object.isFrozen(result.tables)).toBe(true);
     }, CASE_MS);
 
-    it('holds each row\'s body: its text columns but origin_store, in column order, joined by a newline', async () => {
+    it('holds a finding\'s three columns as its body, with its kind, its date and its collapse key, and nothing else of the row', async () => {
       const { store } = await open();
-      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite')] }) });
+      const schema = projectSchemas[0] ?? '';
+      const fix = { cause: 'src/reader/lines.ts drops "é" at line 12', resolution: 'reverted in 0a1b2c3d' };
+      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite', fix)] }) });
+      const [stored] = await admin.unsafe<{ seq: string }[]>(`SELECT seq FROM "${schema}".findings`);
 
       const { schema: build } = await rebuild(undefined);
-      const [row] = await admin.unsafe<{ body: string }[]>(`SELECT ${BODY_COLUMN} AS body FROM "${build}".findings`);
 
-      const texts = [`row-${A}-1`, `session-${A}-1`, 'fixture task', 'gotcha', 'parser rewrite', 'done', '2026-09-30T10:00:00.000Z'];
-      expect(row?.body).toBe(texts.join('\n'));
+      expect(await rowsOf(build, 'findings')).toEqual([{
+        seq: stored?.seq ?? '',
+        origin_store: A,
+        origin_seq: '1',
+        [BODY_COLUMN]: 'parser rewrite\nsrc/reader/lines.ts drops "é" at line 12\nreverted in 0a1b2c3d',
+        [KIND_COLUMN]: 'finding',
+        [DATE_COLUMN]: COLLECTED_AT,
+        [KEY_COLUMN]: 'parser rewrite lines.ts drops "é" at line reverted in',
+      }]);
+    }, CASE_MS);
+
+    it('writes every row of a table holding more than one batch, each beside its own text and key', async () => {
+      const { store } = await open();
+      const seqs = Array.from({ length: INSERT_BATCH + 1 }, (_, at) => at + 1);
+      const textOf = (seq: number): string => `parser rewrite ${'x'.repeat(seq % 7)} no. ${String(seq)}`;
+      await store.push({ device: A, payload: payloadOf({ findings: seqs.map((seq) => findingRow(A, seq, textOf(seq))) }) });
+
+      const { schema: build, result } = await rebuild(undefined);
+
+      expect(result.rows).toBe(INSERT_BATCH + 1);
+      expect((await rowsOf(build, 'findings')).map((row) => [row['origin_seq'], row[BODY_COLUMN], row[KEY_COLUMN]]))
+        .toEqual(seqs.map((seq) => [String(seq), textOf(seq), strippedText(textOf(seq))]));
     }, CASE_MS);
 
     it('records the project, the stamp and no dimension in the build\'s metadata, and points the project at the build', async () => {
@@ -270,7 +338,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
   });
 
   describe('the build\'s indexes', () => {
-    it('puts a BM25 and an HNSW index on each copy, and none on the row tables', async () => {
+    it('puts a BM25 and an HNSW index on each table of quoted rows, and none on the row tables', async () => {
       const { store } = await open();
       const schema = projectSchemas[0] ?? '';
       await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite'), findingRow(A, 2, 'parser rewrite')], changes: [changeRow(A, 3, 'cache eviction')] }) });
@@ -278,7 +346,7 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
       const { schema: build, result } = await rebuild(undefined, embedding(recordingEmbedder()));
 
       expect(await searchIndexesOn(schema)).toEqual([]);
-      const expected = Object.keys(WIRE_TABLES)
+      const expected = QUOTED_TABLES
         .flatMap((table) => [`${table}:bm25`, `${table}:hnsw`])
         .sort();
       expect(await searchIndexesOn(build)).toEqual(expected);
@@ -351,6 +419,23 @@ describe.skipIf(url === '')('rebuildProjectIndex, live on POSTGRES_URL', () => {
       expect(await pointerOf(schema)).toBe(serving.schema);
       expect(await exists(serving.schema)).toBe(true);
     });
+
+    it('leaves the serving build when a row table lacks the column its skip rule reads, naming the column', async () => {
+      const { store } = await open();
+      const schema = projectSchemas[0] ?? '';
+      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser rewrite')], out_of_scope_bugs: [bugRow(A, 2, 'token leak', 1)] }) });
+      const serving = await rebuild(undefined);
+      const before = await rowsOf(serving.schema, 'findings');
+      await admin.unsafe(`ALTER TABLE "${schema}".out_of_scope_bugs DROP COLUMN security`);
+
+      const failed = await rebuild(undefined).then(() => null, (error: unknown) => error);
+
+      // Drizzle's error names the query; Postgres's own, its cause, the column.
+      expect(String((failed as Error | null)?.cause)).toContain('column "security" does not exist');
+      expect(await pointerOf(schema)).toBe(serving.schema);
+      expect(await rowsOf(serving.schema, 'findings')).toEqual(before);
+      expect(before).toHaveLength(1);
+    }, CASE_MS);
 
     it('refuses an embedder answering another count of vectors, with nothing changed', async () => {
       const { store } = await open();
