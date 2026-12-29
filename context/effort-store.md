@@ -1299,8 +1299,8 @@ selects. A writer that can be left with nothing to insert goes through
 the schema check. `writeReportAbsence` always has its one row and opens
 `withSqliteStore` directly, as `writeTrackerRef` does. `writeTaskReport` always
 has its one row too, and passes `writeSqliteStore` a count of one, which opens
-the store as that direct call does; so does `writeDispatch`
-(`store/dispatches.ts`). `readTaskReportTallies` reads that table back for `rafa
+the store as that direct call does; so do `writeDispatch`
+(`store/dispatches.ts`) and `writeConsultation` (`store/consultations.ts`). `readTaskReportTallies` reads that table back for `rafa
 effort report`, under the repo root whatever `store` selects, and opens nothing
 when the file is absent; `readPreflightHalts` reads `preflight` back the same
 way, `readSessionBudgets` the `dispatches` rows carrying a budget, and

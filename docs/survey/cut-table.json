@@ -4269,8 +4269,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 239,
-        "test": 181,
+        "source": 240,
+        "test": 182,
         "testSupport": 9
       },
       "files": [
@@ -4488,6 +4488,8 @@
         "packages/rafa/src/effort/store/check-rows.ts",
         "packages/rafa/src/effort/store/commit-stats.ts",
         "packages/rafa/src/effort/store/consultations-migration.test.ts",
+        "packages/rafa/src/effort/store/consultations.test.ts",
+        "packages/rafa/src/effort/store/consultations.ts",
         "packages/rafa/src/effort/store/contract.test.ts",
         "packages/rafa/src/effort/store/copy-origins.test.ts",
         "packages/rafa/src/effort/store/copy.test.ts",
@@ -4707,7 +4709,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 431
+        "packages/rafa/": 433
       },
       "folders": [
         "packages/rafa/"

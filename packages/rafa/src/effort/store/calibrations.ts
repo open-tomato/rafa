@@ -307,15 +307,15 @@ export function calibrationId(identity: CalibrationIdentity, originStore: string
 /** A field's check: its problem, worded to follow the field's name, or null. */
 type FieldCheck = (value: unknown) => string | null;
 
-/** A name that has to be there. */
-function nameProblem(value: unknown): string | null {
+/** A name that has to be there. Exported for the receipt writer, `consultations.ts`, as the two below are. */
+export function nameProblem(value: unknown): string | null {
   return value === null
     ? 'is missing'
     : textProblem(value);
 }
 
 /** A whole number of `least` or more. */
-function wholeCheck(least: number): FieldCheck {
+export function wholeCheck(least: number): (value: unknown) => string | null {
   return (value) => (Number.isSafeInteger(value) && (value as number) >= least
     ? null
     : `is ${describeValue(value)}, not an integer of ${String(least)} or more`);
@@ -329,7 +329,7 @@ function regimeProblem(value: unknown): string | null {
 }
 
 /** A time spelled as `toISOString` spells it. */
-function timeProblem(value: unknown): string | null {
+export function timeProblem(value: unknown): string | null {
   const at = typeof value === 'string'
     ? Date.parse(value)
     : Number.NaN;

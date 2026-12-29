@@ -86,5 +86,22 @@
     "sampleSize",
     "truePositives",
     "worstMismatches"
+  ],
+  "consultations": [
+    "askedAt",
+    "build",
+    "degraded",
+    "flagged",
+    "hits",
+    "modeAnswered",
+    "modeAsked",
+    "outcome",
+    "questionHash",
+    "reader",
+    "refusal",
+    "scope",
+    "sessionId",
+    "taskLine",
+    "withheld"
   ]
 }

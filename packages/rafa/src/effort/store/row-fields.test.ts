@@ -1,6 +1,6 @@
 /**
  * Pins the keys of a session row, a commit row, a `stale_docs` row, a
- * `bug_routes` row, a `calibrations` row and
+ * `bug_routes` row, a `calibrations` row, a `consultations` row and
  * {@link EFFORT_KEY_PROJECTIONS} against `row-fields.lock.json`.
  *
  * A store row is read back by an older installed runtime long after this
@@ -15,9 +15,10 @@
  * `SESSION_SAMPLE` and `COMMIT_SAMPLE` are typed with no cast against
  * {@link SessionEffortRow} and {@link CommitEffortRow}, one field per
  * property the interfaces declare, `STALE_DOC_SAMPLE` against
- * {@link StaleDocRow}, `BUG_ROUTE_SAMPLE` against {@link BugRouteRow} and
- * `CALIBRATION_SAMPLE` against {@link CalibrationRow}.
- * Those last three rows are no kind of the port: each table holds a column
+ * {@link StaleDocRow}, `BUG_ROUTE_SAMPLE` against {@link BugRouteRow},
+ * `CALIBRATION_SAMPLE` against {@link CalibrationRow} and
+ * `CONSULTATION_SAMPLE` against {@link ConsultationRow}.
+ * Those last four rows are no kind of the port: each table holds a column
  * per field, which `migrations.lock.json` freezes with the entry that
  * creates it, and the lock here holds the names a reader answers those
  * columns under. `tsconfig.json` excludes `*.test.ts`
@@ -31,6 +32,7 @@
  */
 import type { BugRouteRow } from './bug-routes.js';
 import type { CalibrationRow } from './calibrations.js';
+import type { ConsultationRow } from './consultations.js';
 import type { StaleDocRow } from './stale-docs.js';
 import type { CommitEffortRow, SessionEffortRow } from './types.js';
 
@@ -47,6 +49,7 @@ interface RowFieldsLock {
   readonly staleDocs: readonly string[];
   readonly bugRoutes: readonly string[];
   readonly calibrations: readonly string[];
+  readonly consultations: readonly string[];
 }
 
 const LOCK: RowFieldsLock = ROW_FIELDS_LOCK;
@@ -174,6 +177,28 @@ const CALIBRATION_SAMPLE: CalibrationRow = {
   worstMismatches: [{ sha: '0123456789abcdef0123456789abcdef01234567', found: [1852], expected: [1792] }],
 };
 
+/**
+ * A `consultations` row with every field {@link ConsultationRow}
+ * declares, as a reader of the table would answer one.
+ */
+const CONSULTATION_SAMPLE: ConsultationRow = {
+  reader: 'door',
+  sessionId: '5ea4c400-0000-4000-8000-000000000001',
+  taskLine: 'Add the module',
+  askedAt: '2026-12-29T10:00:00.000Z',
+  questionHash: '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08',
+  scope: 'all',
+  modeAsked: 'hybrid',
+  modeAnswered: 'fts',
+  build: 'local:20261229T095900',
+  degraded: ['vector'],
+  hits: [{ table: 'findings', originStore: 'store-a', originSeq: 7, matched: ['fts'] }],
+  withheld: 1,
+  flagged: 0,
+  outcome: 'answered',
+  refusal: null,
+};
+
 /** A sample's own keys, sorted — what the lock is checked against. */
 function sortedKeys(sample: object): readonly string[] {
   return Object.keys(sample).sort();
@@ -223,6 +248,12 @@ describe('the row fields lock', () => {
     expect(() => refuseRemovedKeys(LOCK.calibrations, actual)).not.toThrow();
   });
 
+  it('holds exactly the consultations row\'s keys, sorted', () => {
+    const actual = sortedKeys(CONSULTATION_SAMPLE);
+    expect(actual).toEqual([...LOCK.consultations].sort());
+    expect(() => refuseRemovedKeys(LOCK.consultations, actual)).not.toThrow();
+  });
+
   it('holds exactly EFFORT_KEY_PROJECTIONS\'s keys, sorted', () => {
     const actual = sortedKeys(EFFORT_KEY_PROJECTIONS);
     expect(actual).toEqual([...LOCK.keyProjections].sort());
@@ -263,6 +294,13 @@ describe('a stored row field removed or renamed (control)', () => {
     const withoutPrecision = LOCK.calibrations.filter((key) => key !== 'precision');
 
     expect(() => refuseRemovedKeys(LOCK.calibrations, withoutPrecision))
+      .toThrow(REMOVED_FIELD_REFUSAL);
+  });
+
+  it('refuses with the spec\'s text when a consultations key drops out', () => {
+    const withoutRefusal = LOCK.consultations.filter((key) => key !== 'refusal');
+
+    expect(() => refuseRemovedKeys(LOCK.consultations, withoutRefusal))
       .toThrow(REMOVED_FIELD_REFUSAL);
   });
 

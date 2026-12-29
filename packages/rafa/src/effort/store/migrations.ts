@@ -528,8 +528,8 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
   },
   // One receipt per consultation of the ledger, a refused one included,
   // never edited and never deleted. Whoever asked the ledger writes the
-  // whole row once its answer is known; the reader core (#1459) is the
-  // first to, and no module inserts here before it.
+  // whole row once its answer is known, through `writeConsultation` in
+  // `consultations.ts`; the reader core (#1459) is the first to.
   // `reader` says who asked: `door` for a task's prompt, `recall` for a
   // question, any non-blank word since a later reader adds its own.
   // `session_id` is the session that asked, `none` for a person outside
