@@ -78,9 +78,11 @@
  * what it holds. Four are the store's own identity and
  * merge trail: `store_meta`, `store_replaced`, `merges` and
  * `merge_conflicts`. `held_rows` lists each row a projected
- * pull brought in cut down to this store's schema. The last two,
+ * pull brought in cut down to this store's schema. Two more,
  * `public_refs` and `push_held`, are for the push: the refs seen public,
- * and the rows left out because their ref is not. The port's row map names none of them, and
+ * and the rows left out because their ref is not. The last,
+ * `hub_adoption`, holds one row per hub this store was joined to. The
+ * port's row map names none of them, and
  * nothing in this module reads or writes them. `findings.ts` writes the
  * first, `triage.ts` the next two, `changes.ts` the fourth,
  * `absences.ts` the fifth, `reports.ts` the sixth, `preflight.ts` the

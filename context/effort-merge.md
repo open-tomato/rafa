@@ -22,8 +22,8 @@ machine and are not combined. The `sessions`, `commits`, `findings`,
 `stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations` and
 `consultations` tables are merged.
 The `schema_migrations`, `store_meta`, `store_replaced`, `merges`,
-`merge_conflicts`, `held_rows`, `public_refs` and `push_held` tables are
-local.
+`merge_conflicts`, `held_rows`, `public_refs`, `push_held` and
+`hub_adoption` tables are local.
 
 **A merged table's rule holds:** its identity columns (which match rows
 with NULL origin), the columns that can change after insert (each with

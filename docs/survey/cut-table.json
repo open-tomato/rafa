@@ -4285,7 +4285,7 @@
       "edges": [],
       "fileCounts": {
         "source": 240,
-        "test": 185,
+        "test": 186,
         "testSupport": 9
       },
       "files": [
@@ -4522,6 +4522,7 @@
         "packages/rafa/src/effort/store/fix-schema.ts",
         "packages/rafa/src/effort/store/fixture-extract.ts",
         "packages/rafa/src/effort/store/held-rows-migration.test.ts",
+        "packages/rafa/src/effort/store/hub-adoption-migration.test.ts",
         "packages/rafa/src/effort/store/index.ts",
         "packages/rafa/src/effort/store/legacy.test.ts",
         "packages/rafa/src/effort/store/legacy.ts",
@@ -4727,7 +4728,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 436
+        "packages/rafa/": 437
       },
       "folders": [
         "packages/rafa/"

@@ -1183,8 +1183,11 @@ busy timeout.
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
 `stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
 `consultations`, `store_meta`, `merges`, `merge_conflicts`, `held_rows`,
-`public_refs`, `push_held` and `store_replaced` are SQLite-only and stay out of
-the port's row map. Migration `push-scope`
+`public_refs`, `push_held`, `store_replaced` and `hub_adoption` are SQLite-only
+and stay out of the port's row map. Migration `hub-adoption` creates
+`hub_adoption`, one row per hub the store was joined to (`hub_id` as its primary
+key, `project`, `key_name` or NULL, `adopted_at`), `local` in `MERGE_RULES`.
+Migration `push-scope`
 creates `public_refs`, one row per branch name and tip seen public (`ref`,
 `tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push
 leaves out, keyed by its table and local `seq`; both are `local` in
@@ -1213,7 +1216,7 @@ its cursor passes, removes the released ones it sent, and then writes the cursor
 (`packages/rafa-sync-service/src/push-page.ts`, `sync.ts`). `pendingPush()` and
 the dry run count the released rows and not the held ones.
 Migration
-`store-replaced` creates the last one, `store_replaced` (`store_id` as its
+`store-replaced` creates `store_replaced` (`store_id` as its
 primary key, `replaced_at`): one row per id this store carried before its
 present one, `local` in `MERGE_RULES`, never left the machine. `settleUnderLock`
 records the outgoing id into `store_replaced` when a mint detects a copy but
@@ -1226,7 +1229,7 @@ file is a copy at a new location that must build its own claim history.
 answers the ids, earliest first, or none for a store without the table or with
 it empty; `holdsClaim` (`packages/rafa-run/src/claims/device.ts`) is true for
 the current id and each replaced one. The table is absent from a store an older
-runtime left. The three before it, which migration `store-meta` creates, are the
+runtime left. The three that migration `store-meta` creates are the
 store's own identity and its merge trail: `store_meta` holds one row (`id = 1`)
 naming the origin the store stamps, its project and the host, path and file
 identity it was minted under; `merges` records each merge and `merge_conflicts`

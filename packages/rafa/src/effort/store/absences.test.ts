@@ -233,7 +233,7 @@ describe('the report absences migration', () => {
     expect(rawQuery<{ name: string }>(root, columns, 'report_absences').map(({ name }) => name))
       .toEqual(COLUMNS);
     expect(rawQuery<{ name: string }>(root, tables, 'table').map(({ name }) => name))
-      .toEqual(['blockers', 'bug_routes', 'calibrations', 'changes', 'commits', 'consultations', 'dispatches', 'findings', 'held_rows', 'merge_conflicts', 'merges', 'out_of_scope_bugs', 'plan_ci', 'preflight', 'public_refs', 'push_held', 'reading_supersedes', 'report_absences', 'schema_migrations', 'sessions', 'skill_invocations', 'stale_docs', 'store_meta', 'store_replaced', 'task_reports']);
+      .toEqual(['blockers', 'bug_routes', 'calibrations', 'changes', 'commits', 'consultations', 'dispatches', 'findings', 'held_rows', 'hub_adoption', 'merge_conflicts', 'merges', 'out_of_scope_bugs', 'plan_ci', 'preflight', 'public_refs', 'push_held', 'reading_supersedes', 'report_absences', 'schema_migrations', 'sessions', 'skill_invocations', 'stale_docs', 'store_meta', 'store_replaced', 'task_reports']);
     expect(rawQuery(root, 'PRAGMA user_version'))
       .toEqual([{ user_version: LEGACY_GATE_OPEN }]);
   });
