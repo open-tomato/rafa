@@ -4,7 +4,9 @@ The rafa hub server syncs effort stores between a team's devices and serves the
 settings every device must share. This package provides `rafa-hub`, a container
 that listens on port 7373 and answers the four routes of the first plan for
 [#325](https://github.com/open-tomato/rafa/issues/325): `/health`, `/v1/status`,
-`/v1/effort/push` and `/v1/effort/pull`.
+`/v1/effort/push` and `/v1/effort/pull`. Under `api-key` it also serves the key
+page at `/login` and the key routes under `/v1/keys`; a login opens those
+alone, never the sync routes.
 
 `rafa-hub` is one package of two under `packages/`; the other is
 `@open-tomato/rafa-sync-service`, the client module that provides the `service`
