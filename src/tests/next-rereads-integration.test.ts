@@ -10,7 +10,7 @@
  *
  * ```text
  * 📍 #82 not ready: it carries no spec:ready label.
- * 👉 check the spec of #82 and mark it ready — rafa issue ready 82
+ * ↳ next: rafa issue ready 82 — check the spec of #82 and mark it ready
  * Marked #82 spec:ready, and took spec:needs-work off it
  * 📍 #82 not ready: it carries no spec:ready label.
  * ⏹ That last step left the project where it was, so the chain stops.
@@ -201,7 +201,7 @@ describe('rafa next over a step that changes the board', () => {
     // And the chain moved on: the readiness step is proposed once, and
     // what follows it is the plan. (That step then ends the run, because
     // `plan create` is not registered here; the proposal is the reading.)
-    const proposals = run.stdout.split('\n').filter((line) => line.startsWith('👉'));
+    const proposals = run.stdout.split('\n').filter((line) => line.startsWith('↳ next: '));
     expect(proposals.filter((line) => line.includes('mark it ready')).length).toBe(1);
     expect(proposals.some((line) => line.includes(`create the plan for #${String(SPEC)}`))).toBe(true);
     expect(run.stdout).not.toContain('left the project where it was');

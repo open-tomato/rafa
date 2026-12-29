@@ -28,6 +28,7 @@ import type { NextActionId, NextInvocation, NextState } from '@open-tomato/rafa-
 import { commandWords } from '@open-tomato/rafa-run';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
+import { nextLine, plainLine } from '@open-tomato/rafa/core/output';
 
 import { ALWAYS_ASKED, BARE_YES_ACTIONS, ROADMAP_ACTIONS, YES_FLAG } from './ceiling.js';
 
@@ -46,7 +47,7 @@ export const CLAIM_AHEAD_FLAG = 'claim-ahead';
 /** The mark the state line opens with. */
 const STATE_MARK = '📍';
 
-/** The mark the proposal line opens with. */
+/** The mark the proposal line opens with when no command runs it. */
 const PROPOSAL_MARK = '👉';
 
 /** The mark a line saying why the chain stopped opens with. */
@@ -77,12 +78,14 @@ export function stateLine(state: NextState): string {
   return `${STATE_MARK} ${state.reading}.`;
 }
 
-/** What to do about it, on one line, with the command that does it when an action runs one. */
+/**
+ * What to do about it, on one line: the command that does it and then the
+ * proposal when an action runs one, and the proposal alone when none does.
+ */
 export function proposalLine(state: NextState, invocation: NextInvocation | null): string {
-  const runs = invocation === null
-    ? ''
-    : ` — rafa ${commandWords(invocation)}`;
-  return `${PROPOSAL_MARK} ${state.proposal}${runs}`;
+  return invocation === null
+    ? `${PROPOSAL_MARK} ${state.proposal}`
+    : plainLine(nextLine(`rafa ${commandWords(invocation)}`, state.proposal));
 }
 
 /** The ids a stop line lists: `hop` and `home` left out of a run without `--roadmap`; see the module note. */

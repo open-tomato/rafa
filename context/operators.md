@@ -250,8 +250,9 @@ The review notes' value holds `path` and `notes`; the lane's holds
 
 `--resume` finishes an item whose loop has ended, as after an item that
 ended on a refused merge: it starts no plan and no loop, reads the pull
-request from the last `rafa· pr #<n> opened` line of the item's log, and
-runs the same merge half on it. A pull request merged already has its merge
+request from the last `pr` event of its loop's events file, or from the last
+`rafa· pr #<n> opened` line of the item's log when that file names none, and
+runs the same merge half on it. `read #<n> from <file>` names the file read. A pull request merged already has its merge
 skipped. It refuses an issue the ledger already holds, and is refused
 beside `--wait` and beside `--refresh`.
 

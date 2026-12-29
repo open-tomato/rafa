@@ -11,6 +11,7 @@
  * `packages/rafa-release/src/release/branch-forecast.test.ts`'s question, and what the stage
  * does with the answer is this file's.
  */
+import type { Message } from '@open-tomato/rafa/ports';
 import type { ReleasePreparation } from '@open-tomato/rafa-release/release/prepare';
 import type { ReleaseStageSeams } from '@open-tomato/rafa-run/start/release-stage';
 
@@ -226,5 +227,51 @@ describe('prepareReleaseStage level report and base', () => {
     );
 
     expect(bases).toEqual([{ branch: 'develop' }]);
+  });
+});
+
+describe('the messages of the release stage', () => {
+  /** What the stage said over `preparation`, from step 1 to the forecast in the body: each message's name and data. */
+  async function saidOver(preparation: ReleasePreparation, forecast: ReleaseStageSeams['forecast'] = () => FORECAST): Promise<readonly (readonly [string, unknown])[]> {
+    const said: Message[] = [];
+    const world = stub({ git: COMMITTED });
+    setActiveOutput({ ...sinkOutput({}), say: (message) => said.push(message) });
+
+    prepareReleaseStage(STAGE_INPUT, { ...world.seams, prepare: () => preparation });
+    await finishRelease(finishOf(preparation), { ...world.seams, verify: () => VERIFIED, forecast });
+
+    return said.map(({ name, data }) => [name, data]);
+  }
+
+  const { path } = prepared().file;
+
+  it('name the fragment, its commit, the push, the forecast and the pull request it went to', async () => {
+    const said = await saidOver(prepared());
+
+    expect(said).toEqual([
+      ['loop.release-fragment-prepared', { fragment: path, level: 'minor', plan: prepared().plan }],
+      ['loop.release-fragment-next', {}],
+      ['loop.release-committed', { fragment: path, subject: `chore: release fragment ${prepared().plan}`, sha: expect.stringMatching(/^[0-9a-f]{40}$/) }],
+      ['loop.release-pushed', { branch: BRANCH }],
+      ['loop.release-forecast', { ref: 'origin/main', baseVersion: '0.4.0', waiting: 1, problem: null }],
+      ['loop.body-written', { number: PR, count: 1 }],
+    ]);
+  });
+
+  it('hold the problem in place of the readings when no forecast was computed', async () => {
+    const problem = 'origin/main:package.json declares no version';
+    const said = await saidOver(prepared(), () => ({ ok: false, ref: 'origin/main', problem, problems: [] }));
+
+    expect(said).toContainEqual(['loop.release-forecast', { ref: 'origin/main', baseVersion: null, waiting: null, problem }]);
+  });
+
+  it('give the reason of a skip before the session and after it', async () => {
+    const said = await saidOver(SKIPPED);
+
+    expect(said).toEqual([
+      ['loop.release-not-prepared', { reason: SKIP_SENTENCE }],
+      ['loop.release-skipped', { reason: SKIP_SENTENCE }],
+      ['loop.body-written', { number: PR, count: 1 }],
+    ]);
   });
 });

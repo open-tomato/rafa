@@ -272,7 +272,7 @@ describe('the line a run with no terminal is left', () => {
   it('prints the rafa command that does the next step, asks nothing and runs nothing', async () => {
     const driven = await drive({ state: STATES.green });
 
-    expect(driven.info).toEqual([`👉 Next: merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --yes`]);
+    expect(driven.info).toEqual([`↳ next: rafa pr merge ${PR} --yes — merge #${PR} into \`${BASE}\``]);
     expect([driven.ending?.hint.kind, driven.ending?.asked, driven.ending?.ran]).toEqual(['command', false, false]);
     expect([driven.asked, driven.opened, driven.seen]).toEqual([[], 0, []]);
   });
@@ -425,7 +425,7 @@ describe('the wrapper the two phase 0 commands are ended by', () => {
     await wrapped.run(contextFor(info));
 
     expect(order).toEqual(['inner', 'read']);
-    expect(info).toEqual([`👉 Next: merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --yes`]);
+    expect(info).toEqual([`↳ next: rafa pr merge ${PR} --yes — merge #${PR} into \`${BASE}\``]);
   });
 
   it('reads no state at all when the command it wraps refused', async () => {
@@ -499,7 +499,7 @@ describe('the six commands that end with it', () => {
 
 describe('next.run, the question', () => {
   /** The line a run nobody answered is left. */
-  const PRINTED = `👉 Next: merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --yes`;
+  const PRINTED = `↳ next: rafa pr merge ${PR} --yes — merge #${PR} into \`${BASE}\``;
 
   /** The question put to nobody, as an asker answers it. */
   const UNANSWERED: AskOutcome = { outcome: 'unanswered', question: nextRunQuestion(STATES.green) };
@@ -599,7 +599,7 @@ describe('next.run, the question', () => {
     expect(ran).toEqual([[`${PR}`, '--yes']]);
     expect([ending?.hint.kind, ending?.asked, ending?.ran]).toEqual(['question', true, true]);
     expect([run.exitCode, run.stderr, prompted]).toEqual([0, '', '']);
-    expect(run.stdout).not.toContain('👉');
+    expect(run.stdout).not.toContain('↳ next: ');
   });
 
   it.each<[string, AskOutcome]>([
@@ -611,7 +611,7 @@ describe('next.run, the question', () => {
     expect([asked.length, ran, prompted]).toEqual([1, [], '']);
     expect([ending?.hint.kind, ending?.asked, ending?.ran]).toEqual(['question', true, false]);
     expect(run.exitCode).toBe(0);
-    expect(run.stdout).not.toContain('👉');
+    expect(run.stdout).not.toContain('↳ next: ');
   });
 
   it('reads the question on the stderr it watches when a prompter is opened there, the control of the cases above', async () => {

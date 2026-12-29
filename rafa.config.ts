@@ -132,6 +132,7 @@ export default [
             'src/learning',
             'src/loop',
             'src/next',
+            'src/output',
             'src/plan',
             'src/pr',
             'src/release',

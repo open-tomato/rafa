@@ -33,6 +33,7 @@ package once its coupling is gone, or into the module it really tests.
 | `commands/release/publish.test.ts` | `src/tests/cli-capture.ts`, `src/tests/terminal-host.ts` |
 | `commands/release/settle-lock.test.ts` | `src/project/scaffold.ts`, `src/tests/cli-capture.ts` |
 | `commands/release/settle-project.test.ts` | `packages/rafa-board/src/adapters/tracker/github.ts`, `packages/rafa-board/src/board/project/project-runner.ts`, `packages/rafa-board/src/board/project/refresh.ts`, `packages/rafa-board/src/board/project/retry-fake.ts` |
+| `commands/release/settle-tag-failed.test.ts` | `packages/rafa-board/src/adapters/tracker/github.ts`, `src/cli/dispatch.ts`, `src/project/scaffold.ts`, `src/tests/cli-capture.ts` |
 | `commands/release/settle-workspace.test.ts` | `src/tests/cli-capture.ts`, `src/tests/workspace-world.ts` |
 | `commands/release/settle.test.ts` | `packages/rafa-board/src/adapters/tracker/github.ts`, `src/project/scaffold.ts`, `src/tests/cli-capture.ts` |
 | `commands/release/status-fragments.test.ts` | `src/tests/cli-capture.ts` |

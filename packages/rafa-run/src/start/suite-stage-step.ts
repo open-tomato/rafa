@@ -23,11 +23,13 @@ import type { SuiteBaseline } from '../suite/baseline.js';
 import type { CheckRun } from '../suite/checks.js';
 import type { CheckName } from '@open-tomato/rafa/config-schema-checks';
 import type { SessionStep, SessionStepReason } from '@open-tomato/rafa/core/loop';
+import type { SuiteResult } from '@open-tomato/rafa/suite/run';
 
 import { readFileSync } from 'node:fs';
 
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 
+import { loopCheckNotConfigured, loopNoStageTestFile } from '../output/messages.js';
 import { resolveChecks } from '../suite/checks.js';
 
 import { takeRetakes } from './suite-retake-alone.js';
@@ -169,20 +171,21 @@ export async function runStageStep(context: SuiteStepContext, stage: DueStage, b
   if (names.length === 0) {
     const step = noCheckStep();
     recordStep(seams, step);
-    activeOutput().info(`🧪 ${label}: no check configured (checks.stage is empty); nothing ran.`);
+    sayTo(activeOutput(), loopCheckNotConfigured({ label, entry: 'checks.stage', setAside: null }));
     addToLedger(context.trackerPath, [{ ...stage, commit, via: 'step' }]);
     return settledQuietly(step);
   }
   const { run, diff } = await stageRunOf(context, seams, baseline, names);
   if (run.scope === 'paths' && run.paths.length === 0) {
-    activeOutput().info(`🧪 ${label}: no test file under the Owns: folders it changed and no integration file; nothing to run.`);
+    sayTo(activeOutput(), loopNoStageTestFile({ label }));
     addToLedger(context.trackerPath, [{ ...stage, commit, via: 'step' }]);
     return settledQuietly(null);
   }
   const runs = stageRuns(context, seams, run);
-  const result = await runWithAlwaysRun(context, seams, 'stage', runs);
+  const rerun = (): Promise<SuiteResult> => runWithAlwaysRun(context, seams, 'stage', label, runs);
+  const result = await rerun();
   const settling: Settling = { kind: 'stage', scope: recordedScope(run), reason: stageStepReason(run), label, result, baseline, repair: { kind: 'stage', stage: stage.stage } };
-  const outcome = settleStep(context, seams, await takeRetakes(context, seams, settling, () => runWithAlwaysRun(context, seams, 'stage', runs), () => diff));
+  const outcome = settleStep(context, seams, await takeRetakes(context, seams, settling, rerun, () => diff));
   if (!outcome.interrupted) addToLedger(context.trackerPath, [{ ...stage, commit, via: 'step' }]);
   return outcome;
 }

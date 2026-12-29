@@ -1,6 +1,6 @@
 # Cut table
 
-Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 42, since the survey JSON lists 15 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2435 files, 265 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2426, 9 fewer than the table's, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
+Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 42, since the survey JSON lists 15 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2485 files, 315 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2476, 9 fewer than the table's, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
 
 The counts rank options. They do not certify a cut: `tsc --build` with project references is that gate (#807).
 
@@ -14,14 +14,14 @@ An upward edge leaves a package for one further down this table. A file left to 
 | 2 | `rafa-typescript-config` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 3 | `@open-tomato/rafa-core` | 428 | 238 | 179 | 9 | 0 | 0 | 0 |
 | 4 | `rafa-inventory` | 111 | 59 | 52 | 0 | 0 | 0 | 0 |
-| 5 | `rafa-board` | 329 | 166 | 154 | 9 | 2 | 0 | 2 |
-| 6 | `rafa-pr` | 168 | 83 | 83 | 2 | 26 | 0 | 26 |
-| 7 | `rafa-run` | 237 | 110 | 127 | 0 | 22 | 0 | 22 |
-| 8 | `rafa-release` | 109 | 58 | 51 | 0 | 1 | 0 | 1 |
+| 5 | `rafa-board` | 332 | 167 | 156 | 9 | 2 | 0 | 2 |
+| 6 | `rafa-pr` | 176 | 88 | 86 | 2 | 26 | 0 | 26 |
+| 7 | `rafa-run` | 261 | 125 | 136 | 0 | 22 | 0 | 22 |
+| 8 | `rafa-release` | 113 | 61 | 52 | 0 | 1 | 0 | 1 |
 | 9 | `rafa-effort` | 67 | 40 | 27 | 0 | 0 | 0 | 0 |
 | 10 | `rafa-hub` | 70 | 11 | 50 | 9 | 0 | 0 | 0 |
 | 11 | `rafa-sync-service` | 19 | 6 | 11 | 2 | 0 | 0 | 0 |
-| 12 | `@open-tomato/rafa` | 897 | 188 | 672 | 26 | 0 | 0 | 0 |
+| 12 | `@open-tomato/rafa` | 908 | 190 | 681 | 26 | 0 | 0 | 0 |
 
 ## What each package holds by rule
 
@@ -33,10 +33,10 @@ A folder is followed by the files of the graph it placed. A named file is placed
 | `rafa-typescript-config` | `packages/typescript-config/` (0) | - |
 | `@open-tomato/rafa-core` | `packages/rafa/` (428) | - |
 | `rafa-inventory` | `packages/rafa-inventory/` (110), `src/tiers/` (1), `src/bundled/` (0), `src/inventory/` (0), `src/schema/` (0) | - |
-| `rafa-board` | `packages/rafa-board/` (317), `src/board/` (6), `src/commands/board/` (1), `src/commands/epic/` (1), `src/commands/issue/` (1) | `packages/rafa-board/src/board/flags.ts`, `packages/rafa-board/src/board/gate.ts`, `packages/rafa-board/src/board/issue.ts`, `packages/rafa-board/src/board/leak.ts`, `packages/rafa-board/src/board/plan-field.ts`, `packages/rafa-board/src/board/plan-spec.ts`, `packages/rafa-board/src/board/previous-copy.ts`, `packages/rafa-board/src/board/readiness.ts`, `packages/rafa-board/src/board/review-comment.ts`, `packages/rafa-board/src/board/review-stamp.ts`, `packages/rafa-board/src/board/snapshot-settle.ts`, `packages/rafa-board/src/board/spec-review.ts`, `packages/rafa-board/src/board/spec-source.ts`, `packages/rafa-board/src/board/trust.ts`, `packages/rafa-board/src/bugs/cause-rule.ts`, `packages/rafa-board/src/claims/ahead.ts`, `packages/rafa-board/src/commands/doctor-refs.ts`, `packages/rafa-board/src/commands/plan/refs-check.ts`, `packages/rafa-board/src/epic/verify-plan.ts`, `packages/rafa-board/src/epic/verify-run.ts`, `packages/rafa-board/src/next/hop-chain.ts`, `packages/rafa-board/src/next/relation-readings.ts` |
-| `rafa-pr` | `packages/rafa-pr/` (138), `src/commands/pr/` (4), `src/pr/` (2), `src/triage/` (2) | `packages/rafa-pr/src/bugs/filed-values.ts`, `packages/rafa-pr/src/cleanup/branches.ts`, `packages/rafa-pr/src/cleanup/groups.ts`, `packages/rafa-pr/src/cleanup/worktrees.ts`, `packages/rafa-pr/src/docs/task-reading.ts`, `packages/rafa-pr/src/plan/risk.ts`, `packages/rafa-pr/src/plan/risk/accounts.ts`, `packages/rafa-pr/src/start/pr-retarget.ts`, `packages/rafa-pr/src/pr/index.ts` |
-| `rafa-run` | `packages/rafa-run/` (168), `src/start/` (29), `src/commands/claim/` (2), `src/suite/` (2) | `packages/rafa-run/src/cleanup/index.ts`, `packages/rafa-run/src/cleanup/remote-only.ts`, `packages/rafa-run/src/cleanup/runs.ts`, `packages/rafa-run/src/cleanup/steps.ts`, `packages/rafa-run/src/commands/switch.ts`, `packages/rafa-run/src/loop/events-file.ts`, `packages/rafa-run/src/next/actions.ts`, `packages/rafa-run/src/next/ending.ts`, `packages/rafa-run/src/next/hint.ts`, `packages/rafa-run/src/next/hop-action.ts`, `packages/rafa-run/src/next/hop-rows.ts`, `packages/rafa-run/src/next/owner-gate.ts`, `packages/rafa-run/src/next/preconditions.ts`, `packages/rafa-run/src/next/readings.ts`, `packages/rafa-run/src/next/relations-mode.ts`, `packages/rafa-run/src/next/settle-step.ts`, `packages/rafa-run/src/next/sources.ts`, `packages/rafa-run/src/next/state.ts`, `packages/rafa-run/src/plan/list.ts`, `packages/rafa-run/src/plan/store-rules.ts`, `packages/rafa-run/src/runtime/install.ts` |
-| `rafa-release` | `packages/rafa-release/` (95), `src/commands/release/` (3), `src/release/` (1) | `packages/rafa-release/src/cleanup/past-head.ts`, `packages/rafa-release/src/commands/doctor-ladder.ts`, `packages/rafa-release/src/docs/open-lines.ts`, `packages/rafa-release/src/docs/release-issue.ts`, `packages/rafa-release/src/next/epic-end.ts`, `packages/rafa-release/src/project/lock.ts` |
+| `rafa-board` | `packages/rafa-board/` (320), `src/board/` (6), `src/commands/board/` (1), `src/commands/epic/` (1), `src/commands/issue/` (1) | `packages/rafa-board/src/board/flags.ts`, `packages/rafa-board/src/board/gate.ts`, `packages/rafa-board/src/board/issue.ts`, `packages/rafa-board/src/board/leak.ts`, `packages/rafa-board/src/board/plan-field.ts`, `packages/rafa-board/src/board/plan-spec.ts`, `packages/rafa-board/src/board/previous-copy.ts`, `packages/rafa-board/src/board/readiness.ts`, `packages/rafa-board/src/board/review-comment.ts`, `packages/rafa-board/src/board/review-stamp.ts`, `packages/rafa-board/src/board/snapshot-settle.ts`, `packages/rafa-board/src/board/spec-review.ts`, `packages/rafa-board/src/board/spec-source.ts`, `packages/rafa-board/src/board/trust.ts`, `packages/rafa-board/src/bugs/cause-rule.ts`, `packages/rafa-board/src/claims/ahead.ts`, `packages/rafa-board/src/commands/doctor-refs.ts`, `packages/rafa-board/src/commands/plan/refs-check.ts`, `packages/rafa-board/src/epic/verify-plan.ts`, `packages/rafa-board/src/epic/verify-run.ts`, `packages/rafa-board/src/next/hop-chain.ts`, `packages/rafa-board/src/next/relation-readings.ts` |
+| `rafa-pr` | `packages/rafa-pr/` (146), `src/commands/pr/` (4), `src/pr/` (2), `src/triage/` (2) | `packages/rafa-pr/src/bugs/filed-values.ts`, `packages/rafa-pr/src/cleanup/branches.ts`, `packages/rafa-pr/src/cleanup/groups.ts`, `packages/rafa-pr/src/cleanup/worktrees.ts`, `packages/rafa-pr/src/docs/task-reading.ts`, `packages/rafa-pr/src/plan/risk.ts`, `packages/rafa-pr/src/plan/risk/accounts.ts`, `packages/rafa-pr/src/start/pr-retarget.ts`, `packages/rafa-pr/src/pr/index.ts` |
+| `rafa-run` | `packages/rafa-run/` (192), `src/start/` (29), `src/commands/claim/` (2), `src/suite/` (2) | `packages/rafa-run/src/cleanup/index.ts`, `packages/rafa-run/src/cleanup/remote-only.ts`, `packages/rafa-run/src/cleanup/runs.ts`, `packages/rafa-run/src/cleanup/steps.ts`, `packages/rafa-run/src/commands/switch.ts`, `packages/rafa-run/src/loop/events-file.ts`, `packages/rafa-run/src/next/actions.ts`, `packages/rafa-run/src/next/ending.ts`, `packages/rafa-run/src/next/hint.ts`, `packages/rafa-run/src/next/hop-action.ts`, `packages/rafa-run/src/next/hop-rows.ts`, `packages/rafa-run/src/next/owner-gate.ts`, `packages/rafa-run/src/next/preconditions.ts`, `packages/rafa-run/src/next/readings.ts`, `packages/rafa-run/src/next/relations-mode.ts`, `packages/rafa-run/src/next/settle-step.ts`, `packages/rafa-run/src/next/sources.ts`, `packages/rafa-run/src/next/state.ts`, `packages/rafa-run/src/plan/list.ts`, `packages/rafa-run/src/plan/store-rules.ts`, `packages/rafa-run/src/runtime/install.ts` |
+| `rafa-release` | `packages/rafa-release/` (99), `src/commands/release/` (3), `src/release/` (1) | `packages/rafa-release/src/cleanup/past-head.ts`, `packages/rafa-release/src/commands/doctor-ladder.ts`, `packages/rafa-release/src/docs/open-lines.ts`, `packages/rafa-release/src/docs/release-issue.ts`, `packages/rafa-release/src/next/epic-end.ts`, `packages/rafa-release/src/project/lock.ts` |
 | `rafa-effort` | `packages/rafa-effort/` (66) | - |
 | `rafa-hub` | `packages/rafa-hub/` (60), `packages/rafa-hub-port/` (1), `packages/rafa-index/` (9) | the 18 test files of `packages/rafa-hub-postgres/` that `cut-table.json` lists, not counted in the row's 70 |
 | `rafa-sync-service` | `packages/rafa-sync-service/` (14) | - |
@@ -119,7 +119,7 @@ No rule holds these 764 files. By folder, with the upward edges that end on its 
 | `src/ports/` | 1 | 1 | 0 |
 | `src/project/` | 11 | 6 | 0 |
 | `src/status/` | 19 | 9 | 0 |
-| `src/tests/` | 231 | 19 | 0 |
+| `src/tests/` | 233 | 19 | 0 |
 | `src/tests/board-coupled/adapters/tracker/` | 2 | 0 | 0 |
 | `src/tests/board-coupled/board/` | 8 | 0 | 0 |
 | `src/tests/board-coupled/board/project/` | 1 | 0 | 0 |

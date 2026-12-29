@@ -298,7 +298,11 @@ describe('rafa plan validate, dispatched', () => {
 
     expect([run.exitCode, run.stderr]).toEqual([1, '']);
     expect(events.map(labelOf)).toEqual(['start', ...BROKEN_LINES.map((line) => `error:${line}`), 'result']);
-    expect(events.at(-1)).toMatchObject({ type: 'result', ok: false, error: { code: 'command_exit', message: BROKEN_REFUSAL } });
+    expect(events.at(-1)).toMatchObject({
+      type: 'result',
+      ok: false,
+      error: { code: 'command_exit', message: 'plans/broken.md: 3 issues; the plan does not read as written' },
+    });
   });
 
   it('resolves the path against the working directory it is handed', async () => {

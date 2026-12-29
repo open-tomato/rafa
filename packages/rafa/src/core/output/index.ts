@@ -59,7 +59,7 @@ export type { Catalogue, Pattern, Slot, Translate } from './translate.js';
 
 export { activeOutput, activeOutputMode, runWithActiveOutput, setActiveOutput } from './active.js';
 export { lendTerminal, runWithTerminalHost, terminalHost } from './host.js';
-export { issueRef, line, marked, plainLine, statusMark } from './line.js';
+export { issueRef, line, marked, nextLine, plainLine, statusMark } from './line.js';
 export { messageLines, sayTo } from './say.js';
 export { createTextOutput } from './text.js';
 export { createTranslator, outputLanguage, runWithOutputLanguage } from './translate.js';

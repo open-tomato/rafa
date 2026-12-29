@@ -8,9 +8,9 @@
  *
  *   - **A live line.** A small program, built beside the bundles so that it
  *     draws with their `terminal/`, opens the terminal, says a `live`
- *     message, runs a captured session and settles the line. No rafa code
- *     says a `live` message yet, so the program stands in for the one that
- *     will.
+ *     message, runs a captured session and settles the line. The line is the
+ *     program's own, so the case holds the session beside a live line and
+ *     none of the loop's words.
  *   - **Ctrl+C.** The real `rafa loop start` over a one-task project, from
  *     the built `cli.js` with `--runtime` naming a copy of the same build
  *     under the scratch HOME, so a second rafa process runs the task and

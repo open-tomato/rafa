@@ -715,3 +715,72 @@ describe('readStaleDocsVersion', () => {
     expect(readStaleDocsVersion({ repoRoot: root, checkout: root, config }, createGitRunner(root))).toBe('1.2.4');
   });
 });
+
+describe('the messages of a doc task\'s stale lines', () => {
+  /** Sets an output that takes messages as the active one, answering each message's name and data. */
+  function captureSaid(): (readonly [string, unknown])[] {
+    const said: (readonly [string, unknown])[] = [];
+    setActiveOutput({
+      ...sinkOutput({}),
+      say: ({ name, data }) => {
+        said.push([name, data]);
+      },
+    });
+    return said;
+  }
+
+  const PAGE_LINE = `${PAGE[0]}: ${PAGE[1]}`;
+  const README_LINE = `${README[0]}: ${README[1]}`;
+  const title = staleDocsTitle(VERSION);
+
+  it('name the issue each line went to', async () => {
+    const said = captureSaid();
+    const { root, options } = fixture();
+
+    await createStartStaleDocs(options).afterTask(taskInput([PAGE, README, PAGE]));
+
+    const [open] = await markedIssues(root);
+    const issue = `local issue ${open?.ref.externalId}`;
+    expect(said).toEqual([
+      ['loop.stale-doc-opened', { issue, title, line: PAGE_LINE }],
+      ['loop.stale-doc-added', { issue, title, line: README_LINE }],
+      ['loop.stale-doc-held', { issue, title, line: PAGE_LINE }],
+    ]);
+  });
+
+  it('say why a line is kept, then print it under the title once the run ends', async () => {
+    const said = captureSaid();
+    const { options } = fixture({ edit: undefined });
+    const handler = createStartStaleDocs(options);
+
+    await handler.afterTask(taskInput([PAGE]));
+    handler.atRunEnd();
+
+    expect(said).toEqual([
+      ['loop.stale-doc-kept', { reason: NO_EDITABLE_TRACKER, line: PAGE_LINE }],
+      ['loop.stale-docs-untracked', { title }],
+      ['loop.stale-docs-line', { line: PAGE_LINE }],
+    ]);
+  });
+
+  it('say a doc-update line is not ticked when no tracker holds its issue, as a message and not a warning', async () => {
+    const { root, options } = fixture({ edit: undefined });
+    const planPath = join(root, 'PLAN-doc-update.md');
+    const markdown = renderDocUpdatePlan({ issue: '1', lines: [PAGE_LINE] });
+    writeFileSync(planPath, markdown, 'utf8');
+    const [task] = parsePlan(markdown).tasks;
+    const input: StaleDocsTaskInput = {
+      planStub: 'rafa-1-doc-update',
+      dispatch: { sessionId: 'unticked', taskText: task?.text ?? '', output: sessionOutput(undefined), declaration: task?.declaration ?? null },
+      outcome: 'done',
+    };
+
+    const lines = captureLines();
+    await createStartStaleDocs({ ...options, planPath }).afterTask(input);
+    const said = captureSaid();
+    await createStartStaleDocs({ ...options, planPath }).afterTask(input);
+
+    expect(lines).toEqual({ info: [`   Stale docs: not ticked (${NO_EDITABLE_TRACKER}): ${PAGE_LINE}`], warn: [] });
+    expect(said).toEqual([['loop.stale-doc-unticked', { reason: NO_EDITABLE_TRACKER, line: PAGE_LINE }]]);
+  });
+});

@@ -67,7 +67,13 @@
  * placed at the checkout holding the release branch, read once the
  * scratch worktree is gone, and under `hints.skills: true`, read with the
  * rest of the config, followed by its skill line. Json mode carries the
- * steps as the result's `next` list.
+ * steps as the result's `next` list, and the case of the nothing sentence,
+ * which is no step, as its `closing`.
+ *
+ * Text is drawn by `settleReport`
+ * (`packages/rafa-release/src/output/settle-report.ts`) from the result's
+ * typed fields. The strings built here are the result's `lines`, which are
+ * deprecated, and its `problem`.
  *
  * ## Exit codes
  *
@@ -83,9 +89,10 @@
  * the refusal; the reading above it is printed first either way, and no
  * success line follows it: a refused push's sentence carries none of
  * the `Done` git's `--porcelain` prints after a refusal
- * (`packages/rafa-release/src/release/settle-push.ts`, #765). In json mode a
- * run exiting 0 gives {@link ReleaseSettleResult} as the terminal
- * result's data.
+ * (`packages/rafa-release/src/release/settle-push.ts`, #765). In json mode
+ * {@link ReleaseSettleResult} is the terminal result's data, beside the
+ * `error` for a run that ended on its `problem`. A refusal ahead of the
+ * reading, such as a base that could not be fetched, has no data.
  *
  * ## The project refresh
  *
@@ -95,13 +102,14 @@
  * repository's project the issues closed by the pull requests whose
  * fragments were folded, so their Stage moves from In review to Done.
  * Its lines are printed as warnings after the reading and never change
- * the exit code; the result carries what it read as `project`, null
- * where it sent nothing.
+ * the exit code, and come before the refusal of a run that has one; json
+ * mode writes them ahead of its result. The result carries what it read as
+ * `project`, null where it sent nothing.
  *
  * It starts no Claude session and declares no `spends`.
  */
 import type { SettleProjectRefresh } from './settle-project.js';
-import type { ReleaseStepEntry } from './step-cases.js';
+import type { ReleaseClosing, ReleaseStepEntry } from './step-cases.js';
 import type { SettleLockPlan } from '../../release/settle-lock.js';
 import type { SettleDelivered, SettleTagOutcome } from '../../release/settle-tag.js';
 import type { SettleWorktreeOptions } from '../../release/settle-worktree.js';
@@ -116,12 +124,13 @@ import type { GhRunner, RefreshItems } from '@open-tomato/rafa-board';
 import { relative } from 'node:path';
 
 import { expectNoArgument, readSwitch, resolveProjectConfig } from '@open-tomato/rafa/commands/plan/plan-files';
-import { CommandExit } from '@open-tomato/rafa/core/command';
+import { CommandExit, defineCommand } from '@open-tomato/rafa/core/command';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { activeServices } from '@open-tomato/rafa/core/services';
 import { requireGhProvider, resolvePrProvider } from '@open-tomato/rafa/pr/provider';
 import { commandRetrySeams, createGhRunner } from '@open-tomato/rafa-board';
 
+import { settleReport } from '../../output/index.js';
 import { releaseCommitSubject } from '../../release/release-move.js';
 import { settleByPr } from '../../release/settle-pr.js';
 import { settleByPush } from '../../release/settle-push.js';
@@ -166,13 +175,17 @@ export interface ReleaseSettleSeams {
 /** The seams the registered action runs with: the system's own, every one. */
 export const DEFAULT_RELEASE_SETTLE_SEAMS: ReleaseSettleSeams = Object.freeze({});
 
-/** What a run answers: its lines, its exit code, and the sentence an exit 1 refuses with. */
+/** What a run answers: what it read and did, its exit code, and the sentence an exit 1 refuses with. */
 export interface ReleaseSettleResult {
   /** True for `--dry-run`. */
   readonly dryRun: boolean;
   /** `release.settle`, or null for a dry run, which delivers nothing. */
   readonly delivery: RafaConfig['releaseSettle'] | null;
-  /** The reading or the build the lines were rendered from. */
+  /** The base the worktree was made at, `origin/main`, as {@link settledResult} and {@link dryRunResult} set it. */
+  readonly ref?: string;
+  /** The release branch: `pr.base`, or the default. Set by the same two. */
+  readonly branch?: string;
+  /** The reading or the build the settle ended on. */
   readonly reading: SettleReading | SettleBuild;
   /** What the delivery answered, or null for a dry run. */
   readonly delivered: SettleDelivered | null;
@@ -182,12 +195,20 @@ export interface ReleaseSettleResult {
   readonly exitCode: 0 | 1;
   /** The refusal an exit 1 carries, or null for exit 0. */
   readonly problem: string | null;
-  /** The text-mode lines, the refusal left out. */
+  /**
+   * The text-mode lines, the refusal left out.
+   *
+   * @deprecated Read the typed fields, which `settleReport`
+   * (`packages/rafa-release/src/output/settle-report.ts`) draws text from.
+   * Kept in json for one release.
+   */
   readonly lines: readonly string[];
   /** What the project refresh read and warned of, or null where it sent nothing; see the module note. */
   readonly project: SettleProjectRefresh | null;
   /** The ending's `Next:` steps (`./settle-endings.ts`), `skill` null under `hints.skills: false`; empty for a refusal and for nothing to settle. */
   readonly next: readonly ReleaseStepEntry[];
+  /** The case of the sentence a run with nothing to settle closes on, which is no step; left out by every other ending. */
+  readonly closing?: ReleaseClosing;
 }
 
 /** The project the dispatcher resolved, which it resolves for this action. */
@@ -272,7 +293,7 @@ function unwrittenEnding(reading: Exclude<SettleReading, { outcome: 'folded' }>)
 
 /** A result from its parts: an ending that refuses is the problem, any other is the last line. */
 function resultOf(
-  base: Pick<ReleaseSettleResult, 'dryRun' | 'delivery' | 'reading' | 'delivered' | 'tag'>,
+  base: Pick<ReleaseSettleResult, 'dryRun' | 'delivery' | 'ref' | 'branch' | 'reading' | 'delivered' | 'tag'>,
   lines: readonly string[],
   problem: string | null,
 ): ReleaseSettleResult {
@@ -301,7 +322,7 @@ function plannedLockLine(lock: SettleLockPlan): string {
  * `release.moveLock`, adds how `rafa.lock` would move.
  */
 export function dryRunResult(reading: SettleReading, ref: string, branch: string): ReleaseSettleResult {
-  const base = { dryRun: true, delivery: null, reading, delivered: null, tag: null };
+  const base = { dryRun: true, delivery: null, ref, branch, reading, delivered: null, tag: null };
   const lines = [...readingLines(reading, ref)];
   if (reading.outcome === 'folded') {
     for (const unit of reading.units.filter((each) => each.changelogMissing)) lines.push(createdChangelogLine(unit.changelog));
@@ -352,7 +373,7 @@ export function settledResult(
   branch: string,
 ): ReleaseSettleResult {
   const reading = delivered.outcome.build;
-  const base = { dryRun: false, delivery: delivered.delivery, reading, delivered, tag };
+  const base = { dryRun: false, delivery: delivered.delivery, ref, branch, reading, delivered, tag };
   const lines = [...readingLines(reading, ref)];
   const ending = deliveryEnding(delivered, branch);
   if (ending.refuses) return resultOf(base, lines, ending.line);
@@ -429,27 +450,38 @@ export async function runSettle(
   return { ...value, project: refreshed };
 }
 
-/** The command, reaching git and the provider through `seams`; see the module note. */
+/**
+ * The command, reaching git and the provider through `seams`; see the
+ * module note. The project refresh's warnings follow the drawn report and
+ * come before the refusal, which `defineCommand` throws right after
+ * drawing, so text writes them in a `finally` around the defined run.
+ */
 export function createReleaseSettleCommand(seams: ReleaseSettleSeams = DEFAULT_RELEASE_SETTLE_SEAMS): RafaCommand {
-  const command: RafaCommand = {
-    ...RELEASE_SETTLE_DECLARATION,
-    run: async (context) => {
-      const result = await runSettle(context, seams);
-      const warnProject = (): void => {
-        for (const line of result.project?.warnings ?? []) context.output.warn(line);
-      };
-      if (context.outputMode === 'json') {
-        warnProject();
-        if (result.problem !== null) throw new CommandExit(1, result.problem);
-        context.output.result(result);
-        return;
-      }
-      for (const line of result.lines) context.output.info(line);
-      warnProject();
-      if (result.problem !== null) throw new CommandExit(1, result.problem);
-    },
+  const run = async (context: RafaContext): Promise<void> => {
+    const isText = context.outputMode === 'text';
+    let warnings: readonly string[] = [];
+    const warnProject = (): void => {
+      for (const warning of warnings) context.output.warn(warning);
+    };
+    const settle = defineCommand<ReleaseSettleResult>({
+      ...RELEASE_SETTLE_DECLARATION,
+      run: async () => {
+        const result = await runSettle(context, seams);
+        warnings = result.project?.warnings ?? [];
+        if (!isText) warnProject();
+        const answer = { result };
+        if (result.problem !== null) throw new CommandExit(1, result.problem, { answered: { answer, draw: true } });
+        return answer;
+      },
+      report: settleReport,
+    });
+    try {
+      await settle.run(context);
+    } finally {
+      if (isText) warnProject();
+    }
   };
-  return Object.freeze(command);
+  return Object.freeze({ ...RELEASE_SETTLE_DECLARATION, run });
 }
 
 const command: RafaCommand = createReleaseSettleCommand();

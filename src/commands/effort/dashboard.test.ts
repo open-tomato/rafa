@@ -100,7 +100,7 @@ describe('rafa effort dashboard, over a config the loop cannot run on', () => {
     const run = await dashboard(project, ['--output=json']);
 
     expect(run.exitCode).toBe(1);
-    expect(run.stdout + run.stderr).toContain('❌ rafa effort dashboard: ');
+    expect(run.stdout + run.stderr).toContain('"message":"rafa effort dashboard: ');
     expect(eventsOf(run.stdout).some((event) => event.type === 'result' && event.ok === true)).toBe(false);
   });
 });

@@ -222,6 +222,10 @@ that long prints
 and in json mode a `progress` event whose step is `wait`, with the
 milliseconds as `waitMs`.
 
+On a terminal rafa draws on, a phase is one row: each line takes the place
+of the one before it, the end line stays, and a retry's line lands above.
+Piped text, a loop's log included, keeps one row per line.
+
 `progressSeconds: false` drops the lines between, the pause lines
 included; the start and end lines stay. In json mode each line is a
 `progress` event with the phase, done, total and elapsed milliseconds.

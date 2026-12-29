@@ -78,7 +78,7 @@
  *      issue another device owns, or no device holds, is refused naming
  *      the owner. A plan whose stub names no issue, or a branch carrying
  *      no claim commit, runs as it always did.
- *   8. **Prints the reminders** that file carries, through `info`: each
+ *   8. **Prints the reminders** that file carries, as messages: each
  *      `human` item, by its line.
  *      A reminder is never checked and never halts, so a plan's unticked
  *      operator steps for after the merge stop nothing. It then **warns
@@ -322,7 +322,7 @@
  * preflight and probes every item whatever its scope.
  *
  * A skipped item is not checked, so it is not counted, stored, or able
- * to halt. It is named in one line of its own, through `info`, after the
+ * to halt. It is named in one line of its own, a message, after the
  * start-only lines when the run prints both:
  *
  *     ⏭ tasks-only item tool "the compiler is installed" was not
@@ -334,6 +334,7 @@
 import type { StartPreflightClaim } from './preflight-claim.js';
 import type { StartPreflightDrift } from './preflight-drift.js';
 import type { StartPreflightSync } from './preflight-sync.js';
+import type { SkippedItem } from '../output/messages.js';
 import type { PrerequisiteItem, RafaConfig } from '@open-tomato/rafa/core/config';
 import type { ClaudeSettingSource } from '@open-tomato/rafa/core/config/sections';
 import type {
@@ -354,7 +355,7 @@ import { basename, join } from 'path';
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { registeredDefaults } from '@open-tomato/rafa/core/config';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { trackerPathFor } from '@open-tomato/rafa/core/plan';
 import {
   loadPlanPrerequisites,
@@ -378,6 +379,13 @@ import {
 } from '@open-tomato/rafa-inventory';
 import { ghPreflightItems, resolvePrProvider } from '@open-tomato/rafa-pr';
 
+import {
+  loopPreflightItemSkipped,
+  loopPreflightPassed,
+  loopPreflightReminder,
+  loopPreflightReminders,
+  loopPreflightStarted,
+} from '../output/messages.js';
 import { findStoreRuleProblems, storeRuleLine } from '../plan/store-rules.js';
 import { isFirstDispatch } from '../preflight/first-dispatch.js';
 
@@ -626,35 +634,25 @@ function refuseMalformedItems(planPath: string, items: PreflightItems): void {
   ].join('\n'));
 }
 
-/** The items of one tier a run probes, and a line for each it passes over. */
+/** The items of one tier a run probes, and those it passes over. */
 interface DecidedTier {
   readonly probed: readonly PrerequisiteItem[];
-  readonly skipped: readonly string[];
+  readonly skipped: readonly SkippedItem[];
 }
 
-/** The line naming one start-only item a resume passed over, and why. */
-function skippedStartLine(item: PrerequisiteItem, tracker: string): string {
-  return `⏭ start-only item ${item.kind} ${JSON.stringify(item.name)} was not checked:`
-    + ' it is probed on a first dispatch alone,'
-    + ` and ${tracker} already holds a ticked task`;
-}
-
-/** The line naming one `tasks` item a wrap-up-alone run passed over, and why. */
-function skippedTasksLine(item: PrerequisiteItem, tracker: string): string {
-  return `⏭ tasks-only item ${item.kind} ${JSON.stringify(item.name)} was not checked:`
-    + ' only the tasks need it,'
-    + ` and ${tracker} holds no open and no blocked task`;
+/**
+ * Each of `items` as this run passes it over: the start-only ones on a
+ * resume, the `tasks` ones on a run that dispatches the wrap-up alone.
+ */
+function passedOver(scope: SkippedItem['scope'], items: readonly PrerequisiteItem[], planPath: string): readonly SkippedItem[] {
+  const tracker = basename(trackerPathFor(planPath));
+  return items.map(({ kind, name }) => ({ scope, kind, item: name, tracker }));
 }
 
 /** Prints one line per item this run passes over, the first under a blank line. */
-function announceSkipped(lines: readonly string[]): void {
+function announceSkipped(items: readonly SkippedItem[]): void {
   const output = activeOutput();
-  for (const [index, line] of lines.entries()) {
-    const lead = index === 0
-      ? '\n'
-      : '';
-    output.info(`${lead}${line}`);
-  }
+  for (const [index, item] of items.entries()) sayTo(output, loopPreflightItemSkipped(item, index === 0));
 }
 
 /**
@@ -665,8 +663,7 @@ function startTier(planPath: string, items: PreflightItems): DecidedTier {
   if (items.startRequired.length === 0 || isFirstDispatch(planPath)) {
     return { probed: items.startRequired, skipped: [] };
   }
-  const tracker = basename(trackerPathFor(planPath));
-  return { probed: NO_ITEMS, skipped: items.startRequired.map((item) => skippedStartLine(item, tracker)) };
+  return { probed: NO_ITEMS, skipped: passedOver('start', items.startRequired, planPath) };
 }
 
 /**
@@ -689,10 +686,9 @@ function requiredTier(planPath: string, items: PreflightItems): DecidedTier {
   if (!items.required.some(isTasksOnly) || !dispatchesWrapUpAlone(planPath)) {
     return { probed: items.required, skipped: [] };
   }
-  const tracker = basename(trackerPathFor(planPath));
   return {
     probed: items.required.filter((item) => !isTasksOnly(item)),
-    skipped: items.required.filter(isTasksOnly).map((item) => skippedTasksLine(item, tracker)),
+    skipped: passedOver('tasks', items.required.filter(isTasksOnly), planPath),
   };
 }
 
@@ -701,8 +697,8 @@ function announceReminders(planPath: string, reminders: readonly PrerequisiteRem
   if (reminders.length === 0) return;
   const file = basename(prerequisitesPathForPlan(planPath) ?? planPath);
   const output = activeOutput();
-  output.info(`\n📌 ${file} names ${reminders.length} step(s) the preflight does not check:`);
-  for (const reminder of reminders) output.info(`   line ${reminder.line}: ${reminder.description}`);
+  sayTo(output, loopPreflightReminders({ file, count: reminders.length }));
+  for (const { line, description } of reminders) sayTo(output, loopPreflightReminder({ line, description }));
 }
 
 /**
@@ -772,7 +768,7 @@ export async function runStartPreflight(options: StartPreflightOptions): Promise
     optional: items.optional,
   };
   const count = tiers.required.length + tiers.optional.length;
-  if (count > 0) activeOutput().info(`\n🛫 Preflight: checking ${count} prerequisite item(s) under run ${runId}.`);
+  if (count > 0) sayTo(activeOutput(), loopPreflightStarted({ run: runId, items: count }));
 
   const report = await runPreflight(tiers, { ...options.checks, cwd: options.repoRoot });
   const storeProblem = report.checks.length === 0
@@ -782,12 +778,7 @@ export async function runStartPreflight(options: StartPreflightOptions): Promise
   const refusal = refusalOf(runId, report.halt, storeProblem);
   if (refusal !== null) throw new CommandExit(1, refusal);
 
-  if (count > 0) {
-    const missing = report.knownMissing.length === 0
-      ? ''
-      : `; ${report.knownMissing.length} optional item(s) named known-missing in every task prompt`;
-    activeOutput().info(`   Preflight passed${missing}.`);
-  }
+  if (count > 0) sayTo(activeOutput(), loopPreflightPassed({ knownMissing: report.knownMissing.length }));
   await markInDevelopment(claim, options.claim.board, isFirstDispatch(options.planPath));
   if (options.drift !== undefined) await reportStartDrift(options.drift);
   await recordRunPublicRefs(options.repoRoot, options.sync, options.stateRoot);

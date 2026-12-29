@@ -122,7 +122,7 @@ import type { PullRequestSummary } from '@open-tomato/rafa-pr';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { parsePlan } from '@open-tomato/rafa/core/plan';
 import {
   createGitRunner,
@@ -133,6 +133,14 @@ import {
 
 import { readDeviceStoreId } from '../claims/device.js';
 import { resolveBaseBranch } from '../cleanup/index.js';
+import {
+  loopPullRequestOpened,
+  loopTasksCompleted,
+  loopWrapUpForced,
+  loopWrapUpQuiet,
+  loopWrapUpStarted,
+} from '../output/messages.js';
+import { milestone } from '../output/milestone.js';
 
 import { expectWrapUpCommits, haltIfWrapUpMoved } from './checkout-watch.js';
 import { readOlderWork } from './claim-catch-up.js';
@@ -229,16 +237,16 @@ export async function runWrapUp(input: WrapUpRunInput): Promise<void> {
   // `repoRoot` is the state root, so this is the record `start()`
   // reads again at the run's end.
   const stepOnly = readRunStepOnly(repoRoot, session.id);
-  activeOutput().info(passedOver.length === 0
-    ? '\n✅ All tasks completed!'
-    : `\n⚠️  Wrapping up with ${passedOver.length} passed-over task(s) left open (--force-wrap-up): the pull request becomes a draft listing them.`);
+  sayTo(activeOutput(), passedOver.length === 0
+    ? loopTasksCompleted()
+    : loopWrapUpForced({ count: passedOver.length }));
   // The plan's leftovers held past its cap on repair tasks, filed once
   // the last task is done and before anything that can end the branch
   // early, so a moved checkout or a blocked delivery still files them
   // (`start/follow-ups.ts`). It never throws.
   await fileFollowUps({ repoRoot, checkout, settings, planStub });
-  activeOutput().info('🧹 Wrap-up session starting: promote the listed lessons, sync with main, then commit, push and open the PR.');
-  activeOutput().info('   This is one full Claude session with no intermediate output — expect several quiet minutes. Interrupting it skips the push and PR; if that happens, run again to retry just this stage.');
+  sayTo(activeOutput(), loopWrapUpStarted());
+  sayTo(activeOutput(), loopWrapUpQuiet());
   // Step 1 of the release, written BEFORE the session that
   // rewrites it (`start/release-stage.ts`), and handed to the
   // session as the record its prompt's release bullets are built
@@ -538,7 +546,8 @@ async function openByRunner(
 ): Promise<PullRequestDelivery> {
   const attempt = await seams.openRunnerPullRequest();
   if (attempt.kind === 'blocked') return blockedDelivery(attempt.message, retriesSpent);
-  activeOutput().info(`\n✅ The loop opened pull request #${String(attempt.pull.number)} for ${branch}: ${attempt.pull.url}`);
+  const { number, url } = attempt.pull;
+  sayTo(activeOutput(), milestone(loopPullRequestOpened({ number, branch, url })));
   for (const line of attempt.warnings) activeOutput().warn(line);
   return { kind: 'delivered', pull: attempt.pull, by: 'runner', retriesSpent };
 }

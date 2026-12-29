@@ -22,10 +22,12 @@
  *
  * ## What it prints
  *
- * One info line before the command starts, naming the command and the
- * worktree ({@link setupLine}), and, once it has ended, what it wrote,
- * when it wrote anything, as one more info message. Both go through the
- * `output` seam, the active output when it is left out.
+ * One message before the command starts, naming the command and the
+ * worktree, and, once it has ended, what it wrote, when it wrote anything,
+ * as one more message: a row for each of its lines, each as it came but for
+ * a carriage return inside it, which the text output writes as a space and
+ * the json output as it is. Both go through the `output` seam, the active
+ * output when it is left out.
  *
  * ## When it refuses
  *
@@ -49,8 +51,10 @@ import type { ShellProcess } from '@open-tomato/rafa/preflight/shell';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { collect, killGroup, SHELL, spawnShell } from '@open-tomato/rafa/preflight/shell';
+
+import { loopWorktreeSetupOutput, loopWorktreeSetupStarted } from '../output/messages.js';
 
 /** How long the setup command may run before its group is killed: ten minutes. */
 export const WORKTREE_SETUP_TIMEOUT_MS = 600_000;
@@ -87,11 +91,6 @@ interface SetupRun {
   readonly text: string;
   /** True when the limit found the shell still running. */
   readonly timedOut: boolean;
-}
-
-/** The info line printed before the command starts, in the voice of the base line of `run-checkout.ts`. */
-function setupLine(command: string, worktree: string): string {
-  return `\n🧰 Setting up the worktree: running ${SETUP_KEY} \`${command}\` in ${worktree}.`;
 }
 
 /** A duration as a refusal names it: `600s`, `0.001s`. */
@@ -163,7 +162,7 @@ export async function runWorktreeSetup(
 ): Promise<void> {
   const output = seams.output ?? activeOutput();
   const timeoutMs = seams.timeoutMs ?? WORKTREE_SETUP_TIMEOUT_MS;
-  output.info(setupLine(request.command, request.worktree));
+  sayTo(output, loopWorktreeSetupStarted({ key: SETUP_KEY, command: request.command, worktree: request.worktree }));
 
   let proc: ShellProcess<'pipe', 'pipe'>;
   try {
@@ -174,7 +173,7 @@ export async function runWorktreeSetup(
 
   const run = await runToEnd(proc, timeoutMs);
   const printed = linesOf(run.text);
-  if (printed.length > 0) output.info(printed.join('\n'));
+  if (printed.length > 0) sayTo(output, loopWorktreeSetupOutput({ output: printed.join('\n') }));
 
   if (run.timedOut) throw refusal(request, `timed out after ${secondsOf(timeoutMs)} and was killed`, run.text);
   if (run.exitCode !== 0) throw refusal(request, `exited ${run.exitCode}`, run.text);

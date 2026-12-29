@@ -334,7 +334,7 @@ describe('the provider check', () => {
     expect(run.exitCode).toBe(1);
     expect(events.at(-1)).toMatchObject({
       ok: false,
-      error: { code: 'command_exit', message: `❌ The config cannot be used:\n  ${problem}` },
+      error: { code: 'command_exit', message: `The config cannot be used:\n${problem}` },
     });
     expect(seams.made()).toEqual([]);
   });
@@ -348,7 +348,7 @@ describe('the provider check', () => {
     expect([refused.run.exitCode, control.run.exitCode]).toEqual([1, 2]);
     expect(refused.events.at(-1)).toMatchObject({
       ok: false,
-      error: { message: `❌ "x" is no pull request number, which is a whole number from 1\nUsage: ${USAGE}` },
+      error: { message: `"x" is no pull request number, which is a whole number from 1\nUsage: ${USAGE}` },
     });
     expect(control.events.at(-1)).toMatchObject({ ok: false, error: { message: PR_NEEDS_GH } });
     expect(seams.made()).toEqual([]);
@@ -390,7 +390,7 @@ describe('which pull request', () => {
     expect(events.at(-1)).toMatchObject({
       ok: false,
       error: {
-        message: '❌ No open pull request for the branch "feat/rafa-20-pr-commands"'
+        message: 'No open pull request for the branch "feat/rafa-20-pr-commands"'
           + ` at ${project.root}\nRun rafa pr list to see the open pull requests.\nUsage: ${USAGE}`,
       },
     });
@@ -405,7 +405,7 @@ describe('which pull request', () => {
     expect(events.at(-1)).toMatchObject({
       ok: false,
       error: {
-        message: '❌ Could not read the open pull request for the branch "feat/rafa-20-pr-commands":'
+        message: 'Could not read the open pull request for the branch "feat/rafa-20-pr-commands":'
           + ' gh pull requests: gh pr list failed: could not connect',
       },
     });
@@ -436,7 +436,7 @@ describe('the branch, read by git at the project root', () => {
     expect(run.exitCode).toBe(1);
     expect(events.at(-1)).toMatchObject({
       ok: false,
-      error: { message: `❌ ${project.root} is on no branch, and a detached HEAD names no pull request\nUsage: ${USAGE}` },
+      error: { message: `${project.root} is on no branch, and a detached HEAD names no pull request\nUsage: ${USAGE}` },
     });
   });
 
@@ -447,7 +447,7 @@ describe('the branch, read by git at the project root', () => {
     const message = (events.at(-1) as { error?: { message?: string } }).error?.message ?? '';
 
     expect(run.exitCode).toBe(1);
-    expect(message.startsWith(`❌ The branch checked out at ${project.root} cannot be read:`)).toBe(true);
+    expect(message.startsWith(`The branch checked out at ${project.root} cannot be read:`)).toBe(true);
     expect(message.endsWith(`\nUsage: ${USAGE}`)).toBe(true);
   });
 });

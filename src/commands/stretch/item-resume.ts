@@ -1,8 +1,22 @@
 /**
  * `rafa stretch item <issue> --resume` (#1191): finishes an item whose
- * loop has ended, from the pull request the item's log names. It starts
- * no plan and no loop; `./item.ts` branches here once the stretch base is
- * read, before its plan step, its loop line and its running-loop refusal.
+ * loop has ended, from the pull request the loop's events file names, or
+ * the item's log where that names none. It starts no plan and no loop;
+ * `./item.ts` branches here once the stretch base is read, before its plan
+ * step, its loop line and its running-loop refusal.
+ *
+ * ## Where the pull request is read from
+ *
+ * {@link readEventsPullRequest} takes the newest session by `startedAt`
+ * whose `planStub` is the item's, and answers the `data.number` of the
+ * last `pr` event in its `.rafa/runs/<session-id>.events.ndjson` that
+ * names a whole positive number. {@link readLogPullRequest} reads the last
+ * `rafa· pr #<n> opened` line of the item's log instead when there is no
+ * such session, when that session has no events file, or when the file
+ * holds no such event, as after a run continued once its pull request was
+ * open. An older session's file is not read. Session records or an events
+ * file that cannot be read print one warning, and the log is read. The
+ * line `read #<n> from <file>` names the file the number came from.
  *
  * ## The steps
  *
@@ -13,8 +27,8 @@
  *   - an issue with no plan in `plan.dir`, or with two (`issuePlans` of
  *     `./item.ts`, handed in as data so this module imports nothing of
  *     it): the ledger line keeps the plan's stub;
- *   - a log naming no pull request ({@link readLogPullRequest}): no log,
- *     a log that cannot be read, or one holding no `rafa· pr #<n> opened`
+ *   - an events file and a log that both name no pull request: no log, a
+ *     log that cannot be read, or one holding no `rafa· pr #<n> opened`
  *     line, the reason and the log's path named.
  *
  * Then `gh pr view` reads the pull request (`viewPull`):
@@ -44,9 +58,10 @@
  *
  * ## `--dry-run`
  *
- * {@link resumeDryRunLines}: the read of the log, then the merge half's
- * lines (`mergeDryRunLines`), the checks wait quoting its bound,
- * the merge line marked as skipped when the pull request is merged
+ * {@link resumeEventsDryRunLine}: the read of the events file, which comes
+ * first. Then {@link resumeDryRunLines}: the read of the log, then the
+ * merge half's lines (`mergeDryRunLines`), the checks wait quoting its
+ * bound, the merge line marked as skipped when the pull request is merged
  * already. Nothing is read or run.
  *
  * ## The worktree refusal
@@ -74,14 +89,18 @@ import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { PlansDir } from '@open-tomato/rafa/core/plan';
 
 import { readFileSync, statSync } from 'node:fs';
-import { posix } from 'node:path';
+import { join, posix } from 'node:path';
+
+import { eventsFileOf, readEventsFrom } from '@open-tomato/rafa-run';
 
 import { EVENT_PREFIX } from '@open-tomato/rafa/adapters/output/events';
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { errorCode } from '@open-tomato/rafa/core/loop';
+import { errorCode, readSessions, runsDir } from '@open-tomato/rafa/core/loop';
+import { sayTo } from '@open-tomato/rafa/core/output';
 import { stubOfPlanFile } from '@open-tomato/rafa/core/plan';
 
+import { stretchPullRequestRead } from '../../output/messages.js';
 import { itemsPath, readItems } from '../../stretch/items.js';
 import { lineText } from '../../stretch/launch.js';
 
@@ -164,7 +183,62 @@ export function readLogPullRequest(log: string): LogPullRequest {
     : { kind: 'pr', number: Number(last) };
 }
 
-/** The lines `--resume --dry-run` prints; see the module note. */
+/** The number of the last `pr` event of `file` that names a whole positive one, or null with no file or no such event. */
+function lastPullRequestEvent(file: string): number | null {
+  const read = readEventsFrom(file, 0);
+  if (read.kind === 'absent') return null;
+  return read.events
+    .filter((event) => event.name === 'pr')
+    .map((event) => event.data['number'])
+    .filter((value): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value > 0)
+    .at(-1) ?? null;
+}
+
+/** A pull request's number and the file it was read from. */
+export interface ReadPullRequest {
+  readonly number: number;
+  readonly file: string;
+}
+
+/**
+ * The pull request the events file of `stub`'s newest session names, or
+ * null when the log is to be read instead; see the module note. Throws
+ * when the session records or the events file cannot be read.
+ */
+export function readEventsPullRequest(root: string, stub: string): ReadPullRequest | null {
+  // `readSessions` answers oldest first, by `startedAt`.
+  const newest = readSessions(root).filter((record) => record.planStub === stub)
+    .at(-1);
+  if (newest === undefined) return null;
+  const file = eventsFileOf(root, newest);
+  const number = lastPullRequestEvent(file);
+  return number === null
+    ? null
+    : { number, file };
+}
+
+/** The item's pull request, from its loop's events file, else from its log; a refusal when neither names one. */
+function resumedPullRequest(context: RafaContext, input: ResumeInput, stub: string): ReadPullRequest {
+  try {
+    const named = readEventsPullRequest(input.root, stub);
+    if (named !== null) return named;
+  } catch (error) {
+    context.output.warn(`the events file of ${stub}'s newest session could not be read: ${messageOf(error)}. Reading ${input.log} instead.`);
+  }
+  const read = readLogPullRequest(input.log);
+  if (read.kind === 'none') {
+    throw refusal(`${read.reason}, so there is no pull request to resume #${String(input.issue)} from. Nothing was run.`);
+  }
+  return { number: read.number, file: input.log };
+}
+
+/** The first line `--resume --dry-run` prints, naming the source read before the log; see the module note. */
+export function resumeEventsDryRunLine(root: string, issue: number): string {
+  return `read the pull request from ${join(runsDir(root), '<session-id>.events.ndjson')}`
+    + `  (the newest session of #${String(issue)}'s plan; the log below is read when it names none)`;
+}
+
+/** The lines `--resume --dry-run` prints from the read of the log on; see the module note. */
 export function resumeDryRunLines(
   rafa: readonly string[],
   root: string,
@@ -256,17 +330,14 @@ function mergedAlready(context: RafaContext, pull: ViewedPull & { readonly merge
   return pull;
 }
 
-/** Finishes the item from the pull request its log names; see the module note. */
+/** Finishes the item from the pull request its loop's events file or its log names; see the module note. */
 export async function resumeItem(context: RafaContext, input: ResumeInput, seams: ItemMergeSeams): Promise<void> {
   const items = ledgerItems(input.root, input.n);
   refuseLedgered(input, items);
   const stub = resumedStub(input);
-  const read = readLogPullRequest(input.log);
-  if (read.kind === 'none') {
-    throw refusal(`${read.reason}, so there is no pull request to resume #${String(input.issue)} from. Nothing was run.`);
-  }
+  const read = resumedPullRequest(context, input, stub);
   const { number } = read;
-  context.output.info(`read #${String(number)} from ${input.log}`);
+  sayTo(context.output, stretchPullRequestRead(read));
   const since = resumeCutOff(input, items, seams);
 
   const pull = await viewPull(seams.gh(input.root), number);

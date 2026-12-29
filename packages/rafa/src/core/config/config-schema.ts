@@ -119,7 +119,7 @@ export interface RafaConfig {
   outputRenderer: OutputRenderer;
   /** Whether a drawn line may animate, `full` by default. `output.motion`. */
   outputMotion: OutputMotion;
-  /** How a printed time is spelled, `time` by default. Nothing reads it yet. `output.timestamps`. */
+  /** How the time on a loop's milestones is spelled, `time` by default. `output.timestamps`. */
   outputTimestamps: OutputTimestamps;
   /** The code of the language messages are written in, `en` by default. `output.language`. */
   outputLanguage: string;

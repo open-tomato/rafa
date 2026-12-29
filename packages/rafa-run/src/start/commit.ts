@@ -19,8 +19,10 @@
  *
  * What the operator is told goes through the active output
  * (`core/output/active.ts`): the done, commit and nothing-to-commit
- * lines through `info`, and a refused commit and what held a task
- * through `error`.
+ * lines as typed messages (`output/messages.ts`), and a refused commit
+ * and what held a task through `error`. The done line settles the task's
+ * live line; a refused commit and a hold settle it on a terminal alone,
+ * ahead of their `error` lines (`output/live.ts`).
  */
 import type { CommitAttempt, CommitOptions } from '@open-tomato/rafa/core/git';
 import type { ReportPresent } from '@open-tomato/rafa/report/parse';
@@ -28,12 +30,17 @@ import type { FindingOutcome } from '@open-tomato/rafa/store/findings';
 import type { TaskInfo } from '@open-tomato/rafa/utils/tracker';
 
 import { commitTaskWork } from '@open-tomato/rafa/core/git';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { stripTaskDeclaration } from '@open-tomato/rafa/core/plan';
 import { parseReport } from '@open-tomato/rafa/report/parse';
 import { updateTrackerLine, writeTrackerBlocker } from '@open-tomato/rafa/utils/tracker';
 
+import { sayLive } from '../output/live.js';
+import { loopNothingToCommit, loopTaskCommitted, loopTaskDone } from '../output/messages.js';
+import { milestone, milestoneText } from '../output/milestone.js';
+
 import { readBackgroundWait } from './background-wait.js';
+import { taskEnds } from './task-line.js';
 
 /** How one git invocation is made on a finished task's behalf. */
 export type TaskCommitRunner = (options: CommitOptions) => CommitAttempt;
@@ -324,7 +331,8 @@ export function commitFinishedTask(options: FinishedTaskOptions): CommitAttempt 
 
   if (attempt.outcome === 'failed') {
     updateTrackerLine(trackerPath, taskInfo.lineNum, 'blocked');
-    out.error(`\n❌ Commit refused at the ${attempt.failedStep} step (exit ${attempt.exitCode}).`);
+    taskEnds('commit-refused', taskText);
+    out.error(milestoneText(`\n❌ Commit refused at the ${attempt.failedStep} step (exit ${attempt.exitCode}).`));
     if (attempt.message.length > 0) out.error(indentBlock(attempt.message));
     out.error('   The work is staged and still in the tree. Task marked as blocked.');
     out.error('   Fix the cause and run again to retry this task.');
@@ -342,19 +350,19 @@ export function commitFinishedTask(options: FinishedTaskOptions): CommitAttempt 
       : 'done');
   }
   if (held) {
-    out.error(silent
+    taskEnds(silent
+      ? 'nothing-left'
+      : 'held', taskText);
+    out.error(milestoneText(silent
       ? `\n⛔ ${TASK_HELD_NOTHING_LEFT}: ${taskText}`
-      : `\n⛔ Task blocked by its own report: ${taskText}`);
+      : `\n⛔ Task blocked by its own report: ${taskText}`));
     for (const hold of holds) out.error(indentBlock(hold));
   } else {
-    out.info(`✅ Task done: ${taskText}`);
+    sayLive(out, milestone(loopTaskDone({ task: taskText })));
   }
-  if (attempt.outcome === 'committed') {
-    const sha = attempt.sha?.slice(0, 7) ?? 'unknown sha';
-    out.info(`   Committed ${sha} ${attempt.subject}`);
-  } else {
-    out.info('   Nothing to commit: the task changed no tracked file.');
-  }
+  sayTo(out, attempt.outcome === 'committed'
+    ? loopTaskCommitted({ sha: attempt.sha ?? null, subject: attempt.subject })
+    : loopNothingToCommit());
   if (held) {
     out.error(silent
       ? '   Task marked as blocked. Run again to retry it, and end the session on its rafa:report block.'

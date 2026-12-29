@@ -96,13 +96,13 @@
  * as it would have.
  *
  * Every line goes through the active output (`core/output/active.ts`):
- * what was added and the print through `info`, everything that was not
- * through `warn`.
+ * what was added and the print as messages (`output/messages-follow-up.ts`),
+ * everything that was not through `warn`.
  */
 import type { TaskDispatch } from './dispatch.js';
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
 import type { StaleDocLineResult, StaleDocsTracker } from '@open-tomato/rafa/core/services';
-import type { IssueRef } from '@open-tomato/rafa/ports';
+import type { Message } from '@open-tomato/rafa/ports';
 import type { ReportStaleDoc } from '@open-tomato/rafa/report/parse';
 import type { FindingOutcome, FindingsWriterSeams } from '@open-tomato/rafa/store/findings';
 import type { StaleDocsWriteResult } from '@open-tomato/rafa/store/stale-docs';
@@ -117,7 +117,7 @@ import { homedir } from 'node:os';
 import { resolve as resolvePath } from 'node:path';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { parsePlan , readDocsRole } from '@open-tomato/rafa/core/plan';
 import { parseReport } from '@open-tomato/rafa/report/parse';
 import { writeStaleDocs } from '@open-tomato/rafa/store/stale-docs';
@@ -143,10 +143,22 @@ import {
   versionAt,
 } from '@open-tomato/rafa-release';
 
-/** What every line this module prints opens with, after its indent. */
+import {
+  loopStaleDocAbsent,
+  loopStaleDocAdded,
+  loopStaleDocHeld,
+  loopStaleDocKept,
+  loopStaleDocOpened,
+  loopStaleDocsLine,
+  loopStaleDocsUntracked,
+  loopStaleDocTicked,
+  loopStaleDocUnticked,
+} from '../output/messages.js';
+
+/** What every warning this module prints opens with, after its indent. */
 const LINE_PREFIX = 'Stale docs: ';
 
-/** The indent every printed line takes, as the dispatch indents its own. */
+/** The indent every warning takes, as the dispatch indents its own. */
 const INDENT = '   ';
 
 /** The config keys the handler reads: the chain, the secrets and the release. */
@@ -296,19 +308,25 @@ function isDocTaskDone(input: StaleDocsTaskInput): boolean {
   return input.outcome === 'done' && readDocsRole(input.dispatch.declaration) === 'repair';
 }
 
-/** The line one result tells the operator, and whether it is a warning. */
-function resultLine(result: StaleDocLineResult, text: string): { readonly warn: boolean; readonly line: string } {
+/** Says `told`: a message as it is, and plain words as a warning. */
+function tell(told: Message | string): void {
+  if (typeof told === 'string') activeOutput().warn(`${INDENT}${LINE_PREFIX}${told}`);
+  else sayTo(activeOutput(), told);
+}
+
+/** What one result tells the operator: a message, or the words of a warning. */
+function resultTold(result: StaleDocLineResult, line: string): Message | string {
   switch (result.action) {
     case 'created':
-      return { warn: false, line: `opened ${refName(result.ref)}, ${result.title}, with: ${text}` };
+      return loopStaleDocOpened({ issue: result.ref, title: result.title, line });
     case 'appended':
-      return { warn: false, line: `added to ${refName(result.ref)}, ${result.title}: ${text}` };
+      return loopStaleDocAdded({ issue: result.ref, title: result.title, line });
     case 'held':
-      return { warn: false, line: `${refName(result.ref)}, ${result.title}, already holds: ${text}` };
+      return loopStaleDocHeld({ issue: result.ref, title: result.title, line });
     case 'kept':
-      return { warn: false, line: `kept for the print after the last task (${result.reason}): ${text}` };
+      return loopStaleDocKept({ reason: result.reason, line });
     case 'failed':
-      return { warn: true, line: `not added to ${result.title}: ${result.problem}` };
+      return `not added to ${result.title}: ${result.problem}`;
   }
 }
 
@@ -328,25 +346,20 @@ function readDocUpdatePlan(planPath: string): DocUpdatePlan | null {
   return { issue: parsePlan(markdown).header.issue };
 }
 
-/** The line one tick tells the operator, and whether it is a warning. */
-function tickLine(result: StaleDocTickResult, text: string): { readonly warn: boolean; readonly line: string } {
+/** What one tick tells the operator: a message, or the words of a warning. */
+function tickTold(result: StaleDocTickResult, line: string): Message | string {
   switch (result.action) {
     case 'ticked':
-      return { warn: false, line: `ticked in ${refName(result.ref)}: ${text}` };
+      return loopStaleDocTicked({ issue: result.ref, line });
     case 'absent':
-      return { warn: false, line: `${refName(result.ref)} no longer holds the line unticked: ${text}` };
+      return loopStaleDocAbsent({ issue: result.ref, line });
     case 'no-issue':
-      return { warn: true, line: `not ticked, no open stale-docs issue ${result.issue}: ${text}` };
+      return `not ticked, no open stale-docs issue ${result.issue}: ${line}`;
     case 'untracked':
-      return { warn: false, line: `not ticked (${result.reason}): ${text}` };
+      return loopStaleDocUnticked({ reason: result.reason, line });
     case 'failed':
-      return { warn: true, line: `not ticked: ${result.problem}` };
+      return `not ticked: ${result.problem}`;
   }
-}
-
-/** How a line names an issue: its URL, or its kind and id when it has none. */
-function refName(ref: IssueRef): string {
-  return ref.url ?? `${ref.kind} issue ${ref.externalId}`;
 }
 
 /** Makes the run's handler: no tracker resolved, no version read. See the module note. */
@@ -411,9 +424,7 @@ export function createStartStaleDocs(options: StartStaleDocsOptions): StartStale
     });
     const text = staleDocLineText(entry);
     if (result.action === 'kept') kept.set(text, result.title);
-    const { warn, line } = resultLine(result, text);
-    if (warn) activeOutput().warn(`${INDENT}${LINE_PREFIX}${line}`);
-    else activeOutput().info(`${INDENT}${LINE_PREFIX}${line}`);
+    tell(resultTold(result, text));
     return result;
   };
 
@@ -439,9 +450,7 @@ export function createStartStaleDocs(options: StartStaleDocsOptions): StartStale
     const text = docUpdateLineText(input.dispatch.taskText);
     if (issue === null || text === null) return null;
     const result = await tickStaleDocLine({ tracker: await resolveOnce(), issue, text });
-    const { warn, line } = tickLine(result, text);
-    if (warn) activeOutput().warn(`${INDENT}${LINE_PREFIX}${line}`);
-    else activeOutput().info(`${INDENT}${LINE_PREFIX}${line}`);
+    tell(tickTold(result, text));
     return result;
   };
 
@@ -481,13 +490,13 @@ export function createStartStaleDocs(options: StartStaleDocsOptions): StartStale
     atRunEnd: () => {
       if (kept.size === 0) return [];
       const title = [...kept.values()][0] ?? '';
-      const printed = [
-        `📝 Stale documentation the doc task could not settle, with no tracker to hold "${title}":`,
-        ...[...kept.keys()].map((text) => `${INDENT}- [ ] ${text}`),
+      const told: readonly Message[] = [
+        loopStaleDocsUntracked({ title }),
+        ...[...kept.keys()].map((line) => loopStaleDocsLine({ line })),
       ];
       kept.clear();
-      for (const line of printed) activeOutput().info(line);
-      return printed;
+      for (const message of told) tell(message);
+      return told.map(({ summary }) => summary);
     },
   };
 }

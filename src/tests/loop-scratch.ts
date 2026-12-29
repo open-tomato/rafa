@@ -104,6 +104,17 @@ export interface Scratch {
   readonly path: string;
 }
 
+/** The time at the start of a row, as `output.timestamps: time` spells it. */
+const ROW_TIME = /^\d{2}:\d{2}:\d{2} /gmu;
+
+/** The date at the start of a row, as the run's first line has it under `output.timestamps: time`. */
+const ROW_DATE = /^\d{4}-\d{2}-\d{2} /gmu;
+
+/** `text` with the time a row opens with written as `[time] `, and the date as `[date] `, so that a case can spell out a row the clock is part of. */
+export function maskTimes(text: string): string {
+  return text.replace(ROW_TIME, '[time] ').replace(ROW_DATE, '[date] ');
+}
+
 /** Runs git in a scratch repository under that scratch HOME. */
 function git(cwd: string, home: string, ...args: string[]): void {
   execFileSync('git', args, {

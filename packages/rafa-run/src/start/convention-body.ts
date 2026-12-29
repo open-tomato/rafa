@@ -57,11 +57,13 @@ import type { SecretEnvironment } from '@open-tomato/rafa/triage/filed-text';
 import { homedir } from 'node:os';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { escapeBlockerText } from '@open-tomato/rafa/core/plan';
 import { readBugRoutesForPlan } from '@open-tomato/rafa/store/bug-routes';
 import { namedSecrets, redactSecrets } from '@open-tomato/rafa/triage/filed-text';
 import { localPathRedactor } from '@open-tomato/rafa/triage/local-paths';
+
+import { loopConventionsAdded, loopConventionsHeld } from '../output/messages.js';
 
 import { RELEASE_BODY_SEAMS, writeBodyWith } from './release-body.js';
 
@@ -183,26 +185,19 @@ export type ConventionBodyResult =
   /** The rows could not be read, or the write threw; nothing more was tried. */
   | { readonly action: 'failed'; readonly problem: string };
 
-/** `1 line` or `<n> lines`. */
-function lineCount(count: number): string {
-  return count === 1
-    ? '1 line'
-    : `${String(count)} lines`;
-}
-
 /** The announcer the body writer prints through once a provider answered. */
 function announcerFor(redact: (text: string) => string): BodyAnnouncer {
   return (write, count) => {
     const out = activeOutput();
-    if (write.problem !== null) {
-      out.warn(`${INDENT}${LINE_PREFIX}the section was not written, and the next wrap-up tries again: ${redact(write.problem)}`);
+    const { number, already, problem } = write;
+    // A write with no problem names the pull request it reached.
+    if (problem !== null || number === null) {
+      out.warn(`${INDENT}${LINE_PREFIX}the section was not written, and the next wrap-up tries again: ${redact(String(problem))}`);
       return;
     }
-    if (write.already) {
-      out.info(`${INDENT}${LINE_PREFIX}pull request #${String(write.number)} already holds every line.`);
-      return;
-    }
-    out.info(`${INDENT}${LINE_PREFIX}added ${lineCount(count)} to the body of pull request #${String(write.number)}.`);
+    sayTo(out, already
+      ? loopConventionsHeld({ number })
+      : loopConventionsAdded({ number, count }));
   };
 }
 

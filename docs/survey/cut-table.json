@@ -1543,6 +1543,21 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "source",
+      "path": "src/output/messages.en.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/output/messages.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/output/messages.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test",
       "path": "src/plan.test.ts",
       "upwardEdgesIn": 0
@@ -2020,6 +2035,11 @@
     {
       "kind": "test",
       "path": "src/tests/board-imports.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/board-progress-spawned-cli.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2954,6 +2974,16 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/loop-live-lines-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/loop-milestone-times-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/loop-output.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2990,6 +3020,11 @@
     {
       "kind": "test",
       "path": "src/tests/loop-sync-pull-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/loop-task-line-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3095,6 +3130,11 @@
     {
       "kind": "test",
       "path": "src/tests/operators.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/output-wording-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3224,6 +3264,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/merge-cleanup-failed.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/merge-driven.test.ts",
       "upwardEdgesIn": 0
     },
@@ -3235,6 +3280,11 @@
     {
       "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/merge-loop-holder.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/merge-messages.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3520,6 +3570,11 @@
     {
       "kind": "test",
       "path": "src/tests/release-coupled/commands/release/settle-project.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/release-coupled/commands/release/settle-tag-failed.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -4820,8 +4875,8 @@
         }
       ],
       "fileCounts": {
-        "source": 166,
-        "test": 154,
+        "source": 167,
+        "test": 156,
         "testSupport": 9
       },
       "files": [
@@ -4962,6 +5017,7 @@
         "packages/rafa-board/src/board/project/port.test.ts",
         "packages/rafa-board/src/board/project/port.ts",
         "packages/rafa-board/src/board/project/progress-fake.ts",
+        "packages/rafa-board/src/board/project/progress-messages.test.ts",
         "packages/rafa-board/src/board/project/progress.test.ts",
         "packages/rafa-board/src/board/project/progress.ts",
         "packages/rafa-board/src/board/project/project-fake.test.ts",
@@ -5132,6 +5188,8 @@
         "packages/rafa-board/src/output/issue-list-rows.test.ts",
         "packages/rafa-board/src/output/issue-list-rows.ts",
         "packages/rafa-board/src/output/messages.en.ts",
+        "packages/rafa-board/src/output/messages.test.ts",
+        "packages/rafa-board/src/output/messages.ts",
         "packages/rafa-board/src/refs/check-command.test.ts",
         "packages/rafa-board/src/refs/check-command.ts",
         "packages/rafa-board/src/refs/extract-relations.test.ts",
@@ -5156,7 +5214,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 317,
+        "packages/rafa-board/": 320,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,
@@ -5385,8 +5443,8 @@
         }
       ],
       "fileCounts": {
-        "source": 83,
-        "test": 83,
+        "source": 88,
+        "test": 86,
         "testSupport": 2
       },
       "files": [
@@ -5420,6 +5478,10 @@
         "packages/rafa-pr/src/commands/pr/merge-project.test.ts",
         "packages/rafa-pr/src/commands/pr/merge-project.ts",
         "packages/rafa-pr/src/commands/pr/merge-refuse.ts",
+        "packages/rafa-pr/src/commands/pr/merge-result.test.ts",
+        "packages/rafa-pr/src/commands/pr/merge-result.ts",
+        "packages/rafa-pr/src/commands/pr/merge-say.test.ts",
+        "packages/rafa-pr/src/commands/pr/merge-say.ts",
         "packages/rafa-pr/src/commands/pr/merge-tick.test.ts",
         "packages/rafa-pr/src/commands/pr/merge-tick.ts",
         "packages/rafa-pr/src/commands/pr/merge-unchecked.test.ts",
@@ -5452,6 +5514,10 @@
         "packages/rafa-pr/src/commands/pr/wait.ts",
         "packages/rafa-pr/src/docs/task-reading.test.ts",
         "packages/rafa-pr/src/docs/task-reading.ts",
+        "packages/rafa-pr/src/output/index.ts",
+        "packages/rafa-pr/src/output/messages.en.ts",
+        "packages/rafa-pr/src/output/messages.test.ts",
+        "packages/rafa-pr/src/output/messages.ts",
         "packages/rafa-pr/src/plan/risk.test.ts",
         "packages/rafa-pr/src/plan/risk.ts",
         "packages/rafa-pr/src/plan/risk/accounts.test.ts",
@@ -5560,7 +5626,7 @@
         "src/triage/own-check.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-pr/": 138,
+        "packages/rafa-pr/": 146,
         "src/commands/pr/": 4,
         "src/pr/": 2,
         "src/triage/": 2
@@ -5746,8 +5812,8 @@
         }
       ],
       "fileCounts": {
-        "source": 110,
-        "test": 127,
+        "source": 125,
+        "test": 136,
         "testSupport": 0
       },
       "files": [
@@ -5805,9 +5871,28 @@
         "packages/rafa-run/src/next/state-no-checks.test.ts",
         "packages/rafa-run/src/next/state.test.ts",
         "packages/rafa-run/src/next/state.ts",
+        "packages/rafa-run/src/output/live.test.ts",
+        "packages/rafa-run/src/output/live.ts",
+        "packages/rafa-run/src/output/message-parts.ts",
+        "packages/rafa-run/src/output/messages-checks.en.ts",
+        "packages/rafa-run/src/output/messages-checks.test.ts",
+        "packages/rafa-run/src/output/messages-checks.ts",
+        "packages/rafa-run/src/output/messages-follow-up.en.ts",
+        "packages/rafa-run/src/output/messages-follow-up.test.ts",
+        "packages/rafa-run/src/output/messages-follow-up.ts",
+        "packages/rafa-run/src/output/messages-setup.en.ts",
+        "packages/rafa-run/src/output/messages-setup.test.ts",
+        "packages/rafa-run/src/output/messages-setup.ts",
+        "packages/rafa-run/src/output/messages-task.en.ts",
+        "packages/rafa-run/src/output/messages-task.ts",
+        "packages/rafa-run/src/output/messages-wrap-up.en.ts",
+        "packages/rafa-run/src/output/messages-wrap-up.test.ts",
+        "packages/rafa-run/src/output/messages-wrap-up.ts",
         "packages/rafa-run/src/output/messages.en.ts",
         "packages/rafa-run/src/output/messages.test.ts",
         "packages/rafa-run/src/output/messages.ts",
+        "packages/rafa-run/src/output/milestone.test.ts",
+        "packages/rafa-run/src/output/milestone.ts",
         "packages/rafa-run/src/plan/list.ts",
         "packages/rafa-run/src/plan/store-rules.test.ts",
         "packages/rafa-run/src/plan/store-rules.ts",
@@ -5823,12 +5908,15 @@
         "packages/rafa-run/src/start/branch.ts",
         "packages/rafa-run/src/start/budget.test.ts",
         "packages/rafa-run/src/start/budget.ts",
+        "packages/rafa-run/src/start/check-lines.test.ts",
+        "packages/rafa-run/src/start/check-lines.ts",
         "packages/rafa-run/src/start/checkout-guard.test.ts",
         "packages/rafa-run/src/start/checkout-guard.ts",
         "packages/rafa-run/src/start/checkout-watch.test.ts",
         "packages/rafa-run/src/start/checkout-watch.ts",
         "packages/rafa-run/src/start/checkout.test.ts",
         "packages/rafa-run/src/start/checkout.ts",
+        "packages/rafa-run/src/start/ci-lines.test.ts",
         "packages/rafa-run/src/start/claim-catch-up.test.ts",
         "packages/rafa-run/src/start/claim-catch-up.ts",
         "packages/rafa-run/src/start/commit.test.ts",
@@ -5863,6 +5951,7 @@
         "packages/rafa-run/src/start/lint-step.test.ts",
         "packages/rafa-run/src/start/lint-step.ts",
         "packages/rafa-run/src/start/loop-events.ts",
+        "packages/rafa-run/src/start/milestone-lines.test.ts",
         "packages/rafa-run/src/start/pass-over.test.ts",
         "packages/rafa-run/src/start/pass-over.ts",
         "packages/rafa-run/src/start/pause.test.ts",
@@ -5931,6 +6020,7 @@
         "packages/rafa-run/src/start/task-always-run.ts",
         "packages/rafa-run/src/start/task-gate-lines.test.ts",
         "packages/rafa-run/src/start/task-gate-lines.ts",
+        "packages/rafa-run/src/start/task-line.ts",
         "packages/rafa-run/src/start/task-step-checks.test.ts",
         "packages/rafa-run/src/start/task-step-checks.ts",
         "packages/rafa-run/src/start/triage-kinds.test.ts",
@@ -5990,7 +6080,7 @@
         "src/suite/run-recheck-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-run/": 168,
+        "packages/rafa-run/": 192,
         "src/commands/claim/": 2,
         "src/start/": 29,
         "src/suite/": 2
@@ -6041,8 +6131,8 @@
         }
       ],
       "fileCounts": {
-        "source": 58,
-        "test": 51,
+        "source": 61,
+        "test": 52,
         "testSupport": 0
       },
       "files": [
@@ -6078,6 +6168,10 @@
         "packages/rafa-release/src/docs/open-lines.ts",
         "packages/rafa-release/src/docs/release-issue.ts",
         "packages/rafa-release/src/next/epic-end.ts",
+        "packages/rafa-release/src/output/index.ts",
+        "packages/rafa-release/src/output/messages.en.ts",
+        "packages/rafa-release/src/output/settle-report.test.ts",
+        "packages/rafa-release/src/output/settle-report.ts",
         "packages/rafa-release/src/project/lock.test.ts",
         "packages/rafa-release/src/project/lock.ts",
         "packages/rafa-release/src/release/audit.test.ts",
@@ -6157,7 +6251,7 @@
         "src/release/fold-spawned.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-release/": 94,
+        "packages/rafa-release/": 98,
         "src/commands/release/": 3,
         "src/release/": 1
       },
@@ -6432,8 +6526,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 188,
-        "test": 672,
+        "source": 190,
+        "test": 681,
         "testSupport": 26
       },
       "files": [
@@ -6806,6 +6900,9 @@
         "src/notices/notices.test.ts",
         "src/notices/notices.ts",
         "src/notices/run.ts",
+        "src/output/messages.en.ts",
+        "src/output/messages.test.ts",
+        "src/output/messages.ts",
         "src/plan.test.ts",
         "src/plan.ts",
         "src/plan/index.test.ts",
@@ -6907,6 +7004,7 @@
         "src/tests/board-coupled/refs/reading.test.ts",
         "src/tests/board-coupled/refs/verify.test.ts",
         "src/tests/board-imports.sweep.test.ts",
+        "src/tests/board-progress-spawned-cli.test.ts",
         "src/tests/board-switch-status-cli.test.ts",
         "src/tests/board-sync-spawned.test.ts",
         "src/tests/board-trust-integration.test.ts",
@@ -7094,6 +7192,8 @@
         "src/tests/loop-events-file-integration.test.ts",
         "src/tests/loop-events-output.test.ts",
         "src/tests/loop-held-stop-wait-integration.test.ts",
+        "src/tests/loop-live-lines-spawned-cli.test.ts",
+        "src/tests/loop-milestone-times-spawned.test.ts",
         "src/tests/loop-output.test.ts",
         "src/tests/loop-scratch.ts",
         "src/tests/loop-session-fixtures.ts",
@@ -7102,6 +7202,7 @@
         "src/tests/loop-start-effort-store.test.ts",
         "src/tests/loop-suite-sigint-spawned.test.ts",
         "src/tests/loop-sync-pull-spawned.test.ts",
+        "src/tests/loop-task-line-spawned.test.ts",
         "src/tests/loop-terminal-spawned-cli.test.ts",
         "src/tests/loop-wait-spawned.test.ts",
         "src/tests/loop-wrap-up-claim-lost-spawned.test.ts",
@@ -7123,6 +7224,7 @@
         "src/tests/next-roadmap-owner-gate-cli.test.ts",
         "src/tests/next-roadmap-status-waiting-cli.test.ts",
         "src/tests/operators.test.ts",
+        "src/tests/output-wording-spawned.test.ts",
         "src/tests/package-build.test.ts",
         "src/tests/package-integration-tests.sweep.test.ts",
         "src/tests/package-lint-spawned.test.ts",
@@ -7148,9 +7250,11 @@
         "src/tests/pr-coupled/commands/pr/current.test.ts",
         "src/tests/pr-coupled/commands/pr/list-forecast.test.ts",
         "src/tests/pr-coupled/commands/pr/list.test.ts",
+        "src/tests/pr-coupled/commands/pr/merge-cleanup-failed.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-driven.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-guard.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-loop-holder.test.ts",
+        "src/tests/pr-coupled/commands/pr/merge-messages.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-native.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-plan-ci.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-settle.test.ts",
@@ -7207,6 +7311,7 @@
         "src/tests/release-coupled/commands/release/publish.test.ts",
         "src/tests/release-coupled/commands/release/settle-lock.test.ts",
         "src/tests/release-coupled/commands/release/settle-project.test.ts",
+        "src/tests/release-coupled/commands/release/settle-tag-failed.test.ts",
         "src/tests/release-coupled/commands/release/settle-workspace.test.ts",
         "src/tests/release-coupled/commands/release/settle.test.ts",
         "src/tests/release-coupled/commands/release/status-fragments.test.ts",

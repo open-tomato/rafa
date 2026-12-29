@@ -659,8 +659,8 @@ describe('the clean-up', () => {
       'fetch --prune',
     ]);
     expect(lines).toContain(`Merged #41 into ${BASE} (squash).`);
-    expect(lines).toContain(`switch to ${BASE}: done`);
-    expect(lines).toContain(`delete origin/${BRANCH}: done`);
+    expect(lines).toContain(`✓ switch to ${BASE}`);
+    expect(lines).toContain(`✓ delete origin/${BRANCH}`);
     expect(lines.at(-1)).toBe(`${BASE} is checked out and pulled, and ${BRANCH} is gone locally and on origin.`);
   });
 
@@ -1123,7 +1123,7 @@ describe('the unblock reading after the clean-up', () => {
     };
 
     expect(at('Follow-ups:')).toBeGreaterThan(at(`Removed ${SPEC_BLOCKED_LABEL} from #12`));
-    expect(at(`Removed ${SPEC_BLOCKED_LABEL} from #12`)).toBeGreaterThan(at('prune deleted remote branches: done'));
+    expect(at(`Removed ${SPEC_BLOCKED_LABEL} from #12`)).toBeGreaterThan(at('✓ prune deleted remote branches'));
   });
 
   it('is never reached by a clean-up step that failed, which leaves the label alone', async () => {
@@ -1262,7 +1262,7 @@ describe('the ending it names the next step with', () => {
     const quiet = await ran({ ...declined.seams, ending: declinedProbe.seams }, declinedProject, ['41']);
     const loud = await ran({ ...taken.seams, ending: takenProbe.seams }, takenProject, ['41']);
 
-    expect([declinedProbe.reads(), quiet.run.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([declinedProbe.reads(), quiet.run.stdout.includes('↳ next: ')]).toEqual([0, false]);
     expect([takenProbe.reads(), loud.run.stdout.includes(ENDING_LINE)]).toEqual([1, true]);
   });
 
@@ -1273,7 +1273,7 @@ describe('the ending it names the next step with', () => {
     const { run } = await ran({ ...seams.seams, ending: probe.seams }, project, ['41', NO_HINT]);
 
     expect(run.exitCode).toBe(0);
-    expect([probe.reads(), run.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([probe.reads(), run.stdout.includes('↳ next: ')]).toEqual([0, false]);
   });
 });
 
@@ -1401,6 +1401,13 @@ describe('pr.merge, the question', () => {
     'Merge it without the question with --yes.',
   ].join('\n');
 
+  /** The same refusal as json holds it: no mark, and no indentation. */
+  const REFUSED_PLAIN = [
+    'rafa pr merge asks before merging, and standard input is no terminal.',
+    summaryLine(detail(), 'squash'),
+    'Merge it without the question with --yes.',
+  ].join('\n');
+
   /** The error of the terminal result event. */
   function errorOf(events: readonly CliEvent[]): unknown {
     return (events.at(-1) as { error?: unknown }).error;
@@ -1461,7 +1468,7 @@ describe('pr.merge, the question', () => {
     const { run, events } = await ran(seams.seams, project, ['41', '--output=json']);
 
     expect(run.exitCode).toBe(1);
-    expect(errorOf(events)).toMatchObject({ code: 'command_exit', message: REFUSED, question: QUESTION });
+    expect(errorOf(events)).toMatchObject({ code: 'command_exit', message: REFUSED_PLAIN, question: QUESTION });
     expect(events.map(({ type }) => type)).toEqual(['start', 'result']);
   });
 
@@ -1506,7 +1513,7 @@ describe('pr.merge, the question', () => {
 
     expect(text.run).toEqual({ exitCode: 1, stdout: `${summaryLine(detail(), 'squash')}\n`, stderr: `${REFUSED}\n` });
     expect(json.run.exitCode).toBe(1);
-    expect(errorOf(eventsOf(json.run.stdout))).toMatchObject({ message: REFUSED, question: QUESTION });
+    expect(errorOf(eventsOf(json.run.stdout))).toMatchObject({ message: REFUSED_PLAIN, question: QUESTION });
     expect([text.sent, json.sent]).toEqual([['get 41', 'checks 41'], ['get 41', 'checks 41']]);
   });
 

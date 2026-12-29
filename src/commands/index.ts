@@ -446,8 +446,8 @@
  *     `.rafa/stretch/<n>/items.ndjson` and prints the pit-stop readings
  *     (`./stretch/item-merge.ts`). `--resume`, refused beside
  *     `--wait` and `--refresh`, starts no plan and no loop: it finishes an item whose
- *     loop has ended from the pull request its log names, skipping the
- *     merge of one merged already (`./stretch/item-resume.ts`). Refused
+ *     loop has ended from the pull request its events file or its
+ *     log names, skipping the merge of one merged already (`./stretch/item-resume.ts`). Refused
  *     with exit code 1 when `pr.base` names no `stretch/<n>` branch. It
  *     spends unless `--dry-run`.
  *   - `stretch base --merge [--dry-run]`: the default branch

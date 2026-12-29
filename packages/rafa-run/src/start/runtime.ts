@@ -69,7 +69,8 @@
  *     dropped, since this invocation wrote its own, and its terminal
  *     result is read rather than written: a failed one, or a nonzero exit
  *     code, is thrown as `CommandExit` carrying the child's code, or 1,
- *     and its message. A line that is no event is an `info` line.
+ *     and its message. A line that is no event is said as a message,
+ *     which this invocation writes as a `log` event at `info`.
  *
  * While the child runs, a SIGINT to this process does nothing: a
  * terminal's Ctrl-C reaches the child in the same process group, and
@@ -87,8 +88,10 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput, activeOutputMode, lendTerminal } from '@open-tomato/rafa/core/output';
+import { activeOutput, activeOutputMode, lendTerminal, sayTo } from '@open-tomato/rafa/core/output';
 import { RUNTIME_SUBDIR } from '@open-tomato/rafa/core/runtime';
+
+import { loopRuntimeLine, loopRuntimeStarted } from '../output/messages.js';
 
 import { argValue } from './run-config.js';
 import { NOTHING_DISPATCHED } from './session.js';
@@ -288,7 +291,7 @@ export async function runFromSelectedRuntime(seams: RuntimeSeams): Promise<boole
   if (realOrResolved(seams.currentEntry ?? Bun.main) === entry) return false;
 
   const mode = activeOutputMode();
-  activeOutput().info(`🔁 Running the loop from ${entry}, as \`--runtime=${value}\` names; this process waits for it.`);
+  sayTo(activeOutput(), loopRuntimeStarted({ entry, runtime: value }));
   await runRuntime(entry, withoutRuntimeFlag(seams.args), {
     cwd,
     mode,
@@ -378,14 +381,14 @@ async function forwardStream(stream: ReadableStream<Uint8Array>, output: Output)
 /**
  * One line of a json-mode runtime's stdout: a `step` or `log` event
  * emitted through `output`, a `start` event dropped, a `result` answered
- * and not written, a blank line dropped, and any other line written at
- * `info`. Answers the result, or null.
+ * and not written, a blank line dropped, and any other line said as a
+ * message of its own, every character kept. Answers the result, or null.
  */
 export function forwardLine(line: string, output: Output): CliEventResult | null {
   if (line.trim() === '') return null;
   const event = eventOf(line);
   if (event === null) {
-    output.info(line);
+    sayTo(output, loopRuntimeLine({ line }));
     return null;
   }
   if (event.type === 'result') return event;

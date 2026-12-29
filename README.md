@@ -196,6 +196,14 @@ the next one, so you rarely have to remember it.
    From another terminal: `rafa loop status`, `rafa loop pause` (after the
    running task), `rafa loop stop` (now).
 
+   On a terminal the task's line stays at the bottom with its spinner while
+   the task runs. Each milestone above it carries a grey time:
+
+   ```text
+   14:05:09 🔄 Executing task: Group duplicate bugs
+   14:17:42 ✅ Task done: Group duplicate bugs
+   ```
+
 5. **Land it and look at what it cost.**
 
    ```bash
@@ -205,6 +213,18 @@ the next one, so you rarely have to remember it.
    rafa release settle         # folds fragments to a version and pushes
    rafa release tag            # tag the released version (optional, depends on config)
    rafa effort collect && rafa effort report
+   ```
+
+   At a terminal, `rafa pr merge` shows each clean-up step as a `✓` line when
+   it finishes. The line after them names the step that follows with `↳ next:`,
+   its command in light green, and `--no-hint` leaves that line out:
+
+   ```text
+   ✓ switch to main
+   ✓ pull main, fast-forward only
+   ✓ delete the local branch feat/example
+   ✓ delete origin/feat/example
+   ✓ prune deleted remote branches
    ```
 
    Then step 2 again, or `rafa plan create --next`. When `rafa next` is used,

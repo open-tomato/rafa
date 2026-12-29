@@ -3,36 +3,21 @@
  * taking the message's data and answering the typed message to hand to
  * `sayTo`. The words are in `messages.en.ts`.
  *
+ * Each group of the loop's messages has a file of its own, and this one
+ * names them all: `messages-task.ts` for a task and its report,
+ * `messages-checks.ts` for the suite, lint and type checks,
+ * `messages-setup.ts` for the lines ahead of the first task,
+ * `messages-wrap-up.ts` for what follows the last one, and
+ * `messages-follow-up.ts` for what a task or a run left behind.
+ *
  * A message's `summary` is the string the json output writes as a `log`
  * record's `message`, which a reader outside this repository matches on.
  * So it is the lines the message draws, joined by a newline, a blank first
- * line included. English is the only language {@link words} is given, so
- * the summary is English in every output language.
+ * line included. English is the only language `words` in `message-parts.ts`
+ * is given, so the summary is English in every output language.
  */
-import type { Line, Message } from '@open-tomato/rafa/ports';
-
-import { createTranslator, line, plainLine } from '@open-tomato/rafa/core/output';
-
-import { MESSAGES_EN } from './messages.en.js';
-
-/** Fills one pattern of the package's words. */
-const words = createTranslator(MESSAGES_EN);
-
-/** The text of `lines`, one row each, as a summary holds it. */
-function summaryOf(lines: readonly Line[]): string {
-  return lines.map(plainLine).join('\n');
-}
-
-/** The run is held between two tasks. It draws a blank line first, to stand apart from the task before it. */
-export function loopPaused(data: { readonly session: string }): Message<'loop.paused', { readonly session: string }> {
-  const { session } = data;
-  const lines = [line(), line(words('loop.paused', { session }))];
-  return { name: 'loop.paused', data: { session }, summary: summaryOf(lines), text: () => lines };
-}
-
-/** A held run goes on with its next task. */
-export function loopResumed(data: { readonly session: string }): Message<'loop.resumed', { readonly session: string }> {
-  const { session } = data;
-  const lines = [line(words('loop.resumed', { session }))];
-  return { name: 'loop.resumed', data: { session }, summary: summaryOf(lines), text: () => lines };
-}
+export * from './messages-checks.js';
+export * from './messages-follow-up.js';
+export * from './messages-setup.js';
+export * from './messages-task.js';
+export * from './messages-wrap-up.js';

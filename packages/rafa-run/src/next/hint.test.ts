@@ -236,7 +236,7 @@ describe('the question and the command', () => {
   it('prints a run with no terminal the rafa command that does it', async () => {
     const driven = await drive({ state: STATES.green, expires: false });
 
-    expect(driven.info).toEqual([`👉 Next: merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --yes`]);
+    expect(driven.info).toEqual([`↳ next: rafa pr merge ${PR} --yes — merge #${PR} into \`${BASE}\``]);
     expect(driven.hint?.kind).toBe('command');
     expect(driven.hint?.line).toBe(driven.info[0]);
     expect([driven.warn, driven.error]).toEqual([[], []]);
@@ -259,9 +259,9 @@ describe('the question and the command', () => {
     });
 
     expect(lines).toEqual([
-      `👉 Next: merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --yes`,
-      `👉 Next: plan #${ISSUE} — rafa plan create --next`,
-      `👉 Next: check the spec of #${ISSUE} and mark it ready — rafa issue ready ${ISSUE}`,
+      `↳ next: rafa pr merge ${PR} --yes — merge #${PR} into \`${BASE}\``,
+      `↳ next: rafa plan create --next — plan #${ISSUE}`,
+      `↳ next: rafa issue ready ${ISSUE} — check the spec of #${ISSUE} and mark it ready`,
     ]);
   });
 
@@ -386,7 +386,7 @@ describe('--no-hint', () => {
 
 describe('the typed message', () => {
   /** The printed line of the green state, written out whole. */
-  const PRINTED = `👉 Next: merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --yes`;
+  const PRINTED = `↳ next: rafa pr merge ${PR} --yes — merge #${PR} into \`${BASE}\``;
 
   it('is what an output with a say is handed, and nothing goes to its info', async () => {
     const said: Message[] = [];

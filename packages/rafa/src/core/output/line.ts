@@ -4,7 +4,8 @@
  * A line is a list of parts (`packages/rafa/src/ports/message.ts`).
  * {@link line} makes one from strings and parts, and the three helpers
  * make the parts a module needs most: an issue number, a status and any
- * other marked piece of text. {@link plainLine} joins the parts back into
+ * other marked piece of text. {@link nextLine} is the one place that
+ * builds the line naming one next command. {@link plainLine} joins the parts back into
  * the text a pipe reads, with every mark, tone and link dropped.
  *
  * ## One line, one row
@@ -20,6 +21,9 @@ import type { Line, LineMark, LinePart } from '../../ports/message.js';
 
 /** A run of line breaks, which prints as one space. */
 const LINE_BREAKS = /[\r\n]+/g;
+
+/** What the line naming one next command opens with. */
+const NEXT_LEAD = '↳ next: ';
 
 /** What {@link line} takes: plain words, one part, or a list of parts such as a translator answers. */
 export type LineInput = string | LinePart | readonly LinePart[];
@@ -78,4 +82,19 @@ export function marked(mark: Exclude<LineMark, 'issue' | 'status'>, text: string
   return href === undefined
     ? { text, mark }
     : { text, mark, href };
+}
+
+/**
+ * The line that names one next command: `command` marked as one, then
+ * `why` after a dash when it is given. A list of several steps under a
+ * heading is not this line.
+ *
+ * @example
+ * plainLine(nextLine('rafa pr merge 41', 'merge #41')); // '↳ next: rafa pr merge 41 — merge #41'
+ */
+export function nextLine(command: string, why?: string): Line {
+  const named = line(NEXT_LEAD, marked('command', command));
+  return why === undefined
+    ? named
+    : line(named.parts, ` — ${why}`);
 }

@@ -32,8 +32,14 @@
  * during its decision session ends through one too, with exit code 0,
  * as an interrupted task does, after the stop's own event naming
  * `interrupted` (`start/continue-run.ts`).
+ *
+ * Its message is the halt a person reads, so in text mode it opens with
+ * the time the run ended at (`output/milestone.ts`). In json mode it has
+ * none: the terminal event carries `ts`.
  */
 import { CommandExit } from '@open-tomato/rafa/core/command';
+
+import { milestoneText } from '../output/milestone.js';
 
 /** A decision said `stop`, or a forced wrap-up was refused or its draft refused. */
 export const DECISION_STOP_EXIT = 20;
@@ -54,7 +60,7 @@ export const CONTINUE_EXITS: readonly number[] = Object.freeze([
 /** The end a `--continue` run chose, its events already emitted; see the module note. */
 export class LoopEnd extends CommandExit {
   constructor(exitCode: number, message: string) {
-    super(exitCode, message);
+    super(exitCode, milestoneText(message));
     this.name = 'LoopEnd';
   }
 }

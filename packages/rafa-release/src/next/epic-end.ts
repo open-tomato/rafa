@@ -10,7 +10,7 @@
  * so `rafa next` ends with up to three lines after its own:
  *
  * ```text
- * 👉 epic #80 Epic title has run dry: close it through its gate — rafa epic close 80
+ * ↳ next: rafa epic close 80 — epic #80 Epic title has run dry: close it through its gate
  * 🗺 list the board's epics with their state and progress — rafa roadmap
  * 🏷 0.8.0 is in CHANGELOG.md with no tag: tag the release — rafa release tag
  * ```
@@ -47,10 +47,9 @@
 import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { DryEpic, NextBoard, NextRoadmapReading } from '@open-tomato/rafa-board';
 
-import { readTags, readUntagged } from '../release/status-readings.js';
+import { nextLine, plainLine } from '@open-tomato/rafa/core/output';
 
-/** The mark the closing gate's line opens with: the next step, as the proposal line marks it. */
-const CLOSE_MARK = '👉';
+import { readTags, readUntagged } from '../release/status-readings.js';
 
 /** The mark the line naming the board's epics opens with. */
 const ROADMAP_MARK = '🗺';
@@ -108,8 +107,10 @@ function namedVersions(versions: readonly string[]): string {
  */
 export function epicEndLines(epic: DryEpic, release: EpicEndRelease | null): readonly string[] {
   const lines = [
-    `${CLOSE_MARK} epic #${String(epic.number)} ${epic.title} has run dry: close it through its gate`
-      + ` — ${epicCloseCommand(epic)}`,
+    plainLine(nextLine(
+      epicCloseCommand(epic),
+      `epic #${String(epic.number)} ${epic.title} has run dry: close it through its gate`,
+    )),
     `${ROADMAP_MARK} list the board's epics with their state and progress — ${EPIC_END_ROADMAP_COMMAND}`,
   ];
   if (release === null || release.versions.length === 0) return Object.freeze(lines);

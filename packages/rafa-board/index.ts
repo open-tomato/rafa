@@ -128,7 +128,7 @@ export {
   readEpicProblems,
 } from './src/board/epic-problems.js';
 
-export type { EpicTickOptions } from './src/board/epic-tick.js';
+export type { EpicTickOptions, EpicTickResult } from './src/board/epic-tick.js';
 export {
   epicTickSentence,
   tickEpics,
@@ -431,6 +431,7 @@ export { unblockAfterMerge } from './src/board/unblock-after-merge.js';
 
 export type {
   UnblockAsk,
+  UnblockOutcome,
   UnblockReport,
 } from './src/board/unblock.js';
 

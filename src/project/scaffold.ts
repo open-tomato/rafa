@@ -161,7 +161,7 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `#   mode: ${CONFIG_DEFAULTS.outputMode}                   # text | json`,
   `#   renderer: ${CONFIG_DEFAULTS.outputRenderer}               # auto | ink | plain; what draws on a terminal, plain drawing nothing`,
   `#   motion: ${CONFIG_DEFAULTS.outputMotion}                 # full | none; whether a drawn line may animate`,
-  `#   timestamps: ${CONFIG_DEFAULTS.outputTimestamps}             # time | datetime; how a printed time is spelled, though nothing reads it yet`,
+  `#   timestamps: ${CONFIG_DEFAULTS.outputTimestamps}             # time | datetime; how the time on a loop's milestones is spelled`,
   `#   language: ${CONFIG_DEFAULTS.outputLanguage}                 # the code of the language messages are written in`,
   '# prerequisites:',
   '#   required: []',

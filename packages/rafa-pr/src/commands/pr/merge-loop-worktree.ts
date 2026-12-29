@@ -214,10 +214,10 @@ export type FreeOutcome =
   | { readonly ok: true; readonly files: readonly PlanFileCopy[]; readonly line: string }
   | { readonly ok: false; readonly message: string };
 
-/** What {@link freeLoopHolder} answers: nothing to do, the line saying it was freed, or the refusal. */
+/** What {@link freeLoopHolder} answers: nothing to do, the worktree freed and the line saying so, or the refusal. */
 export type LoopHolderOutcome =
   | { readonly kind: 'none' }
-  | { readonly kind: 'freed'; readonly line: string }
+  | { readonly kind: 'freed'; readonly path: string; readonly line: string }
   | { readonly kind: 'refused'; readonly message: string };
 
 /** The seams over the real git and disk, git run in `mainCheckout`. */
@@ -322,7 +322,7 @@ export function freeLoopHolder(seams: LoopWorktreeSeams, reading: LoopWorktreeRe
   if (answer.kind === 'refused') return { kind: 'refused', message: answer.message };
   const freed = freeLoopWorktree(seams, reading, answer);
   return freed.ok
-    ? { kind: 'freed', line: freed.line }
+    ? { kind: 'freed', path: answer.path, line: freed.line }
     : { kind: 'refused', message: freed.message };
 }
 

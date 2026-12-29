@@ -49,7 +49,7 @@
  *    question to put, so the hint is the rafa COMMAND that does it,
  *    said through the caller's output as the message
  *    {@link hintMessage}, whose summary is {@link hintLine}: the
- *    proposal and the words a person types after `rafa`. That line
+ *    command a person types, then the proposal as why. That line
  *    is what a non-terminal run leaves behind for whoever reads the
  *    log. Its `rafa …` words are marked `command`, for an output that
  *    draws. In json mode the record holds the summary alone, with no
@@ -120,7 +120,7 @@ import type { RafaContext } from '@open-tomato/rafa/core/command';
 import type { Message, Output, Question } from '@open-tomato/rafa/ports';
 
 import { HINT_FLAG } from '@open-tomato/rafa/core/command';
-import { line, marked, plainLine, sayTo } from '@open-tomato/rafa/core/output';
+import { line, marked, nextLine, plainLine, sayTo } from '@open-tomato/rafa/core/output';
 
 import { actionInvocation } from './actions.js';
 import { openNextRelations } from './relations-mode.js';
@@ -129,12 +129,6 @@ import { readNextState } from './state.js';
 
 /** How long the reading may take before the hint gives up and says nothing. */
 export const HINT_TIMEOUT_MS = 2_000;
-
-/** The mark the printed hint opens with, as `rafa next`'s proposal line does. */
-const HINT_MARK = '👉';
-
-/** The word the printed hint names what follows with. */
-const HINT_LEAD = 'Next:';
 
 /** The command and the words it runs with, as a person types them after `rafa`. */
 export function commandWords(invocation: NextInvocation): string {
@@ -167,11 +161,11 @@ export function nextQuestion(state: NextState): string {
 /** What the hint's message holds: the action proposed, and the command that does it. */
 export type HintData = { readonly action: string; readonly proposal: string; readonly command: string };
 
-/** The message a run with no terminal is left with: what follows, and the command that does it, marked as one. */
+/** The message a run with no terminal is left with: the command to run, marked as one, and what it does. */
 export function hintMessage(state: NextState, invocation: NextInvocation): Message<'next.hint', HintData> {
   const { action, proposal } = state;
   const command = `rafa ${commandWords(invocation)}`;
-  const drawn = line(`${HINT_MARK} ${HINT_LEAD} ${proposal} — `, marked('command', command));
+  const drawn = nextLine(command, proposal);
   return { name: 'next.hint', data: { action, proposal, command }, summary: plainLine(drawn), text: () => drawn };
 }
 

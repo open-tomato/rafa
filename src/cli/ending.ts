@@ -16,9 +16,11 @@
  * on every failure, the dispatcher code's own (`no_project` gives
  * `cli:no-project`, {@link causeOfDispatchCode}) unless a coded error
  * explained it; its `hint` when a coded error has one; and its `module`
- * and `action` for a coded failure or a command that ran. A failure is
- * coded when the handler found a `RafaError`, on what was thrown or in
- * its `cause` chain.
+ * and `action` for a coded failure or a command that ran. The `message`
+ * is plain ({@link plainMessage}): the `❌ ` a refusal opens its lines with
+ * is a mark for a person, so text and events mode write it and json does
+ * not. A failure is coded when the handler found a `RafaError`, on what
+ * was thrown or in its `cause` chain.
  *
  * A failed ending can carry a payload as a success does: what the
  * command finished before it refused, from the `answered` of the
@@ -70,9 +72,16 @@ import { causeOfDispatchCode } from '../errors/handler.js';
 /** What opens the line a coded failure's hint is written on in text mode. */
 const HINT_LINE_OPENING = '  hint: ';
 
+/** The mark at the start of a line of a failure, behind any indentation. */
+const FAILURE_MARK = /^[ \t]*❌ /gmu;
+
+/** The indentation a line break is followed by, its break captured. */
+const BREAK_INDENT = /(\n)[ \t]+/gu;
+
 /** A failed ending's error, as its terminal event carries it; see the module note. */
 export interface EndingError {
   readonly code: DispatchErrorCode;
+  /** The failure in plain sentences, with no `❌ `; see {@link plainMessage}. */
   readonly message: string;
   /** The cause code: a coded error's, else the dispatcher code's own. */
   readonly cause?: string;
@@ -118,7 +127,24 @@ export function messageOf(error: unknown): string {
 }
 
 /**
- * The error a failed ending carries for `code` and `message`, with what
+ * `message` as a program reads it: the `❌ ` off the start of every line,
+ * and the indentation off every line after a break, the breaks kept. The
+ * indentation lines a refusal's text up under its mark, so it goes with
+ * the mark: a message that marks no line is answered unchanged, its
+ * indentation too. A `❌` further along a line is part of the sentence and
+ * stays. A plain message is answered as it is, so the failure of a loop
+ * run through `--runtime` reads the same after its second rafa process.
+ */
+export function plainMessage(message: string): string {
+  const unmarked = message.replace(FAILURE_MARK, '');
+  return unmarked === message
+    ? message
+    : unmarked.replace(BREAK_INDENT, '$1');
+}
+
+/**
+ * The error a failed ending carries for `code` and `message`, the message
+ * made plain ({@link plainMessage}) and nothing else changed, with what
  * the handler answered for it, `found`, or null where nothing was
  * thrown. Its `cause` is `found`'s when `found` is coded, else
  * {@link causeOfDispatchCode}'s for `code`. Its `module` and `action`
@@ -143,7 +169,7 @@ export function endingError(
   const action = found?.action ?? null;
   return {
     code,
-    message,
+    message: plainMessage(message),
     cause,
     ...(hint === null
       ? {}

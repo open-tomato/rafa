@@ -165,7 +165,7 @@ import { CONFIG_DEFAULTS } from '../config-registry.js';
 import { parsePlan } from '../plan/index.js';
 
 import { expectExit } from './cli-capture.js';
-import { PLAN_DONE, PLAN_FLAG, PLAN_OPEN, RUN_TIMEOUT, runLoopStart, scratchPlanter, SESSION_FLAGS, STUB, TASK } from './loop-scratch.js';
+import { maskTimes, PLAN_DONE, PLAN_FLAG, PLAN_OPEN, RUN_TIMEOUT, runLoopStart, scratchPlanter, SESSION_FLAGS, STUB, TASK } from './loop-scratch.js';
 import { consoleAndExitUses } from './source-uses.js';
 
 /** The `src/` directory. */
@@ -342,6 +342,8 @@ interface RefusalCase {
   readonly planting: Planting;
   readonly flags: readonly string[];
   readonly refusal: (scratch: Scratch) => string;
+  /** The refusal as json holds it: no mark, and no indentation. */
+  readonly plain: (scratch: Scratch) => string;
 }
 
 const REFUSALS: readonly (readonly [string, RefusalCase])[] = [
@@ -352,11 +354,16 @@ const REFUSALS: readonly (readonly [string, RefusalCase])[] = [
       '❌ Refusing to start on this configuration:',
       `   ${join(scratch.repo, '.rafa', 'config.yaml')}: plan.inject is "stages", expected one of: full, stage, task`,
     ].join('\n'),
+    plain: (scratch) => [
+      'Refusing to start on this configuration:',
+      `${join(scratch.repo, '.rafa', 'config.yaml')}: plan.inject is "stages", expected one of: full, stage, task`,
+    ].join('\n'),
   }],
   ['a plan file that does not exist', {
     planting: { branch: `feat/${STUB}`, plan: null },
     flags: ['--plan=.plans/PLAN-missing.md', '--no-ci-wait'],
     refusal: (scratch) => `❌ Plan file not found: ${join(scratch.repo, '.plans', 'PLAN-missing.md')}`,
+    plain: (scratch) => `Plan file not found: ${join(scratch.repo, '.plans', 'PLAN-missing.md')}`,
   }],
   ['the main branch', {
     planting: { branch: 'main', plan: PLAN_OPEN },
@@ -371,12 +378,22 @@ const REFUSALS: readonly (readonly [string, RefusalCase])[] = [
       '   On a terminal the run asks that as a question instead of refusing.',
       '\n   Pass --any-branch to run here anyway.',
     ].join('\n'),
+    plain: () => [
+      '\nRefusing to run a plan on `main`.',
+      'A plan run needs its own branch: that is what gives it a PR to',
+      'review, and what lets the wrap-up\'s CI stage have something to',
+      'wait on. Run on main and both are silently skipped.',
+      `\nPass --create-branch to create feat/${STUB} from the latest`,
+      'origin/main and run there.',
+      'On a terminal the run asks that as a question instead of refusing.',
+      '\nPass --any-branch to run here anyway.',
+    ].join('\n'),
   }],
 ];
 
 describe('loop start refusing', () => {
   it.each(REFUSALS)('refuses %s: on stderr in text mode, in the terminal result in json mode', (_label, refusalCase) => {
-    const { planting, flags, refusal } = refusalCase;
+    const { planting, flags, refusal, plain } = refusalCase;
     const textScratch = plant(planting);
     const jsonScratch = plant(planting);
 
@@ -392,7 +409,7 @@ describe('loop start refusing', () => {
       {
         type: 'result',
         ok: false,
-        error: { code: 'command_exit', message: refusal(jsonScratch), cause: 'cli:command-exit', module: 'loop', action: 'start' },
+        error: { code: 'command_exit', message: plain(jsonScratch), cause: 'cli:command-exit', module: 'loop', action: 'start' },
         ts: expect.any(String),
       },
     ]);
@@ -468,6 +485,9 @@ describe('loop start with no --plan', () => {
   }, RUN_TIMEOUT);
 });
 
+/** What opens the first line the run prints, which holds the date in text mode. */
+const FIRST_LINE_OPENING = '🧭 Task sessions are handed the plan';
+
 /**
  * Each line a run with no open task writes, as its level and its
  * message, in order. A message written as a pattern is one carrying
@@ -504,6 +524,15 @@ function noTaskLines(): readonly (readonly ['info' | 'warn' | 'error', string | 
 }
 
 /**
+ * A record without its `fields`, which a line said as a typed message
+ * carries beside what it always held. The records that carry them are read
+ * in the describe "the fields of the loop's own messages".
+ */
+function withoutFields(event: CliEvent): Readonly<Record<string, unknown>> {
+  return Object.fromEntries(Object.entries(event).filter(([key]) => key !== 'fields'));
+}
+
+/**
  * One entry of {@link noTaskLines} as the lines text mode writes for
  * it: an `info` message as it was, a warning or an error after its
  * `warn: ` or `error: ` prefix, split on the newlines the message
@@ -514,7 +543,11 @@ function textLines(level: 'info' | 'warn' | 'error', message: string | RegExp): 
   const prefix = level === 'info'
     ? ''
     : `${level}: `;
-  return `${prefix}${message}`.split('\n');
+  // The run's first line has the date in text mode alone.
+  const date = message.startsWith(FIRST_LINE_OPENING)
+    ? '[date] '
+    : '';
+  return `${prefix}${date}${message}`.split('\n');
 }
 
 describe('a loop start run with no open task', () => {
@@ -535,7 +568,7 @@ describe('a loop start run with no open task', () => {
       'event:wrap-up',
       'event:no-pr',
     ]);
-    expect(events.filter((event) => event.type !== 'event')).toEqual([
+    expect(events.filter((event) => event.type !== 'event').map(withoutFields)).toEqual([
       { type: 'start', command: 'loop start', ts: expect.any(String) },
       ...noTaskLines().map(([level, message]) => ({
         type: 'log' as const,
@@ -563,17 +596,17 @@ describe('a loop start run with no open task', () => {
 
     expectExit(run, 0, { ...scratch });
     expect(run.stderr).toBe('');
-    expect(run.stdout.split('\n')).toEqual([...expected, '']);
+    expect(maskTimes(run.stdout).split('\n')).toEqual([...expected, '']);
   }, RUN_TIMEOUT);
 
   it('warns of the alpha and the skip-permissions notices first when the HOME has dismissed neither, and runs on', () => {
     const scratch = plant({ branch: STUB, plan: PLAN_DONE, notices: 'pending' });
 
     const run = runLoopStart(scratch, 'text', [PLAN_FLAG, '--no-ci-wait']);
-    const lines = run.stdout.split('\n');
+    const lines = maskTimes(run.stdout).split('\n');
     // The guard's branch warning comes before the notices, so the line
     // read for "the run went on" is the first one after the guard.
-    const firstRunLine = lines.find((line) => line.startsWith('🧭 Task sessions are handed the plan')) ?? '';
+    const firstRunLine = lines.find((line) => line.startsWith(`[date] ${FIRST_LINE_OPENING}`)) ?? '';
 
     expectExit(run, 0, { ...scratch });
     expect(run.stdout).toContain('is alpha software');
@@ -710,7 +743,9 @@ describe('a loop start run whose task and wrap-up sessions write to stdout', () 
 
     expectExit(run, 0, { ...scratch });
     expect(run.stderr).toBe('');
-    expect(run.stdout).toContain(`\n🔄 Executing task: ${TASK}\n${SESSION_STDOUT}✅ Task done: ${TASK}\n`);
+    expect(maskTimes(run.stdout)).toContain(`\n[time] 🔄 Executing task: ${TASK}\n${SESSION_STDOUT}`);
+    // The session ended in the middle of a row, so the time is in one too.
+    expect(run.stdout).toMatch(new RegExp(`session line two\\d{2}:\\d{2}:\\d{2} ✅ Task done: ${TASK}\\n`, 'u'));
     expect(run.stdout).toContain(`${WRAP_UP_QUIET}\n${NO_RELEASE_PREPARED}\n${SESSION_STDOUT}${PROGRESS_PRESERVED_NO_PROVIDER}\n`);
     expect(run.stdout.split(SESSION_STDOUT)).toHaveLength(3);
     // Read per line: the runner's `🧪 pre-wrap-up step: ...` line carries the words mid-line.
@@ -775,4 +810,26 @@ describe('the line preserveProgress prints once its session exits 0', () => {
     expect(infos).toEqual([]);
     expect(lookups).toEqual([`before:feat/${STUB}`]);
   });
+});
+
+describe('the fields of the loop\'s own messages', () => {
+  it('sit in json mode beside each line of a task that is done, and hold its name and its values', () => {
+    const scratch = plant({ branch: `feat/${STUB}`, plan: PLAN_OPEN, claudeWork: 'work.txt' });
+
+    const run = runLoopStart(scratch, 'json', SESSION_FLAGS);
+
+    expectExit(run, 0, { ...scratch });
+    const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: scratch.repo }).toString()
+      .trim();
+    const subject = execFileSync('git', ['log', '-1', '--format=%s'], { cwd: scratch.repo }).toString()
+      .trim();
+    const records = eventsOf(run.stdout).filter((event) => event.type === 'log');
+    const fieldsOf = (words: string): unknown => records.find(({ message }) => message.includes(words))?.fields;
+
+    expect(fieldsOf('Task sessions are handed the plan')).toEqual({ name: 'loop.plan-injected', data: { mode: 'full', source: '--inject' } });
+    expect(fieldsOf('Creating new plan tracker')).toEqual({ name: 'loop.tracker-created', data: { tracker: `PLAN_TRACKER-${STUB}.md` } });
+    expect(fieldsOf('Executing task')).toEqual({ name: 'loop.task-started', data: { task: TASK } });
+    expect(fieldsOf('Task done')).toEqual({ name: 'loop.task-done', data: { task: TASK } });
+    expect(fieldsOf('   Committed ')).toEqual({ name: 'loop.task-committed', data: { sha, subject } });
+  }, RUN_TIMEOUT);
 });

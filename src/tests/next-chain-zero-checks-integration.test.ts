@@ -239,7 +239,7 @@ describe('rafa next, over a pull request reporting no check at all', () => {
     expect(record.events.every((event) => event.startsWith('git '))).toBe(true);
 
     expect(stdout).toContain(`#${PR_NUMBER} is open on \`${OLD_BRANCH}\`, reports no check at all and merges into \`${BASE}\``);
-    expect(stdout).toContain(`merge #${PR_NUMBER} into \`${BASE}\` with no checks — rafa pr merge ${PR_NUMBER} --skip-checks`);
+    expect(stdout).toContain(`↳ next: rafa pr merge ${PR_NUMBER} --skip-checks — merge #${PR_NUMBER} into \`${BASE}\` with no checks`);
     expect(stdout).toContain(`⏹ --${DRY_RUN_FLAG}: nothing ran.`);
 
     expect({ head: git(scratch.work, scratch.home, 'rev-parse', '--abbrev-ref', 'HEAD').stdout }).toEqual(before);
@@ -258,7 +258,7 @@ describe('rafa next, over a pull request reporting no check at all', () => {
     // `rafa next` hands the question over rather than asking its own:
     // the proposal names the command, and what follows is `pr merge`'s
     // own warning and question, not a second `[y/N]` of the chain's.
-    expect(stdout).toContain(`merge #${PR_NUMBER} into \`${BASE}\` with no checks — rafa pr merge ${PR_NUMBER} --skip-checks`);
+    expect(stdout).toContain(`↳ next: rafa pr merge ${PR_NUMBER} --skip-checks — merge #${PR_NUMBER} into \`${BASE}\` with no checks`);
     expect(stdout).toContain('nothing on GitHub has tested this branch');
     expect(stderr).toContain(`Merge #${PR_NUMBER} with no checks? [y/N]`);
     expect(stdout).toContain(`Merged #${PR_NUMBER} into ${BASE}`);

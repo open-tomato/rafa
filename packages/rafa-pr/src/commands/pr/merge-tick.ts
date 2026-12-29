@@ -112,6 +112,8 @@ import {
   tickRoadmapIssue,
 } from '@open-tomato/rafa-board';
 
+import { prNoBoard } from '../../output/messages.js';
+
 /** What {@link tickRoadmapAfterMerge} is asked: what the epic tick reads, and what the boards add. */
 export interface MergeTickOptions extends EpicTickOptions {
   /** The merged pull request's body, which the closing keywords are read out of. */
@@ -129,8 +131,7 @@ export function tickProblemLine(problem: string): string {
 
 /** What `pr merge` prints when labelled boards exist and none lists a closed issue. */
 export function noBoardListsLine(issues: readonly number[]): string {
-  const named = issues.map((issue) => `#${String(issue)}`).join(', ');
-  return `no open ${ROADMAP_LABEL} board lists ${named}, so nothing was ticked.`;
+  return prNoBoard({ issues }).summary;
 }
 
 /** True when `board` is open, labelled, and its checklist lists one of `issues`. */
