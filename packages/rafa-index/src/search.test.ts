@@ -5,8 +5,9 @@
  * `vector` or `hybrid` request with vector search off by each measure,
  * refused naming `fts` before the embedder is called. Then the three
  * modes over a planted index whose order and scores the test spells,
- * each answering only (table, origin pair, score), and the same search
- * over the index attached to another connection. Controls show that the
+ * each answering (table, origin pair, score, text, kind, date) and
+ * nothing else, each hit its own row's, and the same search over the
+ * index attached to another connection. Controls show that the
  * raw query text would be read as FTS5 syntax, that the zero vector
  * would be a vector hit without the distance bound, and that a limit of
  * 1 and of 100 are taken.
@@ -49,19 +50,28 @@ function keywordEmbedder(): IndexEmbedder & { readonly calls: string[][] } {
   };
 }
 
-/** A planted row: table, origin store, origin seq, body, and its vector as `vec0` JSON. */
-type PlantedRow = readonly [table: string, store: string, seq: number, body: string, vector: string];
+/** A planted row: table, origin store, origin seq, body, its vector as `vec0` JSON, and its date. */
+type PlantedRow = readonly [table: string, store: string, seq: number, body: string, vector: string, date: string | null];
+
+/** The collapse key every planted row holds, which no hit may answer. */
+const COLLAPSE_KEY = 'fixture-collapse-key';
+
+/** The kind a planted row of `table` holds. */
+function kindOf(table: string): string {
+  return `${table}-kind`;
+}
 
 /**
  * The planted index. Full text for `parser`: a:2 (twice, short) then
  * a:1. Vectors are the fixture embedder's of each body, so a:3, holding
- * no keyword, has the zero vector and no cosine distance.
+ * no keyword, has the zero vector and no cosine distance. a:1 and b:1
+ * share a sequence number, and a:1 holds no date.
  */
 const ROWS: readonly PlantedRow[] = [
-  ['tasks', 'store-a', 1, 'write the parser', '[1,0,0]'],
-  ['tasks', 'store-a', 2, 'ship parser parser', '[2,0,1]'],
-  ['bugs', 'store-b', 1, 'the index is slow', '[0,1,0]'],
-  ['tasks', 'store-a', 3, 'nothing here', '[0,0,0]'],
+  ['tasks', 'store-a', 1, 'write the parser', '[1,0,0]', null],
+  ['tasks', 'store-a', 2, 'ship parser parser', '[2,0,1]', '2026-09-30T10:00:00.000Z'],
+  ['bugs', 'store-b', 1, 'the index is slow', '[0,1,0]', '2026-10-01'],
+  ['tasks', 'store-a', 3, 'nothing here', '[0,0,0]', '2026-10-02'],
 ];
 
 /** The schema answers of a planted index, with vector search on and off. */
@@ -76,8 +86,11 @@ function plantIndex(database: Database, vector: boolean): void {
   } else {
     createIndexSchema(database, { ...meta, dimension: null }, VECTOR_OFF);
   }
-  for (const [table, store, seq, body, embedding] of ROWS) {
-    database.run(`INSERT INTO ${FTS_TABLE} (row_table, origin_store, origin_seq, body) VALUES (?, ?, ?, ?)`, [table, store, seq, body]);
+  for (const [table, store, seq, body, embedding, date] of ROWS) {
+    database.run(
+      `INSERT INTO ${FTS_TABLE} (row_table, origin_store, origin_seq, body, kind, row_date, collapse_key) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [table, store, seq, body, kindOf(table), date, COLLAPSE_KEY],
+    );
     if (vector) {
       database.run(`INSERT INTO ${VECTOR_TABLE} (embedding, row_table, origin_store, origin_seq) VALUES (?, ?, ?, ?)`, [embedding, table, store, seq]);
     }
@@ -284,15 +297,49 @@ describe('search, hybrid', () => {
 });
 
 describe('search, the answer', () => {
-  it('holds only (table, origin pair, score) in every mode, frozen', async () => {
+  it('refuses a vector hit whose row the full-text table does not hold, rather than answer it with no text', async () => {
+    const target = plantedTarget();
+    target.database.run(`DELETE FROM ${FTS_TABLE} WHERE row_table = 'bugs'`);
+
+    expect((await refusal(target, { mode: 'vector', query: 'parser' })).message)
+      .toBe('index search: the index holds no text for the hit bugs store-b/1; rebuild the index');
+    // Control: a full-text search finds no such row, so it is answered.
+    expect(keys((await search(target, { mode: 'fts', query: 'parser' })).hits)).toEqual(['tasks:store-a:2', 'tasks:store-a:1']);
+  });
+
+  it('answers each hit its own row\'s text, kind and date, a row with no date a null, in every mode', async () => {
+    const target = plantedTarget();
+    const quotes = new Map(ROWS.map(([table, store, seq, body, , date]) => [`${table}:${store}:${String(seq)}`, { date, kind: kindOf(table), text: body }]));
+    const found: string[] = [];
+    for (const mode of ['fts', 'vector', 'hybrid'] as const) {
+      const { hits } = await search(target, { mode, query: 'parser' });
+      hits.forEach((hit, at) => {
+        expect({ date: hit.date, kind: hit.kind, text: hit.text }).toEqual(quotes.get(keys(hits)[at] ?? '') ?? { date: '', kind: '', text: '' });
+      });
+      found.push(...hits.map((hit) => `${mode} ${hit.text}`));
+    }
+    expect(found).toEqual([
+      'fts ship parser parser',
+      'fts write the parser',
+      'vector write the parser',
+      'vector ship parser parser',
+      'vector the index is slow',
+      'hybrid write the parser',
+      'hybrid ship parser parser',
+      'hybrid the index is slow',
+    ]);
+  });
+
+  it('holds only (table, origin pair, score, text, kind, date) in every mode, frozen, and never the collapse key', async () => {
     const target = plantedTarget();
     for (const mode of ['fts', 'vector', 'hybrid'] as const) {
       const result = await search(target, { mode, query: 'parser' });
       expect(Object.keys(result)).toEqual(['hits']);
       expect(result.hits.length).toBeGreaterThan(0);
       expect(Object.isFrozen(result) && Object.isFrozen(result.hits)).toBe(true);
+      expect(JSON.stringify(result)).not.toContain(COLLAPSE_KEY);
       for (const hit of result.hits) {
-        expect(Object.keys(hit).sort()).toEqual(['origin', 'score', 'table']);
+        expect(Object.keys(hit).sort()).toEqual(['date', 'kind', 'origin', 'score', 'table', 'text']);
         expect(Object.keys(hit.origin).sort()).toEqual(['originSeq', 'originStore']);
         expect([typeof hit.table, typeof hit.origin.originStore, typeof hit.origin.originSeq, typeof hit.score])
           .toEqual(['string', 'string', 'number', 'number']);

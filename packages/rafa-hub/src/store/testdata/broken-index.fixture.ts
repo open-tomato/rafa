@@ -57,7 +57,8 @@ function readRow(storePath: string, table: string, originStore: string, originSe
 /**
  * Each fault, as a change to the working connector. `index-in-store`
  * writes its rebuild's stamp into a table of the store file. `answers-bodies`
- * adds the row's columns to each hit of a search. `vector-without-load`
+ * adds the whole row, its unquoted columns too, to each hit of a search.
+ * `vector-without-load`
  * is told to hold the extension off, as no load is made, and answers
  * `vector: true` all the same.
  */

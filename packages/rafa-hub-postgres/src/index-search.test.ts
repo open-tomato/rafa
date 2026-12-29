@@ -37,7 +37,7 @@ import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { rebuildProjectIndex } from './index-build.js';
 import { boundSql, ftsHits, searchProjectIndex } from './index-search.js';
-import { changeRow, findingRow } from './testdata/quotable-rows.js';
+import { changeRow, COLLECTED_AT, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -385,6 +385,53 @@ describe.skipIf(url === '')('searchProjectIndex, live on POSTGRES_URL', () => {
       expect(absent.map(keyOf)).toEqual(vector.map(keyOf));
       expect(absent).toHaveLength(4);
       expect(limited.map(keyOf)).toEqual([A2, A3]);
+    }, CASE_MS);
+  });
+
+  describe('what a hit holds', () => {
+    it('answers a finding\'s what, cause and resolution in that order, its kind and its date, in each mode, frozen', async () => {
+      const { store } = await open();
+      await store.push({ device: A, payload: payloadOf({
+        findings: [findingRow(A, 1, 'parser drops a line', { cause: 'the reader splits it', resolution: 'read each line whole' })],
+        // The same sequence number in another table, so a hit's text is told apart by its table.
+        changes: [changeRow(A, 1, 'parser notes')],
+      }) });
+      const embedder = wordEmbedder();
+      await rebuild(embedder);
+
+      for (const mode of ['fts', 'vector', 'hybrid'] as const) {
+        const hits = await search({ mode, query: 'parser' }, embedder);
+
+        expect([...hits].sort((left, right) => right.table.localeCompare(left.table))).toEqual([
+          {
+            table: 'findings',
+            origin: { originStore: A, originSeq: 1 },
+            score: expect.any(Number),
+            text: 'parser drops a line\nthe reader splits it\nread each line whole',
+            kind: 'finding',
+            date: COLLECTED_AT,
+          },
+          {
+            table: 'changes',
+            origin: { originStore: A, originSeq: 1 },
+            score: expect.any(Number),
+            text: 'parser notes',
+            kind: 'change',
+            date: COLLECTED_AT,
+          },
+        ]);
+        expect(hits.every((hit) => Object.isFrozen(hit) && Object.isFrozen(hit.origin))).toBe(true);
+      }
+    }, CASE_MS);
+
+    it('answers the row of the store named, where two stores share a sequence number', async () => {
+      const { store } = await open();
+      await store.push({ device: A, payload: payloadOf({ findings: [findingRow(A, 1, 'parser of one'), findingRow(B, 1, 'parser of two')] }) });
+      await rebuild();
+
+      const hits = await search({ mode: 'fts', query: 'parser' });
+
+      expect(hits.map((hit) => `${hit.origin.originStore} ${hit.text}`).sort()).toEqual([`${A} parser of one`, `${B} parser of two`]);
     }, CASE_MS);
   });
 

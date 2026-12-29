@@ -446,8 +446,8 @@ const INDEX_FAULT_CASES: readonly (readonly [string, readonly string[]])[] = [
     'a rebuild beside a push > leaves the store\'s identity unchanged by a rebuild run alone',
   ]],
   ['answers-bodies', [
-    'what a search answers > holds only a table, an origin pair and a score per hit, in frozen records, for fts',
-    'what a search answers > holds no row body: no what, summary or task line is in the answer',
+    'what a search answers > holds only a table, an origin pair, a score, a text, a kind and a date per hit, in frozen records, for fts',
+    'what a search answers > holds the text of no unquoted column of a row it answers, in any mode',
   ]],
   ['vector-without-load', [
     'vector search on > answers a vector search with every row, nearest first, a score of at most one',

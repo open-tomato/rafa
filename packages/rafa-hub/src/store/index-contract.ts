@@ -32,8 +32,9 @@
  *     new one, since a rebuild builds its index beside the serving one and
  *     swaps it in.
  *   - **A second push** keeps the index attached and answering.
- *   - **What a search answers**: a table, an origin pair and a score per
- *     hit, in frozen records, and no row body.
+ *   - **What a search answers**: a table, an origin pair, a score, a text,
+ *     a kind and a date per hit, in frozen records, and the text of no
+ *     column the row is not quoted by.
  *
  * ## What it is handed
  *
@@ -86,7 +87,7 @@ import { join } from 'node:path';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
-import { frozenWithKeys, holdsOnlyReferences, keyOf, keysOf, refusal } from './index-contract-helpers.js';
+import { frozenWithKeys, holdsOnlyHitFields, keyOf, keysOf, refusal, unquotedTexts } from './index-contract-helpers.js';
 
 /** The two devices a case pushes as, each named by its store origin. */
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -636,17 +637,22 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
     });
 
     describe('what a search answers', () => {
-      it('holds only a table, an origin pair and a score per hit, in frozen records, for fts', async () => {
+      it('holds only a table, an origin pair, a score, a text, a kind and a date per hit, in frozen records, for fts', async () => {
         const { index } = await connectWithRows();
 
         const found = await index.search({ mode: 'fts', query: PARSER });
 
         expect(found.hits.length).toBe(2);
-        expect(holdsOnlyReferences(found)).toBe(true);
+        expect(holdsOnlyHitFields(found)).toBe(true);
       }, CASE_TIMEOUT_MS);
 
-      it('holds no row body: no what, summary or task line is in the answer', async () => {
+      it('holds the text of no unquoted column of a row it answers, in any mode', async () => {
         const { index } = await connectWithRows();
+        const { [CHANGES]: changes = [], [FINDINGS]: findings = [] } = rows(A, 1);
+        const unquoted = [
+          ...findings.flatMap((row) => unquotedTexts(row, ['what', 'cause', 'resolution'])),
+          ...changes.flatMap((row) => unquotedTexts(row, ['summary'])),
+        ];
 
         const answers = [await index.search({ mode: 'fts', query: PARSER })];
         if (!holdExtensionOff) {
@@ -654,9 +660,10 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         }
         const text = JSON.stringify(answers);
 
-        for (const body of [PARSER, 'rewrite', 'notes', 'eviction', 'task_line']) {
-          expect(text).not.toContain(body);
-        }
+        // Controls: the quoted texts are in the answers, and the unquoted ones looked for are the rows' own.
+        expect([`${PARSER} rewrite`, `${PARSER} notes`].filter((quoted) => !text.includes(quoted))).toEqual([]);
+        expect(unquoted).toEqual(expect.arrayContaining(['fixture task', 'fixture trigger', 'fixture-artifact']));
+        expect(unquoted.filter((value) => text.includes(value))).toEqual([]);
       }, CASE_TIMEOUT_MS);
 
       it('names a row by the origin pair it was created with, whoever pushed it', async () => {
@@ -670,7 +677,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
       }, CASE_TIMEOUT_MS);
 
       if (!holdExtensionOff) {
-        it('holds only a table, an origin pair and a score per hit for vector and hybrid too', async () => {
+        it('holds only a table, an origin pair, a score, a text, a kind and a date per hit for vector and hybrid too', async () => {
           const { index } = await connectWithRows();
 
           const vector = await index.search({ mode: 'vector', query: 'a' });
@@ -678,8 +685,8 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
 
           expect(vector.hits.length).toBeGreaterThan(0);
           expect(hybrid.hits.length).toBeGreaterThan(0);
-          expect(holdsOnlyReferences(vector)).toBe(true);
-          expect(holdsOnlyReferences(hybrid)).toBe(true);
+          expect(holdsOnlyHitFields(vector)).toBe(true);
+          expect(holdsOnlyHitFields(hybrid)).toBe(true);
         }, CASE_TIMEOUT_MS);
       }
     });

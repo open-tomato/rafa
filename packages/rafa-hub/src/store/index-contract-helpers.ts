@@ -7,11 +7,18 @@
  * probe the run is handed.
  */
 import type { IndexSearchHit } from './port.js';
+import type { WireRow } from '@open-tomato/rafa/store';
 
 /** The keys a hit, its origin and a search answer hold, and nothing else. */
-const HIT_KEYS: readonly string[] = ['origin', 'score', 'table'];
+const HIT_KEYS: readonly string[] = ['date', 'kind', 'origin', 'score', 'table', 'text'];
 const ORIGIN_KEYS: readonly string[] = ['originSeq', 'originStore'];
 const RESULT_KEYS: readonly string[] = ['hits'];
+
+/** What a hit's `kind` may be, one for each quotable table. */
+const HIT_KINDS: readonly string[] = ['finding', 'bug', 'change', 'blocker'];
+
+/** The columns of a pushed row a hit answers beside its quoted text: its origin and its date. */
+const ANSWERED_COLUMNS: readonly string[] = ['origin_store', 'origin_seq', 'collected_at'];
 
 /** A hit's key as one string: `table:store/seq`. */
 export function keyOf(hit: IndexSearchHit): string {
@@ -36,8 +43,13 @@ export function frozenWithKeys(value: object, keys: readonly string[]): boolean 
     .join() === [...keys].sort().join();
 }
 
-/** Whether a search answer holds nothing but frozen (table, origin pair, score) records. */
-export function holdsOnlyReferences(answer: { readonly hits: readonly IndexSearchHit[] }): boolean {
+/**
+ * Whether a search answer holds nothing but frozen records of a hit's six
+ * fields: the table, the origin pair, the score, the text, the kind and
+ * the date. A date is a string here, since every row the suite pushes
+ * holds one.
+ */
+export function holdsOnlyHitFields(answer: { readonly hits: readonly IndexSearchHit[] }): boolean {
   return frozenWithKeys(answer, RESULT_KEYS)
     && Object.isFrozen(answer.hits)
     && answer.hits.every((hit) => frozenWithKeys(hit, HIT_KEYS)
@@ -46,5 +58,18 @@ export function holdsOnlyReferences(answer: { readonly hits: readonly IndexSearc
       && typeof hit.origin.originStore === 'string'
       && Number.isInteger(hit.origin.originSeq)
       && typeof hit.score === 'number'
-      && Number.isFinite(hit.score));
+      && Number.isFinite(hit.score)
+      && typeof hit.text === 'string'
+      && hit.text !== ''
+      && HIT_KINDS.includes(hit.kind)
+      && typeof hit.date === 'string');
+}
+
+/** The text of each column of `row` no hit may answer: every text column but `quoted`, the origin and the date. */
+export function unquotedTexts(row: WireRow, quoted: readonly string[]): readonly string[] {
+  return Object.entries(row)
+    .filter(([column]) => !quoted.includes(column) && !ANSWERED_COLUMNS.includes(column))
+    .flatMap(([, value]) => (typeof value === 'string'
+      ? [value]
+      : []));
 }

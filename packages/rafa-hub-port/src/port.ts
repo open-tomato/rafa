@@ -22,9 +22,10 @@
  * `index-contract.ts`. A {@link HubConnector} opens both over one
  * context. The index takes and answers plain readonly records of
  * strings, numbers and nulls, the value set the wire allows, so nothing
- * engine-shaped crosses it; `search` answers row references, a table
- * and an origin pair with a score, never a row body, which a reader
- * fetches through the store. What an index can do is answered by
+ * engine-shaped crosses it. `search` answers, for each hit, the row's
+ * table and origin pair, a score, and the text the row is quoted by with
+ * its kind and its date. It answers no other column of the row, which a
+ * reader fetches through the store. What an index can do is answered by
  * {@link HubIndex.capabilities}, measured when the connector opened;
  * whether a pull can be projected is the store's own answer, its
  * {@link HubContract.capabilities}' `projection`.
@@ -396,7 +397,10 @@ export interface IndexSearchRequest {
   readonly limit?: number;
 }
 
-/** One hit: the row's table and origin pair, and its score. Never a row body. */
+/**
+ * One hit: the row's table and origin pair, its score, and the text it
+ * is quoted by with its kind and date. No other column of the row is in it.
+ */
 export interface IndexSearchHit {
   /** The store table the row lives in. */
   readonly table: string;
@@ -404,9 +408,15 @@ export interface IndexSearchHit {
   readonly origin: IndexOriginPair;
   /** The hit's score in its mode, higher is better. */
   readonly score: number;
+  /** The text the row is quoted by, as the index holds it: core's `quoteOf` over the row, in every connector. */
+  readonly text: string;
+  /** What a reader calls the row: `finding`, `bug`, `change` or `blocker`. */
+  readonly kind: string;
+  /** When the row was collected, its `collected_at` as stored; `null` when the row holds none. */
+  readonly date: string | null;
 }
 
-/** What one search answers: row references, best first, which a reader fetches through {@link HubStore}. */
+/** What one search answers. A reader fetches the rest of a hit's row through {@link HubStore}, by its origin pair. */
 export interface IndexSearchResult {
   /** The hits, best first. */
   readonly hits: readonly IndexSearchHit[];
@@ -455,7 +465,7 @@ export interface IndexLinksResult {
 export interface HubIndex {
   /** Rebuilds the index from the store's rows beside the live one and swaps it in; the store is left untouched. */
   readonly rebuild: (request: IndexRebuildRequest) => Promise<IndexRebuildResult>;
-  /** The rows matching a query, as references; refused for a mode its capabilities do not hold. */
+  /** The rows matching a query, each with its quoted text, kind and date; refused for a mode its capabilities do not hold. */
   readonly search: (request: IndexSearchRequest) => Promise<IndexSearchResult>;
   /** The nodes reached from one node over `ref_links`, recursively. */
   readonly links: (request: IndexLinksRequest) => Promise<IndexLinksResult>;

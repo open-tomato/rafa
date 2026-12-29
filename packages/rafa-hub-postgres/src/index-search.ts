@@ -1,7 +1,8 @@
 /**
  * The connector's index search: {@link searchProjectIndex} answers the
- * rows a query finds in a project's serving build, as row references (a
- * table, an origin pair and a score), never a row's body.
+ * rows a query finds in a project's serving build, each as its table and
+ * origin pair, a score, and the text the row is quoted by with its kind
+ * and its date, and no other column of the row.
  *
  * ## The three modes
  *
@@ -19,6 +20,13 @@
  * from its own table's index, so a word's weight in it is that table's.
  * A `hybrid` search ranks the best `limit` hits of each search and fuses
  * those, as the SQLite connector does.
+ *
+ * ## The text, kind and date
+ *
+ * The queries above rank keys and scores alone. The hits' text, kind and
+ * date are read from the build's tables once they are ranked, by their
+ * keys and in the same transaction, so no mode's order or score depends
+ * on them. The collapse key beside them is answered by no search.
  *
  * ## The query text
  *
@@ -76,7 +84,15 @@ import {
 import { sql } from 'drizzle-orm';
 
 import { inProjectSchema } from './hub-tables.js';
-import { BODY_COLUMN, BUILD_META_TABLE, EMBEDDING_COLUMN, quoted, servingBuild } from './index-build.js';
+import {
+  BODY_COLUMN,
+  BUILD_META_TABLE,
+  DATE_COLUMN,
+  EMBEDDING_COLUMN,
+  KIND_COLUMN,
+  quoted,
+  servingBuild,
+} from './index-build.js';
 import { WIRE_TABLES } from './schema.js';
 
 /** The largest cosine distance, two opposite vectors'; a row past it, the zero vector's NaN, has none. */
@@ -149,12 +165,23 @@ interface EmbeddedQuery {
   readonly vector: string;
 }
 
-/** A key row and its score, as the queries answer it; Postgres answers a bigint and a numeric as text. */
-interface ScoredRow extends Record<string, unknown> {
+/** A row's key, as the queries answer it; Postgres answers a bigint as text. */
+interface KeyRow extends Record<string, unknown> {
   readonly row_table: string;
   readonly origin_store: string;
   readonly origin_seq: number | string;
+}
+
+/** A key row and its score, as the queries answer it; Postgres answers a numeric as text. */
+interface ScoredRow extends KeyRow {
   readonly score: number | string;
+}
+
+/** A key row and what its table of the build holds beside the key. */
+interface QuotedRow extends KeyRow {
+  readonly body: string;
+  readonly kind: string;
+  readonly row_date: string | null;
 }
 
 /** A value a placeholder binds. */
@@ -305,24 +332,52 @@ function scoredSql(hits: string, score: string): string {
 SELECT ${KEY}, ${score} AS score FROM found ORDER BY hit_order, ${KEY}`;
 }
 
-/** A query row as a frozen hit. */
-function toHit(row: ScoredRow): IndexSearchHit {
+/** The answer of a search that found nothing. */
+const NO_HITS: IndexSearchResult = Object.freeze({ hits: Object.freeze([]) });
+
+/** A row's key as one string, the same for every query's answer of the row. */
+function keyOf(row: KeyRow): string {
+  return JSON.stringify([row.row_table, row.origin_store, String(row.origin_seq)]);
+}
+
+/** What the tables of `build` hold of each of `rows`, by {@link keyOf}, read in one statement over the tables the rows are of. */
+async function quotedRows(tx: HubTransaction, build: string, rows: readonly KeyRow[]): Promise<ReadonlyMap<string, QuotedRow>> {
+  const keys = JSON.stringify(rows.map(({ row_table, origin_store, origin_seq }) => ({ row_table, origin_store, origin_seq })));
+  const branches = [...new Set(rows.map((row) => row.row_table))].map((table) => 'SELECT wanted.row_table, wanted.origin_store, wanted.origin_seq,'
+    + ` held.${quoted(BODY_COLUMN)} AS body, held.${quoted(KIND_COLUMN)} AS kind, held.${quoted(DATE_COLUMN)} AS row_date`
+    + ` FROM wanted JOIN ${quoted(build)}.${quoted(table)} AS held`
+    + ' ON held.origin_store = wanted.origin_store AND held.origin_seq = wanted.origin_seq'
+    + ` WHERE wanted.row_table = ${literal(table)}`);
+  // Drizzle's bun-sql result types its rows loosely; they are the key and the three columns selected.
+  const found = await tx.execute<QuotedRow>(sql`WITH wanted AS (
+    SELECT given.* FROM jsonb_to_recordset(CAST(${keys} AS text)::jsonb) AS given(row_table text, origin_store text, origin_seq bigint)
+  ) ${sql.raw(branches.join(' UNION ALL '))}`) as unknown as readonly QuotedRow[];
+  return new Map(found.map((row) => [keyOf(row), row]));
+}
+
+/** A scored row and what is held beside its key, as a frozen hit. */
+function toHit(row: ScoredRow, quote: QuotedRow | undefined): IndexSearchHit {
+  if (quote === undefined) {
+    throw new Error(`hub postgres: the build holds no text for the hit ${row.row_table} ${row.origin_store}/${String(row.origin_seq)} it answered`);
+  }
   return Object.freeze({
     table: String(row.row_table),
     origin: Object.freeze({ originStore: String(row.origin_store), originSeq: Number(row.origin_seq) }),
     score: Number(row.score),
+    text: quote.body,
+    kind: quote.kind,
+    date: quote.row_date,
   });
 }
 
-/** Runs a scored query in `tx` and answers its rows as a frozen result. */
-async function answer(tx: HubTransaction, text: string, bindings: readonly Binding[]): Promise<IndexSearchResult> {
+/** Runs a scored query over `build` in `tx` and answers its rows, each with its text, kind and date, as a frozen result. */
+async function answer(tx: HubTransaction, build: string, text: string, bindings: readonly Binding[]): Promise<IndexSearchResult> {
   // Drizzle's bun-sql result types its rows loosely; they are the key and score selected.
   const rows = await tx.execute<ScoredRow>(boundSql(text, bindings)) as unknown as readonly ScoredRow[];
-  return Object.freeze({ hits: Object.freeze(rows.map(toHit)) });
+  if (rows.length === 0) return NO_HITS;
+  const quotes = await quotedRows(tx, build, rows);
+  return Object.freeze({ hits: Object.freeze(rows.map((row) => toHit(row, quotes.get(keyOf(row))))) });
 }
-
-/** The answer of a search that found nothing. */
-const NO_HITS: IndexSearchResult = Object.freeze({ hits: Object.freeze([]) });
 
 /** The vector type and distance operator of the build, refusing a build with no vectors or another dimension than the embedder's. */
 async function vectorSpec(tx: HubTransaction, build: string, mode: SearchMode, embedder: IndexEmbedder): Promise<VectorSpec> {
@@ -351,22 +406,22 @@ async function searchBuild(tx: HubTransaction, options: IndexSearchOptions, chec
   if (mode === 'fts') {
     return tables.fts.length === 0
       ? NO_HITS
-      : answer(tx, scoredSql(ftsHits(build, tables.fts, 1, 2), '-hit_order'), [query, limit]);
+      : answer(tx, build, scoredSql(ftsHits(build, tables.fts, 1, 2), '-hit_order'), [query, limit]);
   }
   if (embedded === null) throw vectorOff(mode, NO_EMBEDDER);
   const spec = await vectorSpec(tx, build, mode, embedded.embedder);
   if (tables.vector.length === 0) return NO_HITS;
   if (mode === 'vector') {
-    return answer(tx, scoredSql(vectorHits(build, tables.vector, spec, 1, 2), '1.0 - hit_order'), [embedded.vector, limit]);
+    return answer(tx, build, scoredSql(vectorHits(build, tables.vector, spec, 1, 2), '1.0 - hit_order'), [embedded.vector, limit]);
   }
   const fused = fusionSql({ fts: ftsHits(build, tables.fts, 1, 2), vector: vectorHits(build, tables.vector, spec, 3, 4) }, limit);
-  return answer(tx, fused, [query, limit, embedded.vector, limit]);
+  return answer(tx, build, fused, [query, limit, embedded.vector, limit]);
 }
 
 /**
  * Searches the project's serving build for the request's words,
- * answering at most its limit of hits, each a table, an origin pair and
- * a score, best first. Rejects with an `IndexSearchRefusal` for a request
+ * answering at most its limit of hits, best first, each with its row's
+ * text, kind and date. Rejects with an `IndexSearchRefusal` for a request
  * the search cannot run, a project with no build, and a `vector` or
  * `hybrid` search its vector answer does not hold, the message naming
  * `fts`; see the module note.
