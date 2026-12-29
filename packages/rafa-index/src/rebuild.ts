@@ -50,6 +50,10 @@
  * the text. A row whose origin pair is null names no row a search can
  * answer, so it is never read.
  *
+ * A kept row's full-text row and its vector row are written under one
+ * `rowid`, its place among the rows kept, by which a search reads the
+ * text of a hit.
+ *
  * ## Vectors
  *
  * Vector search is on when the loader answered `vector: true` and an
@@ -319,15 +323,21 @@ function readStore(storePath: string, reading: RowReading, state: LoaderState | 
   }
 }
 
+/** The `rowid` of the row kept at `at`, the same in both search tables. */
+function rowidAt(at: number): number {
+  return at + 1;
+}
+
 /** Write one full-text row per row kept, in one transaction. */
 function writeFullText(database: Database, rows: readonly KeptRow[]): void {
-  const insert = database.prepare<unknown, [string, string, number, string, string, string | null, string]>(
-    `INSERT INTO ${FTS_TABLE} (row_table, origin_store, origin_seq, body, kind, row_date, collapse_key) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+  const insert = database.prepare<unknown, [number, string, string, number, string, string, string | null, string]>(
+    `INSERT INTO ${FTS_TABLE} (rowid, row_table, origin_store, origin_seq, body, kind, row_date, collapse_key)`
+      + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   );
   database.transaction(() => {
-    for (const row of rows) {
-      insert.run(row.table, row.originStore, row.originSeq, row.text, row.kind, row.date, row.collapseKey);
-    }
+    rows.forEach((row, at) => {
+      insert.run(rowidAt(at), row.table, row.originStore, row.originSeq, row.text, row.kind, row.date, row.collapseKey);
+    });
   })();
 }
 
@@ -344,8 +354,8 @@ function checkVectors(vectors: readonly Float32Array[], texts: number, dimension
 
 /** Embed every body, {@link EMBED_BATCH} at a time, and write one vector row per row kept. */
 async function writeVectors(database: Database, rows: readonly KeptRow[], embedder: IndexEmbedder): Promise<void> {
-  const insert = database.prepare<unknown, [Float32Array, string, string, number]>(
-    `INSERT INTO ${VECTOR_TABLE} (embedding, row_table, origin_store, origin_seq) VALUES (?, ?, ?, ?)`,
+  const insert = database.prepare<unknown, [number, Float32Array, string, string, number]>(
+    `INSERT INTO ${VECTOR_TABLE} (rowid, embedding, row_table, origin_store, origin_seq) VALUES (?, ?, ?, ?, ?)`,
   );
   for (let start = 0; start < rows.length; start += EMBED_BATCH) {
     const batch = rows.slice(start, start + EMBED_BATCH);
@@ -353,7 +363,7 @@ async function writeVectors(database: Database, rows: readonly KeptRow[], embedd
     checkVectors(vectors, batch.length, embedder.dimension);
     database.transaction(() => {
       batch.forEach((row, at) => {
-        insert.run(vectors[at] as Float32Array, row.table, row.originStore, row.originSeq);
+        insert.run(rowidAt(start + at), vectors[at] as Float32Array, row.table, row.originStore, row.originSeq);
       });
     })();
   }

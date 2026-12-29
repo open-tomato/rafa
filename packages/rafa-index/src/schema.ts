@@ -17,7 +17,11 @@
  * A store row is named by its table and its origin pair, as the wire
  * names it: `row_table`, `origin_store`, `origin_seq`. Both search
  * tables carry the three columns, so the fusion query joins an FTS hit
- * to a vector hit on them, and a search reads each hit's text by them.
+ * to a vector hit on them.
+ *
+ * The columns are unindexed in both, so finding a row by its key reads
+ * the whole table. A build therefore writes a store row under one `rowid`
+ * in both tables, and a search reads each hit's text by it.
  *
  * ## Beside the body
  *
@@ -26,7 +30,7 @@
  * none, and `collapse_key` the key rows of like text share, which can be
  * empty. The three are unindexed, so no word of them is ever a hit, and
  * the vector table does not repeat them: a vector hit's are read from
- * `index_fts` by its key. A search answers the body, the kind and the
+ * `index_fts` by its `rowid`. A search answers the body, the kind and the
  * date in each hit, and never the collapse key.
  *
  * ## The vector table

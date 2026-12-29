@@ -31,6 +31,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { createLoaderState, openWithVector } from './loader.js';
 import {
+  EMBED_BATCH,
   IndexRebuildRefusal,
   NO_EMBEDDER,
   parallelIndexPath,
@@ -456,5 +457,26 @@ describe('rebuildIndex, swapped in', () => {
     database.close();
     expect(nearest).toEqual({ origin_seq: 8, origin_store: 'store-b', row_table: 'bugs' });
     expect(metaOf(indexPath)?.dimension).toBe(DIMENSION);
+  });
+
+  it('writes a row under one rowid in both search tables, past one batch of the embedder', async () => {
+    const store = new Database(storePath);
+    const insert = store.prepare('INSERT INTO bugs (origin_store, origin_seq, summary) VALUES (?, ?, ?)');
+    store.transaction(() => {
+      for (let seq = 100; seq < 100 + EMBED_BATCH; seq += 1) insert.run('store-c', seq, `bug ${String(seq)}`);
+    })();
+    store.close();
+
+    const { rows } = await rebuildIndex(options({ embedder: FIXTURE_EMBEDDER, stamp: 'next' }));
+
+    expect(rows).toBeGreaterThan(EMBED_BATCH);
+    const { database } = openWithVector(indexPath, { open: { readonly: true }, state: createLoaderState() });
+    const placed = (table: string): readonly unknown[] => database
+      .query(`SELECT rowid, row_table, origin_store, origin_seq FROM ${table} ORDER BY rowid`)
+      .all();
+    const [text, vectors] = [placed(FTS_TABLE), placed(VECTOR_TABLE)];
+    database.close();
+    expect(text).toHaveLength(rows);
+    expect(vectors).toEqual(text);
   });
 });

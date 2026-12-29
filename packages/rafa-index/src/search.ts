@@ -20,11 +20,15 @@
  * ## The text, kind and date
  *
  * The queries above rank keys and scores alone. The hits' text, kind and
- * date are read from `index_fts` once they are ranked, by their keys and
- * in one statement, a vector hit's too, so no mode's order or score
- * depends on them. The collapse key beside them is answered by no search.
- * A hit whose key `index_fts` does not hold is refused, since every row
- * of a build is in it.
+ * date are read from `index_fts` once they are ranked, in one statement,
+ * a vector hit's too, so no mode's order or score depends on them. The
+ * collapse key beside them is answered by no search.
+ *
+ * They are read by `rowid`, which each hit query answers beside the key
+ * and a build writes the same in both search tables. The key columns of
+ * `index_fts` are unindexed, so a read by key would scan every row of the
+ * index at each search. The key read back is compared with the hit's, and
+ * a hit whose row `index_fts` does not hold there is refused.
  *
  * ## The query text
  *
@@ -147,8 +151,9 @@ interface KeyRow {
   readonly origin_seq: number;
 }
 
-/** A key row and its score, as the queries answer it. */
+/** A key row, its score and the `rowid` its text is read by, as the queries answer it. */
 interface ScoredRow extends KeyRow {
+  readonly index_rowid: number;
   readonly score: number;
 }
 
@@ -277,7 +282,7 @@ async function queryVector(embedder: IndexEmbedder, query: string): Promise<Floa
 
 /** The full-text hit query: its two placeholders are the FTS5 query and the hit count. */
 function ftsHits(schema: string): string {
-  return `SELECT ${KEY}, rank AS hit_order FROM ${schema}.${FTS_TABLE}`
+  return `SELECT ${KEY}, rowid AS index_rowid, rank AS hit_order FROM ${schema}.${FTS_TABLE}`
     + ` WHERE ${FTS_TABLE} MATCH ? ORDER BY rank, ${KEY} LIMIT ?`;
 }
 
@@ -287,7 +292,7 @@ function ftsHits(schema: string): string {
  * would otherwise rank first.
  */
 function vectorHits(schema: string): string {
-  return `SELECT ${KEY}, distance AS hit_order FROM ${schema}.${VECTOR_TABLE}`
+  return `SELECT ${KEY}, rowid AS index_rowid, distance AS hit_order FROM ${schema}.${VECTOR_TABLE}`
     + ` WHERE embedding MATCH ? AND k = ? AND distance <= ${MAX_COSINE_DISTANCE.toFixed(1)}`;
 }
 
@@ -296,7 +301,32 @@ function scoredSql(hits: string, score: string): string {
   return `WITH found AS MATERIALIZED (
   ${hits}
 )
-SELECT ${KEY}, ${score} AS score FROM found ORDER BY hit_order, ${KEY}`;
+SELECT ${KEY}, index_rowid, ${score} AS score FROM found ORDER BY hit_order, ${KEY}`;
+}
+
+/**
+ * The two searches' hits fused, best first: {@link fusionSql} ranks keys
+ * and scores alone, and each fused key is joined to the `rowid` its hit
+ * query answered. A key the two answer under different rowids, which no
+ * build writes, still answers one row.
+ */
+function fusedSql(schema: string, limit: number): string {
+  const hits = `SELECT ${KEY}, hit_order FROM`;
+  return `WITH fts_hits AS MATERIALIZED (
+  ${ftsHits(schema)}
+),
+vector_hits AS MATERIALIZED (
+  ${vectorHits(schema)}
+),
+fused AS (
+  ${fusionSql({ fts: `${hits} fts_hits`, vector: `${hits} vector_hits` }, limit)}
+),
+places AS (
+  SELECT ${KEY}, min(index_rowid) AS index_rowid
+  FROM (SELECT ${KEY}, index_rowid FROM fts_hits UNION ALL SELECT ${KEY}, index_rowid FROM vector_hits)
+  GROUP BY ${KEY}
+)
+SELECT ${KEY}, index_rowid, score FROM fused JOIN places USING (${KEY}) ORDER BY score DESC, ${KEY}`;
 }
 
 /** A row's key as one string, the same for every query's answer of the row. */
@@ -304,17 +334,17 @@ function keyOf(row: KeyRow): string {
   return JSON.stringify([row.row_table, row.origin_store, row.origin_seq]);
 }
 
-/** What the full-text table holds of each of `rows`, by {@link keyOf}, read in one statement. */
-function quotedRows(database: Database, schema: string, rows: readonly KeyRow[]): ReadonlyMap<string, QuotedRow> {
+/** What the full-text table holds of each of `rows`, by {@link keyOf}, read by `rowid` in one statement. */
+function quotedRows(database: Database, schema: string, rows: readonly ScoredRow[]): ReadonlyMap<string, QuotedRow> {
   if (rows.length === 0) {
     return new Map();
   }
-  const wanted = rows.map(() => '(?, ?, ?)').join(', ');
+  const wanted = rows.map(() => '?').join(', ');
   const found = database
-    .query<QuotedRow, (string | number)[]>(
-      `SELECT ${KEY}, body, kind, row_date FROM ${schema}.${FTS_TABLE} WHERE (${KEY}) IN (VALUES ${wanted})`,
+    .query<QuotedRow, number[]>(
+      `SELECT ${KEY}, body, kind, row_date FROM ${schema}.${FTS_TABLE} WHERE rowid IN (${wanted})`,
     )
-    .all(...rows.flatMap((row) => [row.row_table, row.origin_store, row.origin_seq]));
+    .all(...rows.map((row) => row.index_rowid));
   return new Map(found.map((row) => [keyOf(row), row]));
 }
 
@@ -367,6 +397,5 @@ export async function search(target: SearchTarget, request: IndexSearchRequest):
   if (mode === 'vector') {
     return answer(database, schema, scoredSql(vectorHits(schema), '1.0 - hit_order'), [vector, limit]);
   }
-  const fused = fusionSql({ fts: ftsHits(schema), vector: vectorHits(schema) }, limit);
-  return answer(database, schema, fused, [ftsQuery(query), limit, vector, limit]);
+  return answer(database, schema, fusedSql(schema, limit), [ftsQuery(query), limit, vector, limit]);
 }

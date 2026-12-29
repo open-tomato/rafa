@@ -8,10 +8,12 @@
  * modes over a planted index whose order and scores the test spells,
  * each answering (table, origin pair, score, text, kind, date) and
  * nothing else, each hit its own row's, and the same search over the
- * index attached to another connection. Controls show that the
- * raw query text would be read as FTS5 syntax, that the zero vector
- * would be a vector hit without the distance bound, and that a limit of
- * 1 and of 100 are taken.
+ * index attached to another connection. The statements a search runs are
+ * handed to `EXPLAIN QUERY PLAN`, so none scans the full-text table.
+ * Controls show that the raw query text would be read as FTS5 syntax,
+ * that the zero vector would be a vector hit without the distance bound,
+ * that a read by key is a scan, and that a limit of 1 and of 100 are
+ * taken.
  *
  * The index is planted with `bun:sqlite` through the schema module, and
  * the embedder is a fixture counting keywords, so every vector is known.
@@ -25,7 +27,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { Database } from 'bun:sqlite';
-import { describe, expect, it } from 'bun:test';
+import { describe, expect, it, spyOn } from 'bun:test';
 
 import { createLoaderState, loadVector, openWithVector } from './loader.js';
 import { NO_EMBEDDER } from './rebuild.js';
@@ -325,6 +327,43 @@ describe('search, the answer', () => {
       .toBe('index search: the index holds no text for the hit bugs store-b/1; rebuild the index');
     // Control: a full-text search finds no such row, so it is answered.
     expect(keys((await search(target, { mode: 'fts', query: 'parser' })).hits)).toEqual(['tasks:store-a:2', 'tasks:store-a:1']);
+  });
+
+  it('refuses a vector hit whose rowid is another row\'s in the full-text table, rather than answer that row\'s text', async () => {
+    const target = plantedTarget();
+    target.database.run(`UPDATE ${FTS_TABLE} SET rowid = rowid + 10 WHERE row_table = 'bugs'`);
+    target.database.run(`UPDATE ${FTS_TABLE} SET rowid = 3 WHERE origin_seq = 3`);
+
+    for (const mode of ['vector', 'hybrid'] as const) {
+      expect((await refusal(target, { mode, query: 'parser' })).message)
+        .toBe('index search: the index holds no text for the hit bugs store-b/1; rebuild the index');
+    }
+  });
+
+  it('scans the full-text table in no mode: each statement reads it by a match or by rowid', async () => {
+    const target = plantedTarget();
+    const { database } = target;
+    /** How the engine reads the full-text table in `sql`, one line per read. */
+    const reads = (sql: string): readonly string[] => database
+      .prepare<{ readonly detail: string }, []>(`EXPLAIN QUERY PLAN ${sql}`)
+      .all()
+      .map((row) => row.detail)
+      .filter((detail) => detail.includes(`${FTS_TABLE} VIRTUAL TABLE`));
+    /** Whether a read names no constraint after the plan's number, which is a scan of every row. */
+    const isScan = (detail: string): boolean => /INDEX \d+:$/u.test(detail);
+
+    for (const mode of ['fts', 'vector', 'hybrid'] as const) {
+      const query = spyOn(database, 'query');
+      await search(target, { mode, query: 'parser' });
+      const statements = query.mock.calls.map(([sql]) => sql);
+      query.mockRestore();
+      const details = statements.filter((sql) => /^(?:SELECT|WITH)/u.test(sql)).flatMap(reads);
+
+      expect(details.length).toBeGreaterThan(0);
+      expect(details.filter(isScan)).toEqual([]);
+    }
+    // Control: a read by the key columns is a scan.
+    expect(reads(`SELECT body FROM ${FTS_TABLE} WHERE row_table = 'bugs' AND origin_seq = 1`).filter(isScan)).toHaveLength(1);
   });
 
   it('answers each hit its own row\'s text, kind and date, a row with no date a null, in every mode', async () => {
