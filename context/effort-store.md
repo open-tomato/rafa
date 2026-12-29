@@ -1347,7 +1347,9 @@ commit:**
   how the ref a row was recorded on is found, by its session's row for a
   table with a `session_id`. `row-scope.sweep.test.ts` fails on a merged
   table with no entry, an entry naming no merged table and an entry naming
-  a column its table lacks;
+  a column its table lacks. `row-scope-resolve.test.ts` keeps its `VALUES`
+  map with one row of each table that follows its session, so a new one of
+  those needs a row there too;
 - for a merged table, **its entry in `QUOTABLE_ROWS`**
   (`store/quotable-rows.ts`): quotable, with its columns, kind, date column
   and skip rule, or unquotable with the reason in words. The default is no
