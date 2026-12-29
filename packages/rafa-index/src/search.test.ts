@@ -1,7 +1,8 @@
 /**
  * Search over an index (`search.ts`), its refusals first: an unknown
  * mode, an empty query, a limit that is not a whole number from 1 to
- * 100, a database holding no index or no schema of the name, and a
+ * 100, a database holding no index, an index of an older shape or no
+ * schema of the name, and a
  * `vector` or `hybrid` request with vector search off by each measure,
  * refused naming `fts` before the embedder is called. Then the three
  * modes over a planted index whose order and scores the test spells,
@@ -28,7 +29,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { createLoaderState, loadVector, openWithVector } from './loader.js';
 import { NO_EMBEDDER } from './rebuild.js';
-import { createIndexSchema, FTS_TABLE, VECTOR_TABLE } from './schema.js';
+import { createIndexSchema, FTS_TABLE, META_TABLE, VECTOR_TABLE } from './schema.js';
 import { DEFAULT_LIMIT, ftsQuery, IndexSearchRefusal, MAX_LIMIT, search } from './search.js';
 
 /** The keywords the fixture embedder counts, one dimension each. */
@@ -160,6 +161,25 @@ describe('search, a request refused', () => {
       .toBe('index search: no database is attached as idx');
     expect((await refusal({ ...empty, schema: 'x; DROP' }, { mode: 'fts', query: 'parser' })).message)
       .toBe('index search: schema "x; DROP" is not an SQL identifier');
+  });
+});
+
+describe('search, an index of an older shape', () => {
+  it('refuses every mode naming the rebuild, a word it holds or not, before embedding', async () => {
+    const embedder = keywordEmbedder();
+    const target = plantedTarget(embedder);
+    target.database.run(`DROP TABLE ${FTS_TABLE}`);
+    target.database.run(`CREATE VIRTUAL TABLE ${FTS_TABLE} USING fts5(row_table UNINDEXED, origin_store UNINDEXED, origin_seq UNINDEXED, body)`);
+    target.database.run(`INSERT INTO ${FTS_TABLE} VALUES ('tasks', 'store-a', 1, 'write the parser')`);
+    expect(target.database.query(`SELECT count(*) AS n FROM ${META_TABLE}`).get()).toEqual({ n: 1 });
+
+    for (const mode of ['fts', 'vector', 'hybrid'] as const) {
+      for (const query of ['parser', 'absent']) {
+        expect((await refusal(target, { mode, query })).message)
+          .toBe('index search: the index is of an older shape, which holds no kind or date beside its text; rebuild the index');
+      }
+    }
+    expect(embedder.calls).toEqual([]);
   });
 });
 

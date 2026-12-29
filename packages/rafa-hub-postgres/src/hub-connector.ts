@@ -14,11 +14,14 @@
  * (below), and `projection` `false`. The store's `contract()` answers
  * the same three beside `projection`.
  *
- * When the first served project has no serving build at open, the open
- * builds one from its rows with one rebuild, as the `sqlite` connector
- * builds a missing index file, so a search or a walk answers from the
- * start. A build already serving is left to the re-embed job alone
- * (below). Another project's first build is its first `rebuild`.
+ * When the first served project has no serving build at open, or one of
+ * the old shape, made before a build held a row's kind and date
+ * (`isOldBuild` in `index-build.ts`), the open builds one from its rows
+ * with one rebuild, as the `sqlite` connector builds such an index file,
+ * so a search or a walk answers from the start. Any other build already
+ * serving is left to the re-embed job alone (below). Another project's
+ * first build is its first `rebuild`, and a search over its build of the
+ * old shape is refused, naming the rebuild, until one.
  *
  * `rebuild` builds the project's index as a build schema of its own and
  * swaps it in (`index-build.ts`), embedding with the embedder only while
@@ -100,7 +103,7 @@ import { checkEmbeddingRecord } from './embedding-record.js';
 import { schemaLayout } from './hub-projects.js';
 import { openPostgresHubStoreParts } from './hub-store.js';
 import { inProjectSchema } from './hub-tables.js';
-import { rebuildProjectIndex, servingBuild } from './index-build.js';
+import { isOldBuild, rebuildProjectIndex, servingBuild } from './index-build.js';
 import { holdsRefLinksTable, measureCapabilities } from './index-capabilities.js';
 import { walkProjectLinks } from './index-links.js';
 import { searchProjectIndex } from './index-search.js';
@@ -141,10 +144,14 @@ interface IndexHalf {
   readonly isClosed: () => boolean;
 }
 
-/** Builds and swaps in the index of the project at `place` when none is serving it. */
+/** Builds and swaps in the index of the project at `place` when none is serving it, or one of the old shape is. */
 async function buildMissingIndex(half: IndexHalf, place: ProjectSchema): Promise<void> {
   const { db, now } = half;
-  if (await inProjectSchema(db, place.schema, servingBuild) !== null) return;
+  const serves = await inProjectSchema(db, place.schema, async (tx) => {
+    const serving = await servingBuild(tx);
+    return serving !== null && !await isOldBuild(tx, serving.schema);
+  });
+  if (serves) return;
   await rebuildProjectIndex({ db, place, request: { project: place.id }, now, ...embeddingOf(half, place) });
 }
 
@@ -259,7 +266,7 @@ interface OpenReadings {
 /**
  * Opens the `postgres` connector's store and index over `context`,
  * measuring the index's capabilities once the first project's schema is
- * ready, then building that project's index when none serves it, and
+ * ready, then building that project's index when none serves it or an old one does, and
  * starting a re-embed job beside it for every served project whose
  * stored embedding record is not the configured one or whose serving
  * build holds no vectors. Rejects before it connects when the embedder

@@ -40,6 +40,7 @@ import {
 } from '@open-tomato/rafa/store';
 import { SQLITE_MIGRATIONS } from '@open-tomato/rafa/store/migrations';
 import { createLoaderState } from '@open-tomato/rafa-index/loader';
+import { Database } from 'bun:sqlite';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { DEFAULT_PROJECT_ID, DEFAULT_STORE_FILE } from '../config.js';
@@ -569,6 +570,29 @@ describe('the SQLite hub store serving projects', () => {
       expect([cache.project, cache.rows]).toEqual([Q, 2]);
       expect([parser.project, parser.rows]).toEqual([P, 1]);
       expect(parserAfter).toBe(parserIndex);
+    });
+
+    it('builds each project\'s index of the old shape again as its half opens', async () => {
+      const first = await connect();
+      await first.store.push({ device: A, project: P, payload: payloadOf({ findings: [finding(A, 1, { what: 'zebrafish' })] }) });
+      await first.store.push({ device: B, project: Q, payload: payloadOf({ findings: [finding(B, 1, { what: 'quokka' })] }) });
+      await first.store.close();
+      for (const id of [P, Q]) {
+        const path = indexFileName(storeOf(id));
+        rmSync(path, { force: true });
+        const old = new Database(path);
+        old.run('CREATE VIRTUAL TABLE index_fts USING fts5(row_table UNINDEXED, origin_store UNINDEXED, origin_seq UNINDEXED, body)');
+        old.run('CREATE TABLE index_meta (id INTEGER PRIMARY KEY, project TEXT NOT NULL, dimension INTEGER, stamp TEXT NOT NULL)');
+        old.close();
+      }
+
+      const { index } = await connect();
+      const textsOf = async (query: string, project: string): Promise<readonly string[]> => (
+        await index.search({ mode: 'fts', project, query })
+      ).hits.map((hit) => `${hit.kind}: ${hit.text}`);
+
+      expect(await textsOf('zebrafish', P)).toEqual(['finding: zebrafish']);
+      expect(await textsOf('quokka', Q)).toEqual(['finding: quokka']);
     });
 
     it('searches the index of the project a search names, and the first listed project\'s for one naming none', async () => {

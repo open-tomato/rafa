@@ -41,6 +41,12 @@
  * handed, or when the index holds no vector table. A row whose vector
  * has no cosine distance, the zero vector, is never a vector hit.
  *
+ * ## An index of an older shape
+ *
+ * An index built before its text table held a kind and a date answers no
+ * search in any mode: it is refused, naming the rebuild, before the
+ * embedder is called, rather than failing with the engine's own error.
+ *
  * ## Where the index is
  *
  * The index tables are read from the database's schema `schema`,
@@ -52,7 +58,7 @@ import type { Database } from 'bun:sqlite';
 
 import { fusionSql } from './fusion.js';
 import { NO_EMBEDDER } from './rebuild.js';
-import { FTS_TABLE, META_TABLE, VECTOR_TABLE } from './schema.js';
+import { FTS_TABLE, holdsOldIndex, META_TABLE, VECTOR_TABLE } from './schema.js';
 
 /** The modes a search runs in. */
 export type SearchMode = 'fts' | 'vector' | 'hybrid';
@@ -222,6 +228,13 @@ function indexDimension(database: Database, schema: string): number | null {
     .get()?.dimension ?? null;
 }
 
+/** Refuses an index of the older shape, whose text table lacks what a hit answers beside its text. */
+function refuseOldIndex(target: SearchTarget): void {
+  if (holdsOldIndex(target.database, target.schema)) {
+    throw new IndexSearchRefusal('the index is of an older shape, which holds no kind or date beside its text; rebuild the index');
+  }
+}
+
 /** The refusal of a vector-backed mode with vector search off, naming `fts`. */
 function vectorOff(mode: SearchMode, why: string): IndexSearchRefusal {
   return new IndexSearchRefusal(`a ${mode} search needs vector search, which is off (${why}); search with mode 'fts'`);
@@ -334,7 +347,8 @@ function answer(database: Database, schema: string, sql: string, bindings: reado
  * of hits, best first, each an {@link IndexSearchHit}. Rejects
  * with an {@link IndexSearchRefusal} for an unknown mode, an empty
  * query, a limit that is not a whole number from 1 to {@link MAX_LIMIT},
- * a database holding no index, a hit the index holds no text for, and a
+ * a database holding no index or one of an older shape, a hit the index
+ * holds no text for, and a
  * `vector` or `hybrid` request while vector search is off, the message
  * naming `fts`.
  */
@@ -344,9 +358,11 @@ export async function search(target: SearchTarget, request: IndexSearchRequest):
   const { database } = target;
   if (mode === 'fts') {
     indexDimension(database, schema);
+    refuseOldIndex(target);
     return answer(database, schema, scoredSql(ftsHits(schema), '-hit_order'), [ftsQuery(query), limit]);
   }
   const embedder = requireVector(target, schema, mode);
+  refuseOldIndex(target);
   const vector = await queryVector(embedder, query);
   if (mode === 'vector') {
     return answer(database, schema, scoredSql(vectorHits(schema), '1.0 - hit_order'), [vector, limit]);

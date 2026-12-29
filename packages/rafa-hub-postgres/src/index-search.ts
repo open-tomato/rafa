@@ -51,7 +51,9 @@
  * A search runs in one transaction in the project's schema: it reads
  * the pointer with `servingBuild`, which locks it `FOR SHARE` so no swap
  * drops the build under it, and queries that build. A project with no
- * build yet is refused, naming the rebuild.
+ * build yet is refused, naming the rebuild, and so is one whose build is
+ * of the old shape (`isOldBuild`), which holds no kind or date to answer.
+ * The open builds the first project's again, so that is another's.
  *
  * ## Refusals
  *
@@ -89,6 +91,7 @@ import {
   BUILD_META_TABLE,
   DATE_COLUMN,
   EMBEDDING_COLUMN,
+  isOldBuild,
   KIND_COLUMN,
   quoted,
   servingBuild,
@@ -402,6 +405,9 @@ async function searchBuild(tx: HubTransaction, options: IndexSearchOptions, chec
     throw new IndexSearchRefusal(`project ${options.place.id} has no index built yet; rebuild the index (rafa-hub index rebuild)`);
   }
   const build = serving.schema;
+  if (await isOldBuild(tx, build)) {
+    throw new IndexSearchRefusal(`project ${options.place.id} has an index of an older shape, which holds no kind or date beside its text; rebuild the index (rafa-hub index rebuild)`);
+  }
   const tables = await tablesOf(tx, build);
   if (mode === 'fts') {
     return tables.fts.length === 0
@@ -422,7 +428,8 @@ async function searchBuild(tx: HubTransaction, options: IndexSearchOptions, chec
  * Searches the project's serving build for the request's words,
  * answering at most its limit of hits, best first, each with its row's
  * text, kind and date. Rejects with an `IndexSearchRefusal` for a request
- * the search cannot run, a project with no build, and a `vector` or
+ * the search cannot run, a project with no build or one of the old
+ * shape, and a `vector` or
  * `hybrid` search its vector answer does not hold, the message naming
  * `fts`; see the module note.
  */

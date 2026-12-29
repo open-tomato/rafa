@@ -6,8 +6,9 @@
  * capabilities from the loader, the embedder and `ref_links`, the
  * connector's `sqliteVec` answer over a stubbed macOS loader that names
  * its library or refuses it, which rows of the store its index holds and
- * with what beside them, and the file attached again after a rebuild or a
- * push renames a new one in.
+ * with what beside them, a file of the shape before the hit's text built
+ * again at open and one of this shape attached as it is, and the file
+ * attached again after a rebuild or a push renames a new one in.
  *
  * Stores are made under the temporary directory, as the contract suite
  * makes them: the connector creates its own, and a push carries a finding
@@ -113,6 +114,20 @@ function indexedRows(path: string): readonly IndexedRow[] {
     return database
       .query<IndexedRow, []>('SELECT row_table || \'/\' || origin_seq AS key, body, kind, row_date, collapse_key FROM index_fts ORDER BY key')
       .all();
+  } finally {
+    database.close();
+  }
+}
+
+/** Puts an index of the old shape at `path`: its full-text table holds no kind, date or collapse key, and one row whose text the store does not hold. */
+function plantOldIndex(path: string): void {
+  rmSync(path, { force: true });
+  const database = new Database(path);
+  try {
+    database.run('CREATE VIRTUAL TABLE index_fts USING fts5(row_table UNINDEXED, origin_store UNINDEXED, origin_seq UNINDEXED, body)');
+    database.run('INSERT INTO index_fts VALUES (\'findings\', ?, 1, ?)', [A, UNHELD]);
+    database.run('CREATE TABLE index_meta (id INTEGER PRIMARY KEY CHECK (id = 1), project TEXT NOT NULL, dimension INTEGER, stamp TEXT NOT NULL)');
+    database.run('INSERT INTO index_meta VALUES (1, ?, NULL, \'20261109T100000000Z-old\')', [PROJECT]);
   } finally {
     database.close();
   }
@@ -291,6 +306,56 @@ describe('the sqlite connector\'s index half', () => {
 
       expect(inodeOf(indexPath)).toBe(before);
       expect(INDEX_SCHEMA).toBe('hub_index');
+    });
+  });
+
+  describe('an index of the old shape', () => {
+    it('refuses a search over one renamed in while the hub runs, naming the rebuild, which answers after it', async () => {
+      const { index, store } = await connect();
+      await store.push({ device: A, payload: payload(A, 1) });
+      plantOldIndex(indexPath);
+
+      const refused = await refusal(index.search({ mode: 'fts', query: UNHELD }));
+      await index.rebuild({ project: PROJECT });
+      const answered = await index.search({ mode: 'fts', query: HELD });
+
+      expect(refused).toContain('of an older shape');
+      expect(refused).toContain('rebuild the index');
+      expect(answered.hits.map((hit) => hit.text)).toEqual([HELD]);
+    });
+
+    it('is built again at open from the store\'s rows, so a hit answers its text, kind and date', async () => {
+      const plain = openSqliteHubStore({ directory, now: () => new Date(T0) });
+      await plain.push({ device: A, payload: payload(A, 1) });
+      await plain.close();
+      plantOldIndex(indexPath);
+      const planted = inodeOf(indexPath);
+      const stored = sha256(storePath);
+
+      const { index } = await connect();
+      const { hits } = await index.search({ mode: 'fts', query: HELD });
+
+      expect(hits.map(({ date, kind, text }) => [text, kind, date])).toEqual([[HELD, 'finding', '2026-09-30T10:00:00.000Z']]);
+      expect((await index.search({ mode: 'fts', query: UNHELD })).hits).toEqual([]);
+      expect(inodeOf(indexPath)).not.toBe(planted);
+      expect(sha256(storePath)).toBe(stored);
+      expect(readdirSync(directory).filter((name) => name.includes('.rebuild-'))).toEqual([]);
+    });
+
+    it('is not one built over a store with no quotable table, which is attached as it is', async () => {
+      await makeStore();
+      const store = new Database(storePath);
+      for (const table of ['findings', 'blockers', 'out_of_scope_bugs', 'changes']) store.run(`DROP TABLE ${table}`);
+      store.close();
+      const first = await connect();
+      await first.store.close();
+      opened = [];
+      const built = inodeOf(indexPath);
+
+      const { index } = await connect();
+
+      expect((await index.search({ mode: 'fts', query: HELD })).hits).toEqual([]);
+      expect(inodeOf(indexPath)).toBe(built);
     });
   });
 

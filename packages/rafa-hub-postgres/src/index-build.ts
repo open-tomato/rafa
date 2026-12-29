@@ -98,6 +98,14 @@
  * rebuild's snapshot is taken once the earlier one has committed, and it
  * reads the earlier one's swap.
  *
+ * ## A build of the old shape
+ *
+ * A build made before its tables held a row's kind, date and collapse key
+ * has a body column and lacks those three ({@link isOldBuild}). The open
+ * builds the first project's again (`hub-connector.ts`), and a search
+ * refuses another project's (`index-search.ts`). A build with no table of
+ * quoted rows is not one: it holds no text a hit could be answered from.
+ *
  * ## Refusals
  *
  * Refused with `rafa-index`'s `IndexRebuildRefusal` before anything is
@@ -479,6 +487,15 @@ export async function servingBuild(tx: HubTransaction): Promise<ServingBuild | n
   return row === undefined
     ? null
     : Object.freeze({ schema: checkedBuild(row.schema), stamp: row.stamp });
+}
+
+/** Whether `build` is of the old shape: one of its tables holds a body and lacks a row's kind, date or key; see the module note. */
+export async function isOldBuild(tx: HubTransaction, build: string): Promise<boolean> {
+  const columns = [BODY_COLUMN, KIND_COLUMN, DATE_COLUMN, KEY_COLUMN];
+  const found = await tx.execute<{ table_name: string }>(sql`SELECT table_name FROM information_schema.columns
+    WHERE table_schema = ${build} AND column_name IN (${sql.join(columns.map((column) => sql`${column}`), sql`, `)})
+    GROUP BY table_name HAVING bool_or(column_name = ${BODY_COLUMN}) AND count(*) < ${columns.length} LIMIT 1`);
+  return found.length > 0;
 }
 
 /** Fills, indexes and swaps in one build, inside the rebuild's transaction; answers the port's result. */

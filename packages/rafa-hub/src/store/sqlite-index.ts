@@ -42,7 +42,14 @@
  *
  * When the index file is not there at open, the half builds it from the
  * store's rows with one rebuild, recording {@link SqliteHubIndexOptions.project},
- * so the file can be attached and a search answers. When it is gone at a
+ * so the file can be attached and a search answers. It builds the file
+ * again the same way when the one there is of the old shape, its
+ * `index_fts` made before it held a row's kind, date and collapse key
+ * (`holdsOldIndex` in `rafa-index`), which no search could answer hits
+ * from. A file of this shape is attached as it is, one holding no row
+ * among them. One of the old shape renamed in at a later `search`, as an
+ * older hub's rebuild would, is refused by `rafa-index`'s `search`, naming
+ * the rebuild. When the index file is gone at a
  * later `search` or `links`, that call is refused, naming the file and the
  * rebuild, and a `rebuild` builds it again: a rebuild reads the store's
  * tables on a short read connection of its own and needs no index attached.
@@ -116,6 +123,7 @@ import { statSync } from 'node:fs';
 import { QUOTABLE_ROWS, quoteOf } from '@open-tomato/rafa/store/quotable-rows';
 import { strippedText } from '@open-tomato/rafa/triage/bug-key';
 import {
+  holdsOldIndex,
   holdsRefLinks,
   IndexRebuildRefusal,
   links as walkLinks,
@@ -136,7 +144,7 @@ const FTS5_OPTION = 'ENABLE_FTS5';
 export interface SqliteHubIndexOptions {
   /** The store file, opened read-only. */
   readonly storePath: string;
-  /** The index file, attached to the read connection; built at open when it is not there. */
+  /** The index file, attached to the read connection; built at open when it is not there or is of the old shape. */
   readonly indexPath: string;
   /** This build's catalogue tables. Those the store holds with a quotable entry are indexed. */
   readonly tables: readonly string[];
@@ -256,7 +264,7 @@ function toRebuildResult(built: RebuildIndexResult, state: VectorState): IndexRe
 /**
  * Opens the index half over the store file: one read-only connection on
  * the store with the index file attached as {@link INDEX_SCHEMA}, the
- * index file built first when it is not there. Throws when the engine has
+ * index file built first when it is not there or is of the old shape. Throws when the engine has
  * no FTS5 or the first build fails, with the connection closed. See the
  * module note.
  */
@@ -331,9 +339,20 @@ export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promis
     tables: specsNow(),
   });
 
+  /** Whether the index file is there in this build's shape, read on a connection of its own, closed before a build renames over the file. */
+  const holdsIndex = (): boolean => {
+    if (identityOf(indexPath) === null) return false;
+    const reader = openDatabase(indexPath, { readonly: true }, loaderState);
+    try {
+      return !holdsOldIndex(reader);
+    } finally {
+      reader.close();
+    }
+  };
+
   let attached: Attached | null;
   try {
-    if (identityOf(indexPath) === null) {
+    if (!holdsIndex()) {
       await build(options.project);
     }
     attached = { database: first.database, index: attachIndex(first.database), store: first.store };

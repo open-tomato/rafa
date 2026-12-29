@@ -2,7 +2,9 @@
  * The index schema: the tables an index file holds, created once on a
  * fresh file by {@link createIndexSchema}. The index is derived from the
  * store and is rebuilt, never migrated, so there is no schema version:
- * a new shape is a new rebuild.
+ * a new shape is a new rebuild. {@link holdsOldIndex} tells a file whose
+ * `index_fts` was made before it held the `kind`, `row_date` and
+ * `collapse_key` columns, which a search refuses and its opener rebuilds.
  *
  * | Table | Kind | Holds |
  * | --- | --- | --- |
@@ -54,6 +56,9 @@ export const VECTOR_TABLE = 'index_vectors';
 
 /** The metadata table, one row. */
 export const META_TABLE = 'index_meta';
+
+/** The columns `index_fts` gained beside its body, which an index of the older shape lacks. */
+const ADDED_COLUMNS: readonly string[] = Object.freeze(['kind', 'row_date', 'collapse_key']);
 
 /** The largest dimension `sqlite-vec` 0.1.9 takes on a `vec0` column. */
 export const MAX_DIMENSION = 8192;
@@ -159,6 +164,20 @@ export function createIndexSchema(database: Database, meta: IndexMeta, answer: V
     );
   })();
   return tables;
+}
+
+/**
+ * Whether the index in the database's schema `schema` is of the older
+ * shape: it holds `index_fts`, and that table lacks one of the columns
+ * beside the body. `false` for a database with no `index_fts`, which
+ * holds no index at all, and for an index of this shape holding no row.
+ */
+export function holdsOldIndex(database: Database, schema = 'main'): boolean {
+  const columns = database
+    .query<{ readonly name: string }, [string, string]>('SELECT name FROM pragma_table_info(?, ?)')
+    .all(FTS_TABLE, schema)
+    .map((column) => column.name);
+  return columns.length > 0 && !ADDED_COLUMNS.every((column) => columns.includes(column));
 }
 
 /** The metadata row of an index, or `null` for a database that holds no metadata table. */
