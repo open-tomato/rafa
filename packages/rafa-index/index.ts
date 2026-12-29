@@ -8,6 +8,14 @@
  * imports stays a subpath (`@open-tomato/rafa-index/<file>`).
  */
 
+export type { EmbeddingPrecision, EmbeddingRecord } from './src/embedding-record.js';
+export {
+  checkEmbeddingRecord,
+  describeEmbeddingRecord,
+  EMBEDDING_PRECISIONS,
+  sameEmbeddingRecord,
+} from './src/embedding-record.js';
+
 export { DEFAULT_DEPTH, holdsRefLinks, IndexLinksRefusal, links, MAX_DEPTH, REF_LINK_COLUMNS } from './src/links.js';
 
 export type { LoaderState, PrepareOptions, VectorAnswer } from './src/loader.js';

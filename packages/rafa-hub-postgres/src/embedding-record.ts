@@ -7,8 +7,10 @@
  * ## Where it comes from
  *
  * `rafa-index`'s embedder answers its `dimension` alone, so the connector
- * is handed the record beside it ({@link checkEmbeddingRecord} holds the
- * two to one dimension). `model` and `hash` name the model and its
+ * is handed the record beside it (`checkEmbeddingRecord` holds the two
+ * to one dimension). The record's type and the functions that read it
+ * alone are `rafa-index`'s, since both connectors need them, and are
+ * re-exported here. `model` and `hash` name the model and its
  * weights, `dimension` the length of every vector, and `precision` how
  * the build stores them.
  *
@@ -58,30 +60,15 @@
  * inside the connector.
  */
 import type { HubTransaction } from './hub-tables.js';
-import type { IndexEmbedder } from '@open-tomato/rafa-index';
+import type { EmbeddingPrecision, EmbeddingRecord } from '@open-tomato/rafa-index';
 
-import { IndexRebuildRefusal } from '@open-tomato/rafa-index';
+import { describeEmbeddingRecord, IndexRebuildRefusal, sameEmbeddingRecord } from '@open-tomato/rafa-index';
 import { eq } from 'drizzle-orm';
 
 import { hubStoreMeta } from './schema.js';
 
-/** How a build stores its vectors: `halfvec` (2-byte floats) under `half`, `vector` under `full`. */
-export type EmbeddingPrecision = 'half' | 'full';
-
-/** Every {@link EmbeddingPrecision}. */
-export const EMBEDDING_PRECISIONS: readonly EmbeddingPrecision[] = Object.freeze(['half', 'full']);
-
-/** The four fields a project's vectors are made under, as its store metadata records them. */
-export interface EmbeddingRecord {
-  /** The model the hub embeds text with: `hub.index.embedding.model`. */
-  readonly model: string;
-  /** The hash of the model's weights, an install fact. */
-  readonly hash: string;
-  /** The length of every vector the model answers, an install fact. */
-  readonly dimension: number;
-  /** How the build stores each vector: `hub.index.embedding.precision`. */
-  readonly precision: EmbeddingPrecision;
-}
+export type { EmbeddingPrecision, EmbeddingRecord } from '@open-tomato/rafa-index';
+export { checkEmbeddingRecord, describeEmbeddingRecord, EMBEDDING_PRECISIONS, sameEmbeddingRecord } from '@open-tomato/rafa-index';
 
 /** The column type a precision's vectors take and the HNSW operator class of its cosine distance. */
 export interface VectorColumn {
@@ -116,48 +103,9 @@ export class EmbeddingRecordMismatch extends IndexRebuildRefusal {
   }
 }
 
-/** The record as a refusal names it: `model <m>, hash <h>, dimension <d>, precision <p>`. */
-export function describeEmbeddingRecord(record: EmbeddingRecord): string {
-  return `model ${record.model}, hash ${record.hash}, dimension ${String(record.dimension)}, precision ${record.precision}`;
-}
-
-/** Whether `a` and `b` hold the same four fields. */
-export function sameEmbeddingRecord(a: EmbeddingRecord, b: EmbeddingRecord): boolean {
-  return a.model === b.model && a.hash === b.hash && a.dimension === b.dimension && a.precision === b.precision;
-}
-
 /** The column `record`'s precision chooses: `halfvec` under `half`, `vector` under `full`. */
 export function vectorColumnOf(record: EmbeddingRecord): VectorColumn {
   return VECTOR_COLUMNS[record.precision];
-}
-
-/** Whether `value` is text with something in it and no white space at either end. */
-function isName(value: unknown): value is string {
-  return typeof value === 'string' && value !== '' && value.trim() === value;
-}
-
-/**
- * `record`, frozen, refused with a `TypeError` naming the field when one
- * is not what the record holds, when it is missing while `embedder` is
- * given, and when its dimension is not the embedder's.
- */
-export function checkEmbeddingRecord(record: EmbeddingRecord | undefined, embedder: IndexEmbedder): EmbeddingRecord {
-  if (record === undefined) {
-    throw new TypeError('hub postgres: an embedder is given with no embedding record (model, hash, dimension, precision); give the record its vectors are made under');
-  }
-  const { model, hash, dimension, precision } = record;
-  if (!isName(model)) throw new TypeError(`hub postgres: the embedding record's model ${JSON.stringify(model)} is no model name`);
-  if (!isName(hash)) throw new TypeError(`hub postgres: the embedding record's hash ${JSON.stringify(hash)} is no hash`);
-  if (!Number.isInteger(dimension) || dimension < 1) {
-    throw new TypeError(`hub postgres: the embedding record's dimension ${String(dimension)} is no whole number above 0`);
-  }
-  if (!EMBEDDING_PRECISIONS.includes(precision)) {
-    throw new TypeError(`hub postgres: the embedding record's precision ${String(precision)} is neither half nor full`);
-  }
-  if (dimension !== embedder.dimension) {
-    throw new TypeError(`hub postgres: the embedding record's dimension is ${String(dimension)}, its embedder's ${String(embedder.dimension)}`);
-  }
-  return Object.freeze({ model, hash, dimension, precision });
 }
 
 /** The record the project's store metadata holds, `null` while it holds none; `tx` runs in the project's schema. */
