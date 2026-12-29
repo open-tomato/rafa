@@ -15,7 +15,8 @@
  * inode readings each have a control that shows they see a change. The
  * named builds are last: what a build records of itself, a first build's
  * bytes after a second one, an unnamed index replaced, and the builds
- * kept.
+ * kept. Every rebuild here is asked for from zero: `delta.test.ts` holds
+ * the one that copies the serving build.
  *
  * The store is a fixture planted with `bun:sqlite` under the temporary
  * directory: this package imports nothing from core, so no store of
@@ -140,11 +141,12 @@ function addBug(): void {
   store.close();
 }
 
-/** The options of one rebuild over the fixture, on a fresh loader state. */
+/** The options of one rebuild from zero over the fixture, on a fresh loader state. */
 function options(overrides: Partial<RebuildIndexOptions> = {}): RebuildIndexOptions {
   return {
     collapseKey: (text) => text.toUpperCase(),
     collapseVersion: COLLAPSE_VERSION,
+    full: true,
     indexPath,
     loader: { state: createLoaderState() },
     now: () => new Date(NOW),
@@ -477,6 +479,7 @@ describe('rebuildIndex, swapped in', () => {
     });
     expect(result).toEqual({
       build: SECOND,
+      made: 'full',
       project: 'fixture-project',
       rows: 5,
       stamp: '20261229T100000001Z',

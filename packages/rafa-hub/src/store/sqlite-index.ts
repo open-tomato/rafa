@@ -320,7 +320,7 @@ export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promis
     }
   };
 
-  /** Rebuilds the index file from the store's quotable rows. */
+  /** Rebuilds the index file from the store's quotable rows, each time from zero. */
   const build = (project: string): Promise<RebuildIndexResult> => rebuildIndex({
     collapseKey: strippedText,
     collapseVersion: COLLAPSE_RULE_VERSION,
@@ -328,6 +328,7 @@ export async function openSqliteHubIndex(options: SqliteHubIndexOptions): Promis
       ? embedder
       : undefined,
     embeddingRecord,
+    full: true,
     indexPath,
     loader: { state: loaderState },
     now,

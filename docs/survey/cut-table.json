@@ -6372,7 +6372,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 57,
+        "test": 58,
         "testSupport": 9
       },
       "files": [
@@ -6462,6 +6462,7 @@
         "packages/rafa-hub-postgres/src/wire-migrations.test.ts",
         "packages/rafa-index/src/build-files.test.ts",
         "packages/rafa-index/src/build-name.test.ts",
+        "packages/rafa-index/src/delta.test.ts",
         "packages/rafa-index/src/embedding-record.test.ts",
         "packages/rafa-index/src/fusion.test.ts",
         "packages/rafa-index/src/imports.test.ts",
@@ -6476,7 +6477,7 @@
       "filesByFolder": {
         "packages/rafa-hub/": 60,
         "packages/rafa-hub-port/": 1,
-        "packages/rafa-index/": 12
+        "packages/rafa-index/": 13
       },
       "folders": [
         "packages/rafa-hub/",
