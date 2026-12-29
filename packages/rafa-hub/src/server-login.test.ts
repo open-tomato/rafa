@@ -1,10 +1,12 @@
 /**
  * The login routes (`server-login.ts`): the key page under the basic
- * login, listing each key's last use and its actions, with every string
- * from the store and the login HTML-escaped; the page's refusals; and
+ * login, listing each key's last use, its picks and its actions, with
+ * every string from the store, the grants and the login HTML-escaped; the
+ * page's refusals; and
  * the OAuth start, callback and logout against the stand-in provider
  * (`login/testdata/stand-in-oauth.ts`), the callback's cookie serving
- * the next same-site request to `/login`.
+ * the next same-site request to `/login`. What the page's script sends is
+ * held by `server-login-script.test.ts`.
  *
  * The server cases start `server.ts` on a free loopback port with the
  * routes handed in through its `login` and `keys` options, beside the
@@ -19,6 +21,7 @@
  */
 import type { HubKey, HubKeyStore } from './identity/key-store.js';
 import type { HubLoginStore } from './identity/login-store.js';
+import type { KeyGrants } from './key-grants.js';
 import type { HubLogin } from './login/basic.js';
 import type { OAuthLogin } from './login/oauth.js';
 import type { StandInOAuth } from './login/testdata/stand-in-oauth.js';
@@ -58,6 +61,12 @@ const CLIENT_SECRET = 'stand-in-client-secret-0002';
 const SECRET_VARIABLE = 'RAFA_HUB_LOGIN_ROUTES_SECRET';
 const ALLOWED = { id: 583231, login: 'ada' };
 const GRANTS = openKeyGrants([{ id: 'default', name: 'open-tomato/rafa' }]);
+const ALPHA = 'a'.repeat(40);
+const BETA = 'b'.repeat(40);
+/** A project id the hub does not list. */
+const UNLISTED = 'c'.repeat(40);
+/** What a hub listing {@link ALPHA} and {@link BETA} offers. */
+const TWO_GRANTS = openKeyGrants([{ id: ALPHA, name: 'alpha' }, { id: BETA, name: 'beta' }]);
 
 /** A request to `path` on the hub. */
 function hubRequest(path: string, init: { readonly method?: string; readonly headers?: Record<string, string> } = {}): Request {
@@ -91,14 +100,28 @@ let logged: HubLogEntry[];
 let now: Date;
 
 /** The routes over this case's stores and log, behind `login`. */
-function routes(login: HubLogin, keys: HubKeyStore = store) {
-  return openLoginRoutes({ login, store: keys, grants: GRANTS, log: (entry) => logged.push(entry) });
+function routes(login: HubLogin, keys: HubKeyStore = store, grants: KeyGrants = GRANTS) {
+  return openLoginRoutes({ login, store: keys, grants, log: (entry) => logged.push(entry) });
 }
 
 /** The basic login over this case's login store, its login set. */
 async function basicLogin(user = USER): Promise<HubLogin> {
   await logins.setLogin(user, PASSWORD);
   return openBasicLogin({ store: logins });
+}
+
+/** The key page over `keys` and `grants`, as the signed-in user reads it. */
+async function keyPage(keys: HubKeyStore = store, grants: KeyGrants = TWO_GRANTS): Promise<string> {
+  const answer = await routes(await basicLogin(), keys, grants).serve(hubRequest(LOGIN_ROUTE, { headers: { authorization: SIGNED_IN } }));
+  expect(answer.response.status).toBe(200);
+  return await textOf(answer);
+}
+
+/** The table row of the key named `name` on `html`. */
+function rowIn(html: string, name: string): string {
+  const row = html.split('\n').find((line) => line.startsWith(`<tr><td>${name}</td>`));
+  if (row === undefined) throw new Error(`the page lists no key ${name}`);
+  return row;
 }
 
 beforeEach(() => {
@@ -144,8 +167,8 @@ describe('GET /login under the basic login', () => {
     expect(answer.response.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(answer.response.headers.get('cache-control')).toBe('no-store');
     expect(html).toContain('<tr><td>ci</td><td>ada</td><td><time datetime="2026-11-17T10:00:00.000Z">2026-11-17T10:00:00.000Z</time></td><td><time datetime="2026-11-17T11:30:00.000Z">2026-11-17T11:30:00.000Z</time></td><td>active</td>');
-    expect(html).toMatch(/<td>laptop<\/td>.*<td>never<\/td><td>paused<\/td><td><button type="button" data-action="delete" data-name="laptop">/);
-    expect(html).toMatch(/<td>old<\/td>.*<td>deleted<\/td><td><\/td><\/tr>/);
+    expect(html).toMatch(/<td>laptop<\/td>.*<td>never<\/td><td>paused<\/td>.*<td><button type="button" data-action="delete" data-name="laptop">/);
+    expect(html).toMatch(/<td>old<\/td>.*<td>deleted<\/td>.*<td><\/td><\/tr>/);
     expect(html).toContain('data-action="pause" data-name="ci"');
     expect(html).not.toContain('data-name="laptop">Pause');
     expect(html).toContain('<form id="create">');
@@ -237,6 +260,117 @@ describe('GET /login under the basic login', () => {
     expect(posted.response.headers.get('allow')).toBe('GET');
     expect(queried.response.status).toBe(400);
     expect(await textOf(queried)).toContain('&quot;next&quot;');
+  });
+});
+
+describe('the picks on the key page', () => {
+  it('escapes a project\'s id and name, in the create form, in a pick and in both controls', async () => {
+    const project = '"><script>alert("id")</script>';
+    const name = '<img src=x onerror=alert(\'name\')>';
+    const listed = '&quot;&gt;&lt;script&gt;alert(&quot;id&quot;)&lt;/script&gt;';
+    const named = '&lt;img src=x onerror=alert(&#39;name&#39;)&gt;';
+    const gone = '<b>gone</b>';
+    const key: HubKey = {
+      name: 'ci',
+      createdBy: USER,
+      createdAt: STAMPED.toISOString(),
+      lastUsedAt: null,
+      paused: false,
+      deleted: false,
+      projects: [{ project, level: 'read' }, { project: gone, level: 'full' }],
+    };
+    const html = await keyPage(listingStore([key]), () => Promise.resolve([{ project, name, level: 'full' }]));
+
+    expect(html).toContain(`${named} <code>${listed}</code> <select data-project="${listed}">`);
+    expect(rowIn(html, 'ci')).toContain(`<li><span title="${listed}">${named}</span>: read`);
+    expect(rowIn(html, 'ci')).toContain(`data-action="revoke" data-name="ci" data-project="${listed}"`);
+    expect(rowIn(html, 'ci')).toContain(`<option value="${listed}">${named}</option>`);
+    expect(rowIn(html, 'ci')).toContain('<li><span title="&lt;b&gt;gone&lt;/b&gt;">&lt;b&gt;gone&lt;/b&gt;</span>: full');
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain(gone);
+    expect(html).not.toContain('data-project=""');
+  });
+
+  it('offers each grantable project in the create form with none chosen, up to the level the user may give', async () => {
+    const html = await keyPage(store, () => Promise.resolve([{ project: ALPHA, name: 'alpha', level: 'full' }, { project: BETA, name: 'beta', level: 'read' }]));
+    const none = '<option value="">none</option><option value="read">read</option>';
+
+    expect(html).toContain(`alpha <code>${ALPHA}</code> <select data-project="${ALPHA}">${none}<option value="full">full</option></select>`);
+    expect(html).toContain(`beta <code>${BETA}</code> <select data-project="${BETA}">${none}</select>`);
+    expect(html).not.toContain(' selected');
+    expect(html).not.toContain('data-project="*"');
+  });
+
+  it('asks the grants for the signed-in user', async () => {
+    let asked: readonly string[] = [];
+    await keyPage(store, (user) => {
+      asked = [...asked, user];
+      return Promise.resolve([]);
+    });
+    expect(asked).toEqual([USER]);
+  });
+
+  it('shows a key\'s picks by name, each with a remove control, and a form setting one', async () => {
+    await store.create('ci', USER, [{ project: ALPHA, level: 'full' }, { project: BETA, level: 'read' }]);
+    const row = rowIn(await keyPage(), 'ci');
+
+    expect(row).toContain(`<li><span title="${ALPHA}">alpha</span>: full <button type="button" data-action="revoke" data-name="ci" data-project="${ALPHA}"`);
+    expect(row).toContain(`<li><span title="${BETA}">beta</span>: read <button type="button" data-action="revoke" data-name="ci" data-project="${BETA}"`);
+    expect(row).toContain('<form data-grant="ci">');
+    expect(row).toContain(`<option value="${ALPHA}">alpha</option><option value="${BETA}">beta</option>`);
+    expect(row).toContain('<option value="read">read</option><option value="full">full</option>');
+  });
+
+  it('gives a last pick no remove control, keeping the form that sets one', async () => {
+    await store.create('ci', USER, [{ project: ALPHA, level: 'full' }]);
+    const row = rowIn(await keyPage(), 'ci');
+
+    expect(row).toContain(`<li><span title="${ALPHA}">alpha</span>: full</li>`);
+    expect(row).not.toContain('data-action="revoke"');
+    expect(row).toContain('<form data-grant="ci">');
+  });
+
+  it('gives a deleted key no edit, still showing its picks, and a paused one both', async () => {
+    const picks = [{ project: ALPHA, level: 'full' }, { project: BETA, level: 'read' }] as const;
+    await store.create('old', USER, picks);
+    await store.delete('old');
+    await store.create('laptop', USER, picks);
+    await store.pause('laptop');
+    const html = await keyPage();
+
+    expect(rowIn(html, 'old')).toContain(`<ul><li><span title="${ALPHA}">alpha</span>: full</li><li><span title="${BETA}">beta</span>: read</li></ul>`);
+    expect(rowIn(html, 'old')).not.toMatch(/<button|<form|<select/);
+    expect(rowIn(html, 'laptop')).toContain('data-action="revoke"');
+    expect(rowIn(html, 'laptop')).toContain('<form data-grant="laptop">');
+  });
+
+  it('shows a pick on a project the hub no longer lists by its id, removable, and * as every project', async () => {
+    await store.create('ci', USER, [{ project: UNLISTED, level: 'read' }, { project: ALPHA, level: 'read' }]);
+    await store.create('older', USER, [{ project: '*', level: 'full' }, { project: ALPHA, level: 'read' }]);
+    const html = await keyPage();
+
+    expect(rowIn(html, 'ci')).toContain(`<li><span title="${UNLISTED}">${UNLISTED}</span>: read <button type="button" data-action="revoke" data-name="ci" data-project="${UNLISTED}"`);
+    expect(rowIn(html, 'ci')).not.toContain(`<option value="${UNLISTED}">`);
+    expect(rowIn(html, 'older')).toContain('<li><span title="*">every project</span>: full <button type="button" data-action="revoke" data-name="older" data-project="*"');
+    expect(rowIn(html, 'older')).not.toContain('<option value="*">');
+  });
+
+  it('adds the id where two projects share a name, in a pick and in the form setting one', async () => {
+    await store.create('ci', USER, [{ project: ALPHA, level: 'read' }]);
+    const row = rowIn(await keyPage(store, openKeyGrants([{ id: ALPHA, name: 'app' }, { id: BETA, name: 'app' }])), 'ci');
+
+    expect(row).toContain(`<span title="${ALPHA}">app (${ALPHA})</span>: read`);
+    expect(row).toContain(`<option value="${ALPHA}">app (${ALPHA})</option><option value="${BETA}">app (${BETA})</option>`);
+  });
+
+  it('holds no script, handler or style outside the two blocks the nonce marks', async () => {
+    await store.create('ci', USER, [{ project: ALPHA, level: 'full' }, { project: BETA, level: 'read' }]);
+    const html = await keyPage();
+    const markup = html.replace(/<(script|style) nonce="[^"]+">[\s\S]*?<\/\1>/g, '');
+
+    expect(markup.length).toBeLessThan(html.length);
+    expect(markup).not.toMatch(/<script|<style| style=| on[a-z]+=|javascript:/);
   });
 });
 
@@ -433,7 +567,7 @@ describe('server.ts with the login and key routes', () => {
   it('serves the page and the key routes to basic credentials, naming the login\'s user in the request line', async () => {
     const server = serve(await basicLogin());
     const page = await send(server, 'GET', LOGIN_ROUTE, { authorization: SIGNED_IN });
-    const created = await fetch(`${server.url}${KEYS_ROUTE}`, { method: 'POST', headers: { authorization: SIGNED_IN, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'ci' }) });
+    const created = await fetch(`${server.url}${KEYS_ROUTE}`, { method: 'POST', headers: { authorization: SIGNED_IN, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'ci', projects: [{ project: 'default', level: 'full' }] }) });
     const listed = await send(server, 'GET', KEYS_ROUTE, { authorization: SIGNED_IN });
     const listing = await listed.json() as { data: { keys: { name: string; createdBy: string }[] } };
 

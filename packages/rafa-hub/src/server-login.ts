@@ -9,11 +9,20 @@
  *   - `GET /login`: the key page, once the {@link HubLogin} serves the
  *     request. One page listing every key, deleted ones included, with
  *     its name, who created it, when, its last use ("never" when it has
- *     none) and its state, a form creating a key and, per key, a pause
- *     button (an active key) and a delete button (any key not deleted).
- *     The actions are the page's own script calling the key routes
- *     (`server-keys.ts`) with `fetch`, so they meet the same-origin and
- *     JSON-body checks as the CLI does; a created key's plain value is
+ *     none), its state and its picks, a form creating a key and, per key,
+ *     a pause button (an active key) and a delete button (any key not
+ *     deleted). The create form lists every project the user may grant
+ *     ({@link LoginRoutesOptions.grants}), each at none until a level is
+ *     chosen, up to the highest they may give. A key's pick is shown by
+ *     its project's name, with the id when two projects share it, or by
+ *     its id alone when the user may not grant it, as on a project the
+ *     hub no longer lists, and `*` as "every project". A key not deleted has a form setting one pick, and a
+ *     remove button on each pick unless it is the key's last, which the
+ *     key routes keep: such a key is stopped by a pause or a delete.
+ *     The actions are the page's own script (`server-login-script.ts`)
+ *     calling the key routes (`server-keys.ts`) with `fetch`, so they
+ *     meet the same-origin and JSON-body checks as the CLI does; a
+ *     created key's plain value is
  *     written into the page as text, never as markup, and is kept
  *     nowhere. Signed out, the page answers the login's refusal: `401`
  *     with its challenge under `basic`, so the browser asks for the user
@@ -48,8 +57,9 @@
  * `Content-Security-Policy` allowing nothing but the page's own script
  * and style, by a nonce minted per answer, and fetches to the hub
  * itself; no other site may frame the page. Every string the page
- * writes from the store, the login or a refusal (a key name, a user, a
- * message) is HTML-escaped by {@link escapeHtml}.
+ * writes from the store, the grants, the login or a refusal (a key name,
+ * a project's id or name, a user, a message) is HTML-escaped by
+ * {@link escapeHtml}.
  *
  * ## Logs
  *
@@ -57,16 +67,19 @@
  * one `login.refused` with the reason; a logout logs `login.signed-out`.
  * No line holds a state, a code, a cookie, a password or a key.
  */
-import type { HubKey, HubKeyStore } from './identity/key-store.js';
-import type { IdentityRefusalReason } from './identity/port.js';
-import type { KeyGrants } from './key-grants.js';
+import type { HubKey, HubKeyPick, HubKeyStore } from './identity/key-store.js';
+import type { HubLevel, IdentityRefusalReason } from './identity/port.js';
+import type { GrantableProject, KeyGrants } from './key-grants.js';
 import type { HubLogin, LoginRefusalReason } from './login/basic.js';
 import type { OAuthCallbackRefusalReason, OAuthLogin } from './login/oauth.js';
 import type { HubLog } from './server.js';
 
 import { randomBytes } from 'node:crypto';
 
+import { EVERY_PROJECT } from './identity/key-store.js';
+import { HUB_LEVELS } from './identity/port.js';
 import { originsOf, sameOrigin } from './server-keys.js';
+import { KEY_PAGE_SCRIPT } from './server-login-script.js';
 import { checkQuery, RequestRefused } from './server-query.js';
 
 /** The key page's path; the OAuth routes sit below it. */
@@ -116,46 +129,17 @@ const STYLE = [
   'body { font-family: system-ui, sans-serif; margin: 2rem; max-width: 60rem; }',
   'table { border-collapse: collapse; width: 100%; }',
   'th, td { text-align: left; padding: 0.3rem 0.6rem; border-bottom: 1px solid #ccc; }',
+  'td ul { list-style: none; margin: 0; padding: 0; }',
   '#plain { font-family: monospace; word-break: break-all; }',
-].join('\n');
-
-/**
- * The page's script: the create form and the pause and delete buttons
- * call the key routes, and every answer is written as text.
- */
-const SCRIPT = [
-  'const said = document.getElementById(\'said\');',
-  'const send = async (method, path, body) => {',
-  '  const response = await fetch(path, { method, credentials: \'same-origin\', headers: { \'content-type\': \'application/json\' }, body: JSON.stringify(body) });',
-  '  return response.json().catch(() => ({ success: false, error: \'The hub answered \' + response.status + \'.\' }));',
-  '};',
-  'document.getElementById(\'create\').addEventListener(\'submit\', async (event) => {',
-  '  event.preventDefault();',
-  '  said.textContent = \'\';',
-  '  const answer = await send(\'POST\', \'/v1/keys\', { name: event.target.elements.name.value });',
-  '  if (!answer.success) { said.textContent = answer.error; return; }',
-  '  document.getElementById(\'plain\').textContent = answer.data.plain;',
-  '  document.getElementById(\'created\').hidden = false;',
-  '});',
-  'for (const button of document.querySelectorAll(\'button[data-action]\')) {',
-  '  button.addEventListener(\'click\', async () => {',
-  '    const { action, name } = button.dataset;',
-  '    if (action === \'delete\' && !confirm(\'Delete the key \' + name + \'? A deleted key is never served again.\')) return;',
-  '    const path = \'/v1/keys/\' + encodeURIComponent(name) + (action === \'pause\' ? \'/pause\' : \'\');',
-  '    const answer = await send(action === \'pause\' ? \'POST\' : \'DELETE\', path, {});',
-  '    if (!answer.success) { said.textContent = answer.error; return; }',
-  '    location.reload();',
-  '  });',
-  '}',
 ].join('\n');
 
 /** What {@link openLoginRoutes} is opened with. */
 export interface LoginRoutesOptions {
   /** Who may see the page; an {@link OAuthLogin} also serves the three OAuth routes. */
   readonly login: HubLogin;
-  /** The keys the page lists. */
+  /** The keys the page lists, each with its picks. */
   readonly store: HubKeyStore;
-  /** What the login's user may grant a key (`key-grants.ts`), the function the key routes are handed. */
+  /** What the login's user may grant a key (`key-grants.ts`), the function the key routes are handed; asked on each key page. */
   readonly grants: KeyGrants;
   /** Where `login.signed-in`, `login.refused` and `login.signed-out` go. */
   readonly log: HubLog;
@@ -223,7 +207,7 @@ function pageHeaders(nonce: string): Record<string, string> {
 function page(status: number, title: string, body: string, options: { readonly headers?: Readonly<Record<string, string>>; readonly script?: boolean } = {}): Response {
   const nonce = randomBytes(NONCE_BYTES).toString('base64');
   const script = options.script === true
-    ? `<script nonce="${nonce}">\n${SCRIPT}\n</script>\n`
+    ? `<script nonce="${nonce}">\n${KEY_PAGE_SCRIPT}\n</script>\n`
     : '';
   const html = [
     '<!doctype html>',
@@ -283,8 +267,68 @@ function actionsOf(key: HubKey): string {
   return `<td>${pause}${remove}</td>`;
 }
 
-/** One table row for `key`. */
-function rowOf(key: HubKey): string {
+/** One `<option>` per level of `levels`, the lowest first. */
+function levelOptions(levels: readonly HubLevel[]): string {
+  return levels.map((level) => `<option value="${level}">${level}</option>`).join('');
+}
+
+/**
+ * What a pick on `project` is shown as: its name in `grantable`, its id
+ * beside it when another project there has the same name, or its id alone
+ * when it is not there.
+ */
+function shownAs(project: string, grantable: readonly GrantableProject[]): string {
+  if (project === EVERY_PROJECT) return 'every project';
+  const name = grantable.find((offered) => offered.project === project)?.name;
+  if (name === undefined) return project;
+  return grantable.filter((offered) => offered.name === name).length > 1
+    ? `${name} (${project})`
+    : name;
+}
+
+/** One pick of `key`, with a remove button when `removable`. */
+function pickItem(key: HubKey, pick: HubKeyPick, grantable: readonly GrantableProject[], removable: boolean): string {
+  const project = escapeHtml(pick.project);
+  const shown = escapeHtml(shownAs(pick.project, grantable));
+  const name = escapeHtml(key.name);
+  const remove = removable
+    ? ` <button type="button" data-action="revoke" data-name="${name}" data-project="${project}" data-shown="${shown}" aria-label="Remove ${shown} from ${name}">Remove</button>`
+    : '';
+  return `<li><span title="${project}">${shown}</span>: ${pick.level}${remove}</li>`;
+}
+
+/** The form setting one pick of `key` on a project of `grantable`, no project chosen until the person does. */
+function grantForm(key: HubKey, grantable: readonly GrantableProject[]): string {
+  const name = escapeHtml(key.name);
+  const projects = grantable.map((offered) => `<option value="${escapeHtml(offered.project)}">${escapeHtml(shownAs(offered.project, grantable))}</option>`).join('');
+  return [
+    `<form data-grant="${name}">`,
+    `<select name="project" required aria-label="Project to set on ${name}"><option value="">project</option>${projects}</select> `,
+    `<select name="level" aria-label="Level to set on ${name}">${levelOptions(HUB_LEVELS)}</select> `,
+    '<button type="submit">Set</button>',
+    '</form>',
+  ].join('');
+}
+
+/** The picks cell of `key`: its picks and, unless it is deleted, the controls changing them. */
+function picksCell(key: HubKey, grantable: readonly GrantableProject[]): string {
+  const removable = !key.deleted && key.projects.length > 1;
+  const picks = key.projects.map((pick) => pickItem(key, pick, grantable, removable)).join('');
+  const form = key.deleted
+    ? ''
+    : grantForm(key, grantable);
+  return `<td><ul>${picks}</ul>${form}</td>`;
+}
+
+/** The create form's choice for `offered`: none, or a level up to the highest the user may give. */
+function createChoice(offered: GrantableProject): string {
+  const project = escapeHtml(offered.project);
+  const levels = HUB_LEVELS.slice(0, HUB_LEVELS.indexOf(offered.level) + 1);
+  return `<p><label>${escapeHtml(offered.name)} <code>${project}</code> <select data-project="${project}"><option value="">none</option>${levelOptions(levels)}</select></label></p>`;
+}
+
+/** One table row for `key`, its picks named by `grantable`. */
+function rowOf(key: HubKey, grantable: readonly GrantableProject[]): string {
   return [
     '<tr>',
     `<td>${escapeHtml(key.name)}</td>`,
@@ -292,30 +336,35 @@ function rowOf(key: HubKey): string {
     timeCell(key.createdAt),
     timeCell(key.lastUsedAt),
     `<td>${stateOf(key)}</td>`,
+    picksCell(key, grantable),
     actionsOf(key),
     '</tr>',
   ].join('');
 }
 
-/** The key page's body for `user` over `keys`, with a logout form when `canLogOut`. */
-function keyPageBody(user: string, keys: readonly HubKey[], canLogOut: boolean): string {
+/** The key page's body for `user`, who may grant `grantable`, over `keys`, with a logout form when `canLogOut`. */
+function keyPageBody(user: string, keys: readonly HubKey[], grantable: readonly GrantableProject[], canLogOut: boolean): string {
   const logout = canLogOut
     ? `\n<form method="post" action="${LOGOUT_ROUTE}"><button type="submit">Sign out</button></form>`
     : '';
   const rows = keys.length === 0
-    ? '<tr><td colspan="6">No key yet.</td></tr>'
-    : keys.map(rowOf).join('\n');
+    ? '<tr><td colspan="7">No key yet.</td></tr>'
+    : keys.map((key) => rowOf(key, grantable)).join('\n');
   return [
     `<p>Signed in as <strong>${escapeHtml(user)}</strong>.</p>${logout}`,
     '<h2>Keys</h2>',
     '<table>',
-    '<thead><tr><th>Name</th><th>Created by</th><th>Created at</th><th>Last used</th><th>State</th><th>Actions</th></tr></thead>',
+    '<thead><tr><th>Name</th><th>Created by</th><th>Created at</th><th>Last used</th><th>State</th><th>Projects</th><th>Actions</th></tr></thead>',
     `<tbody>\n${rows}\n</tbody>`,
     '</table>',
     '<p id="said" role="alert"></p>',
     '<h2>Create a key</h2>',
     '<form id="create">',
     '<label>Name <input name="name" required maxlength="64" pattern="[a-z0-9][a-z0-9._\\-]{0,63}"></label>',
+    '<fieldset>',
+    '<legend>Projects the key opens; pick at least one</legend>',
+    ...grantable.map(createChoice),
+    '</fieldset>',
     '<button type="submit">Create</button>',
     '</form>',
     '<div id="created" hidden>',
@@ -331,7 +380,7 @@ function keyPageBody(user: string, keys: readonly HubKey[], canLogOut: boolean):
  * `TypeError` for an entry of `origins` that is not a URL.
  */
 export function openLoginRoutes(options: LoginRoutesOptions): HubLoginRoutes {
-  const { login, store, log } = options;
+  const { login, store, grants, log } = options;
   const origins = originsOf(options.origins ?? []);
   const oauth = isOAuthLogin(login)
     ? login
@@ -347,9 +396,10 @@ export function openLoginRoutes(options: LoginRoutesOptions): HubLoginRoutes {
         : undefined;
       return { response: notice(LOGIN_STATUS[reason], 'Sign in to rafa-hub', message, link, headers), refusal: reason };
     }
+    const { user } = checked;
     const keys = await store.list();
-    const body = keyPageBody(checked.user, keys, oauth !== undefined);
-    return { response: page(200, 'rafa-hub keys', body, { script: true }), user: checked.user };
+    const body = keyPageBody(user, keys, await grants(user), oauth !== undefined);
+    return { response: page(200, 'rafa-hub keys', body, { script: true }), user };
   };
 
   /** The callback's answer: the cookie and a link to the page, or the refusal. */

@@ -467,12 +467,12 @@ describe('runHub under hub.auth.adapter api-key, with the keys file', () => {
     return { server, logged };
   }
 
-  /** Creates the key `name` through the key routes with the login's basic credentials; answers the plain key. */
+  /** Creates the key `name`, at full on the hub's one project, through the key routes with the login's basic credentials; answers the plain key. */
   async function createKey(server: HubServer, name: string): Promise<string> {
     const response = await fetch(`${server.url}/v1/keys`, {
       method: 'POST',
       headers: { authorization: basic(LOGIN_USER, LOGIN_PASSWORD), 'content-type': 'application/json' },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, projects: [{ project: 'default', level: 'full' }] }),
     });
     const body = await response.json() as { readonly data: { readonly plain: string } };
     if (response.status !== 201) throw new Error(`the create answered ${String(response.status)}`);

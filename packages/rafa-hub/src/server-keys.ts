@@ -18,8 +18,8 @@
  *     [{ "project": "<id>", "level": "read" | "full" }] }`: mints a key
  *     created by the login's user, holding those picks, and answers
  *     `201` with `{ key, plain }`, the plain key this once; no other
- *     answer holds it. A body without `projects` mints a key at `full`
- *     on every project.
+ *     answer holds it. `projects` is required, so a key never opens a
+ *     project nobody picked.
  *   - `POST /v1/keys/<name>/projects`, body one `{ "project", "level" }`:
  *     sets the key's pick on that project, answering `{ key }`.
  *   - `DELETE /v1/keys/<name>/projects/<project>`, body `{}`: removes the
@@ -63,7 +63,8 @@
  *      create route, room for a pick on each project), and for a name off
  *      `KEY_NAME`, whose refusal never repeats the name, since a person
  *      may have pasted a key into it.
- *   6. `400` for a pick the user may not give: an unknown level, a
+ *   6. `400` for a create with no `projects`, or one that is no list,
+ *      and for a pick the user may not give: an unknown level, a
  *      project the user may not grant, which every unlisted one and `*`
  *      are, or a level above the user's highest there. `404` for a revoke
  *      of a project no pick can name. A project that is no id is never
@@ -143,8 +144,8 @@ const INVALID_NAME = 'A key name is a lower-case letter or digit, then up to 63 
 /** The fields of one pick, in a create's `projects` and as a grant's body. */
 const PICK_FIELDS: readonly string[] = Object.freeze(['project', 'level']);
 
-/** The picks of a key created by a body without `projects`: every project at `full`. */
-const EVERY_PICK: readonly HubKeyPick[] = Object.freeze([Object.freeze({ project: EVERY_PROJECT, level: 'full' })]);
+/** What a create's `projects` has to be. */
+const PICKS_SHAPE = '[{ "project": "<id>", "level": "read" or "full" }]';
 
 /** What a cross-site request is told. */
 const CROSS_ORIGIN = 'The key routes answer the hub\'s own page and the CLI only; this request came from another site.';
@@ -348,10 +349,12 @@ function readPick(raw: unknown, what: string, grantable: readonly GrantableProje
   return { project, level };
 }
 
-/** The picks a create's `projects` holds, {@link EVERY_PICK} when the body has none; `400` for one that is no list. */
+/** The picks a create's `projects` holds; `400` for a body with none and for one that is no list. */
 function readPicks(raw: unknown, grantable: readonly GrantableProject[]): readonly HubKeyPick[] {
-  if (raw === undefined) return EVERY_PICK;
-  if (!Array.isArray(raw)) throw new RequestRefused(400, 'projects is not a list; expected [{ "project": "<id>", "level": "read" or "full" }].');
+  if (raw === undefined) {
+    throw new RequestRefused(400, `The body names no projects; expected projects as ${PICKS_SHAPE}, and GET ${GRANTABLE_ROUTE} lists those you may grant.`);
+  }
+  if (!Array.isArray(raw)) throw new RequestRefused(400, `projects is not a list; expected ${PICKS_SHAPE}.`);
   return raw.map((pick: unknown, at) => readPick(pick, `projects[${String(at)}]`, grantable));
 }
 

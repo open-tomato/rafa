@@ -191,7 +191,7 @@ describe('the hub OAuth login, wired whole against a stand-in provider', () => {
     const created = await fetch(`${hub.url}/v1/keys`, {
       method: 'POST',
       headers: { cookie, 'content-type': 'application/json' },
-      body: JSON.stringify({ name: KEY_NAME }),
+      body: JSON.stringify({ name: KEY_NAME, projects: [{ project: 'default', level: 'full' }] }),
     });
     expect(created.status).toBe(201);
     const body = await created.json() as { readonly data: { readonly plain: string } };
