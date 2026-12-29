@@ -1187,6 +1187,11 @@ busy timeout.
 and stay out of the port's row map. Migration `hub-adoption` creates
 `hub_adoption`, one row per hub the store was joined to (`hub_id` as its primary
 key, `project`, `key_name` or NULL, `adopted_at`), `local` in `MERGE_RULES`.
+`readHubAdoption` (`packages/rafa/src/effort/store/hub-adoption.ts`) answers the
+record for one hub id by a store file's path, or null for a path with no file or
+a store without the table, and writes nothing; `recordHubAdoption` writes it,
+making the store when there is none, a second adoption replacing the first. The
+`./store` entry exports both.
 Migration `push-scope`
 creates `public_refs`, one row per branch name and tip seen public (`ref`,
 `tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push

@@ -78,6 +78,7 @@ import { resolveConfig } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { STORE_BACKENDS } from '@open-tomato/rafa/core/config/sections';
 import * as entry from '@open-tomato/rafa/store';
+import { readHubAdoption, recordHubAdoption } from '@open-tomato/rafa/store/hub-adoption';
 import { readConflictedRows } from '@open-tomato/rafa/store/merge-conflicts';
 import { mergeStore, readHeldMigrations } from '@open-tomato/rafa/store/merge-store';
 import { openNdjsonStore } from '@open-tomato/rafa/store/ndjson';
@@ -175,8 +176,10 @@ const RUNTIME_EXPORTS = [
   'openSqliteStore',
   'readConflictedRows',
   'readHeldMigrations',
+  'readHubAdoption',
   'readProjectIdentity',
   'readStoreOrigin',
+  'recordHubAdoption',
   'selectEffortStore',
   'selectPushRows',
   'updatePushHeld',
@@ -346,6 +349,8 @@ describe('the ./store entry', () => {
     expect(entry.selectPushRows).toBe(selectPushRows);
     expect(entry.updatePushHeld).toBe(updatePushHeld);
     expect(entry.readStoreOrigin).toBe(readStoreOrigin);
+    expect(entry.readHubAdoption).toBe(readHubAdoption);
+    expect(entry.recordHubAdoption).toBe(recordHubAdoption);
     expect(entry.readProjectIdentity).toBe(readProjectIdentity);
     expect(entry.TRUSTED_PERMISSIONS).toBe(TRUSTED_PERMISSIONS);
     expect(entry.exportWirePayload).toBe(wire.exportWirePayload);

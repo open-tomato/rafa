@@ -136,6 +136,7 @@ const DATABASE_OPENER_ALLOW_LIST: ReadonlySet<string> = new Set([
   'packages/rafa/src/effort/store/sqlite.ts',
   'packages/rafa/src/effort/store/fix-schema.ts',
   'packages/rafa/src/effort/store/copy.ts',
+  'packages/rafa/src/effort/store/hub-adoption.ts',
   'packages/rafa/src/effort/store/schema-report.ts',
   'packages/rafa/src/effort/store/migrate.ts',
   'packages/rafa/src/effort/store/merge-conflicts.ts',

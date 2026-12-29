@@ -221,6 +221,7 @@ import {
   selectEffortStore,
 } from '@open-tomato/rafa/store';
 import * as storeEntry from '@open-tomato/rafa/store';
+import { readHubAdoption, recordHubAdoption } from '@open-tomato/rafa/store/hub-adoption';
 import { readConflictedRows } from '@open-tomato/rafa/store/merge-conflicts';
 import { mergeStore, readHeldMigrations } from '@open-tomato/rafa/store/merge-store';
 import { updatePushHeld } from '@open-tomato/rafa/store/push-held';
@@ -337,10 +338,12 @@ const RUNTIME_EXPORTS = [
   'readConfigFile',
   'readConflictedRows',
   'readHeldMigrations',
+  'readHubAdoption',
   'readProjectIdentity',
   'readProjectScope',
   'readRafaBlocks',
   'readStoreOrigin',
+  'recordHubAdoption',
   'registerAdapters',
   'registerCoreAdapters',
   'registerCoreConfigSections',
@@ -436,10 +439,12 @@ const REEXPORTS: readonly (readonly [string, unknown, unknown])[] = [
   ['readConfigFile', entry.readConfigFile, readConfigFile],
   ['readConflictedRows', entry.readConflictedRows, readConflictedRows],
   ['readHeldMigrations', entry.readHeldMigrations, readHeldMigrations],
+  ['readHubAdoption', entry.readHubAdoption, readHubAdoption],
   ['readProjectIdentity', entry.readProjectIdentity, readProjectIdentity],
   ['readProjectScope', entry.readProjectScope, readProjectScope],
   ['readRafaBlocks', entry.readRafaBlocks, readRafaBlocks],
   ['readStoreOrigin', entry.readStoreOrigin, readStoreOrigin],
+  ['recordHubAdoption', entry.recordHubAdoption, recordHubAdoption],
   ['registerAdapters', entry.registerAdapters, registerAdapters],
   ['registerCoreAdapters', entry.registerCoreAdapters, registerCoreAdapters],
   ['registerCoreConfigSections', entry.registerCoreConfigSections, registerCoreConfigSections],

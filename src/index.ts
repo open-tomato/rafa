@@ -31,8 +31,8 @@
  *   - The whole `./store` surface: the port, both backends and the
  *     selector, with what the workspace packages take from it: the
  *     sync wire codec, `mergeStore` with `readHeldMigrations`,
- *     `readConflictedRows`, `readStoreOrigin`, `readProjectIdentity` and
- *     `TRUSTED_PERMISSIONS`.
+ *     `readConflictedRows`, `readStoreOrigin`, `readProjectIdentity`,
+ *     `readHubAdoption`, `recordHubAdoption` and `TRUSTED_PERMISSIONS`.
  *   - The whole config, `config.ts` and `config-load.ts`:
  *     {@link loadConfig}, which reads the project's config under a root
  *     and the user scope's under a home and ranks the
@@ -130,9 +130,9 @@
  *     name added later breaks nobody, and a name removed breaks every
  *     caller that imported it. `mergeStore`, behind `rafa effort merge`,
  *     its `readHeldMigrations`, `readConflictedRows`, `readStoreOrigin`,
- *     `readProjectIdentity`, `selectPushRows` and `updatePushHeld` are
- *     the one exception, and only because
- *     `./store` exports them for the workspace packages and every
+ *     `readProjectIdentity`, `readHubAdoption`, `recordHubAdoption`,
+ *     `selectPushRows` and `updatePushHeld` are the one exception, and
+ *     only because `./store` exports them for the workspace packages and every
  *     subpath's names are on the root.
  *   - The rest of `src/project/` and `src/modules/`: the root candidates,
  *     prompt and scaffold behind `rafa init`, and the module loader
@@ -216,6 +216,8 @@ export type {
   EffortRowKind,
   EffortStore,
   HeldRow,
+  HubAdoption,
+  HubAdoptionWrite,
   MaterialisedWire,
   MaterialiseOptions,
   MergeOptions,
@@ -393,8 +395,10 @@ export {
   openSqliteStore,
   readConflictedRows,
   readHeldMigrations,
+  readHubAdoption,
   readProjectIdentity,
   readStoreOrigin,
+  recordHubAdoption,
   selectEffortStore,
   selectPushRows,
   TRUSTED_PERMISSIONS,
