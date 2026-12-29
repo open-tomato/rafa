@@ -70,7 +70,17 @@ async function textOf(answer: LoginRouteAnswer): Promise<string> {
 /** A store listing `keys` alone, for rows the real store would refuse to hold. */
 function listingStore(keys: readonly HubKey[]): HubKeyStore {
   const unused = (): Promise<never> => Promise.reject(new Error('not called by the page'));
-  return { create: unused, findByDigest: unused, pause: unused, delete: unused, stampUse: unused, list: () => Promise.resolve(keys), close: () => undefined };
+  return {
+    create: unused,
+    grant: unused,
+    revoke: unused,
+    findByDigest: unused,
+    pause: unused,
+    delete: unused,
+    stampUse: unused,
+    list: () => Promise.resolve(keys),
+    close: () => undefined,
+  };
 }
 
 let store: HubKeyStore;
@@ -116,9 +126,9 @@ describe('isLoginPath and escapeHtml', () => {
 
 describe('GET /login under the basic login', () => {
   it('lists each key with its last use, its state and its actions', async () => {
-    await store.create('ci', USER);
-    await store.create('laptop', USER);
-    await store.create('old', USER);
+    await store.create('ci', USER, [{ project: '*', level: 'full' }]);
+    await store.create('laptop', USER, [{ project: '*', level: 'full' }]);
+    await store.create('old', USER, [{ project: '*', level: 'full' }]);
     now = new Date('2026-11-17T11:30:00.000Z');
     await store.stampUse('ci');
     await store.pause('laptop');
@@ -148,6 +158,7 @@ describe('GET /login under the basic login', () => {
       lastUsedAt: null,
       paused: false,
       deleted: false,
+      projects: [{ project: '*', level: 'full' }],
     };
     const answer = await routes(await basicLogin(), listingStore([hostile])).serve(hubRequest(LOGIN_ROUTE, { headers: { authorization: SIGNED_IN } }));
     const html = await textOf(answer);
@@ -188,7 +199,7 @@ describe('GET /login under the basic login', () => {
   });
 
   it('answers the challenge to a request carrying no credentials, and lists nothing', async () => {
-    await store.create('ci', USER);
+    await store.create('ci', USER, [{ project: '*', level: 'full' }]);
     const answer = await routes(await basicLogin()).serve(hubRequest(LOGIN_ROUTE));
     const html = await textOf(answer);
 
@@ -436,7 +447,7 @@ describe('server.ts with the login and key routes', () => {
 
   it('refuses basic credentials unauthenticated on POST /v1/effort/push, where a store key is served', async () => {
     const server = serve(await basicLogin());
-    const minted = await store.create('ci', USER);
+    const minted = await store.create('ci', USER, [{ project: '*', level: 'full' }]);
 
     const served = await send(server, 'POST', PUSH, { authorization: `Bearer ${minted.plain}` });
     const refused = await send(server, 'POST', PUSH, { authorization: SIGNED_IN });
@@ -462,7 +473,7 @@ describe('server.ts with the login and key routes', () => {
   });
 
   it('refuses a store key on the key routes, so a key never manages keys', async () => {
-    const minted = await store.create('ci', USER);
+    const minted = await store.create('ci', USER, [{ project: '*', level: 'full' }]);
     const server = serve(await basicLogin());
     const listed = await send(server, 'GET', KEYS_ROUTE, { authorization: `Bearer ${minted.plain}` });
 

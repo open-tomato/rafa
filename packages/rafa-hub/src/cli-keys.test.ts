@@ -500,9 +500,9 @@ describe('runKeys', () => {
   });
 
   it('lists every key with its state and last use, read back from a stamped request', async () => {
-    await keys.create('ci', USER);
-    await keys.create('laptop', USER);
-    await keys.create('old', USER);
+    await keys.create('ci', USER, [{ project: '*', level: 'full' }]);
+    await keys.create('laptop', USER, [{ project: '*', level: 'full' }]);
+    await keys.create('old', USER, [{ project: '*', level: 'full' }]);
     clock = LATER;
     await keys.stampUse('ci');
     const hub = basicHub();

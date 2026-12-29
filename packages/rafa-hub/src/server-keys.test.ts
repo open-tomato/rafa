@@ -10,14 +10,14 @@
  * the challenge case opens the real basic login over a `:memory:` login
  * store.
  */
-import type { HubKeyStore } from './identity/key-store.js';
+import type { HubKeyRefusalReason, HubKeyStore } from './identity/key-store.js';
 import type { HubLogin, LoginAnswer } from './login/basic.js';
 import type { KeyRouteAnswer } from './server-keys.js';
 import type { HubLogEntry } from './server.js';
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { keyDigest, openSqliteKeyStore } from './identity/key-store.js';
+import { HubKeyRefused, keyDigest, openSqliteKeyStore } from './identity/key-store.js';
 import { openSqliteLoginStore } from './identity/login-store.js';
 import { BASIC_CHALLENGE, openBasicLogin } from './login/basic.js';
 import { isKeyPath, KEYS_ROUTE, MAX_KEY_BODY_BYTES, openKeyRoutes } from './server-keys.js';
@@ -95,7 +95,7 @@ describe('isKeyPath', () => {
 });
 
 describe('GET /v1/keys', () => {
-  it('lists every key with its name, creator, creation, last use and paused or deleted', async () => {
+  it('lists every key with its name, creator, creation, last use, paused or deleted, and its picks', async () => {
     await created('ci');
     await created('laptop');
     await store.stampUse('ci');
@@ -107,13 +107,14 @@ describe('GET /v1/keys', () => {
     expect(answer.response.status).toBe(200);
     expect(answer.user).toBe(USER);
     const at = FIXED_NOW.toISOString();
+    const projects = [{ project: '*', level: 'full' }];
     expect(await bodyOf(answer)).toEqual({
       success: true,
       data: {
         keys: [
-          { name: 'ci', createdBy: USER, createdAt: at, lastUsedAt: at, paused: false, deleted: false },
-          { name: 'laptop', createdBy: USER, createdAt: at, lastUsedAt: null, paused: true, deleted: false },
-          { name: 'old', createdBy: USER, createdAt: at, lastUsedAt: null, paused: false, deleted: true },
+          { name: 'ci', createdBy: USER, createdAt: at, lastUsedAt: at, paused: false, deleted: false, projects },
+          { name: 'laptop', createdBy: USER, createdAt: at, lastUsedAt: null, paused: true, deleted: false, projects },
+          { name: 'old', createdBy: USER, createdAt: at, lastUsedAt: null, paused: false, deleted: true, projects },
         ],
       },
     });
@@ -126,7 +127,35 @@ describe('GET /v1/keys', () => {
   });
 });
 
+describe('a store refusal', () => {
+  it('is answered with the status of its reason, saying its message', async () => {
+    const statuses: Readonly<Record<HubKeyRefusalReason, number>> = {
+      'invalid-name': 400,
+      'no-pick': 400,
+      'project-twice': 400,
+      unknown: 404,
+      'unknown-pick': 404,
+      'name-taken': 409,
+      deleted: 409,
+      'last-pick': 409,
+    };
+    for (const [reason, status] of Object.entries(statuses) as [HubKeyRefusalReason, number][]) {
+      const refusing: HubKeyStore = { ...store, create: () => Promise.reject(new HubKeyRefused(reason, 'ci', `refused as ${reason}`)) };
+      const { serve } = openKeyRoutes({ login: standIn, store: refusing, log: (entry) => logged.push(entry) });
+      const answer = await serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci' }));
+      expect([reason, answer.response.status]).toEqual([reason, status]);
+      expect(await bodyOf(answer)).toEqual({ success: false, error: `refused as ${reason}` });
+    }
+    expect(logged).toEqual([]);
+  });
+});
+
 describe('POST /v1/keys', () => {
+  it('creates a key at full on every project', async () => {
+    const plain = await created('ci');
+    expect((await store.findByDigest(keyDigest(plain)))?.projects).toEqual([{ project: '*', level: 'full' }]);
+  });
+
   it('answers 201 with the plain key once, the one the store serves by digest, created by the login user', async () => {
     const answer = await routes().serve(hubRequest('POST', KEYS_ROUTE, { name: 'ci' }));
     expect(answer.response.status).toBe(201);

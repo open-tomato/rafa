@@ -9,10 +9,12 @@
  *
  *   - `GET /v1/keys`: every key, deleted ones included, oldest first,
  *     each as its name, `createdBy`, `createdAt`, `lastUsedAt` (null when
- *     never used), `paused` and `deleted`, as `{ keys: [...] }`.
+ *     never used), `paused`, `deleted` and `projects`, its picks as
+ *     `[{ project, level }]`, as `{ keys: [...] }`.
  *   - `POST /v1/keys`, body `{ "name": "<key name>" }`: mints a key
- *     created by the login's user and answers `201` with `{ key, plain }`,
- *     the plain key this once; no other answer holds it.
+ *     created by the login's user, at `full` on every project, and
+ *     answers `201` with `{ key, plain }`, the plain key this once; no
+ *     other answer holds it.
  *   - `POST /v1/keys/<name>/pause`, body `{}`: pauses the key, answering
  *     `{ key }`.
  *   - `DELETE /v1/keys/<name>`, body `{}`: marks the key deleted, keeping
@@ -46,9 +48,10 @@
  *      whose refusal never repeats the name, since a person may have
  *      pasted a key into it.
  *   6. The store's {@link HubKeyRefused}: `400` for `invalid-name` (a
- *      reserved name), `409` for `name-taken` and `deleted`, `404` for
- *      `unknown`. Any other store error rejects, for the server to log
- *      and answer `500`.
+ *      reserved name), `no-pick` and `project-twice`, `409` for
+ *      `name-taken`, `deleted` and `last-pick`, `404` for `unknown` and
+ *      `unknown-pick`. Any other store error rejects, for the server to
+ *      log and answer `500`.
  *
  * ## Logs
  *
@@ -63,7 +66,7 @@ import type { IdentityRefusalReason } from './identity/port.js';
 import type { HubLogin, LoginRefusalReason } from './login/basic.js';
 import type { HubLog } from './server.js';
 
-import { HubKeyRefused, KEY_NAME } from './identity/key-store.js';
+import { EVERY_PROJECT, HubKeyRefused, KEY_NAME } from './identity/key-store.js';
 import { checkQuery, RequestRefused } from './server-query.js';
 
 /** The path the key list and the create route answer on; a key's routes sit below it. */
@@ -93,6 +96,10 @@ const STORE_STATUS: Readonly<Record<HubKeyRefusalReason, number>> = Object.freez
   'name-taken': 409,
   unknown: 404,
   deleted: 409,
+  'no-pick': 400,
+  'project-twice': 400,
+  'unknown-pick': 404,
+  'last-pick': 409,
 });
 
 /** What a name off `KEY_NAME` is told, repeating nothing it sent. */
@@ -263,7 +270,7 @@ export function openKeyRoutes(options: KeyRoutesOptions): HubKeyRoutes {
     }
     if (route.kind === 'create') {
       const name = checkName((await readBody(request, ['name'])).name);
-      const created = await store.create(name, user);
+      const created = await store.create(name, user, [{ project: EVERY_PROJECT, level: 'full' }]);
       log({ level: 'info', event: 'key.created', name, user });
       return { response: answer(201, { success: true, data: { key: created.key, plain: created.plain } }), user, fields: { name } };
     }

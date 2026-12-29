@@ -469,8 +469,11 @@ function asksBasic(response: Response): boolean {
   return response.status === 401 && BASIC_SCHEME.test(response.headers.get('www-authenticate') ?? '');
 }
 
+/** What the command reads of a key the hub lists: all but its picks. */
+type ListedKey = Omit<HubKey, 'projects'>;
+
 /** The key `value` holds, read field by field; null when it is not one. */
-function keyOf(value: unknown): HubKey | null {
+function keyOf(value: unknown): ListedKey | null {
   if (typeof value !== 'object' || value === null) return null;
   const { name, createdBy, createdAt, lastUsedAt, paused, deleted } = value as Record<string, unknown>;
   const texts = typeof name === 'string' && typeof createdBy === 'string' && typeof createdAt === 'string';
@@ -480,7 +483,7 @@ function keyOf(value: unknown): HubKey | null {
 }
 
 /** The line `rafa-hub keys list` prints for `key`, its fields separated by tabs. */
-export function keyLine(key: HubKey): string {
+export function keyLine(key: ListedKey): string {
   const state = key.deleted
     ? 'deleted'
     : key.paused

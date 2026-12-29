@@ -732,7 +732,8 @@ nothing to anyone else; no deploy keys or personal access tokens are needed on t
 The client's token (a GitHub token read with `Bun.secrets`) is sent by each
 device in the `Authorization` header of each request. Under `api-key`, GitHub is
 not asked: a caller is served by holding one of the keys `hub.auth.apiKeys`
-names, or a key the hub's key list holds and has neither paused nor deleted.
+names, or a key of the hub's key list that opens at least one project and is
+neither paused nor deleted.
 
 ## Keys under `api-key`
 

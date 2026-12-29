@@ -8,20 +8,22 @@
  * empty, and the key store: a live key served under its name and
  * stamped once per served request, a paused one `forbidden` naming it,
  * a deleted or unknown one `unauthenticated` naming nothing, each read
- * on every request, a bootstrap key served before the store is asked,
+ * on every request, one with no pick `forbidden` and not stamped, picks
+ * answered project by project, a grant and a revoke from the next request, a bootstrap key served before the store is asked,
  * and a store that rejects answered `unavailable`.
  *
  * Every case hands the adapter an environment of its own, a record
  * rather than `process.env`, so no case sets a variable another reads,
  * and a store of its own in a scratch directory under the temp dir.
  */
-import type { HubKey, HubKeyStore } from './key-store.js';
+import type { HubKey, HubKeyPick, HubKeyStore } from './key-store.js';
 import type { IdentityAnswer } from './port.js';
 
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { HubConfigError } from '../config.js';
@@ -29,7 +31,7 @@ import { HubConfigError } from '../config.js';
 import { API_KEY_PROVIDER, openApiKeyIdentity } from './api-key.js';
 import { identityContract } from './contract.js';
 import { keysFileName, openSqliteKeyStore } from './key-store.js';
-import { HUB_ACTIONS } from './port.js';
+import { HUB_ACTIONS, LEVEL_ACTIONS } from './port.js';
 
 /** The variables `hub.auth.apiKeys` names in these cases. */
 const FIRST = 'RAFA_HUB_TEST_KEY_FIRST';
@@ -45,6 +47,9 @@ const UNKNOWN_KEY = 'rafa-hub-unknown-key-00000003';
 /** The environment both keys are read from. */
 const ENV: Readonly<Record<string, string>> = Object.freeze({ [FIRST]: FIRST_KEY, [SECOND]: SECOND_KEY });
 
+/** The picks of a key that opens every project, as a migrated one holds. */
+const EVERY: readonly HubKeyPick[] = [{ project: '*', level: 'full' }];
+
 identityContract('api-key', () => ({
   identity: openApiKeyIdentity({ variables: [FIRST], env: ENV }),
   served: { authorization: `Bearer ${FIRST_KEY}` },
@@ -59,8 +64,8 @@ function bearer(plain: string): Readonly<Record<string, string>> {
 identityContract('api-key (store)', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'rafa-hub-api-key-contract-'));
   const store = openSqliteKeyStore({ path: keysFileName(directory), reservedNames: [FIRST] });
-  const served = await store.create('contract-served', 'octocat');
-  const forbidden = await store.create('contract-forbidden', 'octocat');
+  const served = await store.create('contract-served', 'octocat', EVERY);
+  const forbidden = await store.create('contract-forbidden', 'octocat', EVERY);
   await store.pause('contract-forbidden');
   return {
     identity: openApiKeyIdentity({ variables: [FIRST], env: ENV, store }),
@@ -68,7 +73,7 @@ identityContract('api-key (store)', async () => {
     forbidden: bearer(forbidden.plain),
     unrecognised: bearer(UNKNOWN_KEY),
     lifecycle: {
-      create: async (name) => bearer((await store.create(name, 'octocat')).plain),
+      create: async (name) => bearer((await store.create(name, 'octocat', EVERY)).plain),
       pause: async (name) => {
         await store.pause(name);
       },
@@ -268,8 +273,76 @@ describe('the API-key identity adapter', () => {
       return row;
     }
 
-    it('serves a live store key with every hub action, named by its name', async () => {
-      const { plain } = await store.create('ci-runner', 'octocat');
+    it('refuses a live key holding no pick as forbidden, naming the key and not the bearer, and stamps it not', async () => {
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
+      const identity = openWithStore();
+      expect(outcomeOf(await identity.identify(hubRequest(`Bearer ${plain}`)))).toBe('served');
+      const byHand = new Database(keysFileName(directory), { strict: true });
+      byHand.run('DELETE FROM hub_key_projects');
+      byHand.run('UPDATE hub_keys SET last_used_at = NULL');
+      byHand.close();
+
+      const answer = await identity.identify(hubRequest(`Bearer ${plain}`));
+      if (answer.served) throw new Error('expected a refusal and the request was served');
+
+      expect(answer.refusal.reason).toBe('forbidden');
+      expect(answer.refusal.message).toContain('ci-runner');
+      expect(answer.refusal.message).not.toContain(plain.slice(5, 17));
+      expect((await rowOf('ci-runner')).lastUsedAt).toBeNull();
+    });
+
+    it('answers nothing on a project the key holds no pick on, and the level of each pick elsewhere', async () => {
+      const { plain } = await store.create('ci-runner', 'octocat', [{ project: 'alpha', level: 'full' }, { project: 'beta', level: 'read' }]);
+
+      const answer = await openWithStore().identify(hubRequest(`Bearer ${plain}`));
+
+      expect(answer.served && [...answer.mayOn(['gamma', 'alpha', 'beta'])]).toEqual([
+        ['gamma', []],
+        ['alpha', [...LEVEL_ACTIONS.full]],
+        ['beta', [...LEVEL_ACTIONS.read]],
+      ]);
+    });
+
+    it('answers no push and no pull anywhere for a key at read on every project it picks', async () => {
+      const { plain } = await store.create('dashboard', 'octocat', [{ project: '*', level: 'read' }]);
+
+      const answer = await openWithStore().identify(hubRequest(`Bearer ${plain}`));
+
+      expect(answer.served && answer.may).toEqual([...LEVEL_ACTIONS.read]);
+      expect(answer.served && answer.mayOn(['alpha']).get('alpha')).toEqual([...LEVEL_ACTIONS.read]);
+    });
+
+    it('answers the higher level where a pick on every project and one on a project overlap', async () => {
+      const wide = await store.create('wide', 'octocat', [{ project: '*', level: 'full' }, { project: 'alpha', level: 'read' }]);
+      const raised = await store.create('raised', 'octocat', [{ project: '*', level: 'read' }, { project: 'alpha', level: 'full' }]);
+      const identity = openWithStore();
+
+      const answers = await Promise.all([wide, raised].map(({ plain }) => identity.identify(hubRequest(`Bearer ${plain}`))));
+
+      expect(answers.map((answer) => answer.served && [...answer.mayOn(['alpha', 'beta']).values()])).toEqual([
+        [[...LEVEL_ACTIONS.full], [...LEVEL_ACTIONS.full]],
+        [[...LEVEL_ACTIONS.full], [...LEVEL_ACTIONS.read]],
+      ]);
+    });
+
+    it('answers a grant and a revoke from the next request on', async () => {
+      const { plain } = await store.create('ci-runner', 'octocat', [{ project: 'alpha', level: 'full' }]);
+      const identity = openWithStore();
+      const open = async (): Promise<readonly string[]> => {
+        const answer = await identity.identify(hubRequest(`Bearer ${plain}`));
+        if (!answer.served) throw new Error(`expected the key to be served and it was refused ${answer.refusal.reason}`);
+        return [...answer.mayOn(['alpha', 'beta'])].filter(([, may]) => may.includes('effort.push')).map(([id]) => id);
+      };
+
+      expect(await open()).toEqual(['alpha']);
+      await store.grant('ci-runner', { project: 'beta', level: 'full' });
+      expect(await open()).toEqual(['alpha', 'beta']);
+      await store.revoke('ci-runner', 'alpha');
+      expect(await open()).toEqual(['beta']);
+    });
+
+    it('serves a live store key at full on every project with every hub action, named by its name', async () => {
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
 
       const answer = await openWithStore().identify(hubRequest(`Bearer ${plain}`));
 
@@ -279,13 +352,13 @@ describe('the API-key identity adapter', () => {
 
     it('serves a key created after the adapter was opened', async () => {
       const identity = openWithStore();
-      const { plain } = await store.create('late', 'octocat');
+      const { plain } = await store.create('late', 'octocat', EVERY);
 
       expect(outcomeOf(await identity.identify(hubRequest(`Bearer ${plain}`)))).toBe('served');
     });
 
     it('stamps a served key as used, at the store clock', async () => {
-      const { plain } = await store.create('ci-runner', 'octocat');
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
       expect((await rowOf('ci-runner')).lastUsedAt).toBeNull();
 
       await openWithStore().identify(hubRequest(`Bearer ${plain}`));
@@ -294,7 +367,7 @@ describe('the API-key identity adapter', () => {
     });
 
     it('stamps once per served request', async () => {
-      const { plain } = await store.create('ci-runner', 'octocat');
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
       const stamped: string[] = [];
       const counting: HubKeyStore = { ...store, stampUse: async (name) => {
         stamped.push(name);
@@ -310,7 +383,7 @@ describe('the API-key identity adapter', () => {
     });
 
     it('refuses a paused key as forbidden, naming the key and not the bearer', async () => {
-      const { plain } = await store.create('ci-runner', 'octocat');
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
       const identity = openWithStore();
       expect(outcomeOf(await identity.identify(hubRequest(`Bearer ${plain}`)))).toBe('served');
       await store.pause('ci-runner');
@@ -324,7 +397,7 @@ describe('the API-key identity adapter', () => {
     });
 
     it('stamps no paused key', async () => {
-      const { plain } = await store.create('ci-runner', 'octocat');
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
       await store.pause('ci-runner');
 
       await openWithStore().identify(hubRequest(`Bearer ${plain}`));
@@ -333,7 +406,7 @@ describe('the API-key identity adapter', () => {
     });
 
     it('refuses a deleted key as unauthenticated, naming neither the key nor the bearer', async () => {
-      const { plain } = await store.create('ci-runner', 'octocat');
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
       const identity = openWithStore();
       expect(outcomeOf(await identity.identify(hubRequest(`Bearer ${plain}`)))).toBe('served');
       await store.delete('ci-runner');
@@ -347,7 +420,7 @@ describe('the API-key identity adapter', () => {
     });
 
     it('refuses a deleted key with the message an unknown one gets', async () => {
-      const { plain } = await store.create('ci-runner', 'octocat');
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
       await store.delete('ci-runner');
       const identity = openWithStore();
 
@@ -358,7 +431,7 @@ describe('the API-key identity adapter', () => {
     });
 
     it('refuses a prefix of a store key as unauthenticated', async () => {
-      const { plain } = await store.create('ci-runner', 'octocat');
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
 
       const answer = await openWithStore().identify(hubRequest(`Bearer ${plain.slice(0, -1)}`));
 
@@ -412,7 +485,7 @@ describe('the API-key identity adapter', () => {
     });
 
     it('answers unavailable when the stamp rejects', async () => {
-      const { plain } = await store.create('ci-runner', 'octocat');
+      const { plain } = await store.create('ci-runner', 'octocat', EVERY);
       const broken: HubKeyStore = { ...store, stampUse: () => Promise.reject(new Error('read-only file')) };
       const identity = openApiKeyIdentity({ variables: [FIRST], env: ENV, store: broken });
 
