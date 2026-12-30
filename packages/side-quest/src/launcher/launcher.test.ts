@@ -10,6 +10,8 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { MAX_EVENT_LINE_BYTES } from '../contract/events.js';
+
 import { createBunLauncher } from './launcher.js';
 
 const TESTDATA = join(import.meta.dir, '..', 'testdata');
@@ -223,5 +225,58 @@ describe('createBunLauncher', () => {
     ['is empty', []],
   ])('a command that %s throws', (_what, command) => {
     expect(() => launch(command)).toThrow('No program to start the quest with');
+  });
+});
+
+describe('createBunLauncher with a hostile quest', () => {
+  const wholeResult = '{"event":"result","type":"fixture.done","typeVersion":1,"outcome":"done","summary":"","data":{}}';
+
+  test.each([
+    ['inside its JSON', wholeResult.slice(0, wholeResult.indexOf('ome"'))],
+    // Only the newline is missing, so a host that read the tail at the pipe's end would deliver it.
+    ['right before its newline', wholeResult],
+  ])('one that exits in the middle of an event line, cut %s, gives no event for that line', async (_where, cutLine) => {
+    const { quest, events, output, closed } = launch(
+      ['bash', join(TESTDATA, 'cut-off-quest.sh')],
+      { env: { ...hostEnv(), CUT_LINE: cutLine } },
+    );
+    expect(await quest.exited).toBe(9);
+    expect(output()).toBe('cut-off\r\n');
+    expect(events).toEqual([{ event: 'ready', protocol: 1 }]);
+    expect(closed()).toBe(1);
+  });
+
+  test('one that says busy and never idle runs on past a stop, until it is hung up', async () => {
+    const { quest, events, output, closed } = launchFixture('busy-quest.sh');
+    let gone = false;
+    void quest.exited.then(() => { gone = true; });
+    await until(() => events.length === 2);
+    quest.send({ event: 'stop', graceMs: 1 });
+    quest.send({ event: 'close', graceMs: 1 });
+    await until(() => output().includes('got:{"event":"close"'));
+    await Bun.sleep(BUSY_MS);
+    expect(gone).toBe(false);
+    expect(closed()).toBe(0);
+
+    quest.hangUp();
+    expect(await quest.exited).not.toBe(0);
+    expect(events).toEqual([{ event: 'ready', protocol: 1 }, { event: 'state', state: 'busy' }]);
+    expect(closed()).toBe(1);
+  });
+
+  test.each([
+    ['drops a line over the cap and delivers the event after it', MAX_EVENT_LINE_BYTES * 4, ['state']],
+    // The control: the same line under the cap is an event like any other.
+    ['delivers the same line when it is under the cap', 10, ['result', 'state']],
+  ])('one that floods its event pipe: the launcher %s', async (_what, letters, delivered) => {
+    const { quest, events, output, closed } = launch(
+      ['bash', join(TESTDATA, 'flood-quest.sh')],
+      { env: { ...hostEnv(), FLOOD_BYTES: String(letters) } },
+    );
+    expect(await quest.exited).toBe(0);
+    expect(output()).toBe('flooded\r\n');
+    expect(events.map((event): string => event.event)).toEqual(delivered);
+    expect(events.at(-1)).toEqual({ event: 'state', state: 'idle' });
+    expect(closed()).toBe(1);
   });
 });
