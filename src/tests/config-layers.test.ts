@@ -13,11 +13,12 @@
  * Two full config texts, `PROJECT_TEXT` and `USER_TEXT`, name every
  * setting at a value that differs from the other's — `version` and
  * `release.strategy` are the exceptions, since each accepts one value,
- * and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private`, which only
- * `USER_TEXT` names, since a project's file giving it is refused. Loading them
+ * and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private` and `device.name`,
+ * which only `USER_TEXT` names, since a project's file giving either is
+ * refused. Loading them
  * together through `loadConfig` and reading `PROJECT_VALUES` back off
  * every setting, every source labelled `local` (a project's
- * `.rafa/config.yaml` is its local layer) but that one's, `user`, is
+ * `.rafa/config.yaml` is its local layer) but those two's, `user`, is
  * what shows the project
  * file outranks the user's key by key rather than by accident; the
  * paired control loads the user file alone, under the same home, and
@@ -38,7 +39,7 @@
  * ones `config.test.ts` proves the readers accept and refuse; what this
  * table adds is that `loadConfig` passes them through unchanged, prefixed
  * with the real path of the scratch project file it read. The accepting
- * control of {@link USER_SCOPE_ONLY}'s row is read from the user scope's
+ * control of each {@link USER_SCOPE_ONLY} row is read from the user scope's
  * file instead, sourced `user`: in a project's file it is refused.
  */
 import type {
@@ -139,11 +140,16 @@ async function refusal(run: () => Promise<unknown>): Promise<ConfigError> {
 const ALL_SETTINGS = Object.keys(CONFIG_DEFAULTS) as ConfigSetting[];
 
 /**
- * The setting a project's file is refused for, read from the user scope
- * alone; see the module note. Its value in {@link PROJECT_VALUES} is the
- * user's, answered by `user`.
+ * The settings a project's file is refused for, read here from the user
+ * scope; see the module note. Each one's value in {@link PROJECT_VALUES} is
+ * the user's, answered by `user`.
  */
-const USER_SCOPE_ONLY: ConfigSetting = 'trustLinkHostsPrivate';
+const USER_SCOPE_ONLY: readonly ConfigSetting[] = ['trustLinkHostsPrivate', 'deviceName'];
+
+/** The sources of {@link USER_SCOPE_ONLY} where the user scope's file names them. */
+const USER_SCOPE_SOURCES: Partial<Record<ConfigSetting, ConfigSource>> = Object.fromEntries(
+  USER_SCOPE_ONLY.map((setting) => [setting, 'user']),
+);
 
 /** Every setting answered by `rest`, except those `named` answers. */
 function sourcesWith(
@@ -508,6 +514,7 @@ const PROJECT_VALUES: RafaConfig = {
   stretchChecksWait: '40m',
   stretchChecksCeiling: '2h',
   ciWaitTimeout: '45m',
+  deviceName: 'laptop',
 };
 
 /** A user-scope file naming every setting at a value other than the project's. */
@@ -700,6 +707,8 @@ const USER_TEXT = [
   '  checksCeiling: 45m',
   'ci:',
   '  waitTimeout: 2h',
+  'device:',
+  '  name: laptop',
   '',
 ].join('\n');
 
@@ -840,6 +849,7 @@ const USER_VALUES: RafaConfig = {
   stretchChecksWait: '90s',
   stretchChecksCeiling: '45m',
   ciWaitTimeout: '2h',
+  deviceName: 'laptop',
 };
 
 /** Command-line values, one per setting a flag can name, distinct from both files. */
@@ -861,7 +871,7 @@ describe('loadConfig across the whole schema', () => {
     const resolved = await loadConfig(roots, {}, quiet);
 
     expect(resolved.config).toEqual(PROJECT_VALUES);
-    expect(resolved.sources).toEqual(sourcesWith({ [USER_SCOPE_ONLY]: 'user' }, 'local'));
+    expect(resolved.sources).toEqual(sourcesWith(USER_SCOPE_SOURCES, 'local'));
 
     // The control: the same home with no project file to outrank it
     // answers the user's own values, so the project's above was a real
@@ -897,14 +907,14 @@ describe('loadConfig across the whole schema', () => {
       outputMode: 'cli',
       settingSources: 'cli',
       taskSkills: 'cli',
-      [USER_SCOPE_ONLY]: 'user',
+      ...USER_SCOPE_SOURCES,
     }, 'local'));
 
     // The control: the same roots with no flag answer the project's
     // values for every setting the flag named above.
     const unflagged = await loadConfig(roots, {}, quiet);
     expect(unflagged.config).toEqual(PROJECT_VALUES);
-    expect(unflagged.sources).toEqual(sourcesWith({ [USER_SCOPE_ONLY]: 'user' }, 'local'));
+    expect(unflagged.sources).toEqual(sourcesWith(USER_SCOPE_SOURCES, 'local'));
   });
 });
 
@@ -1581,6 +1591,11 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'ci.waitTimeout is "0m", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
     'ci:\n  waitTimeout: 45m', 'ciWaitTimeout', '45m',
   ],
+  [
+    'device.name', 'device:\n  name: 42',
+    'device.name is 42, expected a device name, such as laptop',
+    'device:\n  name: laptop', 'deviceName', 'laptop',
+  ],
 ];
 
 describe('each section, an unusable value refused by name beside an accepting control', () => {
@@ -1602,7 +1617,7 @@ describe('each section, an unusable value refused by name beside an accepting co
   it.each(SECTION_CASES)(
     'accepts a usable %s into the config, sourced from the local file',
     async (_label, _unusable, _problem, usable, setting, expected) => {
-      const userScope = setting === USER_SCOPE_ONLY;
+      const userScope = USER_SCOPE_ONLY.includes(setting);
       const roots = userScope
         ? scopes(null, `${usable}\n`)
         : scopes(`${usable}\n`, null);
@@ -1846,7 +1861,7 @@ describe('every registered setting, resolved through loadConfig', () => {
     const neither = await loadConfig({ root: freshDir('no-project'), home: freshDir('no-home') }, {}, quiet);
 
     for (const name of SETTING_NAMES) {
-      const projectSource = name === USER_SCOPE_ONLY
+      const projectSource = USER_SCOPE_ONLY.includes(name)
         ? 'user'
         : 'local';
       expect({ name, value: both.config[name], source: both.sources[name] })

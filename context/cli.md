@@ -239,9 +239,11 @@ of the user scope's two files, `default` for a setting no file names, and
 
 Over the four sits the project's private file, `.rafa/config.local.yaml`,
 which rafa's `.gitignore` tracking block (`src/project/gitignore.ts`) keeps
-ignored under every `tracking` flag. It holds `trust.linkHosts.private` alone, the hosts no tracked file
-may name: that key is refused in the project's `.rafa/config.yaml` and its
-module file, and any other key in the private file is refused naming it.
+ignored under every `tracking` flag. It holds the settings marked
+`userScopeOnly` alone: `trust.linkHosts.private`, the hosts no tracked file
+may name, and `device.name`, this machine's name. Each is refused in the
+project's `.rafa/config.yaml` and its module file, and any other key in the
+private file is refused naming it.
 Its value outranks the user scope's and reports `local`, with the private
 file named (`config-keys.ts`, `config-load.ts`).
 

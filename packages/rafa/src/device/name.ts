@@ -1,6 +1,6 @@
 /**
- * A device's name: how one is cleaned, the one a hostname gives, and what
- * stands in for a device that has none.
+ * A device's name: how one is cleaned, the one a hostname gives, the one in
+ * effect on this machine, and what stands in for a device that has none.
  *
  * ## The cleaning
  *
@@ -69,6 +69,26 @@ export function cleanDeviceName(text: string): string | null {
 export function defaultDeviceName(hostname: string): string | null {
   const [label = ''] = hostname.split('.');
   return cleanDeviceName(label);
+}
+
+/** Where this machine's name can come from: {@link deviceNameInEffect} reads them in this order. */
+export interface DeviceNameSources {
+  /** The resolved `device.name` setting (`config-schema-device.ts`), or null when no config file sets it. */
+  readonly configured: string | null;
+  /** The device record's name (`record.ts`), or null when it has none or this machine has no record. */
+  readonly recorded: string | null;
+}
+
+/**
+ * The name in effect for this machine, cleaned: the configured one, or the
+ * recorded one when none is configured or the configured one cleans to
+ * nothing. Null when neither gives a name.
+ *
+ * @example
+ * deviceNameInEffect({ configured: 'studio', recorded: 'laptop' }); // 'studio'
+ */
+export function deviceNameInEffect(sources: DeviceNameSources): string | null {
+  return cleanDeviceName(sources.configured ?? '') ?? cleanDeviceName(sources.recorded ?? '');
 }
 
 /** The first characters of `deviceId`, shown for a device with no name. */

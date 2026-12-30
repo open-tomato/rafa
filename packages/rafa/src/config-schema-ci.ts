@@ -6,9 +6,9 @@
  * {@link CiSettings} to `RafaConfig`. {@link CiShape} holds the key a
  * file writes, which `src/config/shape.ts` composes into `ConfigShape`,
  * the nested file shape. `config-registry.ts` registers the section
- * nineteenth and last in `CONFIG_SECTIONS`, and its `CONFIG_DEFAULTS`
- * and `SETTINGS` spread the objects below last, after the `stretch`
- * section.
+ * nineteenth in `CONFIG_SECTIONS`, and its `CONFIG_DEFAULTS` and
+ * `SETTINGS` spread the objects below after the `stretch` section and
+ * ahead of the `device` one.
  *
  * ## The key
  *

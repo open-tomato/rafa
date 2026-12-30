@@ -9,7 +9,8 @@
  * - `deviceId` is a random UUID. Reports group and match devices by it.
  * - `name` is the machine's default name, its hostname with the domain
  *   suffix removed (`name.ts`), or null when the hostname gives none. The
- *   setting `device.name` overrides it and is never written here.
+ *   setting `device.name` overrides it (`deviceNameInEffect`) and is never
+ *   written here.
  * - `hostId` is what `readHostId` answers
  *   (`packages/rafa/src/effort/store/store-identity.ts`), a keyed hash. One
  *   that no longer matches the machine tells of a copied `~/.rafa/` or, on

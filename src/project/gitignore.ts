@@ -49,9 +49,10 @@
  * `packages/rafa-board/src/refs/outline-cache.ts`): tracked, every read would be a diff, and
  * a clone would start from another checkout's reading. The private
  * config file (`PRIVATE_CONFIG_FILE`, `core/config/core-section.ts`)
- * holds `trust.linkHosts.private`, hosts no tracked file may name:
- * tracked, a home server's hosts would be published with the repository,
- * and the config load reads them from that file on the promise that it
+ * holds `trust.linkHosts.private`, hosts no tracked file may name, and
+ * `device.name`, one machine's name: tracked, a home server's hosts would
+ * be published with the repository and every clone would take that name,
+ * and the config load reads both from that file on the promise that it
  * is ignored. A block
  * written before one of those lines existed is rewritten with it on the next
  * {@link writeTrackingGitignore}, as any stale block is.

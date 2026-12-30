@@ -318,7 +318,7 @@ export interface SettingSpec<K extends ConfigSetting> {
    * refused naming the key, since either may be tracked
    * (`config-keys.ts`, "Settings of the untracked files alone"). The
    * name is the one the flag had before the private file was read.
-   * `trust.linkHosts.private` sets it.
+   * `trust.linkHosts.private` and `device.name` set it.
    */
   userScopeOnly?: true;
   /**

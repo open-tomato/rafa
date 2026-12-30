@@ -105,6 +105,9 @@
     "./config-schema-collaborate": {
       "types": "./dist/config-schema-collaborate.d.ts"
     },
+    "./config-schema-device": {
+      "types": "./dist/config-schema-device.d.ts"
+    },
     "./config-schema-hub": {
       "types": "./dist/config-schema-hub.d.ts"
     },

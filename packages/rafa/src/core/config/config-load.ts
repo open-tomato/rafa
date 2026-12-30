@@ -66,8 +66,8 @@
  * Beside its two places the project scope has a third file, its PRIVATE
  * file `.rafa/config.local.yaml` (`PRIVATE_CONFIG_FILE`), which no
  * repository tracks: `src/project/gitignore.ts` keeps it ignored under
- * every `tracking` flag. It holds the settings no tracked file may name,
- * `trust.linkHosts.private` alone, and {@link loadConfig} hands it to
+ * every `tracking` flag. It holds the settings no tracked file may give,
+ * `trust.linkHosts.private` and `device.name`, and {@link loadConfig} hands it to
  * `resolveConfig` as `privateFile`, ranked over the four files; every
  * other setting it gives is refused there (`config-keys.ts`). It is read
  * as {@link readConfigFile} reads the YAML file, with no lookup, no
@@ -144,9 +144,9 @@
  *   - `flows` and `steps` in either file of the user scope, naming the
  *     layer and the file: a flow is a project's decision. In the project
  *     scope both are unknown keys until #119 defines them.
- *   - `trust.linkHosts.private` in either file of the project scope
- *     above, naming the key and the file: its hosts are read from the
- *     project's private file and the user scope alone, since a
+ *   - `trust.linkHosts.private` or `device.name` in either file of the
+ *     project scope above, naming the key and the file: each is read from
+ *     the project's private file and the user scope alone, since a
  *     project's two files may be tracked (`config-keys.ts`); and any
  *     other setting in the private file, naming the key and the file.
  *     `resolveConfig` refuses both, ahead of the command line.
@@ -767,7 +767,7 @@ export async function readProjectScope(root: string): Promise<ProjectScopeFiles>
  * `file`, the user scope's as `userLocal` over its module file as
  * `user`. See "The local layer" in the module note. The project's
  * private file, `.rafa/config.local.yaml`, ranks over all four as
- * `privateFile` and answers `trust.linkHosts.private` alone; see "The
+ * `privateFile` and answers the settings no tracked file may give; see "The
  * project's private file" in the module note.
  *
  * The resolved config is handed to the load hook (`activeConfigLoadHook`

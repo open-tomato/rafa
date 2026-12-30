@@ -106,7 +106,7 @@
  * `section.ts` (`activeSettings()`) and take each default from
  * `activeDefaults()`, so a layer and a resolution hold every registered
  * setting, in registration order. `src/config-registry.ts`, outside
- * `packages/rafa/src/core/`, registers the nineteen sections when its
+ * `packages/rafa/src/core/`, registers the twenty sections when its
  * `registerCoreConfigSections` is called; a process that has not called
  * it reads no setting at all, where the
  * literal this loop replaced held every setting whatever was registered.
@@ -176,8 +176,8 @@
  * `deprecatedKey`. A file giving it alone is read with a warning; a file
  * giving it beside the new key is refused. `config-keys.ts` argues both.
  *
- * A setting whose spec sets `userScopeOnly`, `trust.linkHosts.private`,
- * is refused in either of the project's tracked files, naming the key,
+ * A setting whose spec sets `userScopeOnly`, such as
+ * `trust.linkHosts.private`, is refused in either of the project's tracked files, naming the key,
  * and is read from the project's private file
  * ({@link ConfigLayers.privateFile}, `.rafa/config.local.yaml`), ranked
  * over every other file and holding such settings alone: every other

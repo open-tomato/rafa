@@ -1,11 +1,12 @@
 /**
  * Tests for a device's name (`name.ts`): what the cleaning leaves of text
- * from another machine, and the name a hostname gives. An invisible
- * character is written as its escape, so a case shows what it holds.
+ * from another machine, the name a hostname gives, and the name in effect.
+ * An invisible character is written as its escape, so a case shows what it
+ * holds.
  */
 import { describe, expect, it } from 'bun:test';
 
-import { cleanDeviceName, defaultDeviceName, DEVICE_NAME_LIMIT, shortDeviceId } from './name.js';
+import { cleanDeviceName, defaultDeviceName, DEVICE_NAME_LIMIT, deviceNameInEffect, shortDeviceId } from './name.js';
 
 describe('cleanDeviceName', () => {
   it.each([
@@ -101,6 +102,31 @@ describe('defaultDeviceName', () => {
 
   it.each(['', ' ', '.local'])('is no name when the hostname has none: %j', (hostname) => {
     expect(defaultDeviceName(hostname)).toBeNull();
+  });
+});
+
+describe('deviceNameInEffect', () => {
+  it.each([
+    { configured: null, recorded: null },
+    { configured: '\u200b', recorded: null },
+    { configured: null, recorded: ' ' },
+    { configured: '\u001b[0m', recorded: '\u200b' },
+  ])('is none when neither gives a name: %j', (sources) => {
+    expect(deviceNameInEffect(sources)).toBeNull();
+  });
+
+  it.each([null, '', ' \n', '\u200b', '\u001b[31m\u001b[0m'])('is the recorded name when the key is %j', (configured) => {
+    expect(deviceNameInEffect({ configured, recorded: 'laptop' })).toBe('laptop');
+  });
+
+  it('is the configured name when there is one, whatever the record holds', () => {
+    expect(deviceNameInEffect({ configured: 'studio', recorded: 'laptop' })).toBe('studio');
+    expect(deviceNameInEffect({ configured: 'studio', recorded: null })).toBe('studio');
+  });
+
+  it('cleans whichever name it answers', () => {
+    expect(deviceNameInEffect({ configured: '\u001b[31mmy\nstudio\u001b[0m', recorded: 'laptop' })).toBe('my studio');
+    expect(deviceNameInEffect({ configured: null, recorded: 'my\u200b laptop ' })).toBe('my laptop');
   });
 });
 

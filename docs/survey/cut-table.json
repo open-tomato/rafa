@@ -4284,8 +4284,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 245,
-        "test": 191,
+        "source": 246,
+        "test": 192,
         "testSupport": 9
       },
       "files": [
@@ -4331,6 +4331,8 @@
         "packages/rafa/src/config-schema-ci.ts",
         "packages/rafa/src/config-schema-collaborate.test.ts",
         "packages/rafa/src/config-schema-collaborate.ts",
+        "packages/rafa/src/config-schema-device.test.ts",
+        "packages/rafa/src/config-schema-device.ts",
         "packages/rafa/src/config-schema-errors.ts",
         "packages/rafa/src/config-schema-features.ts",
         "packages/rafa/src/config-schema-hints.ts",
@@ -4738,7 +4740,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 447
+        "packages/rafa/": 449
       },
       "folders": [
         "packages/rafa/"

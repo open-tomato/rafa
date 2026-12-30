@@ -31,6 +31,7 @@ config-schema-bugs.d.ts
 config-schema-checks.d.ts
 config-schema-ci.d.ts
 config-schema-collaborate.d.ts
+config-schema-device.d.ts
 config-schema-errors.d.ts
 config-schema-features.d.ts
 config-schema-hints.d.ts

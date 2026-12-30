@@ -11,9 +11,9 @@
  * the file to its default, but for {@link VALUELESS}: the lines that
  * carry a key and no value, whose defaults are null because nobody has
  * said, stay silent uncommented and so are answered by the defaults
- * layer, and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private`, whose
- * line stays a comment uncommented because a project's file refuses the
- * key. The control drops one more line and finds exactly that setting
+ * layer, and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private` and
+ * `device.name`, whose lines stay comments uncommented because a
+ * project's file refuses the keys. The control drops one more line and finds exactly that setting
  * answered by the default beside those, so a setting
  * added to the schema without a line in the template reddens the
  * uncommented case.
@@ -142,11 +142,14 @@ const VALUELESS: readonly (readonly [string, string])[] = [
 ];
 
 /**
- * The setting whose template line is a comment inside a comment, so an
- * uncommented file leaves it to the defaults layer: a project's file
+ * The settings whose template line is a comment inside a comment, so an
+ * uncommented file leaves each to the defaults layer: a project's file
  * refuses it. See "The config files" in `scaffold.ts`'s module note.
  */
-const USER_SCOPE_ONLY: readonly (readonly [string, string])[] = [['trustLinkHostsPrivate', 'default']];
+const USER_SCOPE_ONLY: readonly (readonly [string, string])[] = [
+  ['trustLinkHostsPrivate', 'default'],
+  ['deviceName', 'default'],
+];
 
 /** Every setting an uncommented file leaves to the defaults layer. */
 const SILENT_UNCOMMENTED: readonly (readonly [string, string])[] = [...VALUELESS, ...USER_SCOPE_ONLY];
@@ -510,7 +513,7 @@ describe('the config files', () => {
   it('carries the ci section after stretch, the wait timeout at 20m, which resolves from the file once uncommented', () => {
     const ci = CONFIG_SETTINGS_LINES.slice(
       CONFIG_SETTINGS_LINES.indexOf('# ci:'),
-      CONFIG_SETTINGS_LINES.indexOf('# allowList: []'),
+      CONFIG_SETTINGS_LINES.indexOf('# device:'),
     );
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...ci].join('\n')), 'c.yaml') });
     const changed = ci.map((line) => line.replace(/^(# {3}waitTimeout:) 20m/, '$1 40m'));
@@ -523,6 +526,24 @@ describe('the config files', () => {
     ]);
     expect([resolved.config.ciWaitTimeout, resolved.sources.ciWaitTimeout]).toEqual(['20m', 'file']);
     expect([flipped.config.ciWaitTimeout, flipped.sources.ciWaitTimeout]).toEqual(['40m', 'file']);
+  });
+
+  it('carries the device section after ci, the name a comment uncommenting leaves one, so no project file refuses itself', () => {
+    const device = CONFIG_SETTINGS_LINES.slice(
+      CONFIG_SETTINGS_LINES.indexOf('# device:'),
+      CONFIG_SETTINGS_LINES.indexOf('# allowList: []'),
+    );
+    const read = (lines: readonly string[]) => parseConfigText(uncommented(['version: 1', ...lines].join('\n')), 'c.yaml');
+    const twice = device.map((line) => line.replace(/^# {3}# name:/, '#   name:'));
+
+    expect(CONFIG_SETTINGS_LINES.indexOf('# device:')).toBeGreaterThan(CONFIG_SETTINGS_LINES.indexOf('# ci:'));
+    expect(device.map((line) => line.replace(/ {2,}#.*$/, ''))).toEqual(['# device:', '#']);
+    expect(device[1]).toStartWith('#   # name: laptop ');
+    expect(read(device).values.deviceName).toBeUndefined();
+    expect(resolveConfig({ file: read(device) }).sources.deviceName).toBe('default');
+    // The control: the same line one comment shallower is a key the project's file is refused for.
+    expect(read(twice).values.deviceName).toBe('laptop');
+    expect(() => resolveConfig({ file: read(twice) })).toThrow('device.name is never read from a project file');
   });
 
   it('turns the skill line on once its line is uncommented with true, so the reading above can fail', () => {

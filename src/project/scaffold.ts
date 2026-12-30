@@ -45,15 +45,15 @@
  * is written anyway: it tells an operator the key exists and what it
  * takes, which is the whole point of a template of commented settings.
  *
- * `trust.linkHosts.private` is the one setting with no line to
- * uncomment: its line is a comment inside a comment, `# private: []`
- * under `linkHosts`, which uncommenting the file's lines leaves a
- * comment. The key is read from the gitignored `.rafa/config.local.yaml`
- * and the user scope's files alone, and refused in the project's
- * `.rafa/config.yaml` (`core/config/config-keys.ts`), and the
- * project's file is written from these same lines, so an uncommentable
- * line would make the project's file refuse itself. The tests name it
- * beside the nine.
+ * `trust.linkHosts.private` and `device.name` are the two settings with
+ * no line to uncomment: the line of each is a comment inside a comment,
+ * `# private: []` under `linkHosts` and `# name: laptop` under `device`,
+ * which uncommenting the file's lines leaves a comment. Both keys are
+ * read from the gitignored `.rafa/config.local.yaml` and the user scope's
+ * files alone, and refused in the project's `.rafa/config.yaml`
+ * (`core/config/config-keys.ts`), and the project's file is written from
+ * these same lines, so an uncommentable line would make the project's
+ * file refuse itself. The tests name them beside the nine.
  *
  * The `tiers`, `routing`, `task`, `tests` and `checks` sections close
  * the template. `tiers.skills` and `tiers.agents` are written as `{}`, their
@@ -185,6 +185,8 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `#   checksCeiling: ${CONFIG_DEFAULTS.stretchChecksCeiling}          # how long that wait goes on while any check is still running, such as 45m or 2h`,
   '# ci:',
   `#   waitTimeout: ${CONFIG_DEFAULTS.ciWaitTimeout}            # how long rafa ci status --wait waits for a branch's head commit's workflows, such as 90s, 20m or 1h`,
+  '# device:',
+  '#   # name: laptop               # this machine\'s name in the effort reports; set in .rafa/config.local.yaml or ~/.rafa/config.yaml, refused here',
   '# allowList: []',
   '# loop:',
   `#   settingSources: ${CONFIG_DEFAULTS.settingSources.join(',')}   # a comma-separated subset of user, project, local`,

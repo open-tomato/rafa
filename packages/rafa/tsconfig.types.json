@@ -31,6 +31,7 @@
     "src/config-schema-checks.ts",
     "src/config-schema-ci.ts",
     "src/config-schema-collaborate.ts",
+    "src/config-schema-device.ts",
     "src/config-schema-hub.ts",
     "src/config-schema-issues.ts",
     "src/config-schema-loop-continue.ts",
