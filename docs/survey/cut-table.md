@@ -1,6 +1,6 @@
 # Cut table
 
-Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 42, since the survey JSON lists 15 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2543 files, 373 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2534, 9 fewer than the table's, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
+Read from `docs/survey/import-graph.json`: 2198 files, 2170 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 42, since the survey JSON lists 15 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2544 files, 374 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2535, 9 fewer than the table's, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
 
 The counts rank options. They do not certify a cut: `tsc --build` with project references is that gate (#807).
 
@@ -21,7 +21,7 @@ An upward edge leaves a package for one further down this table. A file left to 
 | 9 | `rafa-effort` | 79 | 46 | 33 | 0 | 0 | 0 | 0 |
 | 10 | `rafa-hub` | 87 | 11 | 67 | 9 | 0 | 0 | 0 |
 | 11 | `rafa-sync-service` | 19 | 6 | 11 | 2 | 0 | 0 | 0 |
-| 12 | `@open-tomato/rafa` | 923 | 190 | 695 | 27 | 0 | 0 | 0 |
+| 12 | `@open-tomato/rafa` | 924 | 190 | 696 | 27 | 0 | 0 | 0 |
 
 ## What each package holds by rule
 
