@@ -487,6 +487,12 @@ here only as the later reader of the calibration row.
   `release` (`packages/rafa-release/src/commands/release/`) the `release`
   subject, and `run` (`packages/rafa-run/src/commands/claim/`) the `claim`
   subject. Its folder is `claim`, but its switch is `features.run`.
+- **`hub` is core's subject, with three actions.** Its folder is
+  `src/commands/hub/`, and its three commands run in roster order as
+  `src/commands/index.ts` lists them: `login`, `lock` and `adopt`. `login`
+  declares `needsProject: false`, so it runs outside a project; `lock` and
+  `adopt` run inside one. None declares `spends`, so the README's "Before you
+  run it" table has no row for them.
 - **`lazyCommand` refuses by name.** A declaration's `load` imports the
   command's module only when the command runs, and a second run imports
   it again, the module loader's cache answering. A load that rejects, or a
@@ -3607,6 +3613,17 @@ if (outcome.outcome === 'unanswered') {
 }
 return outcome.outcome === 'answered' && outcome.answers[CLEAN.id] === true;
 ```
+
+- **The no-echo prompt is no question kind.** A password and a pasted key
+  go through `askNoEcho` (`src/commands/hub/no-echo.ts`), which `hub login`
+  alone calls. It draws its question once and then nothing: no character
+  typed or pasted, and no count of them. A paste arrives whole, and a line
+  break inside one ends it. Escape answers `null`, which the login reads as
+  declined; Enter answers the empty string, untrimmed, and the caller decides
+  what that means. Ctrl-C exits 130, and with no terminal it refuses before
+  it reads a key. It is a function of its own, not a `Question`, so a secret
+  never becomes an answer a caller may log. The five prompts of
+  `src/cli/prompt/` are unchanged.
 
 ### Messages, reports and live lines
 

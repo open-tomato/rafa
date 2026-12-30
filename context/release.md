@@ -327,6 +327,19 @@ gives the same refusal:
   wrote in a format this one cannot read; the sentence names `rafa.lock`, and
   the file is not replaced.
 
+The lock has three sections, and each writer changes its own and keeps the
+others byte for byte. `rafa` (the version) is written by settle and by
+`rafa update current`. `hub` and `project` are written by `rafa hub lock`
+alone, in one write: `hub` holds the hub's id, the project's id and
+`adoption: "required"`, and `project` the settings marked `hubReads` with their
+`sha256:` digest. A lock holding `rafa` alone stays format 1, the bytes rafa
+wrote before the other two sections existed. The first `hub` or `project`
+section makes it format 2, which an older rafa refuses, naming the file and
+that a newer rafa wrote it, rather than dropping the sections it does not know.
+A lock may hold `hub` or `project` with no `rafa` section, and then settle's
+dry run says it records no rafa version, as below. A write over a lock that does
+not read is refused, and the file is left as it is.
+
 The dry run prints `Lock: rafa.lock would move from <from> to <to>.`,
 `Lock: rafa.lock is missing, so the release commit creates it at <to>.` when
 the base holds none, or `Lock: rafa.lock records no rafa version, so the release

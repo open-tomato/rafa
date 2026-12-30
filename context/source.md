@@ -1499,6 +1499,18 @@ entry of the root `package.json` naming `dist/config-schema-<section>.d.ts`,
 and in `src/tests/fixtures/dist-files-c920603.txt`. `check-types` reads none
 of them, so `bun run test` is what shows one that is missing.
 
+**A setting marked `hubReads: true` reaches the hub through the lock.** The mark
+is an optional key of `SettingSpec` (`packages/rafa/src/core/config/config-schema.ts`).
+`rafa hub lock` writes each marked setting into the lock's `project` section,
+built by `packages/rafa/src/project/lock-project.ts` from the values the
+project's own two config files give, never the user scope's, since the lock is
+committed. A change to a marked value moves the digest, so the lock is written
+again. The value has to be pure data: `src/tests/hub-reads.sweep.test.ts` fails a
+marked setting whose value is or holds a function, and a `Map` with string keys
+counts as data. No registered setting carries the mark yet, so the sweep over
+the real registry checks nothing; its planted cases are what prove it. The mark
+is a property of the spec, so the key lists above do not change with it.
+
 ### Shapes the lint config forces
 
 - **`@typescript-eslint/no-unused-vars` has no ignore pattern and no

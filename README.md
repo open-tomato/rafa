@@ -448,7 +448,7 @@ Configuration examples:
 effort:
   sync: file
 
-# Hub-based sync (requires module and hub.url)
+# Hub-based sync (requires module; hub.url unless rafa.lock names the hub)
 effort:
   sync: service
 hub:
@@ -477,6 +477,45 @@ consistently using `rafa effort copy` and `rafa effort import`:
    ```bash
    rafa effort import <copied-store-file>
    ```
+
+### Joining a hub
+
+A machine joins a `rafa-hub` with one command and a project with two, and a
+maintainer can make the repository require the hub. The repository's `rafa.lock`
+says which hub its clones must join. A machine joins once:
+
+```bash
+rafa hub login <url>
+```
+
+It asks for a password, or for a key pasted from the hub, and keeps the key in
+the secret store. The hub's address goes to `~/.rafa/hubs.json`, not into the
+repository. A project joins with two commands, the dry run first:
+
+```bash
+rafa hub adopt --dry-run
+rafa hub adopt
+```
+
+A maintainer requires the hub by writing the lock and committing it:
+
+```bash
+rafa hub lock
+git add rafa.lock
+```
+
+A pull request check compares the lock with the project's settings and asks no
+hub, so it runs in CI with no key:
+
+```bash
+rafa hub lock --check
+```
+
+`rafa.lock` is to the project's config what a package manager's lock is to its
+manifest: rafa writes the one and never rewrites the other. It holds the hub's
+id, the project's id and a digest of the settings the hub reads, and no address
+and no key. A clone whose `rafa.lock` names a hub refuses `rafa effort collect`
+and `rafa loop start` until `rafa hub adopt` has joined its store.
 
 ### Which agents and skills are involved
 
