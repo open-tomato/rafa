@@ -27,6 +27,7 @@ export type {
 export type { PickerInput, PickerList } from './src/picker/list.js';
 export type { ParsedRecords, QuestRecord, QuestSource } from './src/picker/records.js';
 export type { ReturnInput } from './src/return/return-cell.js';
+export type { Clock } from './src/seat/clock.js';
 export type { SeatOptions } from './src/seat/options.js';
 export type { StripFacts } from './src/seat/strip-text.js';
 export type {
@@ -39,6 +40,7 @@ export type {
 export type { FilterResult, QuestFilter } from './src/surface/quest-filter.js';
 export type { Surface, WindowSize } from './src/surface/surface.js';
 export type { TerminalStreams } from './src/surface/terminal-surface.js';
+export type { FakeClock, FakeLauncher, FakeQuest, FakeSurface } from './src/testing/fakes.js';
 
 export {
   createLineDecoder,
@@ -59,3 +61,4 @@ export { createFileStore } from './src/store/file-store.js';
 export { createMemoryStore } from './src/store/memory-store.js';
 export { createQuestFilter } from './src/surface/quest-filter.js';
 export { createTerminalSurface } from './src/surface/terminal-surface.js';
+export { createFakeClock, createFakeLauncher, createFakeSurface } from './src/testing/fakes.js';
