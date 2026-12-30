@@ -10,6 +10,7 @@ import type { QuestFilter } from './quest-filter.js';
 import type { Surface, WindowSize } from './surface.js';
 
 import { createQuestFilter } from './quest-filter.js';
+import { cutToWidth, toPlainLine } from './width.js';
 
 const ENTER_ALTERNATE_SCREEN = '\x1b[?1049h';
 const LEAVE_ALTERNATE_SCREEN = '\x1b[?1049l';
@@ -70,20 +71,9 @@ interface ShownQuest {
 type Keyboard = Pick<Surface, 'holdKeyboard' | 'releaseKeyboard'>;
 type Screen = Omit<Surface, 'restore' | keyof Keyboard>;
 
-/** Cuts a text to a number of columns, never inside a character. */
-function cutToWidth(text: string, cols: number): string {
-  let cut = '';
-  for (const { segment } of new Intl.Segmenter().segment(text)) {
-    if (Bun.stringWidth(cut + segment) > cols) break;
-    cut += segment;
-  }
-  return cut;
-}
-
 /** What draws the strip on row 1 and leaves the quest's cursor and style as they were. */
 function stripSequence(text: string, cols: number): string {
-  const plain = Bun.stripANSI(text).replace(/\p{Cc}/gu, ' ');
-  const cut = cutToWidth(plain, cols);
+  const cut = cutToWidth(toPlainLine(text), cols);
   // After a full row the cursor still stands on the last column, so clearing to the end takes that character.
   const again = Bun.stringWidth(cut) === cols
     ? FIRST_ROW + cut

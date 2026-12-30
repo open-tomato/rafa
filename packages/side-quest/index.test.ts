@@ -6,9 +6,11 @@ import { describe, expect, test } from 'bun:test';
 
 /** The entry's value exports, sorted. */
 const VALUE_EXPORTS: readonly string[] = [
+  'DEFAULT_SEAT_OPTIONS',
   'MAX_EVENT_LINE_BYTES',
   'PROTOCOL',
   'buildPickerList',
+  'chordByte',
   'createBunLauncher',
   'createFileQuestSource',
   'createFileStore',
@@ -23,6 +25,7 @@ const VALUE_EXPORTS: readonly string[] = [
   'parseQuestEvent',
   'parseQuestRecords',
   'renderReturnCell',
+  'stripText',
 ];
 
 describe('the package entry', () => {
