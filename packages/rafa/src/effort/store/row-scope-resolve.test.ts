@@ -425,6 +425,18 @@ describe('the rows public', () => {
     });
   });
 
+  it.each<[string, Readonly<Record<string, SQLQueryBindings>>]>([
+    ['devices', { device_id: 'device-one', name: 'laptop', first_seen_at: AT }],
+    ['store_devices', { store_id: 'store-a', device_id: 'device-one', first_seen_at: AT }],
+  ])('answers a row of %s, with no ref public, whichever store wrote it', (table, values) => {
+    withStore((db) => {
+      const own = plant(db, table, values);
+      const other = plant(db, table, { ...values, origin_store: 'store-b', origin_seq: 9 });
+
+      expect(resolve(db, [own, other], [])).toEqual({ rows: [shared(own), shared(other)], problem: null });
+    });
+  });
+
   it('answers a commit that is a public tip and one a public tip reaches', () => {
     withStore((db) => {
       const tip = plantCommit(db, repo.tip);
