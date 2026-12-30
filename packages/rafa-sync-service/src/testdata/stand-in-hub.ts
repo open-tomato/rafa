@@ -76,6 +76,8 @@ export interface StandInHub {
   readonly requests: readonly SeenRequest[];
   /** How many status reads were answered. */
   readonly statusReads: () => number;
+  /** The `Authorization` header of every status read, in order, null when it was left out. */
+  readonly statusAuthorizations: readonly (string | null)[];
   /** The rows held in `table`, in hub `seq` order. */
   readonly held: (table: string) => readonly WireRow[];
   /** Answers every request with `answer` from now on; null goes back to serving. */
@@ -125,14 +127,14 @@ export function startStandInHub(): StandInHub {
   let projection: Readonly<Record<string, readonly string[]>> | null = null;
   let cutColumns: Readonly<Record<string, readonly string[]>> | undefined;
   let fault: (() => Response) | null = null;
-  let statusReads = 0;
+  const statusAuthorizations: (string | null)[] = [];
   const projectQueries: (string | null)[] = [];
   let projects: readonly { readonly id: string; readonly name: string }[] | null = null;
   let cap: number | null = null;
   let hubId: string | null = null;
 
-  const status = (): Response => {
-    statusReads += 1;
+  const status = (authorization: string | null): Response => {
+    statusAuthorizations.push(authorization);
     return success({
       version: '0.0.0-stand-in',
       migrations,
@@ -212,7 +214,7 @@ export function startStandInHub(): StandInHub {
     hostname: '127.0.0.1',
     fetch: async (request) => {
       const url = new URL(request.url);
-      if (url.pathname.endsWith('/v1/status')) return status();
+      if (url.pathname.endsWith('/v1/status')) return status(request.headers.get('authorization'));
       const sinceText = url.searchParams.get('since');
       const body = await request.text();
       const payload = request.method === 'POST'
@@ -247,7 +249,8 @@ export function startStandInHub(): StandInHub {
   return {
     url: `http://127.0.0.1:${String(server.port)}`,
     requests,
-    statusReads: () => statusReads,
+    statusReads: () => statusAuthorizations.length,
+    statusAuthorizations,
     held: (table) => tables.get(table) ?? [],
     setFault: (answer) => {
       fault = answer;

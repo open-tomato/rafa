@@ -23,7 +23,10 @@
  *        routes, a line saying where to get one, and it is pasted with no
  *        echo. White space around it is dropped;
  *   6. the key is stored, `/v1/status` is asked with it for the hub's id,
- *      and the hub's entry is written to `~/.rafa/hubs.json`.
+ *      and the hub's entry is written to `~/.rafa/hubs.json`. When this
+ *      machine knew that id at another address, a line names both: ids are
+ *      public in every committed `rafa.lock`, so another hub can answer
+ *      one, and every project locked to the id would sync there.
  *
  * ## When it fails
  *
@@ -57,7 +60,7 @@ import { hubUrl } from '@open-tomato/rafa/config-schema-hub';
 import { activeAsker, askThrough, CommandExit, defineCommand } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createTranslator, lendTerminal, line, plainLine, sayTo } from '@open-tomato/rafa/core/output';
-import { readHubsFile, writeHubEntry } from '@open-tomato/rafa/project/hubs-file';
+import { plainAddress, readHubsFile, writeHubEntry } from '@open-tomato/rafa/project/hubs-file';
 
 import { NO_TERMINAL_TEXT, processTerminal } from '../../cli/prompt/terminal.js';
 
@@ -327,8 +330,14 @@ async function askHubId(client: HubLoginClient, plain: string): Promise<string> 
   return status.hubId;
 }
 
+/** Says that the hub `hubId`, known at `from` until now, is reached at `url` from now on. */
+function sayMoved({ output }: RafaContext, { hubId, url }: HubLoginResult, from: string): void {
+  const moved = line(words('login.moved', { hubId, from, url }));
+  sayTo(output, { name: 'hub.login.moved', data: { hubId, from, url }, summary: plainLine(moved), text: () => moved });
+}
+
 /** Stores the key, asks the hub for its id and writes the hubs file; see "When it fails" in the module note. */
-async function keepKey({ client, url, home, place }: LoginRun, { plain, keyName }: HubKey): Promise<HubLoginResult> {
+async function keepKey({ context, client, url, home, place }: LoginRun, { plain, keyName }: HubKey): Promise<HubLoginResult> {
   const { writer, name: tokenSecret } = place;
   const failed = (error: unknown, left: string | null): CommandExit => refusal(
     messageOf(error),
@@ -344,13 +353,21 @@ async function keepKey({ client, url, home, place }: LoginRun, { plain, keyName 
   } catch (error) {
     throw failed(error, null);
   }
+  let kept: HubLoginResult;
+  let before: string | null;
   try {
     const hubId = await askHubId(client, plain);
+    const known = readHubsFile(home).get(hubId);
+    before = known === undefined
+      ? null
+      : plainAddress(known.url);
     writeHubEntry(home, hubId, { url, tokenSecret, keyName });
-    return { hubId, url, tokenSecret, keyName };
+    kept = { hubId, url, tokenSecret, keyName };
   } catch (error) {
     throw failed(error, await putBack(place));
   }
+  if (before !== null && before !== url) sayMoved(context, kept, before);
+  return kept;
 }
 
 /** Warns, once, that what is sent to a plain `http` address on another machine can be read on the way. */

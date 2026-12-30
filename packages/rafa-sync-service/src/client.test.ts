@@ -11,7 +11,7 @@
 import type { HubClient, HubClientOptions } from './client.js';
 import type { WirePayload } from '@open-tomato/rafa/store';
 
-import { WIRE_CONTRACT_VERSION, WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
+import { decodeWirePayload, WIRE_CONTRACT_VERSION, WIRE_FORMAT, WIRE_VERSION } from '@open-tomato/rafa/store';
 import { afterEach, describe, expect, it } from 'bun:test';
 
 import { createHubClient, HUB_UNREACHABLE, HubAnswerMalformed, HubRefused, HubUnreachable, projectNameOf, UNNAMED_CONTRACT_VERSION } from './client.js';
@@ -665,12 +665,46 @@ describe('refused', () => {
     const hub = standIn(() => new Response(null, { status: 307, headers: { location: `${target.url}/v1/status` } }));
     const error = await rejectionOf(clientOf(hub.url).status());
     expect(error).toBeInstanceOf(HubRefused);
-    expect(error.message).toBe(`the hub answered status with a redirect (HTTP 307) to ${target.url}/v1/status;`
+    expect(error.message).toBe(`the hub answered status with a redirect (HTTP 307) to ${target.url};`
       + ' set hub.url to the address the hub serves');
     expect(target.seen).toEqual([]);
 
     await clientOf(target.url).status();
     expect(target.seen).toHaveLength(1);
+  });
+});
+
+describe('a redirect\'s message', () => {
+  /** The message of a status read answered with a redirect to `location`, by a hub at `url`. */
+  async function redirectedTo(location: string | null): Promise<{ readonly url: string; readonly message: string }> {
+    const hub = standIn(() => new Response(null, { status: 302, ...location !== null && { headers: { location } } }));
+    const { message } = await rejectionOf(clientOf(hub.url).status());
+    return { url: hub.url, message };
+  }
+
+  it('names the target\'s origin alone, with no user name, password, path or query', async () => {
+    const { message } = await redirectedTo('https://ada:planted@other.example.org/planted?token=planted#planted');
+    expect(message).toBe('the hub answered status with a redirect (HTTP 302) to https://other.example.org;'
+      + ' set hub.url to the address the hub serves');
+  });
+
+  it('names no token in the target\'s host', async () => {
+    const { message } = await redirectedTo(`https://${TOKEN}.example.org/`);
+    expect(message).toContain(' to https://<key>.example.org;');
+  });
+
+  it('names the hub\'s own origin for a path alone', async () => {
+    const { url, message } = await redirectedTo('/login?token=planted');
+    expect(message).toBe(`the hub answered status with a redirect (HTTP 302) to ${url}; set hub.url to the address the hub serves`);
+  });
+
+  it.each([
+    ['no address', null],
+    ['one that does not read', 'https://planted:port:x'],
+    ['one with no origin', 'data:text/plain,planted'],
+  ])('names no target for %s', async (_label: string, location: string | null) => {
+    const { message } = await redirectedTo(location);
+    expect(message).toBe('the hub answered status with a redirect (HTTP 302); set hub.url to the address the hub serves');
   });
 });
 
@@ -699,5 +733,48 @@ describe('the token', () => {
     ]);
     expect(errors.map((error) => error.message.includes(TOKEN))).toEqual([false, false, false]);
     expect(refusing.seen[0]?.authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  /** A token that percent-encoding changes. */
+  const ODD_TOKEN = 'ghp_odd+token/1=';
+
+  it.each([
+    ['as it was sent', 401, `no login for Bearer ${ODD_TOKEN}, ${ODD_TOKEN}`, 'the hub refused status: HTTP 401: no login for Bearer <key>, <key>'],
+    ['in another case', 401, `no login for ${ODD_TOKEN.toUpperCase()}`, 'the hub refused status: HTTP 401: no login for <key>'],
+    ['percent-encoded', 403, `no login for ${encodeURIComponent(ODD_TOKEN)}`, 'the hub refused status: HTTP 403: no login for <key>'],
+    ['under a hub fault', 503, `no store for ${ODD_TOKEN}`, 'the hub answered status with HTTP 503: no store for <key>'],
+  ])('is cut out of the line of a hub that repeats it %s', async (_label: string, status: number, said: string, message: string) => {
+    const hub = standIn(() => failure(status, said));
+    expect((await rejectionOf(clientOf(hub.url, { token: ODD_TOKEN }).status())).message).toBe(message);
+  });
+
+  it('is cut out of the ids a 409 names, the others kept as they are', async () => {
+    const hub = standIn(behind(() => Response.json({ success: false, error: 'behind', missing: ['0002-x', TOKEN] }, { status: 409 })));
+    const error = await rejectionOf(clientOf(hub.url).push('dev-a', PAYLOAD));
+    expect((error as HubRefused).missing).toEqual(['0002-x', '<key>']);
+  });
+
+  it('is cut out of the wire codec\'s refusal of a pull that names it', async () => {
+    const hub = standIn(behind(() => success({ ...PAYLOAD, version: TOKEN })));
+    // The control: the codec's own message repeats the version it refuses.
+    expect(() => decodeWirePayload(JSON.stringify({ ...PAYLOAD, version: TOKEN }))).toThrow(TOKEN);
+    const { message } = await rejectionOf(clientOf(hub.url).pull('dev-a', {}));
+    expect(message).toStartWith('the hub\'s answer to pull is not a wire payload: ');
+    expect(message).toContain('<key>');
+    expect(message).not.toContain(TOKEN);
+  });
+
+  it.each([
+    ['a line break', 'ghp_two\nlines'],
+    ['a character no header holds', 'ghp_\u20acuro'],
+  ])('is cut out of the error of the fetch that refuses it for %s', async (_label: string, token: string) => {
+    const hub = standIn(() => success(STATUS));
+    // The control: fetch's own message repeats the header it refuses.
+    await expect((async () => fetch(hub.url, { headers: { authorization: `Bearer ${token}` } }))()).rejects.toThrow(token);
+    const { message } = await rejectionOf(clientOf(hub.url, { token }).status());
+    expect(message).toStartWith('could not reach the hub for status: ');
+    expect(message).toContain('Bearer <key>');
+    expect(message).not.toContain(token);
+    expect(hub.seen).toEqual([]);
   });
 });

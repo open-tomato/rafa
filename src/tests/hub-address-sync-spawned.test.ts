@@ -74,6 +74,10 @@ const ENTRY_TOKEN = 'ghp_entry_hub_token_0000000001';
 const PROJECT_SECRET = 'project-hub-token';
 const PROJECT_TOKEN = 'ghp_project_hub_token_00000002';
 
+/** The secret a login to another hub than the lock's leaves, and its token. */
+const OTHER_SECRET = 'other-hub-token';
+const OTHER_TOKEN = 'ghp_other_hub_token_0000000003';
+
 /** The device name the seeding push gives, so its request is told apart from a fixture's. */
 const SEEDER = 'peer';
 
@@ -179,9 +183,10 @@ function plantFixture({ trackedUrl, lock }: FixtureInput): Fixture {
   return { scratch, secretsFile, rootCommit };
 }
 
-/** Stores both tokens in the fixture's secrets file, the test's secret store. */
+/** Stores every token in the fixture's secrets file, the test's secret store. */
 function storeSecrets({ secretsFile }: Fixture): void {
-  writeFileSync(secretsFile, JSON.stringify({ rafa: { [ENTRY_SECRET]: ENTRY_TOKEN, [PROJECT_SECRET]: PROJECT_TOKEN } }), 'utf8');
+  const tokens = { [ENTRY_SECRET]: ENTRY_TOKEN, [PROJECT_SECRET]: PROJECT_TOKEN, [OTHER_SECRET]: OTHER_TOKEN };
+  writeFileSync(secretsFile, JSON.stringify({ rafa: tokens }), 'utf8');
 }
 
 /** Leaves what a login to the required hub at `url` leaves: its hubs file entry and the stored secret. */
@@ -205,7 +210,7 @@ function setPersonalUrl(fixture: Fixture, url: string): void {
 /** Runs `rafa effort sync` in the fixture without blocking the hubs this process serves. */
 async function sync({ scratch, secretsFile }: Fixture): Promise<CapturedRun> {
   const run = await startRafa(scratch, scratch.repo, ['effort', 'sync'], { RAFA_TEST_SECRETS_FILE: secretsFile }).result;
-  for (const token of [ENTRY_TOKEN, PROJECT_TOKEN]) expect(`${run.stdout}${run.stderr}`).not.toContain(token);
+  for (const token of [ENTRY_TOKEN, PROJECT_TOKEN, OTHER_TOKEN]) expect(`${run.stdout}${run.stderr}`).not.toContain(token);
   return run;
 }
 
@@ -261,11 +266,12 @@ describe('rafa effort sync in a locked project, spawned', () => {
     expectSynced(decoy, PROJECT_TOKEN);
   }, CASE_TIMEOUT_MS);
 
-  it('refuses a hub.url of the person\'s that reaches another hub, sending neither hub a row', async () => {
+  it('refuses a hub.url of the person\'s that reaches another hub, sending neither hub a row nor that hub the required one\'s key', async () => {
     const required = await startHub(HUB_ID);
     const other = await startHub(OTHER_ID);
     const fixture = plantFixture({ lock: 'hub' });
     logIn(fixture, required.url);
+    writeHubEntry(fixture.scratch.home, OTHER_ID, { url: other.url, tokenSecret: OTHER_SECRET, keyName: 'laptop' });
     setPersonalUrl(fixture, other.url);
 
     const refused = await sync(fixture);
@@ -276,7 +282,7 @@ describe('rafa effort sync in a locked project, spawned', () => {
       + ' nothing was sent or merged. Next step: name the address of the required hub,'
       + ' with rafa hub login <url> or in a hub.url of your own',
     ]);
-    expect(other.statusReads()).toBe(1);
+    expect(other.statusAuthorizations).toEqual([`Bearer ${OTHER_TOKEN}`]);
     expect(fromFixture(other)).toEqual([]);
     expect(other.held('commits')).toEqual([]);
     expectUntouched(required);

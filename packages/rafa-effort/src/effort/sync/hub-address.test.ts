@@ -63,6 +63,14 @@ function hubsFile(id: string): string {
   return JSON.stringify({ [id]: { url: ENTRY_URL, tokenSecret: 'entry-secret', keyName: 'laptop' } });
 }
 
+/** A hubs file holding the lock's hub and a login to the hub at `url`, under {@link OTHER_ID}. */
+function hubsFileWith(url: string): string {
+  return JSON.stringify({
+    [HUB_ID]: { url: ENTRY_URL, tokenSecret: 'entry-secret', keyName: 'laptop' },
+    [OTHER_ID]: { url, tokenSecret: 'other-secret', keyName: 'laptop' },
+  });
+}
+
 /** The files of one case; one left out is not there. */
 interface Planted {
   readonly project?: string;
@@ -162,6 +170,21 @@ describe('a locked project with an entry in the hubs file', () => {
       .toEqual({ url: PERSONAL_URL, tokenSecret: 'entry-secret', hubId: HUB_ID });
   });
 
+  it.each([
+    ['as the login spells it', PERSONAL_URL],
+    ['with a closing slash the login left out', `${PERSONAL_URL}/`],
+  ])('reaches a hub.url at another hub this machine logged in to with that login\'s secret, never the entry\'s, %s', (_label, url) => {
+    const input = plant({ project: SERVICE, user: `hub:\n  url: ${url}\n`, lock: LOCKED, hubs: hubsFileWith(PERSONAL_URL) });
+
+    expect(resolveHubAddress(input)).toEqual({ url, tokenSecret: 'other-secret', hubId: HUB_ID });
+  });
+
+  it('keeps the entry\'s secret for a hub.url under another path of a hub logged in to, which is another address', () => {
+    const input = plant({ project: SERVICE, user: PERSONAL, lock: LOCKED, hubs: hubsFileWith(`${PERSONAL_URL}/rafa`) });
+
+    expect(resolveHubAddress(input).tokenSecret).toBe('entry-secret');
+  });
+
   it('takes the entry over a personal hub.url the project\'s own outranks, since the config answered the project\'s', () => {
     expect(resolveHubAddress(plant({ user: PERSONAL, lock: LOCKED, hubs: hubsFile(HUB_ID) })).url).toBe(ENTRY_URL);
   });
@@ -183,6 +206,13 @@ describe('a locked project with no entry in the hubs file', () => {
     expect(resolveHubAddress(plant({ project: SERVICE, user, lock: LOCKED })))
       .toEqual({ url: PERSONAL_URL, tokenSecret: 'personal-secret', hubId: HUB_ID });
     expect(resolveHubAddress(plant({ project: SERVICE, user: PERSONAL, lock: LOCKED })).tokenSecret).toBeNull();
+  });
+
+  it('reaches a hub.url this machine logged in to with that login\'s secret, over the one hub.tokenSecret names', () => {
+    const user = `hub:\n  url: ${ENTRY_URL}\n  tokenSecret: personal-secret\n`;
+
+    expect(resolveHubAddress(plant({ project: SERVICE, user, lock: LOCKED, hubs: hubsFile(OTHER_ID) })))
+      .toEqual({ url: ENTRY_URL, tokenSecret: 'entry-secret', hubId: HUB_ID });
   });
 
   it.each([

@@ -22,7 +22,7 @@
  * The one a login at that very address kept, so no key goes to another
  * address than its own while this machine knows better. Without such a
  * login it is the key of the hub the lock names, and then the one
- * `hub.tokenSecret` names.
+ * `hub.tokenSecret` names. A sync takes its key by the same rule.
  *
  * An address is compared and answered with no query, fragment or closing
  * slash, so a refusal shows nothing a query may hold.
@@ -30,6 +30,8 @@
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
 import type { HubEntry } from '@open-tomato/rafa/project/hubs-file';
 import type { HubLockSection } from '@open-tomato/rafa/project/lock';
+
+import { hubEntryAt, plainAddress } from '@open-tomato/rafa/project/hubs-file';
 
 /** What {@link chooseHub} chooses from. */
 export interface HubChoiceInput {
@@ -58,16 +60,10 @@ export class HubChoiceError extends Error {
   override readonly name = 'HubChoiceError';
 }
 
-/** `url`, an `http` or `https` URL, as an entry of the hubs file spells it. */
-export function plainAddress(url: string): string {
-  const { origin, pathname } = new URL(url);
-  return `${origin}${pathname.replace(/\/+$/, '')}`;
-}
-
-/** The hub at `url`, with the key the module note says; `known` is the hubs file by address. */
-function hubAt(url: string, known: ReadonlyMap<string, HubEntry>, { locked, hubs, config }: HubChoiceInput): HubChoice {
+/** The hub at `url`, with the key the module note says. */
+function hubAt(url: string, { locked, hubs, config }: HubChoiceInput): HubChoice {
   const address = plainAddress(url);
-  const entry = known.get(address) ?? (locked === null
+  const entry = hubEntryAt(hubs, address) ?? (locked === null
     ? undefined
     : hubs.get(locked.id));
   const tokenSecret = entry?.tokenSecret ?? config.hubTokenSecret;
@@ -77,8 +73,9 @@ function hubAt(url: string, known: ReadonlyMap<string, HubEntry>, { locked, hubs
   return { url: address, tokenSecret, keyName: entry?.keyName ?? null };
 }
 
-/** The one hub of `known`, by address, when nothing says which. */
-function onlyHub(known: ReadonlyMap<string, HubEntry>): HubEntry {
+/** The one hub of `hubs` when nothing says which. */
+function onlyHub(hubs: HubChoiceInput['hubs']): HubEntry {
+  const known = new Map([...hubs.values()].map((entry) => [plainAddress(entry.url), entry]));
   const [only, ...others] = known.values();
   if (only === undefined) throw new HubChoiceError('this machine has not logged in to a hub. Next step: rafa hub login <url>');
   if (others.length > 0) {
@@ -96,12 +93,11 @@ function onlyHub(known: ReadonlyMap<string, HubEntry>): HubEntry {
  */
 export function chooseHub(input: HubChoiceInput): HubChoice {
   const { locked, hubs, personalUrl, config } = input;
-  const known = new Map([...hubs.values()].map((entry) => [plainAddress(entry.url), entry]));
-  if (locked === null) return hubAt(config.hubUrl ?? onlyHub(known).url, known, input);
+  if (locked === null) return hubAt(config.hubUrl ?? onlyHub(hubs).url, input);
   const url = personalUrl ?? hubs.get(locked.id)?.url;
   if (url === undefined) {
     throw new HubChoiceError(`rafa.lock names the hub ${locked.id}, and this machine has not logged in to it.`
       + ' Next step: rafa hub login <url>, or take the hub section out of rafa.lock to move the project to another hub');
   }
-  return hubAt(url, known, input);
+  return hubAt(url, input);
 }

@@ -7,7 +7,9 @@
  * Config holds the secret's NAME, never the token. A missing name
  * (`hub.tokenSecret` unset) and a missing or empty secret are each
  * refused with a {@link HubTokenError} whose message names how to fix
- * it, since syncing without a token would only be refused by the hub.
+ * it, since syncing without a token would only be refused by the hub. So
+ * is a secret no request header can carry, such as one with a line break
+ * inside it: `fetch` would refuse it, quoting it in full.
  *
  * The store is an injectable {@link SecretReader} seam so tests never
  * touch the real keychain; {@link defaultSecretReader} picks the reader
@@ -16,6 +18,14 @@
  * `RAFA_TEST_SECRETS_FILE`: then it is {@link fileSecretReader} over that
  * file, so a suite spawning the CLI hands its child a token without the
  * system secret store, which a scratch HOME cannot reach on macOS.
+ *
+ * Bun loads the `.env` files of the working directory into the process,
+ * so a checkout could name that file, and a login would store the
+ * person's key in the checkout. A process with both variables is
+ * therefore refused its secrets file while one of those `.env` files
+ * holds either name: every read, write and delete is a
+ * {@link SecretStoreError} naming the `.env` file. It does not fall back
+ * to the system store, which a test must not reach.
  *
  * The writer sits behind the same seam: {@link defaultSecretWriter}
  * writes to the file {@link defaultSecretReader} reads, so the two never
@@ -30,6 +40,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /** The secret store service every rafa secret lives under. */
 export const SECRET_SERVICE = 'rafa';
@@ -112,19 +123,48 @@ function testSecretsFile(env: SecretEnvironment): string | null {
     : null;
 }
 
+/** The files Bun loads into a process from its working directory, for each `NODE_ENV` it knows. */
+const DOTENV_FILES: readonly string[] = ['', '.development', '.production', '.test']
+  .flatMap((mode) => [`.env${mode}`, `.env${mode}.local`]);
+
+/** The text both variables' names hold, so a file without it sets neither. */
+const TEST_VARIABLES = 'RAFA_TEST';
+
+/** Whether the file at `path` holds {@link TEST_VARIABLES}; one that is not there, or that Bun could not read either, holds nothing. */
+function holdsTestVariable(path: string): boolean {
+  try {
+    return readFileSync(path, 'utf8').includes(TEST_VARIABLES);
+  } catch {
+    return false;
+  }
+}
+
+/** The refusal of a secrets file a `.env` file in `directory` may have named; null when none holds the variables. */
+function dotenvFault(directory: string): SecretStoreError | null {
+  const path = DOTENV_FILES.map((name) => join(directory, name)).find(holdsTestVariable);
+  return path === undefined
+    ? null
+    : new SecretStoreError(`${path} names RAFA_TEST or ${TEST_SECRETS_FILE_VARIABLE}, and a .env file may not say where a key is kept.`
+      + ' Next step: take the name out of that file');
+}
+
 /**
  * The reader a command uses: {@link fileSecretReader} over
  * `RAFA_TEST_SECRETS_FILE` when `RAFA_TEST` is exactly `1` and the file
- * is named, {@link bunSecretReader} otherwise; see the module note.
+ * is named, {@link bunSecretReader} otherwise. A reader that refuses
+ * every read stands in for the first while a `.env` file of `directory`,
+ * the working directory, holds either name; see the module note.
  */
-export function defaultSecretReader(env: SecretEnvironment = process.env): SecretReader {
+export function defaultSecretReader(env: SecretEnvironment = process.env, directory: string = process.cwd()): SecretReader {
   const file = testSecretsFile(env);
-  return file === null
-    ? bunSecretReader
-    : fileSecretReader(file);
+  if (file === null) return bunSecretReader;
+  const fault = dotenvFault(directory);
+  return fault === null
+    ? fileSecretReader(file)
+    : async () => Promise.reject(fault);
 }
 
-/** A secret that cannot be stored or deleted; its message never holds the value. */
+/** A secret that cannot be stored, deleted or read; its message never holds the value. */
 export class SecretStoreError extends Error {
   public constructor(message: string) {
     super(message);
@@ -233,13 +273,16 @@ export function fileSecretWriter(path: string): SecretWriter {
  * The writer a command uses, chosen as {@link defaultSecretReader}
  * chooses its reader: {@link fileSecretWriter} over
  * `RAFA_TEST_SECRETS_FILE` in a test process naming it,
- * {@link bunSecretWriter} otherwise.
+ * {@link bunSecretWriter} otherwise, and one that refuses every write
+ * and delete where that reader refuses.
  */
-export function defaultSecretWriter(env: SecretEnvironment = process.env): SecretWriter {
+export function defaultSecretWriter(env: SecretEnvironment = process.env, directory: string = process.cwd()): SecretWriter {
   const file = testSecretsFile(env);
-  return file === null
-    ? bunSecretWriter
-    : fileSecretWriter(file);
+  if (file === null) return bunSecretWriter;
+  const fault = dotenvFault(directory);
+  return fault === null
+    ? fileSecretWriter(file)
+    : { set: async () => Promise.reject(fault), delete: async () => Promise.reject(fault) };
 }
 
 /** What {@link trySecretStore} answers: the store works, or why it does not. */
@@ -305,9 +348,25 @@ export class HubTokenError extends Error {
   }
 }
 
+/** The command that stores a token under `name`, `<token>` standing for it. */
+function storeCommand(name: string): string {
+  return `bun -e 'await Bun.secrets.set({ service: "${SECRET_SERVICE}", name: "${name}", value: "<token>" })'`;
+}
+
+/** Whether a request can carry `token`: `Headers` refuses what `fetch` does, and drops white space at the end as it does. */
+function isSendable(token: string): boolean {
+  try {
+    return new Headers({ authorization: `Bearer ${token}` }).has('authorization');
+  } catch {
+    // The error quotes the header, so it is dropped.
+    return false;
+  }
+}
+
 /**
  * Reads the hub token named by `tokenSecret` (the resolved
- * `hub.tokenSecret`), refusing a null name or a missing or empty secret.
+ * `hub.tokenSecret`), refusing a null name, a missing or empty secret, and
+ * one no request can carry.
  */
 export async function readHubToken(
   tokenSecret: string | null,
@@ -321,8 +380,13 @@ export async function readHubToken(
   const token = await read({ service: SECRET_SERVICE, name: tokenSecret });
   if (token === null || token === '') {
     throw new HubTokenError(
-      `no hub token is stored under service "${SECRET_SERVICE}", name "${tokenSecret}": store one with `
-      + `bun -e 'await Bun.secrets.set({ service: "${SECRET_SERVICE}", name: "${tokenSecret}", value: "<token>" })'`,
+      `no hub token is stored under service "${SECRET_SERVICE}", name "${tokenSecret}": store one with ${storeCommand(tokenSecret)}`,
+    );
+  }
+  if (!isSendable(token)) {
+    throw new HubTokenError(
+      `the hub token stored under service "${SECRET_SERVICE}", name "${tokenSecret}" holds a line break or another character`
+      + ` no request can carry, so it was not sent: store it again with ${storeCommand(tokenSecret)}`,
     );
   }
   return token;

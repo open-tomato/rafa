@@ -301,15 +301,19 @@ the project's files.** Locked means that `rafa.lock` has a `hub` section.
 `resolveHubAddress` (`packages/rafa-effort/src/effort/sync/hub-address.ts`)
 then reads the entry of the lock's hub id in `~/.rafa/hubs.json`, which gives
 the address and the secret's name. A `hub.url` from a user-scope file, told by
-the config's `provenance`, replaces the address; with no entry,
-`hub.tokenSecret` names the secret. A `hub.url` from any file a repository may
-track is passed over, since it would send a person's key to an address a
-commit chose. With no entry and no `hub.url` of the person's the sync is
-refused, naming `rafa hub login <url>`. Without the lock, `hub.url` and
-`hub.tokenSecret` stand as the config has them. A command selects through
-`selectProjectSync` (`select.ts`), which asks this rule first, so the
-`effort sync` row of `rafa doctor`, `rafa loop start` and every contact reach
-the same hub; `selectSync` reads no lock.
+the config's `provenance`, replaces the address, and the secret is then the one
+of the login at that address (`hubEntryAt`). Only an address with no login
+keeps the entry's secret, or with no entry the one `hub.tokenSecret` names. The
+hub's id is asked with the key, so the entry's key at another hub's address
+would reach that hub before the id check refuses it. `rafa hub lock` takes its
+key by the same rule (`src/commands/hub/hub-choice.ts`). A `hub.url` from any
+file a repository may track is passed over, since it would send a person's key
+to an address a commit chose. With no entry and no `hub.url` of the person's
+the sync is refused, naming `rafa hub login <url>`. Without the lock, `hub.url`
+and `hub.tokenSecret` stand as the config has them. A command selects through
+`selectProjectSync` (`select.ts`), which asks this rule first, so the `effort
+sync` row of `rafa doctor`, `rafa loop start` and every contact reach the same
+hub; `selectSync` reads no lock.
 
 **In a locked checkout every contact checks the hub's id before it moves a
 row.** The address does not say which hub answers there, so `contact.ts` reads
@@ -644,9 +648,12 @@ config, naming the keys.
 
 The hubs file, `~/.rafa/hubs.json`, is written by `rafa hub login` alone
 (`writeHubEntry`, `packages/rafa/src/project/hubs-file.ts`). An entry holds
-`url`, `tokenSecret` and `keyName` for one hub id, never a key's value. Which
-address a locked checkout uses is in "In a locked checkout the hub's address"
-above, and the id check is in the paragraph after it.
+`url`, `tokenSecret` and `keyName` for one hub id, never a key's value. A login
+to a hub that answers an id already there replaces that entry, and a line names
+the old and the new address when they differ (`hub.login.moved`), since every
+project locked to the id then syncs with the new one. Which address a locked
+checkout uses is in "In a locked checkout the hub's address" above, and the id
+check is in the paragraph after it.
 
 **`rafa hub adopt` refuses first, then joins the store in one fixed order.**
 Before the store is touched it refuses: `effort.sync` other than `service`; a

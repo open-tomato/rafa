@@ -347,6 +347,33 @@ describe('under a basic login', () => {
     expect([...readHubsFile(home).keys()]).toEqual([other, HUB_ID]);
   });
 
+  /** What a login says when the hub's id was known at another address. */
+  const MOVED = 'every project whose rafa.lock names that hub';
+
+  test('says once that the hub\'s id moves from the address it was known at, in both output modes', async () => {
+    for (const json of [false, true]) {
+      writeHubEntry(home, HUB_ID, { url: 'https://before.example.org/?q=planted', tokenSecret: 'before', keyName: null });
+      const address = hub();
+      const run = await login({ address, json });
+      const moved = run.stdout.split('\n').filter((line) => line.includes(MOVED));
+
+      expect(run.exitCode).toBe(0);
+      expect(moved).toHaveLength(1);
+      for (const part of [HUB_ID, 'https://before.example.org', address, 'rafa hub login https://before.example.org']) {
+        expect(moved[0]).toContain(part);
+      }
+      expect(run.stdout).not.toContain('planted');
+      expect(readHubsFile(home).get(HUB_ID)?.url).toBe(address);
+    }
+  });
+
+  test('says nothing of a move for a first login, nor for a second one at the same address', async () => {
+    const address = hub();
+    expect((await login({ address })).stdout).not.toContain(MOVED);
+    writeHubEntry(home, HUB_ID, { url: `${address}/`, tokenSecret: 'before', keyName: null });
+    expect((await login({ address })).stdout).not.toContain(MOVED);
+  });
+
   test.each([
     ['the user name', { answers: {} }],
     ['the password', { typed: null }],

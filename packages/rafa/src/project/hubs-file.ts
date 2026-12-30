@@ -33,6 +33,11 @@
  *
  * The home is an argument with no default, and one that is not absolute is
  * refused: it would put the hub's address into the working directory.
+ *
+ * ## By address
+ *
+ * {@link hubEntryAt} finds the login at an address, for a caller that has
+ * an address and wants the key made for it.
  */
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -130,6 +135,29 @@ export function readHubsFile(home: string): ReadonlyMap<string, HubEntry> {
   }
   if (!isObject(value)) throw new HubsFileError(`${path}: the hubs file holds no JSON object`);
   return new Map(Object.entries(value).map(([id, entry]) => [id, entryOf(path, id, entry)]));
+}
+
+/**
+ * `url`, an `http` or `https` URL, as addresses are compared and shown:
+ * with no user name, password, query, fragment or closing slash.
+ *
+ * @example
+ * plainAddress('https://hub.example.org/rafa/?q=1'); // 'https://hub.example.org/rafa'
+ */
+export function plainAddress(url: string): string {
+  const { origin, pathname } = new URL(url);
+  return `${origin}${pathname.replace(/\/+$/, '')}`;
+}
+
+/**
+ * The entry of `hubs` whose address is `url`, compared by
+ * {@link plainAddress}, or undefined when this machine has not logged in
+ * there. Two entries at one address are one hub that was set up anew, and
+ * the later is taken.
+ */
+export function hubEntryAt(hubs: ReadonlyMap<string, HubEntry>, url: string): HubEntry | undefined {
+  const address = plainAddress(url);
+  return [...hubs.values()].filter((entry) => plainAddress(entry.url) === address).at(-1);
 }
 
 /**

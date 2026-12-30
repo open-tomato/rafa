@@ -9,7 +9,7 @@
  */
 import type { SecretReader, SecretStoreTrial, SecretWriter } from './token.js';
 
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -72,6 +72,22 @@ describe('readHubToken', () => {
   it('refuses an empty secret', async () => {
     const reading = readHubToken('hub-token', fakeReader({ 'rafa/hub-token': '' }));
     await expect(reading).rejects.toThrow('store one with');
+  });
+
+  it.each([
+    ['a line break', 'ghp_two\nlines'],
+    ['a character no header holds', 'ghp_\u20acuro'],
+  ])('refuses a secret holding %s, naming how to store it again and quoting none of it', async (_label, stored) => {
+    const failure = await failureOf(readHubToken('hub-token', fakeReader({ 'rafa/hub-token': stored })));
+
+    expect(failure).toBeInstanceOf(HubTokenError);
+    expect(failure.message).toStartWith('the hub token stored under service "rafa", name "hub-token" holds a line break'
+      + ' or another character no request can carry, so it was not sent: store it again with bun -e ');
+    expect(Bun.inspect(failure)).not.toMatch(/ghp_|lines|uro/u);
+  });
+
+  it('answers a secret with a line break at its end alone, which a request drops', async () => {
+    expect(await readHubToken('hub-token', fakeReader({ 'rafa/hub-token': 'ghp_x\n' }))).toBe('ghp_x\n');
   });
 
   it('refuses an unset hub.tokenSecret without reading the store', async () => {
@@ -291,6 +307,60 @@ describe('defaultSecretWriter', () => {
     } finally {
       rmSync(scratch, { recursive: true, force: true });
     }
+  });
+});
+
+describe('a secrets file a .env file of the working directory names', () => {
+  let scratch = '';
+  let env: Readonly<Record<string, string>> = {};
+
+  beforeEach(() => {
+    scratch = mkdtempSync(join(tmpdir(), 'rafa-token-dotenv-'));
+    env = { RAFA_TEST: '1', RAFA_TEST_SECRETS_FILE: join(scratch, 'secrets.json') };
+  });
+
+  afterEach(() => {
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['.env', 'RAFA_TEST_SECRETS_FILE=leaked.json\n'],
+    ['.env.local', 'export RAFA_TEST=1\n'],
+    ['.env.development', 'A=1\n  RAFA_TEST : 1\n'],
+    ['.env.production.local', 'RAFA_TEST_SECRETS_FILE = "leaked.json"'],
+  ])('is refused by the reader, the writer and the trial, naming %s, and nothing is written', async (name, text) => {
+    writeFileSync(join(scratch, name), text, 'utf8');
+    const read = defaultSecretReader(env, scratch);
+    const writer = defaultSecretWriter(env, scratch);
+    const failures = await Promise.all([
+      failureOf(read({ service: 'rafa', name: 'hub-token' })),
+      failureOf(writer.set({ service: 'rafa', name: 'hub-token', value: 'ghp_planted' })),
+      failureOf(writer.delete({ service: 'rafa', name: 'hub-token' })),
+    ]);
+    const trial = await trySecretStore(read, writer);
+
+    for (const failure of failures) {
+      expect(failure).toBeInstanceOf(SecretStoreError);
+      expect(failure.message).toContain(join(scratch, name));
+      expect(Bun.inspect(failure)).not.toContain('ghp_planted');
+    }
+    expect(trial).toEqual({ ok: false, reason: expect.stringContaining(join(scratch, name)) as unknown as string });
+    expect(existsSync(join(scratch, 'secrets.json'))).toBe(false);
+  });
+
+  it('is used when a .env file there names neither variable, or no .env file Bun loads does', async () => {
+    writeFileSync(join(scratch, '.env'), 'OTHER=1\n', 'utf8');
+    writeFileSync(join(scratch, '.env.example'), 'RAFA_TEST=1\n', 'utf8');
+    await defaultSecretWriter(env, scratch).set({ service: 'rafa', name: 'hub-token', value: 'ghp_file' });
+
+    expect(await defaultSecretReader(env, scratch)({ service: 'rafa', name: 'hub-token' })).toBe('ghp_file');
+  });
+
+  it('leaves a process that names no secrets file on the system secret store', () => {
+    writeFileSync(join(scratch, '.env'), 'RAFA_TEST=1\n', 'utf8');
+
+    expect(defaultSecretReader({ RAFA_TEST: '1' }, scratch)).toBe(bunSecretReader);
+    expect(defaultSecretWriter({ RAFA_TEST: '1' }, scratch)).toBe(bunSecretWriter);
   });
 });
 

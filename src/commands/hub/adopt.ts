@@ -64,14 +64,13 @@ import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createTranslator, line, plainLine, sayTo } from '@open-tomato/rafa/core/output';
 import { loadModules, moduleSettings } from '@open-tomato/rafa/modules/load';
-import { readHubsFile } from '@open-tomato/rafa/project/hubs-file';
+import { plainAddress, readHubsFile } from '@open-tomato/rafa/project/hubs-file';
 import { readProjectIdentity } from '@open-tomato/rafa/store';
 import { sqliteStorePath, writeSqliteStore } from '@open-tomato/rafa/store/sqlite';
 
 import { pullRequestHeadsReader } from '../effort/collect.js';
 
 import { askHub, grantCommand, hubTimeoutOf, storedKey } from './ask-hub.js';
-import { plainAddress } from './hub-choice.js';
 import { createHubLoginClient } from './login-client.js';
 import { MESSAGES_EN } from './messages.en.js';
 import { hubRefusal } from './refusal.js';

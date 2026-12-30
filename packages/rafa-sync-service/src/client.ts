@@ -95,8 +95,13 @@
  * so a hub that sends headers and then stalls is still unreachable once
  * the timeout passes. Redirects are not followed (`redirect: 'manual'`):
  * following one would send the token to whatever address the answer
- * names, so a redirect is refused naming where it pointed. No message
- * any of the three errors carries holds the token.
+ * names, so a redirect is refused naming the origin it pointed to and
+ * nothing else of the address, which may hold a credential.
+ *
+ * No message any of the three errors carries holds the token, nor does
+ * {@link HubRefused.missing}. A hub can repeat what it was sent, and
+ * `fetch` writes a header it refuses into its error, so the token is cut
+ * out of what another wrote ({@link withoutToken}).
  */
 import type { WireCursor, WirePayload } from '@open-tomato/rafa/store';
 
@@ -298,12 +303,36 @@ function envelopeMissing(text: string): readonly string[] | undefined {
     : undefined;
 }
 
-/** Why a call answering `response` with `text` failed, the hub's own line when it sent one. */
-function reasonOf(response: Response, text: string): string {
+/** What stands in a message where the token was. */
+const TOKEN_CUT = '<key>';
+
+/** `text` with `token` cut out in any case, as a header carries it and percent-encoded. */
+function withoutToken(text: string, token: string): string {
+  const sent = token.trim();
+  if (sent === '') return text;
+  // Through UTF-8 first, since a lone surrogate would throw.
+  const encoded = encodeURIComponent(Buffer.from(sent, 'utf8').toString('utf8'));
+  const forms = [sent, encoded].map((form) => form.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'));
+  return text.replace(new RegExp(forms.join('|'), 'gi'), TOKEN_CUT);
+}
+
+/** Why a call answering `response` with `text` failed, the hub's own line when it sent one, `token` cut out of it. */
+function reasonOf(response: Response, text: string, token: string): string {
   const said = envelopeError(text);
   return said === undefined
     ? `HTTP ${String(response.status)}`
-    : `HTTP ${String(response.status)}: ${said}`;
+    : `HTTP ${String(response.status)}: ${withoutToken(said, token)}`;
+}
+
+/** Where a redirect answered to a call of `url` points, by origin alone, or null when it names none. */
+function redirectOrigin(response: Response, url: string, token: string): string | null {
+  const location = response.headers.get('location');
+  if (location === null || !URL.canParse(location, url)) return null;
+  const { origin } = new URL(location, url);
+  // A URL of another scheme, such as `data:`, has the origin "null".
+  return origin === 'null'
+    ? null
+    : withoutToken(origin, token);
 }
 
 /** The `data` of a success envelope, or a {@link HubAnswerMalformed}. */
@@ -449,12 +478,12 @@ function syncQuery(status: HubStatusAnswer, options: HubClientOptions): Readonly
 }
 
 /** `data` as a wire payload, checked whole by core's codec, or a {@link HubAnswerMalformed}. */
-function readPullAnswer(data: unknown): WirePayload {
+function readPullAnswer(data: unknown, token: string): WirePayload {
   try {
     return decodeWirePayload(JSON.stringify(data));
   } catch (error) {
     if (error instanceof WireFormatError) {
-      throw new HubAnswerMalformed(`the hub's answer to pull is not a wire payload: ${error.message}`);
+      throw new HubAnswerMalformed(`the hub's answer to pull is not a wire payload: ${withoutToken(error.message, token)}`);
     }
     throw error;
   }
@@ -467,23 +496,30 @@ function urlOf(base: string, call: Call): string {
   return url.href;
 }
 
-/** Throws the error an answered `response` whose status is not `2xx` stands for. */
-function refuseStatus(response: Response, text: string, call: Call): void {
+/** Throws the error an answered `response` whose status is not `2xx` stands for; `url` is the one `call` reached with `token`. */
+function refuseStatus(response: Response, text: string, call: Call, url: string, token: string): void {
   const { status } = response;
   if (status >= SERVER_ERROR) {
-    throw new HubUnreachable(`the hub answered ${call.what} with ${reasonOf(response, text)}`);
+    throw new HubUnreachable(`the hub answered ${call.what} with ${reasonOf(response, text, token)}`);
   }
   if (status >= CLIENT_ERROR) {
     const missing = status === CONFLICT
       ? envelopeMissing(text)
       : undefined;
-    throw new HubRefused(status, `the hub refused ${call.what}: ${reasonOf(response, text)}`, missing);
-  }
-  if (status >= REDIRECT) {
-    const location = response.headers.get('location') ?? 'nowhere';
     throw new HubRefused(
       status,
-      `the hub answered ${call.what} with a redirect (HTTP ${String(status)}) to ${location};`
+      `the hub refused ${call.what}: ${reasonOf(response, text, token)}`,
+      missing?.map((id) => withoutToken(id, token)),
+    );
+  }
+  if (status >= REDIRECT) {
+    const origin = redirectOrigin(response, url, token);
+    const target = origin === null
+      ? ''
+      : ` to ${origin}`;
+    throw new HubRefused(
+      status,
+      `the hub answered ${call.what} with a redirect (HTTP ${String(status)})${target};`
       + ' set hub.url to the address the hub serves',
     );
   }
@@ -505,9 +541,9 @@ async function send(options: HubClientOptions, call: Call): Promise<unknown> {
     if (signal.aborted) {
       throw new HubUnreachable(`the hub did not answer ${call.what} within ${String(options.timeoutMs)} ms`);
     }
-    throw new HubUnreachable(`could not reach the hub for ${call.what}: ${messageOf(error)}`);
+    throw new HubUnreachable(`could not reach the hub for ${call.what}: ${withoutToken(messageOf(error), options.token)}`);
   }
-  refuseStatus(response, text, call);
+  refuseStatus(response, text, call, url, options.token);
   return envelopeData(text, call.what);
 }
 
@@ -549,7 +585,7 @@ export function createHubClient(options: HubClientOptions): HubClient {
           ? { device, ...contract }
           : { device, since: JSON.stringify(since), ...contract },
         what: 'pull',
-      }));
+      }), options.token);
     },
     status,
     projectName: async () => projectNameOf(await status(), options.project),

@@ -14,9 +14,16 @@
  * |---|---|---|---|---|
  * | no | not read | not asked | `hub.url` | `hub.tokenSecret` |
  * | yes | yes | no | the entry's | the entry's |
- * | yes | yes | yes | `hub.url` | the entry's |
- * | yes | no | yes | `hub.url` | `hub.tokenSecret` |
+ * | yes | yes | yes | `hub.url` | the login's there, or else the entry's |
+ * | yes | no | yes | `hub.url` | the login's there, or else `hub.tokenSecret` |
  * | yes | no | no | refused, naming `rafa hub login <url>` | |
+ *
+ * The login there is the hubs file's entry whose address is that `hub.url`,
+ * under whatever id (`hubEntryAt`). It comes first since the hub's id is
+ * asked with the key: with the entry's, a `hub.url` left on another hub
+ * would hand that hub the key of the one the lock names, before the id
+ * check refuses it. An address no login was made at may be the required
+ * hub reached another way, so there the entry's secret stands.
  *
  * Under a lock the answer carries the lock's hub id as `hubId`, whichever
  * address won, since the address alone does not say which hub answers there.
@@ -49,7 +56,7 @@ import type { HubLockSection } from '@open-tomato/rafa/project/lock';
 import { join } from 'node:path';
 
 import { PRIVATE_CONFIG_FILE } from '@open-tomato/rafa/core/config';
-import { HubsFileError, readHubsFile } from '@open-tomato/rafa/project/hubs-file';
+import { hubEntryAt, HubsFileError, readHubsFile } from '@open-tomato/rafa/project/hubs-file';
 import { LOCK_FILE, ProjectLockError, readProjectLock } from '@open-tomato/rafa/project/lock';
 
 /** What every refusal opens with. */
@@ -106,16 +113,21 @@ export function personalHubUrl({ root, resolved }: Pick<HubAddressInput, 'root' 
     : null;
 }
 
-/** The address of the hub `lock` names, from the person's `hub.url` and the hub's `entry` in the hubs file. */
-function lockedAddress(input: HubAddressInput, lock: HubLockSection, entry: HubEntry | undefined): HubAddress {
-  const url = personalHubUrl(input) ?? entry?.url;
+/** The address of the hub `lock` names, from the person's `hub.url` and `hubs`, the hubs file; see the module note. */
+function lockedAddress(input: HubAddressInput, lock: HubLockSection, hubs: ReadonlyMap<string, HubEntry>): HubAddress {
+  const entry = hubs.get(lock.id);
+  const personal = personalHubUrl(input);
+  const url = personal ?? entry?.url;
   if (url === undefined) {
     throw new HubAddressError(`${REFUSAL}: ${LOCK_FILE} requires the hub ${lock.id}, and this machine has not logged in to it.`
       + ' Next step: rafa hub login <url>');
   }
-  const tokenSecret = entry === undefined
+  const login = personal === null
+    ? entry
+    : hubEntryAt(hubs, personal) ?? entry;
+  const tokenSecret = login === undefined
     ? input.resolved.config.hubTokenSecret
-    : entry.tokenSecret;
+    : login.tokenSecret;
   return Object.freeze({ url, tokenSecret, hubId: lock.id });
 }
 
@@ -132,5 +144,5 @@ export function resolveHubAddress(input: HubAddressInput): HubAddress {
     ? reading(() => readProjectLock(input.root))?.hub ?? null
     : null;
   if (lock === null) return Object.freeze({ url: config.hubUrl, tokenSecret: config.hubTokenSecret, hubId: null });
-  return lockedAddress(input, lock, reading(() => readHubsFile(input.home)).get(lock.id));
+  return lockedAddress(input, lock, reading(() => readHubsFile(input.home)));
 }

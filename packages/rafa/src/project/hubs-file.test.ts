@@ -24,7 +24,7 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { HUBS_FILE, HubsFileError, hubsFilePath, readHubsFile, writeHubEntry } from './hubs-file.js';
+import { hubEntryAt, HUBS_FILE, HubsFileError, hubsFilePath, plainAddress, readHubsFile, writeHubEntry } from './hubs-file.js';
 
 const ID = '3f0c1f5e-8f0a-4c3b-9a35-0f6f1f3a2b1c';
 const OTHER_ID = '9b2d7c10-55aa-4d0e-8a11-6c1b2a3d4e5f';
@@ -129,6 +129,29 @@ describe('readHubsFile', () => {
     expect(() => {
       writeHubEntry('some/home', ID, ENTRY);
     }).toThrow(HubsFileError);
+  });
+});
+
+describe('hubEntryAt', () => {
+  it('finds the login at an address however its closing slash and query are spelt, and none at another', () => {
+    const hubs = new Map([[ID, ENTRY], [OTHER_ID, { ...PASTED, url: `${PASTED.url}/rafa/` }]]);
+
+    expect(hubEntryAt(hubs, `${ENTRY.url}/?q=1`)).toEqual(ENTRY);
+    expect(hubEntryAt(hubs, `${PASTED.url}/rafa`)?.tokenSecret).toBe(PASTED.tokenSecret);
+    expect(hubEntryAt(hubs, PASTED.url)).toBeUndefined();
+    expect(hubEntryAt(hubs, 'https://hub.example.org:8443')).toBeUndefined();
+  });
+
+  it('takes the later of two entries at one address, a hub that was set up anew', () => {
+    const anew = { ...ENTRY, keyName: 'laptop-2' };
+
+    expect(hubEntryAt(new Map([[ID, ENTRY], [OTHER_ID, anew]]), ENTRY.url)).toEqual(anew);
+  });
+});
+
+describe('plainAddress', () => {
+  it('drops the query, the fragment and every closing slash, and keeps the path', () => {
+    expect(plainAddress(`https://Hub.example.org:443/rafa//?token=${PLANTED}#${PLANTED}`)).toBe('https://hub.example.org/rafa');
   });
 });
 
