@@ -254,9 +254,9 @@ export const HUB_SECTION: ConfigSection = Object.freeze({
 
 /** The hub a `sync` adapter reaches, as `AdapterContext.hub` carries it. */
 export interface HubContext {
-  /** The hub's address: the resolved `hub.url`. */
+  /** The hub's address: the resolved `hub.url`, or in a locked checkout the one `resolveHubAddress` (`rafa-effort`) answers. */
   readonly url: string;
-  /** The secret store name of the token, or null: the resolved `hub.tokenSecret`. */
+  /** The secret store name of the token, or null: the resolved `hub.tokenSecret`, or what `resolveHubAddress` answers beside the address. */
   readonly tokenSecret: string | null;
   /** How long one request may take, in milliseconds: the resolved `hub.timeout`. */
   readonly timeoutMs: number;

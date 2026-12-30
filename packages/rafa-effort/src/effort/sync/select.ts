@@ -1,6 +1,7 @@
 /**
- * The `local` sync strategy, and {@link selectSync}, which hands a
- * caller the `Sync` port the project's `effort.sync` names.
+ * The `local` sync strategy, {@link selectProjectSync}, which hands a
+ * caller the `Sync` port a project's `effort.sync` names over the hub that
+ * project reaches, and {@link selectSync}, the same over the settings alone.
  *
  * ## The `local` strategy
  *
@@ -26,12 +27,25 @@
  * token's secret name and the timeout in milliseconds, which a
  * module's `service` strategy reads (`hubContextOf` in
  * `packages/rafa/src/config-schema-hub.ts`). It is handed to whichever kind is
- * selected, since core's own strategies read nothing they do not use,
- * and a config naming `service` with no `hub.url` resolves only in a
- * checkout whose `rafa.lock` has a `hub` section. A caller
+ * selected, since core's own strategies read nothing they do not use.
+ * A caller
  * that loaded modules hands the registry `loadModules` answers
  * (`packages/rafa/src/modules/load.ts`), since only that one holds a module's `sync`
  * adapter.
+ *
+ * ## The project's hub
+ *
+ * {@link selectSync} takes `hub.url` and `hub.tokenSecret` as the config
+ * has them, which is wrong for a checkout whose `rafa.lock` has a `hub`
+ * section: there the person's hubs file names the hub. So a command never
+ * calls it. {@link selectProjectSync} asks `resolveHubAddress`
+ * (`hub-address.ts`) first, puts the address and the secret's name it
+ * answers in the place of the config's two, and answers the address beside
+ * the `Sync` for a caller whose lines name the hub. The adapter is looked
+ * up before the address is, so a locked project with no `service` module is
+ * told about the module first.
+ *
+ * ## A kind that is not held
  *
  * A kind the registry does not hold is refused in one of two ways:
  *
@@ -74,7 +88,8 @@
  * `packages/rafa/src/core/adapters/index.test.ts` does the same with `registry.ts`
  * first.
  */
-import type { AdapterContext, AdapterRegistry } from '@open-tomato/rafa/core/adapters';
+import type { HubAddress, HubAddressInput } from './hub-address.js';
+import type { Adapter, AdapterContext, AdapterRegistry } from '@open-tomato/rafa/core/adapters';
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
 import type { SyncStrategy } from '@open-tomato/rafa/core/config/sections';
 import type { Sync, SyncPullResult, SyncPushResult } from '@open-tomato/rafa/ports';
@@ -82,6 +97,8 @@ import type { Sync, SyncPullResult, SyncPushResult } from '@open-tomato/rafa/por
 import { hubContextOf } from '@open-tomato/rafa/config-schema-hub';
 import { CORE_ADAPTER_REGISTRY } from '@open-tomato/rafa/core/adapters';
 import { describeValue, SYNC_STRATEGIES } from '@open-tomato/rafa/core/config/sections';
+
+import { resolveHubAddress } from './hub-address.js';
 
 /** What every refusal opens with. */
 const REFUSAL = 'effort sync';
@@ -181,11 +198,33 @@ function contextOf(repoRoot: string, config: SyncSelection): AdapterContext {
 }
 
 /**
+ * The `sync` adapter `registry` holds under `kind`; the refusals are
+ * {@link selectSync}'s.
+ */
+function adapterOf(kind: unknown, registry: AdapterRegistry): Adapter<'sync'> {
+  const adapter = typeof kind === 'string'
+    ? registry.find('sync', kind)
+    : undefined;
+  if (adapter !== undefined) return adapter;
+
+  const registered = registry.kinds('sync');
+  if (isModuleStrategy(kind)) throw new SyncModuleMissing(kind, registered);
+  const known = (SYNC_STRATEGIES as readonly unknown[]).includes(kind);
+  const expected = known
+    ? `registered: ${listed(registered)}`
+    : `expected one of: ${SYNC_STRATEGIES.join(', ')}`;
+  throw new TypeError(
+    `${REFUSAL}: effort.sync is ${describeValue(kind)}, and no sync adapter is registered under it; ${expected}`,
+  );
+}
+
+/**
  * Makes the `Sync` that `config.effortSync` names, under `repoRoot`,
  * through the `sync` adapter `registry` holds under that name, handing
  * it `config.store` when that is set and `hub` when `config.hubUrl` is.
  *
- * Pass the `config` field of a resolved config, and the registry
+ * It reads no `rafa.lock`, so a command calls {@link selectProjectSync}
+ * instead. Pass the `config` field of a resolved config, and the registry
  * `loadModules` answered when modules were loaded. Selecting touches
  * nothing on disk.
  *
@@ -197,19 +236,35 @@ export function selectSync(
   config: SyncSelection,
   registry: AdapterRegistry = CORE_ADAPTER_REGISTRY,
 ): Sync {
-  const kind: unknown = config.effortSync;
-  const adapter = typeof kind === 'string'
-    ? registry.find('sync', kind)
-    : undefined;
-  if (adapter !== undefined) return adapter.create(contextOf(repoRoot, config));
+  return adapterOf(config.effortSync, registry).create(contextOf(repoRoot, config));
+}
 
-  const registered = registry.kinds('sync');
-  if (isModuleStrategy(kind)) throw new SyncModuleMissing(kind, registered);
-  const known = (SYNC_STRATEGIES as readonly unknown[]).includes(kind);
-  const expected = known
-    ? `registered: ${listed(registered)}`
-    : `expected one of: ${SYNC_STRATEGIES.join(', ')}`;
-  throw new TypeError(
-    `${REFUSAL}: effort.sync is ${describeValue(kind)}, and no sync adapter is registered under it; ${expected}`,
-  );
+/** The project {@link selectProjectSync} selects for. */
+export interface ProjectSyncInput extends HubAddressInput {
+  /** The folder whose `.rafa/` holds the effort store the strategy is made under. `root` when left out. */
+  readonly stateRoot?: string;
+}
+
+/** What {@link selectProjectSync} answers. */
+export interface SelectedSync {
+  readonly sync: Sync;
+  /** The hub the strategy was made with, which may not be the config's `hub.url`. */
+  readonly address: HubAddress;
+}
+
+/**
+ * Makes the `Sync` a project's `effort.sync` names, as {@link selectSync}
+ * does, over the hub `resolveHubAddress` answers for the project. Under
+ * `effort.sync: service` it reads the checkout's `rafa.lock`, and the hubs
+ * file when that locks the project; it writes nothing and asks no hub.
+ *
+ * Throws what {@link selectSync} throws, then `HubAddressError` for a
+ * locked project whose hub this machine cannot name. See the module note.
+ */
+export function selectProjectSync(input: ProjectSyncInput, registry: AdapterRegistry = CORE_ADAPTER_REGISTRY): SelectedSync {
+  const { config } = input.resolved;
+  const adapter = adapterOf(config.effortSync, registry);
+  const address = resolveHubAddress(input);
+  const settings = { ...config, hubUrl: address.url, hubTokenSecret: address.tokenSecret };
+  return { sync: adapter.create(contextOf(input.stateRoot ?? input.root, settings)), address };
 }

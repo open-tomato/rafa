@@ -125,8 +125,8 @@ export interface AttemptsInput {
   readonly warn: (message: string) => void;
   /** The strategy the contact runs, as its `failed` line names it. */
   readonly strategy: string;
-  /** The hub the config names, which the unreachable line names; null when it names none. */
-  readonly hubUrl: string | null;
+  /** The hub the contact reaches, which the unreachable line names; null for none. Asked as the line is written, since a contact selects late. */
+  readonly hubUrl: () => string | null;
 }
 
 /** One contact's way of running a direction, holding the lines it already wrote. */
@@ -192,7 +192,7 @@ export function createAttempts(input: AttemptsInput): Attempts {
       warn(`${OPENING}: ${direction} over ${strategy} failed: ${problem}`);
       return { step: { outcome: 'failed', problem }, refusal: null };
     }
-    if (!toldUnreachable) warn(hubUnreachableLine(hubUrl, error));
+    if (!toldUnreachable) warn(hubUnreachableLine(hubUrl(), error));
     toldUnreachable = true;
     return { step: { outcome: 'unreachable', problem }, refusal: null };
   };

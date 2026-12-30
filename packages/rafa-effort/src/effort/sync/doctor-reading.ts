@@ -15,8 +15,10 @@
  * ## What it reads
  *
  * The resolved config's `effortSync` (default `local`), selected through
- * `selectSync` (`./select.ts`), which makes the adapter and touches
- * nothing on disk. The kinds core registers, `local` and `file`, resolve
+ * `selectProjectSync` (`./select.ts`), as every contact selects it. It
+ * makes the adapter and writes nothing; for `service` it reads the
+ * checkout's `rafa.lock` and, when that locks the project to a hub, the
+ * person's hubs file, and it asks no hub. The kinds core registers, `local` and `file`, resolve
  * through `CORE_ADAPTER_REGISTRY`, and no module is loaded for them: a
  * module cannot register a kind core holds (the registry refuses it), so
  * the modules could not change the answer. Any other kind is selected
@@ -29,10 +31,11 @@
  *
  *   - `ok`, naming the strategy and whether core or a module serves it.
  *   - `fail` when no adapter serves it. For `git`, `service` and `p2p`
- *     that is `selectSync`'s `SyncModuleMissing`, whose message names the
+ *     that is the selection's `SyncModuleMissing`, whose message names the
  *     kind and the `modules:` and `allowList:` lines that load a module
  *     providing it; `missingModule` is then true. Any other throw — a kind
- *     outside `SYNC_STRATEGIES` a hand-built config carries, or an
+ *     outside `SYNC_STRATEGIES` a hand-built config carries, a locked
+ *     project whose hub this machine has not logged in to, or an
  *     adapter's own refusal — fails the reading with its message, and the
  *     reading never throws.
  *
@@ -49,7 +52,7 @@ import { describeValue, messageOf } from '@open-tomato/rafa/core/config/sections
 import { baseAdapterRegistry } from '@open-tomato/rafa/modules/activate';
 import { loadModules, moduleSettings } from '@open-tomato/rafa/modules/load';
 
-import { SyncModuleMissing, selectSync } from './select.js';
+import { SyncModuleMissing, selectProjectSync } from './select.js';
 
 /** The row's name, as its refusal spells it. */
 export const EFFORT_SYNC_ROW = 'effort sync';
@@ -93,7 +96,7 @@ export interface DoctorEffortSyncInput {
   readonly resolved: ResolvedConfig;
 }
 
-/** The opening a `selectSync` refusal carries, which the row's name already says. */
+/** The opening a selection's refusal carries, which the row's name already says. */
 const ROW_PREFIX = `${EFFORT_SYNC_ROW}: `;
 
 /** `message` without the row's name opening it. */
@@ -140,7 +143,7 @@ export async function readDoctorEffortSync(
   const strategy = strategyOf(kind);
   try {
     const { registry, source } = await registryFor(input, kind, seams);
-    selectSync(input.stateRoot ?? input.root, config, registry);
+    selectProjectSync(input, registry);
     return { outcome: 'ok', strategy, source, missingModule: false, problem: null };
   } catch (error) {
     const missingModule = error instanceof SyncModuleMissing;

@@ -46,7 +46,8 @@
  * `local` moves no rows, and `file` moves them only when a person names
  * the directory and the file (`rafa effort copy` and `rafa effort
  * import`), which a command syncing on its own never has. Every other
- * kind is selected by `selectSync` (`select.ts`) through the registry
+ * kind is selected by `selectProjectSync` (`select.ts`), which also says
+ * which hub is reached (`hub-address.ts`), through the registry
  * `loadModules` (`packages/rafa/src/modules/load.ts`) answers for the config's
  * `modules:` and `allowList:`, as `rafa doctor`'s `effort sync` row
  * selects it: modules resolve against the checkout
@@ -169,7 +170,7 @@
  * is written through `warn` and not hidden, since a sync that failed in
  * silence would leave two devices apart while reporting nothing:
  *
- *   - A kind no loaded module registers is `selectSync`'s
+ *   - A kind no loaded module registers is the selection's
  *     `SyncModuleMissing`, written as its message stands, naming the
  *     `modules:` and `allowList:` lines that load the module. Any other
  *     selection or loading throw is written the same way. Selection
@@ -327,7 +328,7 @@ import type {
   HubSyncStatus,
   HubSyncStop,
 } from './contact-readings.js';
-import type { AdapterRegistry } from '@open-tomato/rafa/core/adapters';
+import type { SelectedSync } from './select.js';
 import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { ConfigRoots } from '@open-tomato/rafa/core/config/load';
 import type { ModuleLoadSeams } from '@open-tomato/rafa/modules/load';
@@ -355,7 +356,7 @@ import {
   skewCheck,
 } from './contact-facts.js';
 import { pagedPull, splitPush } from './contact-pages.js';
-import { selectSync } from './select.js';
+import { selectProjectSync } from './select.js';
 
 export {
   HUB_CONTRACT_MISMATCH,
@@ -480,9 +481,7 @@ export interface HubContact {
 }
 
 /** The selected `Sync`, or why there is none. */
-type Selection =
-  | { readonly sync: Sync }
-  | { readonly problem: string };
+type Selection = SelectedSync | { readonly problem: string };
 
 /** A run's reading when it contacted nothing. */
 type Uncontacted = Exclude<HubContactReading, { readonly state: 'contacted' }>;
@@ -541,8 +540,7 @@ function isCoreStrategy(kind: unknown): boolean {
 async function select(input: HubContactInput, seams: HubContactSeams): Promise<Selection> {
   try {
     const settings = moduleSettings(input.resolved, { root: input.root, home: input.home });
-    const registry: AdapterRegistry = (await loadModules(settings, seams.modules)).adapters;
-    return { sync: selectSync(input.stateRoot ?? input.root, input.resolved.config, registry) };
+    return selectProjectSync(input, (await loadModules(settings, seams.modules)).adapters);
   } catch (error) {
     return { problem: messageOf(error) };
   }
@@ -558,7 +556,8 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
   const strategy = strategyOf(config.effortSync);
   const known = seams.migrations ?? KNOWN_MIGRATIONS;
   let selection: Promise<Selection> | null = null;
-  const { tell, checked, attempted, attempt } = createAttempts({ warn: input.warn, strategy, hubUrl: config.hubUrl });
+  let hubUrl: string | null = null;
+  const { tell, checked, attempted, attempt } = createAttempts({ warn: input.warn, strategy, hubUrl: () => hubUrl });
   const pullRequest: SyncPullRequest = Object.freeze({
     from: null,
     dryRun: false,
@@ -571,6 +570,7 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
   const selected = (): Promise<Selection> => {
     selection ??= select(input, seams).then((answer) => {
       if ('problem' in answer) input.warn(answer.problem);
+      else hubUrl = answer.address.url;
       return answer;
     });
     return selection;
@@ -722,7 +722,7 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
     const read = await readStatus(sync);
     const status = read.step;
     if (status.outcome !== 'done') return { ...at, status, refusal: read.refusal };
-    const skew = skewCheck({ status: status.result, migrations: known, syncSkew: config.effortSyncSkew, hubUrl: config.hubUrl });
+    const skew = skewCheck({ status: status.result, migrations: known, syncSkew: config.effortSyncSkew, hubUrl });
     if (skew !== null) tell(skew);
     if (skew !== null) return { ...at, status, refusal: skew };
     if (stop === 'status') return { ...at, status, pending: await pendingStep(sync) };

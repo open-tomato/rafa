@@ -27,8 +27,9 @@
  *
  * Every root is a path under a temporary directory of this file's own
  * that is never made, and the core cases hold it absent after, but for
- * the {@link pullBeforeRead} cases: each makes a root of its own there,
- * holding the project config the helper reads.
+ * the {@link pullBeforeRead} cases and those of a locked project: each
+ * makes a root of its own there, holding the config or the `rafa.lock`
+ * that is read.
  */
 import type { AdapterContext } from '@open-tomato/rafa/core/adapters';
 import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
@@ -61,6 +62,7 @@ import {
   pullBeforeRead,
   RAFA_UPDATE_REQUIRED,
 } from '@open-tomato/rafa-effort/effort/sync/contact';
+import { readDoctorEffortSync } from '@open-tomato/rafa-effort/effort/sync/doctor-reading';
 
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-sync-contact-')));
 
@@ -523,6 +525,57 @@ describe('a hub that is unreachable', () => {
       `effort sync: the hub at ${HUB_URL} is unreachable (timed out after 3000 ms on push);`
         + ' this command used the local store, and its rows sync on the next contact',
     ]);
+  });
+});
+
+describe('a project its rafa.lock locks to a hub', () => {
+  const HUB_ID = '3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b';
+  const ENTRY_URL = 'http://127.0.0.1:7999';
+
+  /** A checkout locked to {@link HUB_ID} and a home, holding `hubs` as its hubs file when given. */
+  const locked = (hubs?: string): { readonly root: string; readonly home: string } => {
+    const root = mkdtempSync(join(tempBase, 'locked-'));
+    const home = mkdtempSync(join(tempBase, 'locked-home-'));
+    writeFileSync(join(root, 'rafa.lock'), JSON.stringify({ lockfileVersion: 2, hub: { id: HUB_ID, project: 'a'.repeat(40), adoption: 'required' } }));
+    mkdirSync(join(home, '.rafa'));
+    if (hubs !== undefined) writeFileSync(join(home, '.rafa', 'hubs.json'), hubs);
+    return { root, home };
+  };
+  const ENTRY = JSON.stringify({ [HUB_ID]: { url: ENTRY_URL, tokenSecret: 'entry-secret', keyName: null } });
+
+  it('reaches the hubs file\'s hub and names it in the unreachable line, where hub.url names another', async () => {
+    const service = fixture('answer', 'unreachable');
+    const lines: string[] = [];
+    const contact = createHubContact({ ...locked(ENTRY), resolved: resolving(SERVICE), warn: (line) => lines.push(line) }, service.seams);
+
+    expect(await contact.pull()).toMatchObject({ pull: { outcome: 'unreachable' } });
+    expect(service.contexts).toMatchObject([{ hub: { url: ENTRY_URL, tokenSecret: 'entry-secret' } }]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toStartWith(`effort sync: the hub at ${ENTRY_URL} is unreachable`);
+  });
+
+  it('is unselected with one line when this machine never logged in, and rafa doctor reads the same problem', async () => {
+    const service = fixture('answer', 'answer');
+    const lines: string[] = [];
+    const roots = locked();
+    const resolved = resolving(SERVICE);
+    const contact = createHubContact({ ...roots, resolved, warn: (line) => lines.push(line) }, service.seams);
+    const problem = `rafa.lock requires the hub ${HUB_ID}, and this machine has not logged in to it. Next step: rafa hub login <url>`;
+
+    expect(await contact.pushThenPull()).toEqual({ state: 'unselected', strategy: 'service', problem: `effort sync: ${problem}` });
+    await contact.pull();
+    expect(lines).toEqual([`effort sync: ${problem}`]);
+    expect([service.contexts, service.calls]).toEqual([[], []]);
+    expect(await readDoctorEffortSync({ ...roots, resolved }, { syncModules: service.seams.modules }))
+      .toEqual({ outcome: 'fail', strategy: 'service', source: null, missingModule: false, problem });
+  });
+
+  it('while rafa doctor passes the same project once the entry is there, the control', async () => {
+    const service = fixture('answer', 'answer');
+
+    expect(await readDoctorEffortSync({ ...locked(ENTRY), resolved: resolving(SERVICE) }, { syncModules: service.seams.modules }))
+      .toMatchObject({ outcome: 'ok', source: 'module' });
+    expect(service.contexts).toMatchObject([{ hub: { url: ENTRY_URL } }]);
   });
 });
 

@@ -802,9 +802,11 @@ Three settings say how a device reaches a `rafa-hub` under
 | `hub.timeout` | `3s` | how long one request to the hub may take, whole seconds from `1s` to `30s` |
 
 A config naming `service` with no `hub.url` in either file is refused,
-unless the checkout's `rafa.lock` has a `hub` section, and so is a URL
-carrying a user name or password. `0s`, a negative or
-bare number and a timeout past `30s` are refused.
+unless the checkout's `rafa.lock` has a `hub` section. There the address and
+the secret's name come from `~/.rafa/hubs.json`, and a `hub.url` counts only
+from your own config files under `~/.rafa/`. A URL carrying a user name or
+password is refused, and so are `0s`, a negative or bare number and a timeout
+past `30s`.
 
 ```yaml
 effort:

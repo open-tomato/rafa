@@ -6304,8 +6304,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 40,
-        "test": 27,
+        "source": 41,
+        "test": 28,
         "testSupport": 0
       },
       "files": [
@@ -6371,6 +6371,8 @@
         "packages/rafa-effort/src/effort/sync/contact.ts",
         "packages/rafa-effort/src/effort/sync/doctor-reading.ts",
         "packages/rafa-effort/src/effort/sync/file.ts",
+        "packages/rafa-effort/src/effort/sync/hub-address.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-address.ts",
         "packages/rafa-effort/src/effort/sync/record-public-refs.test.ts",
         "packages/rafa-effort/src/effort/sync/record-public-refs.ts",
         "packages/rafa-effort/src/effort/sync/select.ts",
@@ -6378,7 +6380,7 @@
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 66
+        "packages/rafa-effort/": 68
       },
       "folders": [
         "packages/rafa-effort/"

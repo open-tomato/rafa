@@ -10,15 +10,15 @@
  * The same reading as the `effort sync` row of `rafa doctor`, taken
  * through `readDoctorEffortSync` (`effort/sync/doctor-reading.ts`) so the
  * two can never disagree: the resolved config's `effortSync` selected
- * through `selectSync` over `CORE_ADAPTER_REGISTRY` for a kind core
+ * through `selectProjectSync` over `CORE_ADAPTER_REGISTRY` for a kind core
  * holds (`local`, `file`), and over the registry `loadModules` answers
- * for any other. Selecting makes the adapter and touches nothing on disk,
- * so a passing reading prints nothing and stores no row.
+ * for any other. Selecting makes the adapter, writes nothing and asks no
+ * hub, so a passing reading prints nothing and stores no row.
  *
  * ## The refusal
  *
  * A failing reading throws `CommandExit` with exit code 1, the problem
- * `selectSync` worded indented under one opening line. For a module
+ * the selection worded indented under one opening line. For a module
  * strategy no loaded module serves, that problem is
  * `SyncModuleMissing`'s, so the refusal names the kind and the
  * `modules:` and `allowList:` lines that load a module providing it:

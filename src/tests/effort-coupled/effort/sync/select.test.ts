@@ -1,6 +1,6 @@
 /**
- * Tests for the `local` sync strategy and {@link selectSync}
- * (`packages/rafa-effort/src/effort/sync/select.ts`).
+ * Tests for the `local` sync strategy, {@link selectSync} and
+ * {@link selectProjectSync} (`packages/rafa-effort/src/effort/sync/select.ts`).
  *
  * Each refusal sits beside the selection it refuses made to succeed:
  * `git` refused on core's registry is answered by a registry holding a
@@ -14,6 +14,10 @@
  * planted in a scratch project's `node_modules`. The same keys are also
  * written as a `rafa.config.ts` and a `rafa.config.mjs`, in a project
  * holding no `.rafa/config.yaml`, and read through `loadConfig`.
+ *
+ * {@link selectProjectSync} runs over projects loaded from disk through
+ * `loadConfig`, each case beside one that differs in one file; the rule for
+ * which address wins has its own test, `hub-address.test.ts` in the package.
  *
  * Every other root is a path under a temporary directory of this file's own
  * that is never made, and each case that selects holds it absent after,
@@ -45,9 +49,9 @@ import type { Sync } from '@open-tomato/rafa/ports';
 
 import '../../../../config-registry.js';
 
-import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, describe, expect, it } from 'bun:test';
@@ -56,11 +60,13 @@ import { CORE_ADAPTER_REGISTRY, createAdapterRegistry, PORT_VERSIONS } from '@op
 import { parseConfigText, resolveConfig } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { loadModules, moduleSettings } from '@open-tomato/rafa/modules/load';
+import { HubAddressError } from '@open-tomato/rafa-effort/effort/sync/hub-address';
 import {
   createLocalSync,
   MODULE_DIRECTORY_PLACEHOLDER,
   MODULE_NAME_PLACEHOLDER,
   MODULE_SYNC_STRATEGIES,
+  selectProjectSync,
   selectSync,
   SyncModuleMissing,
 } from '@open-tomato/rafa-effort/effort/sync/select';
@@ -283,6 +289,93 @@ describe('selectSync', () => {
     // Control: the same registry holding a local of its own selects it.
     const held = empty.register(fixtureAdapter('local'));
     expect(selectSync(ROOT, naming('local'), held)).toBe(FIXTURE_GIT);
+  });
+});
+
+describe('selectProjectSync', () => {
+  const HUB_ID = '3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b';
+  const LOCK = JSON.stringify({ lockfileVersion: 2, hub: { id: HUB_ID, project: 'a'.repeat(40), adoption: 'required' } });
+  const HUBS = JSON.stringify({ [HUB_ID]: { url: 'https://entry.example.org', tokenSecret: 'entry-secret', keyName: null } });
+  const TRACKED = 'effort:\n  sync: service\nhub:\n  url: https://tracked.example.org\n  tokenSecret: tracked-secret\n';
+  const PERSONAL = 'hub:\n  url: https://personal.example.org\n';
+
+  /** A project and a home on disk holding `files`, a path under either to its text. */
+  const plant = (files: Readonly<Record<string, string>>): { readonly root: string; readonly home: string } => {
+    const base = mkdtempSync(join(tempBase, 'project-'));
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(base, path)), { recursive: true });
+      writeFileSync(join(base, path), text);
+    }
+    return { root: join(base, 'repo'), home: join(base, 'home') };
+  };
+
+  /** Selects for the project under `roots`, its config loaded from disk, answering what the adapter was made with too. */
+  const selectIn = async (roots: { readonly root: string; readonly home: string; readonly stateRoot?: string }): Promise<{
+    readonly address: ReturnType<typeof selectProjectSync>['address'];
+    readonly context: AdapterContext | undefined;
+  }> => {
+    const contexts: AdapterContext[] = [];
+    const registry = CORE_ADAPTER_REGISTRY.register({
+      ...fixtureAdapter('service'),
+      create: (context) => {
+        contexts.push(context);
+        return FIXTURE_GIT;
+      },
+    });
+    const { sync, address } = selectProjectSync({ ...roots, resolved: await loadConfig(roots) }, registry);
+    expect(sync).toBe(FIXTURE_GIT);
+    return { address, context: contexts[0] };
+  };
+
+  it('makes the adapter with the hubs file\'s hub in a locked checkout, and with the config\'s without the lock', async () => {
+    const files = { 'repo/.rafa/config.yaml': TRACKED, 'home/.rafa/hubs.json': HUBS };
+    const locked = await selectIn(plant({ ...files, 'repo/rafa.lock': LOCK }));
+    const open = await selectIn(plant(files));
+
+    expect(locked.address).toEqual({ url: 'https://entry.example.org', tokenSecret: 'entry-secret', hubId: HUB_ID });
+    expect(locked.context?.hub).toEqual({
+      url: 'https://entry.example.org', tokenSecret: 'entry-secret', timeoutMs: 3000, syncSkew: 'refuse', syncRefs: 'tracked', project: null,
+    });
+    expect(open.address).toEqual({ url: 'https://tracked.example.org', tokenSecret: 'tracked-secret', hubId: null });
+    expect(open.context?.hub).toMatchObject({ url: 'https://tracked.example.org', tokenSecret: 'tracked-secret' });
+  });
+
+  it.each([
+    ['~/.rafa/config.yaml', 'home/.rafa/config.yaml', PERSONAL],
+    ['~/.rafa/rafa.config.mjs', 'home/.rafa/rafa.config.mjs', 'export default { hub: { url: \'https://personal.example.org\' } };\n'],
+  ])('reads that the person set hub.url off a loaded config, from %s', async (_label, path, text) => {
+    const { address } = await selectIn(plant({
+      'repo/.rafa/config.yaml': 'effort:\n  sync: service\n', 'repo/rafa.lock': LOCK, 'home/.rafa/hubs.json': HUBS, [path]: text,
+    }));
+
+    expect(address).toEqual({ url: 'https://personal.example.org', tokenSecret: 'entry-secret', hubId: HUB_ID });
+  });
+
+  it('reads the lock from the checkout and opens the store under the state root', async () => {
+    const files = { 'repo/.keep': '', 'main/.rafa/config.yaml': TRACKED, 'home/.rafa/hubs.json': HUBS };
+    const inCheckout = plant({ ...files, 'repo/rafa.lock': LOCK });
+    const inStateRoot = plant({ ...files, 'main/rafa.lock': LOCK });
+    const stateRootOf = ({ root }: { readonly root: string }): string => join(dirname(root), 'main');
+
+    const locked = await selectIn({ ...inCheckout, stateRoot: stateRootOf(inCheckout) });
+    const open = await selectIn({ ...inStateRoot, stateRoot: stateRootOf(inStateRoot) });
+
+    expect(locked.context?.repoRoot).toBe(stateRootOf(inCheckout));
+    expect([locked.address.hubId, open.address.hubId]).toEqual([HUB_ID, null]);
+  });
+
+  it('refuses a locked project this machine has not logged in for, making no adapter', async () => {
+    const roots = plant({ 'repo/.rafa/config.yaml': TRACKED, 'repo/rafa.lock': LOCK });
+
+    await expect(selectIn(roots)).rejects.toThrow(HubAddressError);
+    await expect(selectIn(roots)).rejects.toThrow('Next step: rafa hub login <url>');
+  });
+
+  it('names the missing module before the missing login', async () => {
+    const roots = plant({ 'repo/.rafa/config.yaml': TRACKED, 'repo/rafa.lock': LOCK });
+    const resolved = await loadConfig(roots);
+
+    expect(() => selectProjectSync({ ...roots, resolved })).toThrow(SyncModuleMissing);
   });
 });
 

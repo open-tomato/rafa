@@ -292,8 +292,24 @@ a request may take, `3s` by default, from `1s` to `30s`, as `3s`),
 and `hub.project` (the project synced on the hub, by default the root
 commit of the store's repository, which nobody is expected to set).
 `selectSync` hands the four to the adapter as `AdapterContext.hub`
-(`packages/rafa/src/config-schema-hub.ts`). A module implementing
+(`packages/rafa/src/config-schema-hub.ts`), the first two as
+`resolveHubAddress` answers them (next paragraph). A module implementing
 `git`, `service` or `p2p` also names its own settings under `modules:`.
+
+**In a locked checkout the hub's address comes from this machine, never from
+the project's files.** Locked means that `rafa.lock` has a `hub` section.
+`resolveHubAddress` (`packages/rafa-effort/src/effort/sync/hub-address.ts`)
+then reads the entry of the lock's hub id in `~/.rafa/hubs.json`, which gives
+the address and the secret's name. A `hub.url` from a user-scope file, told by
+the config's `provenance`, replaces the address; with no entry,
+`hub.tokenSecret` names the secret. A `hub.url` from any file a repository may
+track is passed over, since it would send a person's key to an address a
+commit chose. With no entry and no `hub.url` of the person's the sync is
+refused, naming `rafa hub login <url>`. Without the lock, `hub.url` and
+`hub.tokenSecret` stand as the config has them. A command selects through
+`selectProjectSync` (`select.ts`), which asks this rule first, so the
+`effort sync` row of `rafa doctor`, `rafa loop start` and every contact reach
+the same hub; `selectSync` reads no lock.
 
 **Core's two sync adapters are registered in `CORE_ADAPTER_REGISTRY`
 (`packages/rafa/src/core/adapters/registry.ts`) by the composition root
@@ -409,7 +425,7 @@ resolve against `root`, the checkout, and the strategy's store opens under
 state syncs the main checkout's store through the modules its own branch
 names. `local` and `file` are never contacted:
 nothing is loaded, selected or written. The `service` adapter is selected once
-per contact by `selectSync` through the registry `loadModules` answers, and a
+per contact by `selectProjectSync` through the registry `loadModules` answers, and a
 selection that fails (e.g., `SyncModuleMissing`) is written once through
 the caller's `warn`. **When sync runs:** `rafa effort collect` makes one
 contact and runs `pushThenPull()` after storing rows and writing its summary;
