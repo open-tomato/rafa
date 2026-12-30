@@ -82,16 +82,16 @@ const REMOTES: readonly (readonly [string, string, string])[] = [
     'a8785cdba525',
   ],
   [
-    'file:///Users/Marcos/projects/open-tomato/rafa',
-    '/Users/Marcos/projects/open-tomato/rafa',
-    'da9f5830a0f1',
+    'file:///Users/Alex/projects/open-tomato/rafa',
+    '/Users/Alex/projects/open-tomato/rafa',
+    'f85224f8bd4a',
   ],
   ['ssh://git@example.com:2222/team/Repo.git/', 'example.com:2222/team/repo', '629437dba4b3'],
   ['/srv/git/bare-repo.git', '/srv/git/bare-repo', 'e80fc46c791e'],
   [
-    '/Users/Marcos/repos/My@Repo.git',
-    '/Users/Marcos/repos/My@Repo',
-    'a1f3ed32e99e',
+    '/Users/Alex/repos/My@Repo.git',
+    '/Users/Alex/repos/My@Repo',
+    '1aeabe542100',
   ],
   [
     'Git@GitHub.com/Open-Tomato/Rafa.git',

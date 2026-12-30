@@ -82,9 +82,9 @@ describe('compareUrl', () => {
   });
 
   it('answers null for a filesystem remote, however it is spelled', () => {
-    expect(compareUrl('/Users/marcos/repos/rafa', BRANCH)).toBeNull();
+    expect(compareUrl('/Users/alex/repos/rafa', BRANCH)).toBeNull();
     expect(compareUrl('../rafa', BRANCH)).toBeNull();
-    expect(compareUrl('file:///Users/marcos/repos/rafa', BRANCH)).toBeNull();
+    expect(compareUrl('file:///Users/alex/repos/rafa', BRANCH)).toBeNull();
   });
 
   it('answers null when there is no origin at all', () => {

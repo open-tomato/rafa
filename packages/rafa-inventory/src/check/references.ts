@@ -4,7 +4,7 @@
  * actually reach.
  *
  * A body is instructions for an agent. `Run `scripts/verify.sh`` is
- * worth nothing when the script was renamed, and ``/Users/marcos/
+ * worth nothing when the script was renamed, and ``/Users/alex/
  * projects/thing/src/x.ts`` is worth less than nothing in anybody
  * else's checkout: the agent follows it, finds nothing, and invents a
  * path. Both failures are SILENT — the file parses, the schema passes,

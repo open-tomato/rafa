@@ -27,7 +27,7 @@ import {
 const LISTS: LinkHostLists = {
   own: ['github.com', 'docs.github.com', 'www.npmjs.com'],
   wellKnown: ['react.dev', 'Bücher.example'],
-  private: ['*.homelab.example'],
+  private: ['*.lab.example'],
 };
 
 const EMPTY: LinkHostLists = { own: [], wellKnown: [], private: [] };
@@ -60,7 +60,7 @@ describe('checkLink: hosts on the lists', () => {
   test('passes an exact host on each list, http and https alike', () => {
     expect(checkLink('https://github.com/open-tomato/rafa/issues/202', LISTS)).toEqual({ passes: true, host: 'github.com' });
     expect(checkLink('http://react.dev/learn', LISTS)).toEqual({ passes: true, host: 'react.dev' });
-    expect(checkLink('https://box.homelab.example/', LISTS)).toEqual({ passes: true, host: 'box.homelab.example' });
+    expect(checkLink('https://box.lab.example/', LISTS)).toEqual({ passes: true, host: 'box.lab.example' });
   });
 
   test('compares after lowercasing and dropping a trailing dot', () => {
@@ -77,9 +77,9 @@ describe('checkLink: hosts on the lists', () => {
   });
 
   test('a wildcard entry opens every host below it, never the host itself', () => {
-    expect(checkLink('https://a.b.homelab.example/', LISTS).passes).toBe(true);
-    expect(checkLink('https://homelab.example/', LISTS)).toEqual({ passes: false, reason: 'unlisted', host: 'homelab.example' });
-    expect(checkLink('https://evilhomelab.example/', LISTS).passes).toBe(false);
+    expect(checkLink('https://a.b.lab.example/', LISTS).passes).toBe(true);
+    expect(checkLink('https://lab.example/', LISTS)).toEqual({ passes: false, reason: 'unlisted', host: 'lab.example' });
+    expect(checkLink('https://evillab.example/', LISTS).passes).toBe(false);
   });
 
   test('refuses a host on no list, and every host when the lists are empty', () => {

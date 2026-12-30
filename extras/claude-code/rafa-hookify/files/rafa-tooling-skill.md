@@ -176,7 +176,7 @@ for example:
 
 ```text
 rafa HEAD +1 -0 │ rafa:0.31.0 │ roadmap: #252 [5/10] │ 🍅 #367 18/47
-Milanesa > rafa next --dry-run
+laptop > rafa next --dry-run
 ```
 
 A line with `│` separators or `🍅` is that header: it shows the branch, the

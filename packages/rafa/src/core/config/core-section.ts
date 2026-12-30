@@ -80,7 +80,7 @@
  *   - `trust.linkHosts.private` defaults to EMPTY and is read from the
  *     untracked files alone (`userScopeOnly`): the project's gitignored
  *     `.rafa/config.local.yaml` ({@link PRIVATE_CONFIG_FILE}) and the
- *     user scope's files. A homelab's host named in a project's other
+ *     user scope's files. A home server's host named in a project's other
  *     files would sit in a file that may be tracked, so either of them
  *     giving the key is refused at load naming it (`config-keys.ts`).
  *

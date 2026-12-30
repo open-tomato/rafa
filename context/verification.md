@@ -1022,6 +1022,22 @@ pin with none, and must fail on the three leaks and pass the pin, proving
 the check is working. The host token `{{HOST}}` in the control files is
 filled with the running host name at read time.
 
+**The repository privacy sweep (`src/tests/privacy.sweep.test.ts`) reads
+every file git tracks, or would track, for the private names on a hashed
+list.** The fixture guard reads fixture folders for the running machine's
+identity; this sweep reads the whole repository for the names that are
+never to be published: private hosts, machines, the disk, the domain, the
+maintainer's mail handle and home paths, and private repositories. The
+list is `REPO_BANNED` in `src/tests/privacy-sweep.ts`: the base list the
+add-on sweeps share, plus the rest of the open-tomato list, held as sha256
+hashes with labels that do not spell the terms. The add-ons keep their own
+neighbours, such as the design workbench repositories, in their own lists,
+because a name one add-on must not spell can be another one's public
+parent. The sweep runs in the full suite, so verify and the publish
+workflow's Test step both refuse a commit that names one. A sample value
+in a test or a comment takes a neutral form instead: `/Users/alex`,
+`someone`, `lab.example`.
+
 **Fixture paths are identified by `isFixturePath`.** A repository-relative
 path is a fixture path when one of its folder segments is exactly
 `testdata` at any depth, or when it starts with `src/tests/fixtures/`.
