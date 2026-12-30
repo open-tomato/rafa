@@ -656,7 +656,9 @@ const OWN_SUBPATH = '@open-tomato/rafa/';
  * carry the terminal renderer. It has `core/output/host.d.ts`, the terminal
  * host `core/loop/claude.ts` came to read. It has `ports/question.d.ts`, the
  * question types the ports entry re-exports, and `core/command/ask.d.ts`,
- * which the command barrel re-exports.
+ * which the command barrel re-exports. It has `core/config/config-lock.d.ts`,
+ * the loader's reading of `rafa.lock`, with `project/lock.d.ts` and
+ * `project/semantic-version.d.ts`, which it reads the lock through.
  */
 const DIST_FILES_BEFORE_MOVE = 'fixtures/dist-files-c920603.txt';
 
@@ -1403,7 +1405,7 @@ describe('the build script, run in a copy of the package', () => {
       .map((file) => file.replace(HASHED_CHUNK, '$1-<hash>.js'))
       .sort();
 
-    expect(before).toHaveLength(196);
+    expect(before).toHaveLength(199);
     expect(before.filter((file) => file.endsWith('-<hash>.js')).length).toBeGreaterThan(0);
     expect(now).toEqual(before);
   });

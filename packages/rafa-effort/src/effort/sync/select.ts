@@ -27,7 +27,8 @@
  * module's `service` strategy reads (`hubContextOf` in
  * `packages/rafa/src/config-schema-hub.ts`). It is handed to whichever kind is
  * selected, since core's own strategies read nothing they do not use,
- * and a config naming `service` with no `hub.url` never resolves. A caller
+ * and a config naming `service` with no `hub.url` resolves only in a
+ * checkout whose `rafa.lock` has a `hub` section. A caller
  * that loaded modules hands the registry `loadModules` answers
  * (`packages/rafa/src/modules/load.ts`), since only that one holds a module's `sync`
  * adapter.

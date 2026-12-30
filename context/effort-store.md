@@ -286,7 +286,7 @@ default needs no reader of its own. The user and project scopes share
 every config key in `config.ts`, and a change in one scope's
 declaration of `effort.sync` takes effect when either is read. A
 deployment of the `service` strategy requires `hub.url` (the hub's
-address), and may name `hub.tokenSecret` (the secret store name where
+address) unless the checkout's `rafa.lock` has a `hub` section, and may name `hub.tokenSecret` (the secret store name where
 the token is held, never the token itself) and `hub.timeout` (how long
 a request may take, `3s` by default, from `1s` to `30s`, as `3s`),
 and `hub.project` (the project synced on the hub, by default the root

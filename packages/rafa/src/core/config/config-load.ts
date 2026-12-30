@@ -155,6 +155,7 @@
  *     globally finds no `@open-tomato/rafa` at run time; `import type`
  *     is erased before the file runs and needs nothing.
  *   - Any other file that cannot be loaded, naming it.
+ *   - An unreadable `rafa.lock`, when a check asks for it (`config-lock.ts`).
  *
  * ## Duplicates
  *
@@ -258,6 +259,7 @@ import { setActiveStoreSettings } from '../../effort/store/settings.js';
 import { activeOutput } from '../output/active.js';
 
 import { entriesOf, missingModuleProblem, restoredMapping } from './config-load-module.js';
+import { isHubLocked } from './config-lock.js';
 import { describeValue, DUPLICATE_LEVELS, isMapping, messageOf } from './config-sections.js';
 import {
   CONFIG_FILE,
@@ -801,7 +803,7 @@ export async function loadConfig(
   const ranked = [project.local.file, project.module.file, user.local.file, user.module.file];
   const keys = new Set(activeModuleConfigKeys());
   const [local, file, userLocal, userModule] = ranked.map((read) => withoutModuleKeys(read, keys));
-  const resolved = resolveConfig({ cli, privateFile, local, file, userLocal, user: userModule });
+  const resolved = resolveConfig({ cli, privateFile, local, file, userLocal, user: userModule, hubLocked: () => isHubLocked(roots.root) });
   const loaded: LoadedConfig = {
     ...resolved,
     warnings: [...duplicates, ...resolved.warnings],

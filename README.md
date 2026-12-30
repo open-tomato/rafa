@@ -797,12 +797,13 @@ Three settings say how a device reaches a `rafa-hub` under
 
 | Key | Default | What it sets |
 |---|---|---|
-| `hub.url` | unset | the hub's `http` or `https` address; required with `effort.sync: service` |
+| `hub.url` | unset | the hub's `http` or `https` address; required with `effort.sync: service`, unless `rafa.lock` has a `hub` section |
 | `hub.tokenSecret` | unset | the name the hub token is stored under in the secret store, never the token |
 | `hub.timeout` | `3s` | how long one request to the hub may take, whole seconds from `1s` to `30s` |
 
 A config naming `service` with no `hub.url` in either file is refused,
-and so is a URL carrying a user name or password. `0s`, a negative or
+unless the checkout's `rafa.lock` has a `hub` section, and so is a URL
+carrying a user name or password. `0s`, a negative or
 bare number and a timeout past `30s` are refused.
 
 ```yaml

@@ -240,13 +240,15 @@ describe('hubUrlProblems, the section check', () => {
   /**
    * A check input over the defaults: `effort.sync` and `hub.url` as
    * given, `effort.sync` answered by `source` from the file `answeredBy`
-   * names, or by no file when it is null.
+   * names, or by no file when it is null, in a checkout `locked` to a
+   * hub or not.
    */
   function checkInput(
     effortSync: SyncStrategy,
     url: string | null,
     source: ConfigSource,
     answeredBy: string | null = PROJECT,
+    locked = false,
   ): ConfigCheckInput {
     const resolved = resolveConfig();
     return {
@@ -260,6 +262,7 @@ describe('hubUrlProblems, the section check', () => {
           ? null
           : { file: answeredBy, entry: 0 },
       },
+      hubLocked: () => locked,
     };
   }
 
@@ -278,6 +281,11 @@ describe('hubUrlProblems, the section check', () => {
   it('refuses nothing with a url, or under any other strategy, the controls', () => {
     expect(hubUrlProblems(checkInput('service', 'https://hub.example.org', 'file'))).toEqual([]);
     expect(hubUrlProblems(checkInput('local', null, 'file'))).toEqual([]);
+  });
+
+  it('refuses nothing in a checkout locked to a hub, and the same input unlocked, the control', () => {
+    expect(hubUrlProblems(checkInput('service', null, 'local', PROJECT, true))).toEqual([]);
+    expect(hubUrlProblems(checkInput('service', null, 'local', PROJECT, false))).toEqual([missingUrl(PROJECT)]);
   });
 });
 

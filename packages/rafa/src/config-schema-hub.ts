@@ -25,7 +25,7 @@
  * ## The keys
  *
  * `.rafa/specs/rafa-325-rafa-hub.md` names them: `hub.url` (required with
- * `effort.sync: service`), `hub.tokenSecret` (the secret store name of
+ * `effort.sync: service` unless the checkout is locked), `hub.tokenSecret` (the secret store name of
  * the token, never the token) and `hub.timeout` (default `3s`, from `1s`
  * to `30s`, `0` and negative values refused). A fourth, `hub.project`,
  * names the project the device syncs on the hub; the port's project
@@ -72,6 +72,13 @@
  * strategy reads no `hub` key, so a `hub.url` beside `local` is kept and
  * never refused: switching strategy is then a one-line edit.
  *
+ * A checkout whose `rafa.lock` has a `hub` section (`project/lock.ts`) is
+ * not refused either (#1493): its hub's address is in the person's hubs file
+ * (`project/hubs-file.ts`), which no config file names. The check asks the
+ * lock last, through `ConfigCheckInput.hubLocked`, so the lock is read only
+ * where it decides, and one that cannot be read is refused there in its own
+ * words. A lock with no `hub` section changes nothing.
+ *
  * ## The adapter's context
  *
  * {@link hubContextOf} turns the resolved settings into the
@@ -80,7 +87,7 @@
  * `hub.project` carried as `project`, null when unset. It answers
  * undefined with no `hub.url`, since a hub with no address is none an
  * adapter could reach; the refusal above keeps that from happening
- * under `service`. It also carries core's `effortSyncSkew`, the
+ * under `service`, but for a locked checkout. It also carries core's `effortSyncSkew`, the
  * resolved `effort.syncSkew`, as `syncSkew`, read as `refuse` when the
  * config names none, and core's `effortSyncRefs`, the resolved
  * `effort.syncRefs`, as `syncRefs`, read as `tracked` when the config
@@ -224,11 +231,12 @@ function labelOf(input: ConfigCheckInput): string {
 
 /**
  * The `hub` section's check: the refusal of a `service` sync with no
- * `hub.url` in any layer, as a list of one sentence, or an empty list;
- * see the module note.
+ * `hub.url` in any layer, in a checkout whose lock has no `hub` section, as
+ * a list of one sentence, or an empty list; see the module note.
  */
 export function hubUrlProblems(input: ConfigCheckInput): readonly string[] {
   if (input.config.effortSync !== HUB_STRATEGY || input.config.hubUrl !== null) return [];
+  if (input.hubLocked()) return [];
 
   return [
     `${labelOf(input)}: effort.sync is ${describeValue(HUB_STRATEGY)} and no config file names hub.url;`

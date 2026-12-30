@@ -6572,7 +6572,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 684,
+        "test": 685,
         "testSupport": 27
       },
       "files": [
@@ -7102,6 +7102,7 @@
         "src/tests/core-coupled/config-schema-triage.test.ts",
         "src/tests/core-coupled/config-schema-wrap-up.test.ts",
         "src/tests/core-coupled/core/command/version.test.ts",
+        "src/tests/core-coupled/core/config/config-load-lock.test.ts",
         "src/tests/core-coupled/core/config/config-load-templates.test.ts",
         "src/tests/core-coupled/core/config/config-load.test.ts",
         "src/tests/core-coupled/core/config/config-schema-board.test.ts",

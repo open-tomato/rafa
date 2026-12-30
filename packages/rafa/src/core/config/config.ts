@@ -146,8 +146,9 @@
  * {@link resolveConfig} runs every registered section's checks once
  * every setting is ranked and throws one {@link ConfigError} with every
  * problem they report. The one check today is the `hub` section's,
- * `effort.sync: service` with no `hub.url` in any layer, naming the
- * file that chose `service`; `config-schema-hub.ts` argues it.
+ * `effort.sync: service` with no `hub.url` in any layer and no `hub`
+ * section in the checkout's `rafa.lock` ({@link ConfigLayers.hubLocked}),
+ * naming the file that chose `service`; `config-schema-hub.ts` argues it.
  *
  * A file is judged whole, whatever the command line says. A flag that
  * outranks an unusable file value does not excuse it, because the next
@@ -378,6 +379,11 @@ export interface ConfigLayers {
   userLocal?: ConfigFile | null;
   /** The user scope's parsed file, or null when there is none. */
   user?: ConfigFile | null;
+  /**
+   * Whether the checkout's lock has a `hub` section, handed to every
+   * check unread (`ConfigCheckInput.hubLocked`). Absent is no lock.
+   */
+  hubLocked?: () => boolean;
 }
 
 /** Every setting resolved, with the layer each value came from. */
@@ -693,7 +699,7 @@ function unknownKeyWarning(key: string, path: string): string {
  * checks then run over the resolution, and any problem one reports
  * throws a {@link ConfigError} too naming every such problem: the
  * `hub` section's refuses `effort.sync: service` with no `hub.url` in
- * any layer, naming the file that chose `service`.
+ * any layer and no locked hub, naming the file that chose `service`.
  */
 export function resolveConfig(layers: ConfigLayers = {}): ResolvedConfig {
   const privateFile = layers.privateFile ?? null;
@@ -746,7 +752,8 @@ export function resolveConfig(layers: ConfigLayers = {}): ResolvedConfig {
   ) as Record<ConfigSetting, SettingOrigin | null>;
   const path = file?.path ?? null;
   const userPath = user?.path ?? null;
-  const checkProblems = activeChecks().flatMap((check) => check({ config, sources, path, userPath, provenance }));
+  const hubLocked = layers.hubLocked ?? (() => false);
+  const checkProblems = activeChecks().flatMap((check) => check({ config, sources, path, userPath, provenance, hubLocked }));
   if (checkProblems.length > 0) throw new ConfigError(checkProblems);
   const rafaLoaded = ranked.find(([setting]) => setting === 'tiersRafa')?.[1].value !== 'off';
   const warnings = [...files].reverse().flatMap(({ layer }) => [
