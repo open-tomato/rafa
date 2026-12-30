@@ -133,13 +133,15 @@ describe('createFakeSurface', () => {
     expect(plain.size()).toEqual({ cols: 40, rows: 2 });
   });
 
-  test('keeps the calls in order, with printed lines and the strip apart', () => {
+  test('keeps the calls in order, with printed lines, the strip and the typed line apart', () => {
     const surface = createFakeSurface();
-    expect([surface.calls, surface.printed, surface.strip]).toEqual([[], [], '']);
+    expect([surface.calls, surface.printed, surface.strip, surface.input]).toEqual([[], [], '', '']);
     surface.size();
     surface.onResize(nothing);
     surface.holdKeyboard(nothing);
     surface.print(['one', 'two']);
+    surface.drawInput('n');
+    surface.drawInput('no');
     surface.enterQuest();
     surface.drawStrip('old');
     surface.drawStrip('new');
@@ -160,6 +162,7 @@ describe('createFakeSurface', () => {
     ]);
     expect(surface.printed).toEqual(['one', 'two', 'three']);
     expect(surface.strip).toBe('new');
+    expect(surface.input).toBe('no');
   });
 
   test('calls that were read do not grow with the next call', () => {

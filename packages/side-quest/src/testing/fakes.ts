@@ -40,15 +40,18 @@ export interface FakeClock extends Clock {
 export interface FakeSurface extends Surface {
   /**
    * The name of each method called, in order, `size` and `onResize`
-   * included. Left out are `print`, whose lines go to `printed`, and
-   * `drawStrip`, whose text goes to `strip`. A write to the quest's rows is
-   * kept as `writeQuest:<text>`.
+   * included. Left out are `print`, whose lines go to `printed`,
+   * `drawStrip`, whose text goes to `strip`, and `drawInput`, whose text
+   * goes to `input`. A write to the quest's rows is kept as
+   * `writeQuest:<text>`.
    */
   readonly calls: readonly string[];
   /** Every line printed. A line shows up at once, also while a quest is on the screen. */
   readonly printed: readonly string[];
   /** The last text drawn as the strip, empty before the first. Leaving the quest does not clear it. */
   readonly strip: string;
+  /** The last text drawn as the line being typed, empty before the first. */
+  readonly input: string;
   /** Types keys, which arrive as one chunk, then settles promises. Nobody hears them while the keyboard is not held. */
   press(keys: string): Promise<void>;
   /** Gives the window another size and reports it to the listeners. */
@@ -145,6 +148,7 @@ export function createFakeSurface(size: WindowSize = DEFAULT_SIZE, isTerminal: b
   const calls: string[] = [];
   let printed: readonly string[] = [];
   let strip = '';
+  let input = '';
   let onKeys: ((bytes: Uint8Array) => void) | undefined;
   let onSizes: readonly ((size: WindowSize) => void)[] = [];
 
@@ -155,6 +159,7 @@ export function createFakeSurface(size: WindowSize = DEFAULT_SIZE, isTerminal: b
     get calls() { return [...calls]; },
     get printed() { return printed; },
     get strip() { return strip; },
+    get input() { return input; },
     size(): WindowSize {
       record('size');
       return window;
@@ -177,6 +182,7 @@ export function createFakeSurface(size: WindowSize = DEFAULT_SIZE, isTerminal: b
     drawStrip(text: string): void { strip = text; },
     writeQuest: (bytes) => record(`writeQuest:${new TextDecoder().decode(bytes)}`),
     print(lines: readonly string[]): void { printed = [...printed, ...lines]; },
+    drawInput(text: string): void { input = text; },
     restore(): void {
       record('restore');
       onKeys = undefined;

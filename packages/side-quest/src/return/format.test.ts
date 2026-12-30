@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { formatSpan } from './format.js';
+import { formatClock, formatSpan } from './format.js';
 
 describe('formatSpan', () => {
   test.each([
@@ -28,5 +28,15 @@ describe('formatSpan', () => {
 
   test('a span from a clock that was set back is zero', () => {
     expect(formatSpan(-5_000)).toBe('0s');
+  });
+});
+
+describe('formatClock', () => {
+  test.each([
+    [new Date(2026, 0, 2, 14, 2, 59), '14:02'],
+    [new Date(2026, 0, 2, 0, 0), '00:00'],
+    [new Date(2026, 0, 2, 9, 30), '09:30'],
+  ])('%p reads as %s, in the time zone of the machine', (time, expected) => {
+    expect(formatClock(time.getTime())).toBe(expected);
   });
 });

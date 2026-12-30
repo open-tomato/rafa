@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { chordByte, DEFAULT_SEAT_OPTIONS } from './options.js';
+import { chordByte, chordText, DEFAULT_SEAT_OPTIONS } from './options.js';
 
 describe('DEFAULT_SEAT_OPTIONS', () => {
   test('the defaults are the spec\'s', () => {
@@ -47,5 +47,15 @@ describe('chordByte', () => {
     ['an empty text', ''],
   ])('%s is refused', (_case, chord) => {
     expect(() => chordByte(chord)).toThrow(`not a chord: ${JSON.stringify(chord)}`);
+  });
+});
+
+describe('chordText', () => {
+  test.each([['ctrl+]', '^]'], ['ctrl+a', '^A'], ['ctrl+A', '^A'], ['ctrl+@', '^@']])('%s reads as %s', (chord, text) => {
+    expect(chordText(chord)).toBe(text);
+  });
+
+  test('refuses what is no chord', () => {
+    expect(() => chordText('alt+x')).toThrow('not a chord');
   });
 });

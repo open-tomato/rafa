@@ -28,3 +28,19 @@ export function formatSpan(ms: number): string {
   if (minutes < HOUR_MINUTES) return joinUnits(`${minutes}m`, seconds % MINUTE_SECONDS, 's');
   return joinUnits(`${Math.floor(minutes / HOUR_MINUTES)}h`, minutes % HOUR_MINUTES, 'm');
 }
+
+/** The digits of an hour and of a minute. */
+const CLOCK_DIGITS = 2;
+
+/**
+ * Writes a time of day as `14:02`, in the time zone of the machine.
+ *
+ * @param at - The time, in milliseconds since 1970.
+ * @returns The hour and the minute, each with two digits.
+ */
+export function formatClock(at: number): string {
+  const time = new Date(at);
+  return [time.getHours(), time.getMinutes()]
+    .map((part) => String(part).padStart(CLOCK_DIGITS, '0'))
+    .join(':');
+}

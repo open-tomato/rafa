@@ -20,6 +20,7 @@ const VALUE_EXPORTS: readonly string[] = [
   'createLineDecoder',
   'createMemoryStore',
   'createQuestFilter',
+  'createSeat',
   'createTerminalSurface',
   'dispatchResponse',
   'encodeEvent',

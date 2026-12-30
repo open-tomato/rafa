@@ -69,7 +69,7 @@ interface ShownQuest {
 }
 
 type Keyboard = Pick<Surface, 'holdKeyboard' | 'releaseKeyboard'>;
-type Screen = Omit<Surface, 'restore' | keyof Keyboard>;
+type Screen = Omit<Surface, keyof Keyboard>;
 
 /** What draws the strip on row 1 and leaves the quest's cursor and style as they were. */
 function stripSequence(text: string, cols: number): string {
@@ -110,6 +110,8 @@ function createScreen(output: TerminalStreams['output']): Screen {
   let quest: ShownQuest | undefined;
   let strip = '';
   let heldLines: readonly string[] = [];
+  /** Whether the cursor stands behind a line of {@link Surface.drawInput}. */
+  let isTyping = false;
   let listeners: readonly ((size: WindowSize) => void)[] = [];
 
   // A size of zero is one the terminal does not know.
@@ -121,10 +123,28 @@ function createScreen(output: TerminalStreams['output']): Screen {
   const redrawStrip = (): void => {
     if (quest !== undefined && strip !== '') output.write(stripSequence(strip, size().cols));
   };
+  /** Goes below a line that was typed, so that nothing is written behind it. */
+  const endInput = (): void => {
+    if (isTyping) output.write('\r\n');
+    isTyping = false;
+  };
   const print = (lines: readonly string[]): void => {
     // On the alternate screen the lines would be drawn over the quest, and be gone with it.
-    if (quest !== undefined) heldLines = [...heldLines, ...lines];
-    else if (lines.length > 0) output.write(lines.map((line) => `${line}\r\n`).join(''));
+    if (quest !== undefined) {
+      heldLines = [...heldLines, ...lines];
+    } else if (lines.length > 0) {
+      endInput();
+      output.write(lines.map((line) => `${line}\r\n`).join(''));
+    }
+  };
+  const leaveQuest = (): void => {
+    if (quest === undefined) return;
+    quest = undefined;
+    strip = '';
+    output.write(QUEST_MODES_OFF + ORIGIN_MODE_OFF + WHOLE_SCROLL_REGION + LEAVE_ALTERNATE_SCREEN);
+    const lines = heldLines;
+    heldLines = [];
+    print(lines);
   };
 
   output.on('resize', () => {
@@ -153,15 +173,7 @@ function createScreen(output: TerminalStreams['output']): Screen {
       };
       output.write(ENTER_ALTERNATE_SCREEN + questRegion() + ORIGIN_MODE_ON + CURSOR_HOME);
     },
-    leaveQuest(): void {
-      if (quest === undefined) return;
-      quest = undefined;
-      strip = '';
-      output.write(QUEST_MODES_OFF + ORIGIN_MODE_OFF + WHOLE_SCROLL_REGION + LEAVE_ALTERNATE_SCREEN);
-      const lines = heldLines;
-      heldLines = [];
-      print(lines);
-    },
+    leaveQuest,
     drawStrip(text: string): void {
       // On the normal screen row 1 is the host's.
       if (quest === undefined) return;
@@ -176,6 +188,16 @@ function createScreen(output: TerminalStreams['output']): Screen {
       if (stripDirty) redrawStrip();
     },
     print,
+    drawInput(text: string): void {
+      if (quest !== undefined) return;
+      isTyping = true;
+      // One column stays free: a terminal goes to the next row after a full one, and the line could not be replaced.
+      output.write(`\r${cutToWidth(toPlainLine(text), size().cols - 1)}${CLEAR_TO_LINE_END}`);
+    },
+    restore(): void {
+      leaveQuest();
+      endInput();
+    },
   };
 }
 
@@ -193,6 +215,7 @@ function createPlainSurface(output: TerminalStreams['output']): Surface {
     drawStrip: nothing,
     writeQuest: nothing,
     print: (lines) => { if (lines.length > 0) output.write(`${lines.join('\n')}\n`); },
+    drawInput: nothing,
     restore: nothing,
   };
 }
@@ -235,7 +258,7 @@ export function createTerminalSurface(streams?: TerminalStreams): Surface {
   const keyboard = createKeyboard(input);
   const restore = (): void => {
     try {
-      screen.leaveQuest();
+      screen.restore();
     } finally {
       keyboard.releaseKeyboard();
     }

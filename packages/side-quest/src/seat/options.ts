@@ -63,3 +63,17 @@ export function chordByte(chord: string): number {
   }
   return key.charCodeAt(0) & CONTROL_BITS;
 }
+
+/** The bit that turns a control byte back into its character. */
+const CHARACTER_BIT = 0x40;
+
+/**
+ * A chord as the person reads it, such as `^]` for `ctrl+]`.
+ *
+ * @param chord - What {@link chordByte} takes; a letter reads as a large one.
+ * @returns The caret and the character.
+ * @throws When {@link chordByte} does.
+ */
+export function chordText(chord: string): string {
+  return `^${String.fromCharCode(chordByte(chord) | CHARACTER_BIT)}`;
+}

@@ -42,6 +42,13 @@ export interface Surface {
    * While a quest is shown they wait until it is left.
    */
   print(lines: readonly string[]): void;
+  /**
+   * Writes a line on the normal screen that the person is still typing, cut
+   * to the window's width. Each call replaces the line of the one before,
+   * and the next `print` starts below it. While a quest is shown it does
+   * nothing.
+   */
+  drawInput(text: string): void;
   /** Undoes everything the surface did to the terminal. Safe to call twice. */
   restore(): void;
 }

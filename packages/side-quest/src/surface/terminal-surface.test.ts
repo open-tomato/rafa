@@ -138,6 +138,30 @@ describe('the screens', () => {
   });
 });
 
+describe('the line being typed', () => {
+  test('is written anew at each change, a column short of the window, and ended by what comes after it', () => {
+    const { surface, written, clear } = surfaceOn({ columns: 8, rows: 24 });
+    surface.drawInput('> a');
+    surface.drawInput('> 12345\x1b[2J6789');
+    expect(written()).toBe('\r> a\x1b[K\r> 12345\x1b[K');
+    clear();
+    surface.print(['next']);
+    surface.print(['last']);
+    expect(written()).toBe('\r\nnext\r\nlast\r\n');
+  });
+
+  test('is left behind by a restore, and is not drawn over a quest', () => {
+    const { surface, written, clear } = surfaceOn({ columns: 80, rows: 24 });
+    surface.drawInput('> a');
+    clear();
+    surface.restore();
+    expect(written()).toBe('\r\n');
+    const quest = shownQuest();
+    quest.surface.drawInput('> a');
+    expect(quest.written()).toBe('');
+  });
+});
+
 describe('the strip', () => {
   test('the strip is drawn on row 1 and never wider than the window', () => {
     const { surface, written } = surfaceOn({ columns: 10, rows: 24 });

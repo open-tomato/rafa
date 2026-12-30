@@ -1,0 +1,204 @@
+/**
+ * One live quest: its process, whether it speaks the contract, and whether
+ * it is on the screen.
+ *
+ * A quest that says `ready` in time speaks the contract. It gets `start`,
+ * then every event sent since it was launched. Any other quest is a plain
+ * program, which gets no event at all.
+ */
+import type { Clock } from './clock.js';
+import type { SeatOptions } from './options.js';
+import type { HostEvent, QuestEvent } from '../contract/events.js';
+import type { Launcher } from '../launcher/launcher.js';
+import type { QuestRecord } from '../picker/records.js';
+import type { Surface, WindowSize } from '../surface/surface.js';
+
+/** How a quest is asked to end: with its state kept, or with its state dropped. */
+export type EndRequest = 'stop' | 'close';
+
+/** The typed response of a quest, as it sent it. */
+export type QuestResult = Extract<QuestEvent, { readonly event: 'result' }>;
+
+/** How a quest ended. */
+export interface QuestEnd {
+  /** The exit code. */
+  readonly code: number;
+  /** Whether it spoke the contract. */
+  readonly isContract: boolean;
+  /** Its typed response, when it sent one. */
+  readonly result?: QuestResult;
+  /** What it was asked, when it did not end by itself. */
+  readonly asked?: EndRequest;
+}
+
+/** What a live quest is made from. */
+export interface SessionParts {
+  readonly record: QuestRecord;
+  /** Sent once the quest says `ready`. */
+  readonly start: HostEvent;
+  /** The window, the strip's row counted. */
+  readonly window: WindowSize;
+  readonly surface: Surface;
+  readonly launcher: Launcher;
+  /** A clock whose timers may throw: the seat catches it. */
+  readonly clock: Clock;
+  readonly options: Pick<SeatOptions, 'graceMs' | 'readyWaitMs'>;
+  /** Runs what the quest's process calls, and catches what it throws. */
+  readonly guard: (act: () => void) => void;
+  /** Gets the typed response, the first one alone. */
+  readonly onResult: (result: QuestResult) => void;
+  /** Called once, when the process is gone and nothing comes from it any more. */
+  readonly onEnd: (end: QuestEnd) => void;
+}
+
+/** A quest whose process runs. */
+export interface QuestSession {
+  readonly record: QuestRecord;
+  /** Whether it is on the screen. */
+  isShown(): boolean;
+  /** Whether it was asked to end. */
+  isEnding(): boolean;
+  /** Puts it on the screen. One that was there before is told so with `resume` for this run, or has to paint again. */
+  show(run: string): void;
+  /** Takes it off the screen. It keeps running, and what it writes meanwhile is dropped. */
+  hide(): void;
+  /** Types keys into its terminal. */
+  type(keys: Uint8Array): void;
+  /** Sends an event, or keeps it until the quest says `ready`. A plain program gets none. */
+  send(event: HostEvent): void;
+  /** Takes the window's new size, the strip's row counted. */
+  resize(window: WindowSize): void;
+  /** Asks it to end, once, and hangs it up after the grace time. A plain program is hung up at once. */
+  finish(how: EndRequest): void;
+}
+
+/** The part of the window that is the quest's: all but the strip's row, and never no row at all. */
+function questSize({ cols, rows }: WindowSize): WindowSize {
+  return { cols, rows: Math.max(1, rows - 1) };
+}
+
+/** The host's environment, which a quest runs in as well. */
+function hostEnv(): Readonly<Record<string, string>> {
+  return Object.fromEntries(Object.entries(process.env).flatMap(([name, value]) => value === undefined
+    ? []
+    : [[name, value]]));
+}
+
+/** The events of a quest that may not have said yet whether it reads any. */
+interface EventLine {
+  readonly isContract: () => boolean;
+  readonly send: (event: HostEvent) => void;
+  /** The quest said `ready`. It counts once, and only before the time was up. */
+  readonly ready: () => void;
+  readonly stopWaiting: () => void;
+}
+
+function createEventLine({ clock, options, start }: SessionParts, deliver: (event: HostEvent) => void): EventLine {
+  let kind: 'contract' | 'plain' | 'unknown' = 'unknown';
+  let early: readonly HostEvent[] = [];
+  const stopWaiting = clock.setTimeout(() => {
+    kind = 'plain';
+    early = [];
+  }, options.readyWaitMs);
+
+  return {
+    isContract: () => kind === 'contract',
+    send(event: HostEvent): void {
+      if (kind === 'contract') deliver(event);
+      if (kind === 'unknown') early = [...early, event];
+    },
+    ready(): void {
+      if (kind !== 'unknown') return;
+      kind = 'contract';
+      stopWaiting();
+      [start, ...early].forEach(deliver);
+      early = [];
+    },
+    stopWaiting,
+  };
+}
+
+/**
+ * Launches a quest. It is not on the screen until {@link QuestSession.show}.
+ *
+ * @param parts - The quest, its window and who hears of it.
+ * @returns The live quest.
+ * @throws When the launcher cannot start it.
+ */
+export function launchQuest(parts: SessionParts): QuestSession {
+  const { record, surface, clock, options, guard } = parts;
+  let size = questSize(parts.window);
+  let isShown = false;
+  let wasShown = false;
+  let result: QuestResult | undefined;
+  let asked: EndRequest | undefined;
+  let stopGrace = (): void => undefined;
+
+  const onEvent = (event: QuestEvent): void => {
+    if (event.event === 'ready') events.ready();
+    if (event.event !== 'result' || result !== undefined) return;
+    result = event;
+    parts.onResult(event);
+  };
+  const quest = parts.launcher.launch({ command: record.command, ...size, env: hostEnv() }, {
+    onOutput: (bytes) => guard(() => { if (isShown) surface.writeQuest(bytes); }),
+    onEvent: (event) => guard(() => onEvent(event)),
+    // The exit follows, and it is what ends the session.
+    onPipesClosed: () => undefined,
+  });
+  const events = createEventLine(parts, (event) => quest.send(event));
+
+  void quest.exited.then((code) => guard(() => {
+    events.stopWaiting();
+    stopGrace();
+    parts.onEnd({
+      code,
+      isContract: events.isContract(),
+      ...(result !== undefined && { result }),
+      ...(asked !== undefined && { asked }),
+    });
+  }));
+
+  /** Makes a full-screen program paint again. The same size twice sends no signal, so it is made smaller first. */
+  const askToPaint = (): void => {
+    quest.resize(size.cols, Math.max(1, size.rows - 1));
+    quest.resize(size.cols, size.rows);
+  };
+
+  return {
+    record,
+    isShown: () => isShown,
+    isEnding: () => asked !== undefined,
+    show(run: string): void {
+      if (isShown) return;
+      surface.enterQuest();
+      isShown = true;
+      if (wasShown) {
+        if (!events.isContract()) askToPaint();
+        events.send({ event: 'resume', run });
+      }
+      wasShown = true;
+    },
+    hide(): void {
+      if (!isShown) return;
+      isShown = false;
+      surface.leaveQuest();
+    },
+    type: (keys) => quest.write(keys),
+    send: events.send,
+    resize(window: WindowSize): void {
+      size = questSize(window);
+      quest.resize(size.cols, size.rows);
+    },
+    finish(how: EndRequest): void {
+      if (asked !== undefined) return;
+      asked = how;
+      if (!events.isContract()) {
+        quest.hangUp();
+        return;
+      }
+      events.send({ event: how, graceMs: options.graceMs });
+      stopGrace = clock.setTimeout(() => quest.hangUp(), options.graceMs);
+    },
+  };
+}

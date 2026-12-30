@@ -1,0 +1,91 @@
+/**
+ * The wait a seat is in, as a value: what the host said of it, and what it
+ * reported since. Pure; `seat.ts` keeps the one that counts now.
+ */
+import type { StripFacts } from './strip-text.js';
+import type { HostEvent, WaitFacts } from '../contract/events.js';
+
+import { PROTOCOL } from '../contract/events.js';
+
+/** What the strip says once the host called `over`. */
+const OVER_NOTICE = 'wait over · main thread working';
+
+/** What a host says of a wait it enters. */
+export interface WaitInfo extends WaitFacts {
+  /** The host's own id of the run, the same in a later process that goes on with it. */
+  readonly run: string;
+  /** What the host does after the wait, such as `if green, rafa pr merge 1812`. */
+  readonly pending?: string;
+  /** Whether a quest may change the repository or the system during this wait. */
+  readonly changesSafe: boolean;
+  /** Told when the run has been silent for too long. */
+  readonly onSilent?: () => void;
+}
+
+/** A wait that was begun. */
+export interface WaitState {
+  /** What the host said when it began. */
+  readonly info: WaitInfo;
+  /** When it began. */
+  readonly startedAt: number;
+  /** Whether the host said that it is over. */
+  readonly isOver: boolean;
+  /** The last status; left out before the first one, and again once the wait is over. */
+  readonly report?: { readonly summary: string; readonly at: number };
+}
+
+/** The wait at its start. */
+export function startWait(info: WaitInfo, now: number): WaitState {
+  return { info, startedAt: now, isOver: false };
+}
+
+/** The wait after a status. */
+export function withReport(wait: WaitState, summary: string, now: number): WaitState {
+  return { ...wait, report: { summary, at: now } };
+}
+
+/** The wait after `over`. What was reported before belongs to the wait, so it is not kept. */
+export function withOver({ info, startedAt }: WaitState): WaitState {
+  return { info, startedAt, isOver: true };
+}
+
+/** The time left of the wait, never under 0; `undefined` with no estimate, or once it is over. */
+export function timeLeft({ info, startedAt, isOver }: WaitState, now: number): number | undefined {
+  return info.expectedMs === undefined || isOver
+    ? undefined
+    : Math.max(0, startedAt + info.expectedMs - now);
+}
+
+/** What the strip shows of the wait. */
+export function waitStrip({ info, startedAt, isOver, report }: WaitState, now: number, chord: string): StripFacts {
+  const { label, expectedMs } = info;
+  if (isOver) {
+    const notice = [OVER_NOTICE, report?.summary].filter((part) => part !== undefined).join(' · ');
+    return { label, elapsedMs: now - startedAt, notice, chord };
+  }
+  return {
+    label,
+    ...(report !== undefined && { summary: report.summary, sinceReportMs: now - report.at }),
+    elapsedMs: now - startedAt,
+    ...(expectedMs !== undefined && { expectedMs }),
+    chord,
+  };
+}
+
+/** The event that opens a quest in this wait. */
+export function startEvent({ info }: WaitState, stateFile: string, resumed: boolean): HostEvent {
+  const { run, label, expectedMs, rhythmMs, pending } = info;
+  return {
+    event: 'start',
+    protocol: PROTOCOL,
+    run,
+    wait: {
+      label,
+      ...(expectedMs !== undefined && { expectedMs }),
+      ...(rhythmMs !== undefined && { rhythmMs }),
+    },
+    ...(pending !== undefined && { pending }),
+    stateFile,
+    resumed,
+  };
+}

@@ -13,3 +13,18 @@ export interface Clock {
    */
   setTimeout(run: () => void, ms: number): () => void;
 }
+
+/**
+ * Makes the clock of the system, the one a seat runs on when it is given none.
+ *
+ * @returns The clock. Its time is the time of day, since a status is stored with it.
+ */
+export function createSystemClock(): Clock {
+  return {
+    now: () => Date.now(),
+    setTimeout(run: () => void, ms: number): () => void {
+      const timer = setTimeout(run, ms);
+      return () => clearTimeout(timer);
+    },
+  };
+}

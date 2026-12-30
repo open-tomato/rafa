@@ -29,7 +29,10 @@ export type { ParsedRecords, QuestRecord, QuestSource } from './src/picker/recor
 export type { ReturnInput } from './src/return/return-cell.js';
 export type { Clock } from './src/seat/clock.js';
 export type { SeatOptions } from './src/seat/options.js';
+export type { PullBack, PullBackOutcome } from './src/seat/pull-back.js';
+export type { Seat, SeatParts } from './src/seat/seat.js';
 export type { StripFacts } from './src/seat/strip-text.js';
+export type { WaitInfo } from './src/seat/wait.js';
 export type {
   NeedsYouEntry,
   ParkedQuest,
@@ -56,6 +59,7 @@ export { createFileQuestSource, parseQuestRecords } from './src/picker/records.j
 export { formatSpan } from './src/return/format.js';
 export { renderReturnCell } from './src/return/return-cell.js';
 export { chordByte, DEFAULT_SEAT_OPTIONS } from './src/seat/options.js';
+export { createSeat } from './src/seat/seat.js';
 export { stripText } from './src/seat/strip-text.js';
 export { createFileStore } from './src/store/file-store.js';
 export { createMemoryStore } from './src/store/memory-store.js';
