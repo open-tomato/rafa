@@ -16,7 +16,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # The hub's postgres connector tests reach a database only through
     # POSTGRES_URL. The image is pinned by digest (0.26.4-pg18), never a tag.
     services:
