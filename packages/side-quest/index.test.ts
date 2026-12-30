@@ -9,6 +9,7 @@ const VALUE_EXPORTS: readonly string[] = [
   'MAX_EVENT_LINE_BYTES',
   'PROTOCOL',
   'createLineDecoder',
+  'dispatchResponse',
   'encodeEvent',
   'parseHostEvent',
   'parseQuestEvent',

@@ -12,6 +12,12 @@ export type {
   SeatMessage,
   WaitFacts,
 } from './src/contract/events.js';
+export type {
+  DispatchResult,
+  ResponseHandler,
+  ResponseHandlers,
+  TypedResponse,
+} from './src/handlers/dispatch.js';
 
 export {
   createLineDecoder,
@@ -20,3 +26,4 @@ export {
   parseQuestEvent,
 } from './src/contract/codec.js';
 export { MAX_EVENT_LINE_BYTES, PROTOCOL } from './src/contract/events.js';
+export { dispatchResponse } from './src/handlers/dispatch.js';
