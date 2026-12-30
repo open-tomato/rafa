@@ -2903,8 +2903,9 @@ here only as the later reader of the calibration row.
   file that does not exist, a default branch, a session record refusing
   the run, session records that cannot be read or written, and a
   preflight that halts before any session: an `effort.sync` naming a
-  kind no adapter serves, checked first and worded as `rafa doctor`'s
-  `effort sync` row words it (`start/preflight-sync.ts`), an `agent=` of a
+  kind no adapter serves, or a `rafa.lock` naming a hub this machine has no
+  address for, each under an opening line of its own, checked first and worded
+  as `rafa doctor`'s `effort sync` row words it (`start/preflight-sync.ts`), an `agent=` of a
   still-to-run task that no scope `loop.settingSources` loads defines, checked
   ahead of every probe, a claim on the issue the plan's stub names that this
   device does not own, named with its owner, or that it left unpushed on

@@ -14,7 +14,11 @@
  * same `modules:` line without `allowList:` refuses again, so the module
  * is loaded through the config and not found some other way.
  *
- * Every root of the check is a path under this file's temporary directory
+ * A project locked to a hub is read over a planted `rafa.lock`, and its
+ * refusal must not open on the missing-adapter line: the same lock with no
+ * module does, and the same lock with the hub in the hubs file passes.
+ *
+ * Every other root of the check is a path under this file's temporary directory
  * that is never made, and the cases that read one hold it absent after, so
  * the check is read as touching no disk.
  *
@@ -245,6 +249,64 @@ function publicRefs(root: string): readonly string[] {
     .all()
     .map(({ ref, source }) => `${ref} ${source}`));
 }
+
+/** The hub the planted lock names. */
+const HUB_ID = '3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b';
+
+/** A lock whose `hub` section names {@link HUB_ID}. */
+const HUB_LOCK = JSON.stringify({
+  lockfileVersion: 2,
+  rafa: '0.62.0',
+  hub: { id: HUB_ID, project: 'a'.repeat(40), adoption: 'required' },
+});
+
+/** The refusal of a checkout holding `lock` as its `rafa.lock`, under a home holding `hubs`; null when let through. */
+async function lockedRefusal(resolved: ResolvedConfig, lock: string, hubs: string | null = null): Promise<CommandExit | null> {
+  const dir = mkdtempSync(join(tempBase, 'locked-'));
+  writeFileSync(join(dir, 'rafa.lock'), lock);
+  mkdirSync(join(dir, 'home', '.rafa'), { recursive: true });
+  if (hubs !== null) writeFileSync(join(dir, 'home', '.rafa', 'hubs.json'), hubs);
+  try {
+    await refuseUnservedSync(dir, { resolved, home: join(dir, 'home'), seams: SEAMS });
+    return null;
+  } catch (error) {
+    if (!(error instanceof CommandExit)) throw error;
+    return error;
+  }
+}
+
+describe('a project locked to a hub', () => {
+  it('refuses a machine that never logged in, opening on no claim about an adapter', async () => {
+    const refusal = await lockedRefusal(serviceConfig(), HUB_LOCK);
+
+    expect(refusal?.exitCode).toBe(1);
+    expect(refusal?.message).toBe([
+      '❌ Refusing to start: the strategy effort.sync names cannot be set up.',
+      `   rafa.lock requires the hub ${HUB_ID}, and this machine has not logged in to it.`
+        + ' Next step: rafa hub login <url>',
+      '   Nothing was checked and nothing was dispatched.',
+    ].join('\n'));
+  });
+
+  it('opens a lock that cannot be read the same way', async () => {
+    const refusal = await lockedRefusal(serviceConfig(), '{');
+
+    expect(refusal?.message).toStartWith('❌ Refusing to start: the strategy effort.sync names cannot be set up.\n');
+    expect(refusal?.message).toContain('rafa.lock');
+  });
+
+  it('keeps the missing-adapter opening for the same lock with no module', async () => {
+    const refusal = await lockedRefusal(resolvedOf(syncLines('service')), HUB_LOCK);
+
+    expect(refusal?.message).toStartWith('❌ Refusing to start: effort.sync names a strategy no adapter serves.\n');
+  });
+
+  it('lets the same lock through once the hubs file holds the hub', async () => {
+    const hubs = JSON.stringify({ [HUB_ID]: { url: 'https://hub.example.org', tokenSecret: 'hub-token', keyName: null } });
+
+    expect(await lockedRefusal(serviceConfig(), HUB_LOCK, hubs)).toBeNull();
+  });
+});
 
 /** What a run differs in from one that passes with a provider answering {@link HEADS}. */
 interface RunSetup {

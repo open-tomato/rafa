@@ -22,7 +22,8 @@
  *      A kind no adapter serves refuses the run, since a strategy that
  *      moves no rows would leave the devices of one project apart; for
  *      `git`, `service` and `p2p` with no module loaded the refusal names
- *      the `modules:` and `allowList:` lines that load one.
+ *      the `modules:` and `allowList:` lines that load one. A project
+ *      locked to a hub this machine has no address for refuses too.
  *   3. **Checks the agent roster**, before any item is read and any probe
  *      is run, through `agents/roster.ts`: every `agent=` the still-to-run
  *      tasks of this run's checklist ask for, against the names the three
@@ -146,8 +147,8 @@
  * halt as well, the halt comes first and the store's refusal replaces the
  * sentence about where the rows went.
  *
- * A sync strategy no adapter serves refuses before any of that, and
- * before every other refusal below, with the problem `selectSync` worded
+ * A sync strategy that cannot be selected refuses before any of that, and
+ * before every other refusal below, with the problem the selection worded
  * indented under one opening line; `start/preflight-sync.ts` shows it.
  *
  * An unresolvable agent refuses next, also before any probe, naming the document
@@ -745,7 +746,7 @@ function refusalOf(runId: string, halt: string | null, storeProblem: string | nu
  * Runs the preflight of one `loop start` run and answers what the run's
  * sessions are handed, or throws `CommandExit` with exit code 1 for a
  * failed required item, rows the store refused, a PREREQUISITES file
- * that cannot be read, an `effort.sync` no adapter serves, or a claim
+ * that cannot be read, an `effort.sync` that cannot be selected, or a claim
  * this device does not own. See the module note.
  */
 export async function runStartPreflight(options: StartPreflightOptions): Promise<StartPreflight> {
