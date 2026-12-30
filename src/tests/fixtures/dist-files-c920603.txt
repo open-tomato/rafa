@@ -71,6 +71,7 @@ core/config/config-keys.d.ts
 core/config/config-load-module.d.ts
 core/config/config-load.d.ts
 core/config/config-lock.d.ts
+core/config/config-moves.d.ts
 core/config/config-origins.d.ts
 core/config/config-readers.d.ts
 core/config/config-schema.d.ts

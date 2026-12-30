@@ -4390,6 +4390,8 @@
         "packages/rafa/src/core/config/config-load-module.ts",
         "packages/rafa/src/core/config/config-load.ts",
         "packages/rafa/src/core/config/config-lock.ts",
+        "packages/rafa/src/core/config/config-moves.test.ts",
+        "packages/rafa/src/core/config/config-moves.ts",
         "packages/rafa/src/core/config/config-origins.test.ts",
         "packages/rafa/src/core/config/config-origins.ts",
         "packages/rafa/src/core/config/config-readers.test.ts",
