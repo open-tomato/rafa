@@ -24,6 +24,8 @@ export type {
   LaunchRequest,
   QuestProcess,
 } from './src/launcher/launcher.js';
+export type { FilterResult, QuestFilter } from './src/surface/quest-filter.js';
+export type { Surface, WindowSize } from './src/surface/surface.js';
 
 export {
   createLineDecoder,
@@ -34,3 +36,4 @@ export {
 export { MAX_EVENT_LINE_BYTES, PROTOCOL } from './src/contract/events.js';
 export { dispatchResponse } from './src/handlers/dispatch.js';
 export { createBunLauncher } from './src/launcher/launcher.js';
+export { createQuestFilter } from './src/surface/quest-filter.js';

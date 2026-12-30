@@ -10,6 +10,7 @@ const VALUE_EXPORTS: readonly string[] = [
   'PROTOCOL',
   'createBunLauncher',
   'createLineDecoder',
+  'createQuestFilter',
   'dispatchResponse',
   'encodeEvent',
   'parseHostEvent',
