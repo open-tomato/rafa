@@ -26,6 +26,7 @@ export type {
 } from './src/launcher/launcher.js';
 export type { PickerInput, PickerList } from './src/picker/list.js';
 export type { ParsedRecords, QuestRecord, QuestSource } from './src/picker/records.js';
+export type { QuestClient } from './src/quest/client.js';
 export type { ReturnInput } from './src/return/return-cell.js';
 export type { Clock } from './src/seat/clock.js';
 export type { SeatOptions } from './src/seat/options.js';
@@ -56,6 +57,7 @@ export { dispatchResponse } from './src/handlers/dispatch.js';
 export { createBunLauncher } from './src/launcher/launcher.js';
 export { buildPickerList } from './src/picker/list.js';
 export { createFileQuestSource, parseQuestRecords } from './src/picker/records.js';
+export { connectQuest } from './src/quest/client.js';
 export { formatSpan } from './src/return/format.js';
 export { renderReturnCell } from './src/return/return-cell.js';
 export { chordByte, DEFAULT_SEAT_OPTIONS } from './src/seat/options.js';

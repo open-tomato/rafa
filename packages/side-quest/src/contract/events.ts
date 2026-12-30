@@ -10,6 +10,12 @@
 /** The version of the contract, sent in `start` and in `ready`. */
 export const PROTOCOL = 1;
 
+/** The quest's end of the pipe it writes its events to. */
+export const QUEST_EVENTS_FD = 3;
+
+/** The quest's end of the pipe it reads the host's events from. */
+export const HOST_EVENTS_FD = 4;
+
 /** The most bytes of UTF-8 one event line may hold, its newline not counted. */
 export const MAX_EVENT_LINE_BYTES = 65_536;
 

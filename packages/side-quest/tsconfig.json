@@ -11,7 +11,7 @@
     "outDir": ".tsbuild",
     "tsBuildInfoFile": ".tsbuild/tsconfig.tsbuildinfo"
   },
-  "include": ["index.ts", "src"],
+  "include": ["index.ts", "src", "examples"],
   // *.test.ts stays out of check-types, as at the root, until the test
   // type-checking work lands (.rafa/specs/test-type-checking.md).
   "exclude": ["**/*.test.ts"]

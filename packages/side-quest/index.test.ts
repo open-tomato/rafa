@@ -11,6 +11,7 @@ const VALUE_EXPORTS: readonly string[] = [
   'PROTOCOL',
   'buildPickerList',
   'chordByte',
+  'connectQuest',
   'createBunLauncher',
   'createFakeClock',
   'createFakeLauncher',

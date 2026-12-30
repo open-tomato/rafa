@@ -8,6 +8,9 @@
     "team": "@open-tomato/maintainers"
   },
   "type": "module",
+  "bin": {
+    "side-quest-chore": "./examples/chore-runner.ts"
+  },
   "exports": {
     ".": "./index.ts"
   },

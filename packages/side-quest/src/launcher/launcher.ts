@@ -12,13 +12,7 @@ import type { HostEvent, QuestEvent } from '../contract/events.js';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 
 import { createLineDecoder, encodeEvent, parseQuestEvent } from '../contract/codec.js';
-import { PROTOCOL } from '../contract/events.js';
-
-/** The quest's end of the pipe it writes its events to. */
-const QUEST_EVENTS_FD = 3;
-
-/** The quest's end of the pipe it reads the host's events from. */
-const HOST_EVENTS_FD = 4;
+import { HOST_EVENTS_FD, PROTOCOL, QUEST_EVENTS_FD } from '../contract/events.js';
 
 /**
  * How many turns of the event loop a quest that exited is given for its
