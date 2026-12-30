@@ -1,7 +1,8 @@
 /**
- * The hub client of `rafa hub login`: the four calls the command makes to
- * a hub (`packages/rafa-hub/src/server.ts`), each answering a plain result
- * and never throwing for something the hub did.
+ * The hub client of `rafa hub login` and `rafa hub lock`: the four calls
+ * they make to a hub (`packages/rafa-hub/src/server.ts`), each answering a
+ * plain result and never throwing for something the hub did. The lock
+ * makes the last one alone.
  *
  * The sync client in `packages/rafa-sync-service/src/client.ts` is not
  * used: the CLI bundles one file of that package, `token.ts`, and that
@@ -20,8 +21,9 @@
  *     what the person may grant, as the hub answers it.
  *   - {@link HubLoginClient.createKey}: `POST /v1/keys`; the new key,
  *     whose plain value the hub answers this once.
- *   - {@link HubLoginClient.hubId}: `GET /v1/status` with the key; the
- *     hub's id, null for an older hub, which names none.
+ *   - {@link HubLoginClient.status}: `GET /v1/status` with the key; the
+ *     hub's id, null for an older hub, which names none, and the ids of
+ *     the projects it lists for the key, null for a hub listing none.
  *
  * ## What a call that failed answers
  *
@@ -134,8 +136,20 @@ export type HubCreateKeyResult =
   | { readonly outcome: 'name-taken'; readonly message: string }
   | HubLoginFailure;
 
-/** What {@link HubLoginClient.hubId} answers; null for a hub that names no id. */
-export type HubIdResult = { readonly outcome: 'answered'; readonly hubId: string | null } | HubLoginFailure;
+/** What a hub says of itself to a key. */
+export interface HubStatus {
+  /** The hub's id, or null for an older hub, which names none. */
+  readonly hubId: string | null;
+  /**
+   * The ids of the projects the hub serves and the key opens, in the
+   * hub's order: root commit shas, or `default` alone on a single-project
+   * hub. Null when the hub leaves the list out.
+   */
+  readonly projects: readonly string[] | null;
+}
+
+/** What {@link HubLoginClient.status} answers. */
+export type HubStatusResult = { readonly outcome: 'answered' } & HubStatus | HubLoginFailure;
 
 /** What {@link createHubLoginClient} is made with. */
 export interface HubLoginClientOptions {
@@ -150,7 +164,7 @@ export interface HubLoginClient {
   readonly kind: () => Promise<HubKindResult>;
   readonly projects: (signIn: HubSignIn) => Promise<HubProjectsResult>;
   readonly createKey: (signIn: HubSignIn, name: string, picks: readonly HubKeyPick[]) => Promise<HubCreateKeyResult>;
-  readonly hubId: (key: string) => Promise<HubIdResult>;
+  readonly status: (key: string) => Promise<HubStatusResult>;
 }
 
 /** A credential as a header carries it, with every form of it no message may hold. */
@@ -324,14 +338,23 @@ function readCreated(data: unknown, name: string, what: string): HubCreateKeyRes
   return { outcome: 'created', name, plain: data.plain };
 }
 
-/** The hub's id in the status `data`. */
-function readHubId(data: unknown, what: string): HubIdResult {
+/** Whether `value` is a project a hub's status lists. */
+function isListed(value: unknown): value is { readonly id: string } {
+  return isRecord(value) && typeof value.id === 'string' && value.id !== '';
+}
+
+/** What the status `data` says of the hub. */
+function readStatus(data: unknown, what: string): HubStatusResult {
   if (!isRecord(data) || typeof data.version !== 'string') return malformed(what, 'holds no version');
   const hubId = data.hubId ?? null;
-  if (hubId === null) return { outcome: 'answered', hubId };
-  return typeof hubId === 'string' && HUB_ID.test(hubId)
-    ? { outcome: 'answered', hubId }
-    : malformed(what, 'holds a hubId that is not a lower-case UUID');
+  if (hubId !== null && (typeof hubId !== 'string' || !HUB_ID.test(hubId))) {
+    return malformed(what, 'holds a hubId that is not a lower-case UUID');
+  }
+  const { projects = null } = data;
+  if (projects === null) return { outcome: 'answered', hubId, projects };
+  return Array.isArray(projects) && projects.every(isListed)
+    ? { outcome: 'answered', hubId, projects: projects.map(({ id }) => id) }
+    : malformed(what, 'holds projects that are not a list, each with an id');
 }
 
 /** The address each route sits below: `url` without a credential, a query or a closing slash. */
@@ -421,7 +444,7 @@ export function createHubLoginClient(options: HubLoginClientOptions): HubLoginCl
         ? readCreated(answered.data, name, what)
         : answered;
     },
-    hubId: async (key: string): Promise<HubIdResult> => {
+    status: async (key: string): Promise<HubStatusResult> => {
       const what = 'its status';
       if (!SENDABLE_KEY.test(key)) {
         return { outcome: 'unauthenticated', message: 'the key is empty or holds a character no key has, so it was not sent' };
@@ -429,7 +452,7 @@ export function createHubLoginClient(options: HubLoginClientOptions): HubLoginCl
       const answered = await send({ what, path: HUB_LOGIN_ROUTES.status, credential: bearerOf(key) });
       if (answered.outcome === 'said-no') return refusalOf(answered);
       return answered.outcome === 'served'
-        ? readHubId(answered.data, what)
+        ? readStatus(answered.data, what)
         : answered;
     },
   });

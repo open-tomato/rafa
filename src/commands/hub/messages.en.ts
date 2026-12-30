@@ -16,4 +16,9 @@ export const MESSAGES_EN = {
   'login.yaml-hub': 'hub:',
   'login.yaml-url': '  url: {url}',
   'login.yaml-token-secret': '  tokenSecret: {tokenSecret}',
+  'lock.written': 'Wrote {path}. Every clone holding it must adopt its store to the hub {hubId}, as the project {project}.',
+  'lock.login': 'This machine has no login for that hub yet. Run: rafa hub login {url}',
+  'lock.commit': 'Commit it to ask that of every clone:',
+  'lock.git-add': '  git add {file}',
+  'lock.matches': '{path} names the hub {hubId}, and its project section matches the config.',
 } as const;

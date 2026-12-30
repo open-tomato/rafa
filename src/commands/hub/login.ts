@@ -65,6 +65,7 @@ import { createHubLoginClient } from './login-client.js';
 import { createAskedKey } from './login-questions.js';
 import { MESSAGES_EN } from './messages.en.js';
 import { askNoEcho } from './no-echo.js';
+import { hubRefusal } from './refusal.js';
 import { defaultSecretReader, defaultSecretWriter, SECRET_SERVICE, trySecretStore } from './secrets.js';
 
 /** The command's spelling, as its refusals name it. */
@@ -153,16 +154,9 @@ interface LoginRun {
   readonly place: KeyPlace;
 }
 
-/** `sentences` as one line, each closed by one full stop. */
-function oneLine(sentences: readonly string[]): string {
-  return sentences
-    .map((sentence) => `${sentence.replace(/\s+/g, ' ').replace(/[. ]+$/, '')}.`)
-    .join(' ');
-}
-
 /** A refusal on one line holding `sentences`. */
 function refusal(...sentences: readonly string[]): CommandExit {
-  return new CommandExit(1, `❌ ${COMMAND_NAME}: ${oneLine(sentences)}`);
+  return hubRefusal(COMMAND_NAME, ...sentences);
 }
 
 /** The refusal of a run with nobody to ask, naming `question` when it was put. */
@@ -327,7 +321,7 @@ async function putBack({ writer, name, before }: KeyPlace): Promise<string | nul
 
 /** The hub's id, asked with the key; a hub that names none is refused. */
 async function askHubId(client: HubLoginClient, plain: string): Promise<string> {
-  const status = await client.hubId(plain);
+  const status = await client.status(plain);
   if (status.outcome !== 'answered') throw new Error(status.message);
   if (status.hubId === null) throw new Error('the hub answers no id, so it is older than this command. Upgrade the hub');
   return status.hubId;

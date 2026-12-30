@@ -100,15 +100,19 @@ export class ProjectLockError extends Error {
   override readonly name = 'ProjectLockError';
 }
 
+/** The sections, in the order they are written. */
+const SECTION_NAMES: readonly LockSectionName[] = ['rafa', 'hub', 'project'];
+
 /** Every top-level key a lock may hold, in the order they are written. */
-const LOCK_KEYS: readonly string[] = ['lockfileVersion', 'rafa', 'hub', 'project'];
+const LOCK_KEYS: readonly string[] = ['lockfileVersion', ...SECTION_NAMES];
 
 const HUB_KEYS: readonly string[] = ['id', 'project', 'adoption'];
 const PROJECT_KEYS: readonly string[] = ['digest', 'keys'];
 
 /** A hub's id as every rafa file spells it: a UUID in lower case. */
 export const HUB_ID: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const ROOT_COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+/** A project's id as the lock spells it: the sha of a root commit, in lower case. */
+export const ROOT_COMMIT: RegExp = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 
 /** The lock's path under `root`. */
@@ -385,7 +389,24 @@ export function writeLockSection<Name extends LockSectionName>(
   section: Name,
   value: LockSections[Name],
 ): void {
-  writeFileSync(lockPath(root), withLockSection(readLockText(root), section, value), 'utf8');
+  writeLockSections(root, { [section]: value });
+}
+
+/**
+ * Writes every section `sections` names into the lock under `root` in one
+ * write, so a reader never finds a lock with one of them and not the
+ * other; see {@link withLockSection}.
+ *
+ * @throws ProjectLockError, with nothing written, for a lock there that
+ * does not read as one or a value of the wrong shape.
+ */
+export function writeLockSections(root: string, sections: Readonly<Partial<LockSections>>): void {
+  let text = readLockText(root);
+  for (const name of SECTION_NAMES) {
+    const value = sections[name];
+    if (value !== undefined) text = withLockSection(text, name, value);
+  }
+  if (text !== null) writeFileSync(lockPath(root), text, 'utf8');
 }
 
 /** Writes the `rafa` section of the lock under `root`, recording `version`; see {@link writeLockSection}. */

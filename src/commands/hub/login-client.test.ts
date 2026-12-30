@@ -81,7 +81,7 @@ interface CallCase {
 const SIGNED_CALLS: readonly CallCase[] = [
   { name: 'projects', sends: [SIGN_IN.password, PAIR], run: (client) => client.projects(SIGN_IN) },
   { name: 'createKey', sends: [SIGN_IN.password, PAIR], run: (client) => client.createKey(SIGN_IN, 'laptop', PICKS) },
-  { name: 'hubId', sends: [KEY], run: (client) => client.hubId(KEY) },
+  { name: 'status', sends: [KEY], run: (client) => client.status(KEY) },
 ];
 
 /** The four calls. */
@@ -179,29 +179,37 @@ describe('createKey', () => {
   });
 });
 
-describe('hubId', () => {
+describe('status', () => {
   test('asks the status with the key and answers the hub\'s id', async () => {
     const { url, sent } = serve(() => served({ version: '1.0.0', hubId: HUB_ID }));
-    expect(await clientOf(url).hubId(KEY)).toEqual({ outcome: 'answered', hubId: HUB_ID });
+    expect(await clientOf(url).status(KEY)).toEqual({ outcome: 'answered', hubId: HUB_ID, projects: null });
     expect(sent[0]).toMatchObject({ method: 'GET', path: HUB_LOGIN_ROUTES.status });
     expect(sent[0]?.headers.get('authorization')).toBe(`Bearer ${KEY}`);
   });
 
   test.each([{ version: '1.0.0' }, { version: '1.0.0', hubId: null }])('answers null for an older hub, answering %p', async (data) => {
-    expect(await clientOf(serve(() => served(data)).url).hubId(KEY)).toEqual({ outcome: 'answered', hubId: null });
+    expect(await clientOf(serve(() => served(data)).url).status(KEY)).toEqual({ outcome: 'answered', hubId: null, projects: null });
+  });
+
+  test('answers the ids of the projects the hub lists, in its order, and an empty list as one', async () => {
+    const listing = (projects: unknown): Promise<unknown> => clientOf(serve(() => served({ version: '1.0.0', hubId: HUB_ID, projects })).url).status(KEY);
+    expect(await listing([{ id: ROOT, name: 'rafa' }, { id: 'b'.repeat(40), name: 'atlas' }])).toMatchObject({ projects: [ROOT, 'b'.repeat(40)] });
+    expect(await listing([])).toMatchObject({ outcome: 'answered', projects: [] });
   });
 
   test.each([
     ['no version', { hubId: HUB_ID }],
     ['an id in upper case', { version: '1.0.0', hubId: HUB_ID.toUpperCase() }],
     ['an id that is no text', { version: '1.0.0', hubId: 7 }],
+    ['projects that are no list', { version: '1.0.0', hubId: HUB_ID, projects: {} }],
+    ['a project with no id', { version: '1.0.0', hubId: HUB_ID, projects: [{ name: 'rafa' }] }],
   ])('reads %s as malformed', async (_what, data) => {
-    expect((await clientOf(serve(() => served(data)).url).hubId(KEY)).outcome).toBe('malformed');
+    expect((await clientOf(serve(() => served(data)).url).status(KEY)).outcome).toBe('malformed');
   });
 
   test.each(['', `${KEY}\n`, `${KEY} x`, `${KEY}é`, `${KEY}\u2026`])('sends no key a header cannot carry: %j', async (key) => {
     const { url, sent } = serve(() => served({ version: '1.0.0', hubId: HUB_ID }));
-    const result = await clientOf(url).hubId(key);
+    const result = await clientOf(url).status(key);
     expect(result.outcome).toBe('unauthenticated');
     expectNoSecret(result);
     expect(sent).toEqual([]);
@@ -301,7 +309,7 @@ describe('every call', () => {
   test('a redirect whose host repeats the key names no address', async () => {
     const key = 'planted-key';
     const { url } = serve(() => new Response(null, { status: 302, headers: { location: `https://${key}.example.org` } }));
-    const asked = await clientOf(url).hubId(key);
+    const asked = await clientOf(url).status(key);
     expect(asked).toMatchObject({ outcome: 'refused', status: 302 });
     expect(JSON.stringify(asked)).not.toContain(key);
     // The control: the same host is named when it repeats nothing the call sent.

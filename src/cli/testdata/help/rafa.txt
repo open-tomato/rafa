@@ -77,7 +77,8 @@ Subjects:
              in words, check for codes that read alike, and recheck whether a
              bug still reproduces
   docs       write a plan repairing the open lines of the stale-docs issues
-  hub        get a key for a hub and keep it on this machine, for every project
+  hub        get a key for a hub and keep it on this machine; lock a project to
+             its hub
 
 Commands:
   status, next 🪙, roadmap, switch, init, doctor, cleanup, self-update, describe

@@ -98,7 +98,7 @@ function reading<Answer>(read: () => Answer): Answer {
 }
 
 /** The `hub.url` the person set, or null for one a project's file set, or none; see the module note. */
-function personalUrl({ root, resolved }: HubAddressInput): string | null {
+export function personalHubUrl({ root, resolved }: Pick<HubAddressInput, 'root' | 'resolved'>): string | null {
   const file = resolved.provenance.hubUrl?.file ?? null;
   const personal = [resolved.userPath, resolved.userLocalPath, join(root, PRIVATE_CONFIG_FILE)];
   return file !== null && personal.includes(file)
@@ -108,7 +108,7 @@ function personalUrl({ root, resolved }: HubAddressInput): string | null {
 
 /** The address of the hub `lock` names, from the person's `hub.url` and the hub's `entry` in the hubs file. */
 function lockedAddress(input: HubAddressInput, lock: HubLockSection, entry: HubEntry | undefined): HubAddress {
-  const url = personalUrl(input) ?? entry?.url;
+  const url = personalHubUrl(input) ?? entry?.url;
   if (url === undefined) {
     throw new HubAddressError(`${REFUSAL}: ${LOCK_FILE} requires the hub ${lock.id}, and this machine has not logged in to it.`
       + ' Next step: rafa hub login <url>');

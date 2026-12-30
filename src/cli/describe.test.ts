@@ -261,7 +261,7 @@ describe('the document over the core registry', () => {
     expect(document.subjects.find((subject) => subject.name === 'stretch')?.actions.map((action) => action.name)).toContain('start');
     expect(document.subjects.find((subject) => subject.name === 'bug')?.actions.map((action) => action.name)).toEqual(['codes', 'recheck']);
     expect(document.subjects.find((subject) => subject.name === 'docs')?.actions.map((action) => action.name)).toEqual(['plan']);
-    expect(document.subjects.find((subject) => subject.name === 'hub')?.actions.map((action) => action.name)).toEqual(['login']);
+    expect(document.subjects.find((subject) => subject.name === 'hub')?.actions.map((action) => action.name)).toEqual(['login', 'lock']);
   });
 
   it('gives each core command its spends declaration as written, and null for one declaring none', () => {
@@ -299,6 +299,7 @@ describe('the document over the core registry', () => {
     expect(spendsOf('bug', 'recheck')).toBeNull();
     expect(spendsOf('docs', 'plan')).toBeNull();
     expect(spendsOf('hub', 'login')).toBeNull();
+    expect(spendsOf('hub', 'lock')).toBeNull();
     expect(spendsOf('board', 'sync')).toBeNull();
     expect(command('cleanup')?.spends).toBeNull();
     expect(command('status')?.spends).toBeNull();

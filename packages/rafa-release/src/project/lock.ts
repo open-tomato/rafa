@@ -19,8 +19,10 @@ export {
   ProjectLockError,
   projectLockText,
   readProjectLock,
+  ROOT_COMMIT,
   SECTIONED_LOCKFILE_VERSION,
   withLockSection,
   writeLockSection,
+  writeLockSections,
   writeProjectLock,
 } from '@open-tomato/rafa/project/lock';

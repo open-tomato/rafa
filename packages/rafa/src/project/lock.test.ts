@@ -25,6 +25,7 @@ import {
   SECTIONED_LOCKFILE_VERSION,
   withLockSection,
   writeLockSection,
+  writeLockSections,
   writeProjectLock,
 } from './lock.js';
 
@@ -256,6 +257,29 @@ describe('withLockSection', () => {
   it('refuses a value the reader would refuse', () => {
     expect(() => withLockSection(null, 'rafa', 'latest')).toThrow(ProjectLockError);
     expect(() => withLockSection(V1_AT_BASE, 'hub', { ...HUB, project: 'default' })).toThrow('its project is not a root commit sha');
+  });
+});
+
+describe('writeLockSections', () => {
+  it('writes each section it is given and no other byte, in the bytes one write per section makes', () => {
+    putLock(V1_AT_BASE);
+    writeLockSections(root, { project: PROJECT, hub: HUB });
+
+    expect(lockAt()).toBe(withLockSection(withLockSection(V1_AT_BASE, 'hub', HUB), 'project', PROJECT));
+    expect(readProjectLock(root)).toEqual({ lockfileVersion: 2, rafa: '0.62.0', hub: HUB, project: PROJECT });
+  });
+
+  it('writes neither section when one has the wrong shape', () => {
+    putLock(V1_AT_BASE);
+
+    expect(() => writeLockSections(root, { hub: HUB, project: { ...PROJECT, digest: 'none' } })).toThrow(ProjectLockError);
+    expect(lockAt()).toBe(V1_AT_BASE);
+  });
+
+  it('makes no lock when it is given no section', () => {
+    writeLockSections(root, {});
+
+    expect(existsSync(join(root, LOCK_FILE))).toBe(false);
   });
 });
 

@@ -293,6 +293,17 @@ export interface ConfigRoots {
   readonly home: string;
 }
 
+/** What a caller of {@link loadConfig} decides beside its roots, command line and sink. */
+export interface LoadConfigOptions {
+  /**
+   * Whether the checkout counts as locked to a hub, for the checks that
+   * ask. {@link isHubLocked} over `roots.root` when left out; `rafa hub
+   * lock` answers true, since it loads the config its lock is about to
+   * make valid.
+   */
+  readonly hubLocked?: () => boolean;
+}
+
 /** The project scope's two files, each read with its templates laid under; see {@link readProjectScope}. */
 export interface ProjectScopeFiles {
   /** The project's YAML file, its local layer, or null when there is none. */
@@ -792,6 +803,7 @@ export async function loadConfig(
   roots: ConfigRoots,
   cli: ConfigOverrides = {},
   warn: (message: string) => void = printWarning,
+  { hubLocked = () => isHubLocked(roots.root) }: LoadConfigOptions = {},
 ): Promise<LoadedConfig> {
   requireRegisteredSections('loadConfig');
   const readings = new Map<ConfigScopeName, ScopeReadings>();
@@ -803,7 +815,7 @@ export async function loadConfig(
   const ranked = [project.local.file, project.module.file, user.local.file, user.module.file];
   const keys = new Set(activeModuleConfigKeys());
   const [local, file, userLocal, userModule] = ranked.map((read) => withoutModuleKeys(read, keys));
-  const resolved = resolveConfig({ cli, privateFile, local, file, userLocal, user: userModule, hubLocked: () => isHubLocked(roots.root) });
+  const resolved = resolveConfig({ cli, privateFile, local, file, userLocal, user: userModule, hubLocked });
   const loaded: LoadedConfig = {
     ...resolved,
     warnings: [...duplicates, ...resolved.warnings],

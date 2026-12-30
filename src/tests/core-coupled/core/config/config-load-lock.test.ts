@@ -128,6 +128,16 @@ describe('loadConfig on effort.sync: service with no hub.url', () => {
   });
 });
 
+describe('loadConfig told whether the checkout is locked', () => {
+  it('takes the caller\'s word and opens no lock', async () => {
+    const unreadable = project(SERVICE, '{');
+    expect((await loadConfig(unreadable, {}, quiet, { hubLocked: () => true })).config.effortSync).toBe('service');
+
+    const locked = project(SERVICE, LOCKED);
+    expect(loadConfig(locked, {}, quiet, { hubLocked: () => false })).rejects.toThrow(missingUrl(locked.root));
+  });
+});
+
 describe('loadConfig on a lock that cannot be read', () => {
   it('refuses in the lock\'s own words, and says nothing of hub.url', async () => {
     const newer = JSON.stringify({ lockfileVersion: 3, rafa: '9.0.0' });
