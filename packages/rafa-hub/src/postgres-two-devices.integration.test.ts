@@ -406,10 +406,11 @@ describe.skipIf(!gate.open)(`two sqlite devices syncing through a hub on postgre
     expect(findingsIn(storeOf(b)).map((finding) => finding.pair)
       .sort()).toEqual(bothFindings);
     expectSameMergedTables([storeOf(a), storeOf(b)]);
-    expect(pulledBy(fromA.origin)).toEqual([0, 2]);
-    expect(pulledBy(fromB.origin)).toEqual([2, 0]);
+    // Four rows each way: a commit, a finding, the device's name and its store's link to it.
+    expect(pulledBy(fromA.origin)).toEqual([0, 4]);
+    expect(pulledBy(fromB.origin)).toEqual([4, 0]);
 
-    // The hub holds the four rows in Postgres: no SQLite store file stands behind it.
+    // The hub holds both commits and both findings in Postgres: no SQLite store file stands behind it.
     const answered = await status();
     expect([answered.rows['commits'], answered.rows['findings']]).toEqual([2, 2]);
     expect(answered.devices.map(({ device }) => device)).toEqual([fromA.origin, fromB.origin].sort());

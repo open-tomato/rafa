@@ -164,13 +164,13 @@
  * ## Sync
  *
  * Once the rows are stored and the summary written, the command entry
- * records the refs seen public (`sync/record-public-refs.ts`), so the
- * branches this run's sessions name are looked up before a push. A failure
- * there is one warning. {@link collectEffort} records none. Then it
- * pushes this store's rows to the project's other devices and pulls
- * theirs, through one contact (`sync/contact.ts`). The contact writes
- * any problem as a warning, at most one of them saying the hub is
- * unreachable, and never changes how the command exits. Its modules
+ * records which device this store is on (core's `device/recording.ts`),
+ * then the refs seen public (`sync/record-public-refs.ts`), both before a
+ * push. A failure in either is one warning. {@link collectEffort} records
+ * neither. Then it pushes this store's rows to the project's other
+ * devices and pulls theirs, through one contact (`sync/contact.ts`). The
+ * contact writes any problem as a warning, at most one of them saying the
+ * hub is unreachable, and never changes how the command exits. Its modules
  * resolve against the checkout and its store opens under the repo root.
  * `local` and `file` are not contacted. {@link collectEffort} makes no
  * contact, so a caller handing it a store syncs nothing.
@@ -198,6 +198,7 @@ import { ConfigError, registeredDefaults } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { activeOutput } from '@open-tomato/rafa/core/output';
 import { plansDirAt } from '@open-tomato/rafa/core/plan';
+import { recordDevice } from '@open-tomato/rafa/device/recording';
 import { readLines, readSessionLog } from '@open-tomato/rafa/effort/session-log';
 import { listProjectSessionLogs, projectLogDirs } from '@open-tomato/rafa/effort/session-log-dirs';
 import { selectEffortStore } from '@open-tomato/rafa/store';
@@ -739,9 +740,9 @@ function refuse(problems: readonly string[]): never {
  * Writes the summary through the active output
  * (`core/output/active.ts`), one `info` line each, as the run's
  * progress and config warnings are written ({@link collectEffort}),
- * then records the public refs and pushes and pulls the store's rows (see
- * the module note's `Sync`). `listHeads` reads the pull requests' heads for
- * the first; null, the default, stands for a project with no provider.
+ * then records the device and the public refs, and pushes and pulls the
+ * store's rows (see the module note's `Sync`). `listHeads` reads the pull
+ * requests' heads for the refs; null, the default, stands for no provider.
  *
  * Refuses by throwing `CommandExit` with exit code 1 and the refusal as
  * its message, one line per problem, and neither sets `process.exitCode`
@@ -791,6 +792,7 @@ export default async function collect(
   for (const line of formatCollectSummary(result)) {
     activeOutput().info(line);
   }
+  recordDevice({ ...roots, configuredName: resolved.config.deviceName, output: activeOutput() });
   const warn = (message: string): void => activeOutput().warn(message);
   await recordPublicRefs({ stateRoot: repoRoot, checkout, config: resolved.config, listHeads, warn });
   await createHubContact({ ...roots, resolved, warn }).pushThenPull();

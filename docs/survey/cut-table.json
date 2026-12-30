@@ -4284,8 +4284,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 247,
-        "test": 194,
+        "source": 248,
+        "test": 195,
         "testSupport": 9
       },
       "files": [
@@ -4488,6 +4488,8 @@
         "packages/rafa/src/device/name.ts",
         "packages/rafa/src/device/record.test.ts",
         "packages/rafa/src/device/record.ts",
+        "packages/rafa/src/device/recording.test.ts",
+        "packages/rafa/src/device/recording.ts",
         "packages/rafa/src/effort/session-log-dirs.test.ts",
         "packages/rafa/src/effort/session-log-dirs.ts",
         "packages/rafa/src/effort/session-log-path.test.ts",
@@ -4743,7 +4745,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 452
+        "packages/rafa/": 454
       },
       "folders": [
         "packages/rafa/"
@@ -6600,7 +6602,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 696,
+        "test": 697,
         "testSupport": 27
       },
       "files": [
@@ -7205,6 +7207,7 @@
         "src/tests/effort-checkout-roots-spawned.test.ts",
         "src/tests/effort-collect-worktrees-integration.test.ts",
         "src/tests/effort-coupled/effort/classify.test.ts",
+        "src/tests/effort-coupled/effort/collect-device.test.ts",
         "src/tests/effort-coupled/effort/collect.test.ts",
         "src/tests/effort-coupled/effort/dashboard-status.test.ts",
         "src/tests/effort-coupled/effort/report-skills.test.ts",
