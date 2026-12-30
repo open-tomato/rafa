@@ -13,6 +13,7 @@ import type { SyncPushResult } from '@open-tomato/rafa/ports';
 import { describeValue, messageOf } from '@open-tomato/rafa/core/config/sections';
 
 import { gitProblemOf, OPENING } from './contact-facts.js';
+import { HUB_ID_REFUSED } from './hub-id-check.js';
 
 /** The `name` an error carries when a push or pull found the hub unreachable. */
 export const HUB_UNREACHABLE = 'HubUnreachable';
@@ -88,12 +89,13 @@ export function gitProblemLine(problem: string): string {
 
 /**
  * Why a thrown value refuses a `sync()` run, or null when it is no
- * refusal: a contract mismatch, a skew refusal, the token reader's
- * `HubTokenError`, or a project the hub does not serve, matched by its
- * `name` or the hub's own sentence. See `contact.ts`'s module note, `The sync`.
+ * refusal: another hub than `rafa.lock` requires, a contract mismatch, a
+ * skew refusal, the token reader's `HubTokenError`, or a project the hub
+ * does not serve, matched by its `name` or the hub's own sentence. See `contact.ts`'s module note, `The sync`.
  */
 export function refusalCauseOf(error: unknown): HubRefusalCause | null {
   if (!(error instanceof Error)) return null;
+  if (error.name === HUB_ID_REFUSED) return 'hub';
   if (isHubContractMismatch(error)) return 'contract';
   if (isSkewRefusal(error)) return 'skew';
   if (error.name === HUB_TOKEN_ERROR) return 'token';
@@ -137,8 +139,8 @@ export interface Attempts {
   readonly checked: (result: SyncPushResult) => SyncPushResult;
   /**
    * Runs one direction, answering its step and the refusal it came to,
-   * writing its line when it threw: the unreachable, mismatch and skew
-   * lines once per contact and any other failure each time. Under
+   * writing its line when it threw: the unreachable, hub id, mismatch and
+   * skew lines once per contact and any other failure each time. Under
    * `refusals`, a `sync()` run's, a missing token and a project the hub
    * does not serve are refusals too.
    */
@@ -178,7 +180,7 @@ export function createAttempts(input: AttemptsInput): Attempts {
   const caught = (direction: Direction, error: unknown, refusals: boolean): Attempted<never> => {
     const problem = messageOf(error);
     const cause = refusalCauseOf(error);
-    if (cause === 'contract' || cause === 'skew' || (refusals && cause !== null)) {
+    if (cause === 'hub' || cause === 'contract' || cause === 'skew' || (refusals && cause !== null)) {
       const refusal: HubRefusal = { cause, line: cause === 'project' || cause === 'token'
         ? refusalLine(problem)
         : firstLine(problem) };

@@ -35,7 +35,8 @@
  *
  * When the pull did not answer, the line the contact wrote stands in the
  * hub line's place and no hub line is printed: the offline line for a
- * hub that cannot be reached, a skew or contract refusal naming its next
+ * hub that cannot be reached, a skew or contract refusal, or one for a
+ * hub that is not the one `rafa.lock` requires, each naming its next
  * step, and a missing token or a project the hub does not serve inside
  * the contact's `pull over <kind> failed:` line. One line per contact
  * either way, and the sections are read from the local store all the

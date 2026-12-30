@@ -61,7 +61,8 @@ export default [
 The hub is reached at `hub.url` as written, so a hub served under a path
 prefix (for example, `https://host/rafa`) is named exactly. In a checkout whose
 `rafa.lock` has a `hub` section, core hands the module the address and the
-secret's name from `~/.rafa/hubs.json` instead. A network error,
+secret's name from `~/.rafa/hubs.json` instead, and refuses a hub whose id is
+not the one the section names, before any row moves. A network error,
 timeout, or `5xx` response is treated as unreachable, as described under
 Offline behaviour. Other errors are reported as refusals.
 

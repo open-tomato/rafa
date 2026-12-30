@@ -311,6 +311,19 @@ refused, naming `rafa hub login <url>`. Without the lock, `hub.url` and
 `effort sync` row of `rafa doctor`, `rafa loop start` and every contact reach
 the same hub; `selectSync` reads no lock.
 
+**In a locked checkout every contact checks the hub's id before it moves a
+row.** The address does not say which hub answers there, so `contact.ts` reads
+the hub's status first in each of its four kinds and holds `hubId` to the
+lock's (`packages/rafa-effort/src/effort/sync/hub-id-check.ts`). Another id is
+refused with `effort sync: rafa.lock requires the hub <id>, and the hub at
+<url> is <other id>; nothing was sent or merged. Next step: name the address of
+the required hub, with rafa hub login <url> or in a hub.url of your own`. A hub
+answering no id is older than the id, and is refused with `... answers no id, so
+it is an older one; nothing was sent or merged. Next step: upgrade the hub at
+<url>, then rafa effort sync`. Each line is written once per contact, and an
+unreachable hub stays the one offline line. Without the lock no id is checked,
+and a hub answering none syncs as before.
+
 **Core's two sync adapters are registered in `CORE_ADAPTER_REGISTRY`
 (`packages/rafa/src/core/adapters/registry.ts`) by the composition root
 `src/adapter-registry.ts`: `sync/local` (no action) and `sync/file` (copy
@@ -416,7 +429,7 @@ check with the rows waiting to push (`pendingPush()`, read by shape), and
 the dry-run push only of a strategy carrying `pendingPush`, and under
 `ff-only` counting the conflicted rows among those it would send without
 writing. A run stops at the first refusal,
-whose `refusal` names its cause, `skew`, `contract`, `project` (the hub's
+whose `refusal` names its cause, `hub` (the hub id check above), `skew`, `contract`, `project` (the hub's
 `project <id> is not served here`) or `token` (`HubTokenError`), and its one
 line, written once per contact in the hub line's place.
 A contact takes the project's two roots (`HubContactInput`): modules

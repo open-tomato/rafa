@@ -674,7 +674,7 @@ describe('sync() refused for the contract', () => {
     mkdirSync(join(root, '.rafa'));
     const entry = { url: 'http://127.0.0.1:7999', tokenSecret: 'entry-secret', keyName: null };
     writeFileSync(join(root, '.rafa', 'hubs.json'), JSON.stringify({ [hubId]: entry }));
-    const service = stub({ hubStatus: statusWith({ contractVersion: WIRE_CONTRACT_VERSION - 1 }) });
+    const service = stub({ hubStatus: statusWith({ contractVersion: WIRE_CONTRACT_VERSION - 1, hubId }) });
     const contact = createHubContact({ root, home: root, resolved: resolving(SERVICE), warn: () => {} }, service.seams);
 
     expect(contacted(await contact.sync()).refusal?.line).toEndWith(`upgrade the hub at ${entry.url} to a rafa-hub that speaks this rafa's contract`);

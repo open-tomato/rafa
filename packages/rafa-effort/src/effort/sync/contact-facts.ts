@@ -22,7 +22,7 @@ const SELF_UPDATE = 'rafa self-update';
 export const KNOWN_MIGRATIONS: readonly string[] = Object.freeze(SQLITE_MIGRATIONS.map(({ id }) => id));
 
 /** `value` when it is a string holding anything, else null. */
-function textOf(value: unknown): string | null {
+export function textOf(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== ''
     ? value
     : null;

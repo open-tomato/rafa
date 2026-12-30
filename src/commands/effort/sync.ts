@@ -75,8 +75,9 @@
  *     reached, for nothing to sync (`local` or `file`), and for a hub
  *     that cannot be reached, whose offline line is the one line: the
  *     store this device holds is still whole.
- *   - **1** for a refusal: skew, a contract mismatch, a project the hub
- *     does not serve, or a missing token; and for a run that could not
+ *   - **1** for a refusal: another hub than the one `rafa.lock` requires, or
+ *     one answering no id there, skew, a contract mismatch, a project the
+ *     hub does not serve, or a missing token; and for a run that could not
  *     finish otherwise, a strategy no module selects or a step that
  *     failed for any other reason, each written as the contact words it.
  *     Also 1, contacting nothing, for an argument, a flag given a value,
@@ -396,7 +397,8 @@ export function createSyncCommand(seams: SyncCommandSeams = {}): RafaCommand {
       + ' store or the state file and prints what would be pushed, pulled and recorded as conflicts, adding'
       + ' `; <n> rows would be held` when the push would leave rows out. A hub that cannot be reached is one `warn` line and exits 0, the local store'
       + ' kept as it is; under `effort.sync: local` or `file` it prints one line saying there is nothing to sync'
-      + ' and exits 0. Exit code 1 for a refusal, each one line naming its next step: the hub or this rafa behind'
+      + ' and exits 0. Exit code 1 for a refusal, each one line naming its next step: a hub that is not the one'
+      + ' `rafa.lock` requires, the hub or this rafa behind'
       + ' the other, a contract mismatch, a project the hub does not serve, a missing token; and for a strategy'
       + ' no module provides or a step that failed otherwise. With `--output=json` a run exiting 0 gives whether'
       + ' a hub was contacted, the outcome, the counts and every line written as the data of the terminal result'

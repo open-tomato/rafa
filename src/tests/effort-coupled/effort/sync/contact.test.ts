@@ -156,8 +156,8 @@ function actOut<Result>(behaviour: Behaviour, direction: string, answer: Result)
   }
 }
 
-/** Registers a fixture `service` whose push and pull behave as named, as the loader's base registry. */
-function fixture(push: Behaviour, pull: Behaviour): Fixture {
+/** Registers a fixture `service` whose push and pull behave as named, as the loader's base registry, its hub answering `hubId` when given. */
+function fixture(push: Behaviour, pull: Behaviour, hubId?: string): Fixture {
   const calls: string[] = [];
   const contexts: AdapterContext[] = [];
   const create = (context: AdapterContext): Sync => {
@@ -172,6 +172,9 @@ function fixture(push: Behaviour, pull: Behaviour): Fixture {
         calls.push(`pull ${JSON.stringify(request)}`);
         return actOut(pull, 'pull', { status: 'nothing-to-sync' } as const);
       },
+      ...hubId === undefined
+        ? {}
+        : { hubStatus: () => Promise.resolve({ hubId }) },
     };
   };
   const adapters = CORE_ADAPTER_REGISTRY.register({ port: 'sync', kind: 'service', portVersion: PORT_VERSIONS.sync, create });
@@ -544,7 +547,7 @@ describe('a project its rafa.lock locks to a hub', () => {
   const ENTRY = JSON.stringify({ [HUB_ID]: { url: ENTRY_URL, tokenSecret: 'entry-secret', keyName: null } });
 
   it('reaches the hubs file\'s hub and names it in the unreachable line, where hub.url names another', async () => {
-    const service = fixture('answer', 'unreachable');
+    const service = fixture('answer', 'unreachable', HUB_ID);
     const lines: string[] = [];
     const contact = createHubContact({ ...locked(ENTRY), resolved: resolving(SERVICE), warn: (line) => lines.push(line) }, service.seams);
 
