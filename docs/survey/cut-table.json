@@ -6124,6 +6124,7 @@
         "testSupport": 22
       },
       "files": [
+        "packages/side-quest/src/contract/codec.test.ts",
         "src/adapter-registry.test.ts",
         "src/adapter-registry.ts",
         "src/adapters/output/json.test.ts",

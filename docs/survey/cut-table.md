@@ -40,7 +40,7 @@ A folder is followed by the files of the graph it placed. A named file is placed
 | `rafa-effort` | `packages/rafa-effort/` (58) | - |
 | `rafa-hub` | `packages/rafa-hub/` (60), `packages/rafa-hub-port/` (1), `packages/rafa-index/` (9) | the 18 test files of `packages/rafa-hub-postgres/` that `cut-table.json` lists, not counted in the row's 70 |
 | `rafa-sync-service` | `packages/rafa-sync-service/` (13) | - |
-| `@open-tomato/rafa` | `src/cli/` (30) | `src/commands/index.ts`, `src/effort/store/index.ts`, `src/inventory/browse.ts`, `src/plan/index.ts`, `src/rafa.ts`, `src/schema/agent.ts` |
+| `@open-tomato/rafa` | `src/cli/` (30) | `src/commands/index.ts`, `src/effort/store/index.ts`, `src/inventory/browse.ts`, `src/plan/index.ts`, `src/rafa.ts`, `src/schema/agent.ts`; the test file of `packages/side-quest/` that `cut-table.json` lists, not counted in the row's 30 |
 
 ## Upward edges by pair of packages
 

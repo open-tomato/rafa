@@ -632,7 +632,9 @@ place and counts as a file of `@open-tomato/rafa`, which takes every
 file no line holds. An edge with an end in an unassigned folder
 (`src/stretch/`, `src/commands/stretch/` or `src/ci/`) has no rank on that
 end, so it is never upward. Inside `src/schema/` the placement is per file,
-as the Packages section below lists.
+as the Packages section below lists. A test under `packages/side-quest/src/`
+is placed with the CLI by one listing added to `cut-table.json` by hand, from
+which `scripts/survey/cut-map.ts` places the tests beside and below it.
 
 **The named lists are in `scripts/survey/cut-names.ts`.** `BOARD_NAMED`,
 `PR_NAMED`, `RUN_NAMED`, `RELEASE_NAMED`, `EFFORT_NAMED` and `INVENTORY_NAMED`
