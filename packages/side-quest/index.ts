@@ -26,6 +26,7 @@ export type {
 } from './src/launcher/launcher.js';
 export type { FilterResult, QuestFilter } from './src/surface/quest-filter.js';
 export type { Surface, WindowSize } from './src/surface/surface.js';
+export type { TerminalStreams } from './src/surface/terminal-surface.js';
 
 export {
   createLineDecoder,
@@ -37,3 +38,4 @@ export { MAX_EVENT_LINE_BYTES, PROTOCOL } from './src/contract/events.js';
 export { dispatchResponse } from './src/handlers/dispatch.js';
 export { createBunLauncher } from './src/launcher/launcher.js';
 export { createQuestFilter } from './src/surface/quest-filter.js';
+export { createTerminalSurface } from './src/surface/terminal-surface.js';

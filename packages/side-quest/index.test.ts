@@ -11,6 +11,7 @@ const VALUE_EXPORTS: readonly string[] = [
   'createBunLauncher',
   'createLineDecoder',
   'createQuestFilter',
+  'createTerminalSurface',
   'dispatchResponse',
   'encodeEvent',
   'parseHostEvent',

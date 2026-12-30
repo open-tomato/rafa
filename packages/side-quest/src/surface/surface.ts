@@ -15,7 +15,7 @@ export interface WindowSize {
 
 /** Where the seat draws, and where it reads keys from. */
 export interface Surface {
-  /** Whether a terminal shows the output. When `false`, nothing is drawn. */
+  /** Whether a terminal shows the output. When `false`, nothing is drawn, and `print` still prints. */
   readonly isTerminal: boolean;
   /** The window's size now. */
   size(): WindowSize;
@@ -37,7 +37,10 @@ export interface Surface {
   drawStrip(text: string): void;
   /** Writes a quest's output below the strip. The bytes may be cut anywhere. */
   writeQuest(bytes: Uint8Array): void;
-  /** Prints lines on the normal screen, where they stay in the scrollback. */
+  /**
+   * Prints lines on the normal screen, where they stay in the scrollback.
+   * While a quest is shown they wait until it is left.
+   */
   print(lines: readonly string[]): void;
   /** Undoes everything the surface did to the terminal. Safe to call twice. */
   restore(): void;
