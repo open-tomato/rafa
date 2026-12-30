@@ -6576,7 +6576,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 685,
+        "test": 686,
         "testSupport": 27
       },
       "files": [
@@ -7207,6 +7207,7 @@
         "src/tests/finished-task.test.ts",
         "src/tests/git-identity.sweep.test.ts",
         "src/tests/hint-tool-names.test.ts",
+        "src/tests/hub-address-sync-spawned.test.ts",
         "src/tests/hub-adoption-files-integration.test.ts",
         "src/tests/hub-reads.sweep.test.ts",
         "src/tests/hub-requirements-page.test.ts",
