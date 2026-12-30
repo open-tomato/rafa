@@ -6402,7 +6402,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 70,
+        "test": 71,
         "testSupport": 9
       },
       "files": [
@@ -6423,6 +6423,7 @@
         "packages/rafa-hub/src/config.ts",
         "packages/rafa-hub/src/contract-skew.integration.test.ts",
         "packages/rafa-hub/src/core-subpaths.test.ts",
+        "packages/rafa-hub/src/hub-adopt.integration.test.ts",
         "packages/rafa-hub/src/hub-connect.test.ts",
         "packages/rafa-hub/src/hub-id.integration.test.ts",
         "packages/rafa-hub/src/hub-id.test.ts",
@@ -6519,7 +6520,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 71,
+        "packages/rafa-hub/": 72,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },
