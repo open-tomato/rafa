@@ -396,6 +396,22 @@ describe('the two directories start.ts points each call at', () => {
   });
 });
 
+describe('where start.ts refuses a store not joined to the hub', () => {
+  const EVERY = everyCall(START);
+
+  it('refuses it once, over the checkout and the state root, before a runtime, the config, the wait, the worktree and the claim', () => {
+    // That the refusal leaves nothing behind is driven in `src/tests/loop-start-adoption-spawned.test.ts`.
+    const refusals = EVERY.filter((call) => call.name === 'refuseUnadoptedRun');
+
+    expect(refusals.map((call) => call.args)).toEqual([['{ checkout: repoRoot, stateRoot }']]);
+    const [refusal] = refusals;
+    if (refusal === undefined) throw new Error('start.ts makes no such call');
+    for (const later of ['runFromSelectedRuntime', 'loadRunConfig', 'deferUntil', 'settleRunCheckout', 'openRunSession', 'runStartPreflight']) {
+      expect(EVERY.indexOf(refusal)).toBeLessThan(EVERY.indexOf(callTo(EVERY, later)));
+    }
+  });
+});
+
 describe('where start.ts takes the suite steps', () => {
   const EVERY = everyCall(START);
 

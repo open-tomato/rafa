@@ -5839,8 +5839,8 @@
         }
       ],
       "fileCounts": {
-        "source": 125,
-        "test": 136,
+        "source": 126,
+        "test": 137,
         "testSupport": 0
       },
       "files": [
@@ -5929,6 +5929,8 @@
         "packages/rafa-run/src/preflight/fork.ts",
         "packages/rafa-run/src/runtime/install.test.ts",
         "packages/rafa-run/src/runtime/install.ts",
+        "packages/rafa-run/src/start/adoption-refusal.test.ts",
+        "packages/rafa-run/src/start/adoption-refusal.ts",
         "packages/rafa-run/src/start/background-wait.test.ts",
         "packages/rafa-run/src/start/background-wait.ts",
         "packages/rafa-run/src/start/branch.test.ts",
@@ -6107,7 +6109,7 @@
         "src/suite/run-recheck-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-run/": 192,
+        "packages/rafa-run/": 194,
         "src/commands/claim/": 2,
         "src/start/": 29,
         "src/suite/": 2
@@ -6585,7 +6587,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 694,
+        "test": 695,
         "testSupport": 27
       },
       "files": [
@@ -7269,6 +7271,7 @@
         "src/tests/loop-scratch.ts",
         "src/tests/loop-session-fixtures.ts",
         "src/tests/loop-sessions.test.ts",
+        "src/tests/loop-start-adoption-spawned.test.ts",
         "src/tests/loop-start-claim-spawned.test.ts",
         "src/tests/loop-start-effort-store.test.ts",
         "src/tests/loop-suite-sigint-spawned.test.ts",

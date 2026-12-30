@@ -2897,7 +2897,11 @@ here only as the later reader of the calibration row.
   the empty string: `❌ RAFA_EFFORT_DIR is set (<dir>); a loop records to
   the project's own store. Unset it and run again.`, ahead of `--runtime`
   so no runtime is handed a run bound for a copy;
-  then, before anything else is read, for a `--runtime` with no value, a
+  then, still ahead of `--runtime`, for an effort store not joined to the hub
+  `rafa.lock` requires, in one line that ends on `rafa hub login <url>` and
+  `rafa hub adopt`, and for a `rafa.lock` that cannot be read, in the lock's
+  own words (`start/adoption-refusal.ts`);
+  then, before the config is read, for a `--runtime` with no value, a
   version with no `cli.js` under `~/.rafa/runtime/`, a path that is neither
   a file nor a directory holding `cli.js`, a runtime inside the `src/` of
   the working directory or of the project root, as typed or with its links

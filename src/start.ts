@@ -33,12 +33,9 @@
  * `project,local` unless a config names others (`core/loop/claude.ts`).
  *
  * A `--runtime=<path|version>` naming an installed rafa other than the one
- * running sends the whole run there, before anything else is read
- * (`start/runtime.ts`): a version under `~/.rafa/runtime/`, or a path to a
- * `cli.js` or the directory holding it, refused inside the `src/` of the
- * working directory or of the project root. That runtime is run as
- * `start` with the run's other words and waited for, and its exit code is
- * this run's.
+ * running sends the whole run there, before the config is read
+ * (`start/runtime.ts`). That runtime is run as `start` with the run's
+ * other words and waited for, and its exit code is this run's.
  *
  * Two directories, never confused (`start/checkout.ts`). The PROJECT
  * ROOT is the dispatcher's state root (`ProjectFound.stateRoot`), the one
@@ -294,8 +291,8 @@
  * read (`start/run-config.ts`), `--as-worktree` beside
  * `--create-branch`, refused right after it (`start/run-setup.ts`), a
  * `RAFA_EFFORT_DIR` set in the environment, refused next
- * (`start/run-config.ts`), a `--runtime`
- * refused (`start/runtime.ts`),
+ * (`start/run-config.ts`), a store not joined to the hub `rafa.lock`
+ * requires (`start/adoption-refusal.ts`), a `--runtime` refused (`start/runtime.ts`),
  * an unusable config, `--as-worktree` while a `tracking` setting is
  * on (`start/run-setup.ts`), a plan file that does not exist, a checkout git
  * could not read (`start/checkout.ts`), a branch offer
@@ -428,6 +425,7 @@ import {
   refuseDetachedRun,
   refuseEffortDirRun,
   refuseRetryWithoutBudget,
+  refuseUnadoptedRun,
   refuseUnusableCriteria,
   refuseWorktreeBesideCreateBranch,
   refuseWorktreeWhileTracking,
@@ -507,6 +505,8 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
   refuseWorktreeBesideCreateBranch(args);
   // Then a store override: a loop records to the project's own store, never to a copy.
   refuseEffortDirRun(process.env);
+  // Then a store not joined to the hub `rafa.lock` requires, whichever rafa runs the loop.
+  refuseUnadoptedRun({ checkout: repoRoot, stateRoot });
   // Then `--runtime`: an installed rafa other than this one runs the whole run instead.
   if (await runFromSelectedRuntime({ args, root: repoRoot })) return;
 

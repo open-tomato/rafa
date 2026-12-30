@@ -22,25 +22,27 @@ Description:
   known-missing in every task prompt, and warns once for each migration the
   effort store holds that this rafa does not know and that is additive. It
   refuses to start while `RAFA_EFFORT_DIR` is set, since a loop records to the
-  project's own store. Started on `main` or `master`, or on a detached `HEAD`,
-  it offers to create the plan's `feat/<stub>` from the latest `origin/<base>`
-  and run there, `--create-branch` answering that without asking, and refuses
-  the run when the offer is not taken. On a detached `HEAD` the base is
-  `pr.base`, else the branch `origin/HEAD` names. `--as-worktree` runs the plan
-  in a worktree of its own on that branch instead, leaving the main checkout as
-  it is, and is refused beside `--create-branch`. Each run writes its session
-  record to `.rafa/runs/<session-id>.json`: the plan, the branch, the pid, the
-  start, the state and the running task, and under `--roadmap` the hop away,
-  when one is. It refuses a plan whose record names another branch, and a plan a
-  session is still running. `rafa loop stop`, `pause`, `resume`, `status` and
-  `list` reach the run through that record. With `--retry` or `loop.retries` it
-  goes back into its loop instead of stopping, at most that many times in a row,
-  after a red suite step, a task session that exited nonzero, or one that left
-  neither a report nor a commit; a later task done, neither the stopped one nor
-  a repair, starts the count over. With `--continue` a stop that would end the
-  run is handed to a decision instead: retry the task with a new approach, stop
-  with exit code 20, jump over it or defer it until a later task is done; a run
-  left with only passed-over tasks ends with exit code 22 and no wrap-up unless
+  project's own store. It refuses too while that store is not joined to the hub
+  `rafa.lock` requires; `rafa hub login` and `rafa hub adopt` join it. Started
+  on `main` or `master`, or on a detached `HEAD`, it offers to create the plan's
+  `feat/<stub>` from the latest `origin/<base>` and run there, `--create-branch`
+  answering that without asking, and refuses the run when the offer is not
+  taken. On a detached `HEAD` the base is `pr.base`, else the branch
+  `origin/HEAD` names. `--as-worktree` runs the plan in a worktree of its own on
+  that branch instead, leaving the main checkout as it is, and is refused beside
+  `--create-branch`. Each run writes its session record to
+  `.rafa/runs/<session-id>.json`: the plan, the branch, the pid, the start, the
+  state and the running task, and under `--roadmap` the hop away, when one is.
+  It refuses a plan whose record names another branch, and a plan a session is
+  still running. `rafa loop stop`, `pause`, `resume`, `status` and `list` reach
+  the run through that record. With `--retry` or `loop.retries` it goes back
+  into its loop instead of stopping, at most that many times in a row, after a
+  red suite step, a task session that exited nonzero, or one that left neither a
+  report nor a commit; a later task done, neither the stopped one nor a repair,
+  starts the count over. With `--continue` a stop that would end the run is
+  handed to a decision instead: retry the task with a new approach, stop with
+  exit code 20, jump over it or defer it until a later task is done; a run left
+  with only passed-over tasks ends with exit code 22 and no wrap-up unless
   `--force-wrap-up`, and under `--output=json` a decision the line does not name
   ends the run with exit code 21 and the decision prompt. A run holds its
   terminal: until phase 6 it refuses `--detached`. With `--runtime` the whole
