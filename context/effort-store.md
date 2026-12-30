@@ -1118,8 +1118,10 @@ copied wholesale to another computer — has the same host id and the same path
 under the new hostname, and its store file has a new inode, so its first write
 mints with the reason `file` and records the original's id as replaced. Its
 next `loop start` then holds the original's claims until its own claims are
-made under its own id; give the clone its own machine id with `rafa device`
-before running rafa on it to keep the stores separate.
+made under its own id. To give the clone its own device id, delete its
+`~/.rafa/device.json` before running rafa on it, as the copy repair in
+README.md says: the next recording mints another. Claims keep the store id,
+so that repair leaves them where they are.
 
 ### Identity through rebuilds
 

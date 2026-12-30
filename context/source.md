@@ -1471,27 +1471,31 @@ a thing to split.
 ### Adding a setting
 
 **A new key in `SETTINGS` reaches the files below beyond the schema, sections
-and `init` scaffold.** `packages/rafa/src/core/config/config.ts` is not one: it
-builds a layer by a loop over the names registered with
+and `init` scaffold.** `packages/rafa/src/core/config/config.ts` is not one:
+it builds a layer by a loop over the names registered with
 `packages/rafa/src/core/config/section.ts`, so it names no setting.
 `src/config-registry.test.ts` pins the key set as closed lists (`KEYS`, `TOP`,
 `SECTIONS`, `knownKeysAbove`), and a core key is also spelled in
-`packages/rafa/src/core/config/core-section.test.ts` and takes its place in one
-of the runs of core's names that `src/config-registry.ts` spells. Both config
-suites also check that every setting appears exactly once:
+`packages/rafa/src/core/config/core-section.test.ts` and takes its place in
+one of the runs of core's names that `src/config-registry.ts` spells. Both
+config suites also check that every setting appears exactly once:
 `src/tests/core-coupled/core/config/config.test.ts` (`SETTINGS`, `DEFAULTS`,
 `FULL`, `FULL_VALUES`, its cases and `KNOWN`) and
 `src/tests/config-layers.test.ts` (the PROJECT and USER text and values, and
 `SECTION_CASES`). `check-types` never reads the two suites, so only `bun run
-test` shows what is missing. A section appended after the last one in the
+test` shows what is missing. A null default is absent from `defaults`, so
+`src/config/shape.test.ts` gives that setting a sample in `SAMPLES`: its case
+holds the null-default settings and `SAMPLES` to one key set, and each sample
+to a reader that accepts it. A section appended after the last one in the
 scaffold has to bound any scaffold case that slices from an earlier header to
 the end of the template. This section replaces nothing.
 
 **A new top-level section reaches the config-parity fixtures, and a new
 `config-schema-*.ts` file reaches the manifests.** A section added under a new
-name, such as `hints`, moves `src/tests/fixtures/config-parity/load-config.json`
-(one entry per setting, with its default and its source) and the known-keys
-list the unknown-key warning prints in `doctor.txt` and `module-list.txt`;
+name, such as `hints`, moves
+`src/tests/fixtures/config-parity/load-config.json` (one entry per setting,
+with its default and its source) and the known-keys list the unknown-key
+warning prints in `doctor.txt` and `module-list.txt`;
 `src/tests/config-parity.test.ts` pins those three fixtures. A new
 `packages/rafa/src/config-schema-<section>.ts` file also goes in the
 `./config-schema-<section>` `exports` of `packages/rafa/package.json`, in the
@@ -1499,6 +1503,9 @@ list the unknown-key warning prints in `doctor.txt` and `module-list.txt`;
 entry of the root `package.json` naming `dist/config-schema-<section>.d.ts`,
 and in `src/tests/fixtures/dist-files-c920603.txt`. `check-types` reads none
 of them, so `bun run test` is what shows one that is missing.
+`src/tests/package-build.test.ts` holds the same `exports` map as `EXPORTS`,
+which its case compares with the manifest's `exports` whole, so the entry goes
+there too.
 
 **A setting marked `hubReads: true` reaches the hub through the lock.** The mark
 is an optional key of `SettingSpec` (`packages/rafa/src/core/config/config-schema.ts`).

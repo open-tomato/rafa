@@ -277,7 +277,7 @@ Coverage: 1577 of 1577 tracked files read (src/ and packages/*/src/).
 | Config keys for test selection and running: | bold | `context/verification.md` |
 | Configuration: triage.similarity | heading | `context/triage.md` |
 | Copy detection | heading | `context/effort-store.md` |
-| Copy detection and minting. | bold | `context/effort-merge.md` |
+| The merge records no copy, and the local store keeps its id. | bold | `context/effort-merge.md` |
 | Core commands are a static list | bold | `context/cli.md` |
 | Core functions | heading | `context/learning.md` |
 | Core registers two adapters in CORE_ADAPTER_REGISTRY (src/adapters/registry.ts): sync/local (no action) and sync/file (copy exchange). | bold | `context/effort-store.md` |

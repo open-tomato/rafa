@@ -134,17 +134,13 @@ refusal is exit code 1. Each exit code 1 leaves both files
 byte-identical, so the command is safe to run again
 (`merge.test.ts` verifies this).
 
-**Copy detection and minting.** The merge detects when the incoming
-store is a copy of a store already merged here. It does this by
-examining the `store_meta` row of the incoming store: the row's
-filesystem identity (device, inode, path) is looked up in the local
-store's `merges` table (a log of every completed merge) and in the
-incoming store's `origin_store` UUID. If a copy is detected, the merge
-records the copy's origin and what copied it in the merge log, and
-continues. After the merge completes, if a copy was detected, the local
-store is asked to mint a new `origin_store` on the next write, so the
-incoming store's rows are brought in under the old origin and the new
-device's future writes go under a new one.
+**The merge records no copy, and the local store keeps its id.** The
+merge does not read the incoming store's filesystem identity (device,
+inode, path) and detects no copy of a store already merged here. Its
+`merges` row names the other store (`other_store`) and counts the rows
+it brought in. The incoming rows keep their own origin pair, and the
+local store keeps its `origin_store` through the swap, as the identity
+paragraph below says.
 
 **Held copies are taken whole first.** The held-copy step, `takeHeldCopies`
 (`store/merge-conflicts.ts`), runs before the comparison below. Its rule is
@@ -191,7 +187,7 @@ the store keeps its origin even though its inode may change during the
 rename. The backup, left behind when the new file takes the live
 store's place, becomes a different file: if restored later, it will have
 a new device or inode and will mint a new origin on its first write.
-This is the complement to copy detection: a backup is like a photo of
+This is the complement to the identity check: a backup is like a photo of
 the house before renovation; moving back into the photo is moving into
 a different house. The decision to carry identity is the same as a write
 open's decision to keep an origin: `decideLiveWrite` reads the live file

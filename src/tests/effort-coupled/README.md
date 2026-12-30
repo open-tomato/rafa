@@ -24,6 +24,7 @@ package once its coupling is gone, or into the module it really tests.
 | --- | --- |
 | `effort/classify.test.ts` | by path at run time, no import: `packages/rafa-run/src/start/dispatch.ts`, `src/plan-prompt.md`, `packages/rafa-run/src/start/wrap-up.ts`, `packages/rafa-run/src/start/pr-lifecycle.ts`, `packages/rafa-inventory/src/inventory/search/prompt.ts` |
 | `effort/collect.test.ts` | `src/tests/cli-capture.ts` |
+| `effort/collect-device.test.ts` | `src/tests/cli-capture.ts`, `src/notices/notices.ts` |
 | `effort/dashboard-status.test.ts` | `src/tests/loop-session-fixtures.ts` |
 | `effort/report-devices-build.test.ts` | at run time, no import: `src/adapter-registry.ts`, which the root's test preload calls |
 | `effort/report-skills.test.ts` | `packages/rafa-inventory/src/inventory/record.ts`, `packages/rafa-inventory/src/schema/instinct.ts`, `packages/rafa-inventory/src/tiers/resolve.ts` |
