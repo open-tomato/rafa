@@ -151,12 +151,14 @@ import type { CliEvent } from '@open-tomato/rafa/ports';
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 
 import { setActiveOutput } from '@open-tomato/rafa/core/output';
+import { defaultDeviceName } from '@open-tomato/rafa/device/name';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
 import { SHARED_CHECKOUT_NOTE } from '@open-tomato/rafa-run/start/run-setup';
 import { preserveProgress } from '@open-tomato/rafa-run/start/wrap-up';
@@ -231,6 +233,9 @@ const SESSION_STDOUT = 'session line one\n\nsession line two';
 
 /** {@link SESSION_STDOUT} as json mode carries it, one `info` event per line, each as {@link labelOf} spells it. */
 const SESSION_LINES: readonly string[] = ['info:session line one', 'info:', 'info:session line two'];
+
+/** The notice of the device record a run under a scratch HOME mints, naming the machine the suite runs on. */
+const DEVICE_NOTICE = `device name: ${defaultDeviceName(hostname()) ?? 'none'} (used for effort synchronization; change it by setting device.name in your user config)`;
 
 /** The line announcing the wrap-up session. */
 const WRAP_UP_STARTING = '🧹 Wrap-up session starting: promote the listed lessons, sync with main, then commit, push and open the PR.';
@@ -510,6 +515,7 @@ function noTaskLines(): readonly (readonly ['info' | 'warn' | 'error', string | 
     ['info', `🧭 Task sessions are handed the plan as \`${CONFIG_DEFAULTS.inject}\` (the default); the wrap-up is handed all of it.`],
     ['warn', `\n⚠️  The plan holds ${issues.length} part(s) the loop does not read as written:`],
     ...issues.map((issue) => ['warn', `   line ${issue.line}: ${issue.text}`] as const),
+    ['info', DEVICE_NOTICE],
     ['info', `📋 Creating new plan tracker at PLAN_TRACKER-${STUB}.md...`],
     ['info', BASELINE_LINE],
     ['info', PRE_WRAP_UP_LINE],

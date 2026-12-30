@@ -539,7 +539,7 @@ function standInScript(calls: string, reportPath: string, blockerReportPath: str
     '  *MARK-SILENT*) echo work > "work-$n.txt"; echo "Done, and nothing to report." ;;',
     `  *MARK-BLOCKER*) echo work > "work-$n.txt"; ${blockerReport} ;;`,
     `  *MARK-FAIL*) ${report}; exit 3 ;;`,
-    `  *MARK-BREAK*) /bin/mkdir -p .rafa/effort/effort.sqlite; ${report} ;;`,
+    `  *MARK-BREAK*) /bin/rm -rf .rafa/effort; /bin/mkdir -p .rafa/effort/effort.sqlite; ${report} ;;`,
     `  *MARK-HANG*) ${report}; ${release} ;;`,
     'esac',
     'exit 0',

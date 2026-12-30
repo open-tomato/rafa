@@ -2,6 +2,8 @@
  * Recording which device a store is on: {@link recordDevice}, the one
  * function that writes a store's device rows for a command. `rafa effort
  * collect` calls it once its rows are stored and before the hub contact.
+ * `rafa loop start` calls it once its preflight has let the run through
+ * and before its first session.
  *
  * ## What one recording does
  *

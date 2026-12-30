@@ -6602,7 +6602,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 697,
+        "test": 698,
         "testSupport": 27
       },
       "files": [
@@ -7290,6 +7290,7 @@
         "src/tests/loop-sessions.test.ts",
         "src/tests/loop-start-adoption-spawned.test.ts",
         "src/tests/loop-start-claim-spawned.test.ts",
+        "src/tests/loop-start-device-spawned.test.ts",
         "src/tests/loop-start-effort-store.test.ts",
         "src/tests/loop-suite-sigint-spawned.test.ts",
         "src/tests/loop-sync-pull-spawned.test.ts",
