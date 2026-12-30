@@ -97,7 +97,7 @@ export default [
         { name: 'config', modules: ['src/config', 'src/schema'] },
         {
           name: 'core',
-          modules: ['@open-tomato/rafa-core', 'src/ports', 'src/errors', 'src/utils', 'src/adapters', 'src/project'],
+          modules: ['@open-tomato/rafa-core', 'src/ports', 'src/errors', 'src/utils', 'src/adapters', 'src/project', 'src/moves'],
         },
         {
           name: 'platform',

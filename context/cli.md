@@ -1115,10 +1115,9 @@ here only as the later reader of the calibration row.
   `plansDirAt`, or the config's warnings are written twice. A config
   `loadConfig` refuses is refused with exit code 1, and a line handing
   the wrong number of arguments is refused before the config is read.
-  The sweep guard in `src/tests/default-plan-dirs.sweep.test.ts` still spells
-  its forbidden tokens with a trailing slash, so the slashless spelling
-  of either swept directory passes it in a tracked file; widening those
-  tokens is a separate change.
+  The sweep guard in `src/tests/default-plan-dirs.sweep.test.ts` reads the
+  old names from rafa's record of moves (`src/moves/rafa-moves.json`) and
+  refuses each in a tracked file, with a trailing slash and without one.
   `plan list` names each `PLAN-<stub>.md`, its tasks counted from its
   `PLAN_TRACKER-<stub>.md` when there is one; with `--open` it keeps only
   the plans `openPlans` keeps, those with a task still open or with

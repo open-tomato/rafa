@@ -1484,6 +1484,16 @@
     },
     {
       "kind": "test",
+      "path": "src/moves/record.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/record.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/next/ceiling.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6619,8 +6629,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 191,
-        "test": 703,
+        "source": 192,
+        "test": 704,
         "testSupport": 27
       },
       "files": [
@@ -6991,6 +7001,8 @@
         "src/loop/wait-reasons.ts",
         "src/modules/activate-integration.test.ts",
         "src/modules/testdata/pull-merge-sync/sync.ts",
+        "src/moves/record.test.ts",
+        "src/moves/record.ts",
         "src/next/ceiling.test.ts",
         "src/next/ceiling.ts",
         "src/next/hop-after-loop.test.ts",

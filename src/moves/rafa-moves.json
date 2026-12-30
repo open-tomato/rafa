@@ -1,0 +1,20 @@
+[
+  {
+    "old": ".plans",
+    "new": ".rafa/plans",
+    "kind": "path",
+    "validFrom": "0.1.0",
+    "validTo": "0.2.0",
+    "owner": "@open-tomato/maintainers",
+    "expires": "1.0.0"
+  },
+  {
+    "old": ".specs",
+    "new": ".rafa/specs",
+    "kind": "path",
+    "validFrom": "0.1.0",
+    "validTo": "0.2.0",
+    "owner": "@open-tomato/maintainers",
+    "expires": "1.0.0"
+  }
+]
