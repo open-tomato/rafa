@@ -18,6 +18,12 @@ export type {
   ResponseHandlers,
   TypedResponse,
 } from './src/handlers/dispatch.js';
+export type {
+  Launcher,
+  LaunchListeners,
+  LaunchRequest,
+  QuestProcess,
+} from './src/launcher/launcher.js';
 
 export {
   createLineDecoder,
@@ -27,3 +33,4 @@ export {
 } from './src/contract/codec.js';
 export { MAX_EVENT_LINE_BYTES, PROTOCOL } from './src/contract/events.js';
 export { dispatchResponse } from './src/handlers/dispatch.js';
+export { createBunLauncher } from './src/launcher/launcher.js';

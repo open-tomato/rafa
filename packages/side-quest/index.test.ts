@@ -8,6 +8,7 @@ import { describe, expect, test } from 'bun:test';
 const VALUE_EXPORTS: readonly string[] = [
   'MAX_EVENT_LINE_BYTES',
   'PROTOCOL',
+  'createBunLauncher',
   'createLineDecoder',
   'dispatchResponse',
   'encodeEvent',
