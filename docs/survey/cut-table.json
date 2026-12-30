@@ -6601,8 +6601,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 190,
-        "test": 699,
+        "source": 191,
+        "test": 700,
         "testSupport": 27
       },
       "files": [
@@ -6754,6 +6754,8 @@
         "src/commands/doctor-deep.test.ts",
         "src/commands/doctor-deep.ts",
         "src/commands/doctor-description.ts",
+        "src/commands/doctor-device.test.ts",
+        "src/commands/doctor-device.ts",
         "src/commands/doctor-effort-schema.test.ts",
         "src/commands/doctor-effort-schema.ts",
         "src/commands/doctor-effort-sync.test.ts",

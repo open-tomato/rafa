@@ -1205,6 +1205,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['./doctor-config.js', ['loadDoctorConfig']],
     ['./doctor-deep.js', ['readDeep', 'renderDeep']],
     ['./doctor-description.js', ['DOCTOR_DESCRIPTION']],
+    ['./doctor-device.js', ['readDoctorDevice', 'writeDoctorDevice']],
     ['./doctor-effort-schema.js', ['effortSchemaRefusal', 'readDoctorEffortSchema', 'writeDoctorEffortSchema']],
     ['./doctor-effort-sync.js', ['effortSyncRefusal', 'renderDoctorEffortSync']],
     ['./doctor-install.js', ['readInstall', 'writeInstall']],

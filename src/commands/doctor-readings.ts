@@ -10,6 +10,7 @@
 import type { DoctorBoardReadings } from './doctor-board.js';
 import type { DoctorCleanupReading } from './doctor-cleanup.js';
 import type { DeepReading } from './doctor-deep.js';
+import type { DoctorDeviceReading } from './doctor-device.js';
 import type { DoctorEffortSchemaReading } from './doctor-effort-schema.js';
 import type { PreviousCopiesReading } from './doctor-previous.js';
 import type { DoctorProjectReading } from './doctor-project.js';
@@ -95,6 +96,8 @@ export interface DoctorResult {
   readonly preInitDirs: PreInitDirsReading | null;
   /** How many previous copies `previous/` under `specs.dir` holds; null when they could not be counted. */
   readonly previousCopies: PreviousCopiesReading | null;
+  /** The device record as it reads on this machine (`./doctor-device.ts`); its state is `none` for a machine with no record. */
+  readonly device: DoctorDeviceReading;
   /** Every part of the GitHub board as it was read; null for a project with no GitHub board. */
   readonly board: DoctorBoardReadings['board'];
   /** Every open issue labelled `spec:blocked`, read; null for a project with no GitHub board or in `native` mode. */
@@ -135,4 +138,5 @@ export interface BoardReadings extends DoctorBoardReadings {
   readonly effortSchema: DoctorEffortSchemaReading;
   readonly effortSync: DoctorEffortSyncReading;
   readonly workspace: DoctorWorkspaceReading;
+  readonly device: DoctorDeviceReading;
 }

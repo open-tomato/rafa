@@ -176,6 +176,13 @@
  *
  * A reading's warning never changes the exit code.
  *
+ * ## The device reading
+ *
+ * The device record `~/.rafa/device.json` is read and written beside them
+ * by `./doctor-device.ts`, which holds the states: a warning for a record
+ * of another host and for one that cannot be read, and no line for a
+ * machine with none, which gets no file. It never changes the exit code.
+ *
  * ## The effort store schema row
  *
  * Every run that got past the preflight's refusals reads the
@@ -290,6 +297,7 @@
 import type { DoctorBoardSeams } from './doctor-board.js';
 import type { DoctorCleanupSeams } from './doctor-cleanup.js';
 import type { DeepDoctorSeams, DeepReading } from './doctor-deep.js';
+import type { DoctorDeviceSeams } from './doctor-device.js';
 import type { InstallReadings } from './doctor-install.js';
 import type { BoardReadings, DoctorPreflight, DoctorResult, DoctorStartTier } from './doctor-readings.js';
 import type { DoctorReleaseSeams } from './doctor-release.js';
@@ -336,6 +344,7 @@ import { readDoctorCleanup, renderDoctorCleanup } from './doctor-cleanup.js';
 import { loadDoctorConfig } from './doctor-config.js';
 import { readDeep, renderDeep } from './doctor-deep.js';
 import { DOCTOR_DESCRIPTION } from './doctor-description.js';
+import { readDoctorDevice, writeDoctorDevice } from './doctor-device.js';
 import { effortSchemaRefusal, readDoctorEffortSchema, writeDoctorEffortSchema } from './doctor-effort-schema.js';
 import { effortSyncRefusal, renderDoctorEffortSync } from './doctor-effort-sync.js';
 import { readInstall, writeInstall } from './doctor-install.js';
@@ -353,8 +362,8 @@ import { readDoctorWorkspace, writeDoctorWorkspace } from './doctor-workspace.js
  * session runs in, the runner its provider probes go through, and how
  * its inventory is built — are {@link DeepDoctorSeams} (`./doctor-deep.ts`).
  */
-export interface DoctorSeams extends DeepDoctorSeams, DoctorBoardSeams, DoctorCleanupSeams, DoctorEffortSyncSeams,
-  DoctorRefsSeams, DoctorReleaseSeams, DoctorTiersRunSeams, DoctorTscSeams, DoctorWorkspaceSeams {
+export interface DoctorSeams extends DeepDoctorSeams, DoctorBoardSeams, DoctorCleanupSeams, DoctorDeviceSeams,
+  DoctorEffortSyncSeams, DoctorRefsSeams, DoctorReleaseSeams, DoctorTiersRunSeams, DoctorTscSeams, DoctorWorkspaceSeams {
   readonly checks: Pick<PreflightOptions, 'runProbe' | 'request' | 'timeoutMs' | 'now'>;
   /** The `origin` probe the provider is read through. `gitRemoteUrl` when left out. */
   readonly readRemote?: ResolvePrProviderOptions['readRemote'];
@@ -596,6 +605,7 @@ function resultOf(preflight: DoctorPreflight, install: InstallReadings, readings
     legacyStore: install.legacyStore,
     preInitDirs: install.preInitDirs,
     previousCopies: install.previousCopies,
+    device: readings.device,
     board: readings.board,
     blocked: readings.blocked,
     epics: readings.epics,
@@ -651,6 +661,7 @@ async function runDoctor(context: RafaContext, seams: DoctorSeams): Promise<void
   const project = projectOf(context);
   if (context.outputMode !== 'json') context.output.info(versionLine());
   const install = await readInstall(context, project);
+  const device = readDoctorDevice(project.home, seams);
   try {
     const preflight = await checkPreflight(context, project, seams);
     const gh = boardRunner(preflight.provider, preflight.root, seams);
@@ -666,7 +677,7 @@ async function runDoctor(context: RafaContext, seams: DoctorSeams): Promise<void
     const { boardProjectNumber: number, boardProjectTemplate: template } = preflight.config;
     const projectRows = await readDoctorProject({ gh, number, template, config: preflight.config, retry: commandRetrySeams(context.output, context.outputMode) });
     const workspace = readDoctorWorkspace(project.root, seams);
-    const readings: BoardReadings = { ...board, project: projectRows, cleanup, refs, release, tiers, effortSchema, effortSync, workspace };
+    const readings: BoardReadings = { ...board, project: projectRows, cleanup, refs, release, tiers, effortSchema, effortSync, workspace, device };
     writeDoctorWorkspace(context, workspace);
     writeText(context, renderDoctor(preflight));
     await announceRisk(context, preflight, seams);
@@ -686,6 +697,7 @@ async function runDoctor(context: RafaContext, seams: DoctorSeams): Promise<void
     if (refusal !== null) throw refusal;
     if (context.outputMode === 'json') context.output.result(resultOf(preflight, install, readings, deep));
   } finally {
+    writeDoctorDevice(context, device);
     writeInstall(context, install);
   }
 }
