@@ -23,7 +23,9 @@ machine and are not combined. The `sessions`, `commits`, `findings`,
 `consultations`, `devices` and `store_devices` tables are merged.
 The `schema_migrations`, `store_meta`, `store_replaced`, `merges`,
 `merge_conflicts`, `held_rows`, `public_refs`, `push_held` and
-`hub_adoption` tables are local.
+`hub_adoption` tables are local. That is 19 merged and 9 local, 28 in
+`MERGE_RULES`; `ORIGIN_TABLES` (`store/origins.ts`) names the same 19, and
+each of them takes an origin pair on insert.
 
 **A merged table's rule holds:** its identity columns (which match rows
 with NULL origin), the columns that can change after insert (each with
@@ -86,6 +88,26 @@ rows were cut too. A rewrite that collides with another row on a UNIQUE key
 is rolled back, and the row stays listed. `rowsRefilled` counts the rows
 taken, and the `held_rows` count check holds the table to the rows a merge
 listed (`rowsHeld`) less those it took (`merge-store.ts`).
+
+### Device tables in a merge
+
+**The two device tables merge by their identities and nothing is settled.**
+`devices` and `store_devices` are append-only, so no column of either is
+edited after insert: no set-once field is filled and no recomputed field is
+compared. A row the local store holds by its origin pair is skipped, and any
+other row of the incoming store is added under a new local `seq`. The merged
+store then holds every name and every link of both stores, and a merge
+repeated adds nothing.
+
+| Table | Identity in a merge | Edited after insert | Row scope | Hub's unique key |
+| --- | --- | --- | --- | --- |
+| `devices` | `device_id`, `name`, `origin_store` | none | `always` | `devices_by_name` |
+| `store_devices` | `store_id`, `device_id`, `origin_store` | none | `always` | `store_devices_by_device` |
+
+**Two devices may share a name, and each stays a row.** Grouping is on the
+device id, so a merge never joins two devices because their names match. The
+device a merged store is on is the newest of its `store_devices` links, as
+`context/effort-store.md` ("Device rows") says.
 
 ### Rafa effort merge
 
