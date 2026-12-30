@@ -9,7 +9,8 @@
   },
   "type": "module",
   "bin": {
-    "side-quest-chore": "./examples/chore-runner.ts"
+    "side-quest-chore": "./examples/chore-runner.ts",
+    "side-quest-demo": "./examples/demo-host.ts"
   },
   "exports": {
     ".": "./index.ts"
