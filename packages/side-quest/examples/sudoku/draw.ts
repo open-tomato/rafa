@@ -1,17 +1,23 @@
 /**
- * Draws a board as lines of text. Pure: the program decides where on the
- * screen they go.
+ * Draws a game as lines of text. Pure: the program puts them on the screen.
  *
  * No mark is by colour alone: the cursor is in brackets, a given digit is
  * bold, and a digit in conflict is underlined as well as red.
  */
 import type { Board, Cell } from './board.js';
 
+import { toPlainLine } from '../../src/surface/width.js';
+
 import { BOX_SIDE, conflicts, SIDE } from './board.js';
 
 const RESET = '\u001b[0m';
 const BOLD = '\u001b[1m';
+const REVERSED = '\u001b[7m';
 const UNDERLINED_RED = '\u001b[4;31m';
+
+const TITLE = 'Sudoku';
+const HELP = 'arrows or hjkl move · 1-9 place · 0 or space clears · q quits';
+const MINUTE_MS = 60_000;
 
 /** What an empty cell shows. */
 const EMPTY = '·';
@@ -69,4 +75,52 @@ export function drawBoard(board: Board): readonly string[] {
       : [BETWEEN, ...band]),
     BOTTOM,
   ];
+}
+
+/** What the person has to know beside the board. */
+export interface Notices {
+  /** Why the main thread needs the person, in the host's words. */
+  readonly needsYou?: string | undefined;
+  /** How long the wait still was when the host gave its last call. */
+  readonly remainingMs?: number | undefined;
+  /** Why the game could not be saved. */
+  readonly saveProblem?: string | undefined;
+}
+
+/** The part of the window a game is drawn in. */
+export interface DrawingSize {
+  readonly cols: number;
+  readonly rows: number;
+}
+
+/** The first line: the title, and the last call once there was one. */
+function titleLine({ remainingMs }: Notices): string {
+  return remainingMs === undefined
+    ? TITLE
+    : `${TITLE} · about ${Math.max(1, Math.round(remainingMs / MINUTE_MS))} min left`;
+}
+
+/**
+ * Draws the whole screen of a game. What the person has to read stands above
+ * the board, so a low window cuts the help first.
+ *
+ * @param board - The board in play.
+ * @param notices - What stands beside it. Escape sequences and line ends in it are taken out.
+ * @param size - The window. A longer line is cut, never wrapped.
+ * @returns Exactly `size.rows` lines, so that they cover what was drawn before.
+ */
+export function drawScreen(board: Board, notices: Notices, { cols, rows }: DrawingSize): readonly string[] {
+  const { needsYou, saveProblem } = notices;
+  const lines = [
+    titleLine(notices),
+    needsYou === undefined
+      ? ''
+      : `${REVERSED} The main thread needs you: ${toPlainLine(needsYou)} ${RESET}`,
+    ...drawBoard(board),
+    saveProblem === undefined
+      ? ''
+      : `This game is not saved: ${toPlainLine(saveProblem)}`,
+    HELP,
+  ];
+  return Array.from({ length: rows }, (_, row) => Bun.sliceAnsi(lines[row] ?? '', 0, cols));
 }
