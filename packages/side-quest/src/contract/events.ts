@@ -48,7 +48,7 @@ export type HostEvent =
   | { readonly event: 'last-call'; readonly run: string; readonly remainingMs: number }
   /** The main thread needs the person; the quest is hidden in `inMs`. */
   | { readonly event: 'pause'; readonly run: string; readonly reason: string; readonly inMs: number }
-  /** The quest is shown again. */
+  /** The quest is shown again, or the pause it was told of is called off. */
   | { readonly event: 'resume'; readonly run: string }
   /** Save and exit; the state file is kept. */
   | { readonly event: 'stop'; readonly graceMs: number }

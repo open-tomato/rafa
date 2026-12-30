@@ -22,7 +22,9 @@ export interface StripFacts {
   readonly expectedMs?: number;
   /** The time since the last status; left out before the first one. */
   readonly sinceReportMs?: number;
-  /** Something the person has to read now. It takes the place of the summary, the times and the menu hint. */
+  /** What the quest itself cannot say, such as `about 2 min left`. It stands before the summary, so a narrow window cuts it last. */
+  readonly note?: string;
+  /** Something the person has to read now. It takes the place of the note, the summary, the times and the menu hint. */
   readonly notice?: string;
   /** The chord that opens the menu, as the person reads it, such as `^]`. */
   readonly chord: string;
@@ -30,9 +32,10 @@ export interface StripFacts {
 
 /** The parts after the label, when no notice takes their place. */
 function progressParts(facts: StripFacts): readonly (string | undefined)[] {
-  const { summary, elapsedMs, expectedMs, sinceReportMs } = facts;
+  const { note, summary, elapsedMs, expectedMs, sinceReportMs } = facts;
   const elapsed = formatSpan(elapsedMs);
   return [
+    note,
     summary,
     expectedMs === undefined
       ? elapsed

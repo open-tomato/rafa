@@ -26,15 +26,17 @@ export const outdated: QuestRecord = { id: 'outdated', name: 'Check stale packag
 export const update: QuestRecord = { id: 'update', name: 'Update packages', command: ['bun', 'update'], kind: 'chore', usualMs: 120_000, changes: true, source: 'team' };
 export const shell: QuestRecord = { id: 'shell', name: 'Shell', command: ['zsh'], kind: 'chore', changes: false, source: 'personal' };
 
-/** The wait the tests begin. Of the quests, `update` alone has to stay out of it. */
-export const wait: WaitInfo = {
+/** A wait whose host promises no rhythm, so its silence is not checked. Of the quests, `update` alone has to stay out of it. */
+export const waitWithoutRhythm: WaitInfo = {
   run: 'pr-1812',
   label: 'pr wait 1812',
   expectedMs: 1_200_000,
-  rhythmMs: 30_000,
   pending: 'if green, rafa pr merge 1812',
   changesSafe: false,
 };
+
+/** The wait the tests begin. With no status it brings the person back after 90 seconds. */
+export const wait: WaitInfo = { ...waitWithoutRhythm, rhythmMs: 30_000 };
 
 /** What a test changes about the seat it gets. */
 export interface SeatOverrides {
@@ -96,10 +98,10 @@ export async function setup(overrides: SeatOverrides = {}): Promise<SeatContext>
   return { seat, surface, launcher, clock, store };
 }
 
-/** Builds a seat as {@link setup} does, in {@link wait}, with its offer printed. */
-export async function beginWait(overrides?: SeatOverrides): Promise<SeatContext> {
+/** Builds a seat as {@link setup} does, in a wait, {@link wait} when left out, with its offer printed. */
+export async function beginWait(overrides?: SeatOverrides, info: WaitInfo = wait): Promise<SeatContext> {
   const context = await setup(overrides);
-  context.seat.begin(wait);
+  context.seat.begin(info);
   await context.clock.advance(0);
   return context;
 }

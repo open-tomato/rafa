@@ -23,11 +23,14 @@ import { toPlainLine } from '../surface/width.js';
 import { createSystemClock } from './clock.js';
 import { createFaults, guardClock } from './faults.js';
 import { createKeyReader } from './keys.js';
+import { createLastCall } from './last-call.js';
 import { createMenu } from './menu.js';
 import { createOffers } from './offer.js';
 import { chordByte, chordText, DEFAULT_SEAT_OPTIONS } from './options.js';
 import { createPullBacks } from './pull-back.js';
+import { createKeyQuestion } from './question.js';
 import { createOrderedStore, recordStatus } from './run-record.js';
+import { createSilenceCheck } from './silence.js';
 import { createStage, resumeLine } from './stage.js';
 import { startWait, withOver, withReport } from './wait.js';
 import { createWarner } from './warning.js';
@@ -69,7 +72,7 @@ export interface Seat {
    * Rejects before the first {@link Seat.begin}, and with the question's own error.
    */
   needsYou<A>(call: PullBack<A>): Promise<PullBackOutcome<A>>;
-  /** The wait is over and nobody is needed. A quest keeps the window. */
+  /** The wait is over and nobody is needed. A quest keeps the window. Silence is not checked any more, and there is no last call. */
   over(): void;
   /** What the person is still needed for, in every run of the store. */
   entries(): Promise<readonly NeedsYouEntry[]>;
@@ -100,6 +103,8 @@ export function createSeat(parts: SeatParts): Seat {
     say,
     abandon: () => {
       keys.closePrompt();
+      silence.stop();
+      lastCall.stop();
       stage.abandon();
       warner.hurry();
     },
@@ -126,12 +131,16 @@ export function createSeat(parts: SeatParts): Seat {
     warning: () => warner.current(),
     onBack: () => warner.hurry(),
     onIdle: () => warner.idle(),
+    onLaunch: () => lastCall.launched(),
   });
+  const lastCall = createLastCall({ clock, options, wait: currentWait, send: stage.send });
+  const question = createKeyQuestion(say);
   const warner = createWarner({ clock, options, stage, chord, say, closePrompt: () => keys.closePrompt() });
   const keys = createKeyReader({
     chord: chordByte(options.escapeKey),
     isQuestShown: stage.isShown,
     onQuestKeys: stage.type,
+    onMainKeys: question.push,
     takesChord: () => pullBacks.takesChord(),
     onChord: () => {
       stage.cover();
@@ -152,10 +161,11 @@ export function createSeat(parts: SeatParts): Seat {
     closePrompt: keys.closePrompt,
     offerBack: () => {
       const quest = stage.live();
-      // With the seat off nobody reads the key the line names.
-      if (quest !== undefined && !faults.isOff()) say(resumeLine(quest.name, chord));
+      // With the seat off nobody reads the key the line names, and an answer may have shown the quest already.
+      if (quest !== undefined && !stage.isAway() && !faults.isOff()) say(resumeLine(quest.name, chord));
     },
   });
+  const silence = createSilenceCheck({ clock, options, records, pullBacks, question, warner, stage, hasRoom, say, fail });
   const offers = createOffers({
     quests,
     records,
@@ -201,6 +211,8 @@ export function createSeat(parts: SeatParts): Seat {
       window = surface.size();
       stopSizes ??= surface.onResize(onResize);
       watchRun(info.run, now);
+      silence.watch(info);
+      lastCall.arm();
       surface.holdKeyboard((bytes) => guard(() => keys.push(bytes)));
       stage.redraw();
       if (!stage.isAway()) offers.announce(info).catch(fail);
@@ -210,15 +222,19 @@ export function createSeat(parts: SeatParts): Seat {
       const at = clock.now();
       const { run } = wait.info;
       const isSeen = !stage.isAway();
+      silence.heard();
       wait = withReport(wait, message.summary, at);
       records.write((to) => recordStatus(to, { run, at, message, isSeen }));
       stage.send({ event: 'status', run, message });
       stage.redraw();
     }),
-    needsYou: (call) => attemptAsync(() => pullBacks.call(call)),
+    needsYou: (call) => attemptAsync(() => silence.during(() => pullBacks.call(call))),
     over: () => attempt(() => {
       if (wait === undefined) return;
       wait = withOver(wait);
+      silence.heard();
+      silence.stop();
+      lastCall.stop();
       stage.redraw();
     }),
     entries: () => attemptAsync(() => records.ask((from) => from.listEntries())),

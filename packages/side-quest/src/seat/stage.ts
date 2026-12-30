@@ -22,7 +22,7 @@ import { endLine, isLeftToResume, passResponse } from './quest-end.js';
 import { launchQuest } from './quest-session.js';
 import { showReturnCell } from './run-record.js';
 import { stripText } from './strip-text.js';
-import { startEvent, waitStrip } from './wait.js';
+import { lastCallLeft, lastCallNote, startEvent, waitStrip } from './wait.js';
 
 /** How often the strip is drawn again while the times on it move. */
 const STRIP_TICK_MS = 1_000;
@@ -53,6 +53,8 @@ export interface StageParts {
   readonly onBack: () => void;
   /** Called when the live quest says `idle`. */
   readonly onIdle: () => void;
+  /** Called when a quest was launched. */
+  readonly onLaunch: () => void;
 }
 
 /** What is said, at this moment, before a question of the host's takes the window. */
@@ -142,11 +144,16 @@ export function createStage(parts: StageParts): Stage {
     stopTick();
     const wait = parts.wait();
     if (wait === undefined || session?.isShown() !== true) return;
+    const now = clock.now();
     const warning = parts.warning();
-    const facts = waitStrip(wait, clock.now(), chord);
-    surface.drawStrip(stripText(warning === undefined
-      ? facts
-      : { ...facts, notice: warning.notice }, parts.window().cols));
+    const leftMs = session.isPlain()
+      ? lastCallLeft(wait, now, options.lastCallMs)
+      : undefined;
+    surface.drawStrip(stripText({
+      ...waitStrip(wait, now, chord),
+      ...(leftMs !== undefined && { note: lastCallNote(leftMs) }),
+      ...(warning !== undefined && { notice: warning.notice }),
+    }, parts.window().cols));
     if (warning !== undefined || !wait.isOver) stopTick = clock.setTimeout(redraw, STRIP_TICK_MS);
   };
 
@@ -210,6 +217,7 @@ export function createStage(parts: StageParts): Stage {
     records.write((store) => store.writeParked({ questId: record.id, ...(note !== undefined && { note }) }));
     parts.closePrompt();
     show();
+    parts.onLaunch();
   };
 
   /** Launches the last quest picked, unless one is still alive: its end calls this again. */

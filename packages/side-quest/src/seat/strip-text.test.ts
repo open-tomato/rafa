@@ -40,6 +40,12 @@ describe('stripText', () => {
     expect(stripText({ ...facts, notice }, 100).trimEnd()).toBe(`pr wait 1812 · ${notice}`);
   });
 
+  test('a note stands before the summary, and a notice takes its place too', () => {
+    const note = 'about 2 min left';
+    expect(stripText({ ...facts, note }, 120)).toStartWith('pr wait 1812 · about 2 min left · 5 of 7 passed · 3m 20s of ~20m');
+    expect(stripText({ ...facts, note, notice: 'n' }, 120).trimEnd()).toBe('pr wait 1812 · n');
+  });
+
   test('a narrow window cuts the strip and never overflows', () => {
     expect(stripText({ label: 'pr wait 1812', summary: 'x', elapsedMs: 0, chord: '^]' }, 8)).toBe('pr wait ');
   });

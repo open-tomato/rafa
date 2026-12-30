@@ -38,6 +38,19 @@ export type PullBackOutcome<A> =
   /** Nobody answered in time. */
   | { readonly kind: 'released'; readonly entry: string };
 
+/** What a question of the seat's own adds to its {@link PullBack}. */
+export interface OwnQuestion<A> {
+  /** What the return cell says in place of the reason, read when the cell is printed. */
+  readonly waiting: () => string;
+  /** Taken as the answer when the warning was called off, so that nothing is asked. */
+  readonly ifCalledOff: A;
+}
+
+/** The id of a run's needs-you entry. */
+export function entryId(run: string, key: string): string {
+  return `${run}:${key}`;
+}
+
 /** What the pull-backs are made from. */
 export interface PullBackParts {
   readonly clock: Clock;
@@ -62,9 +75,11 @@ export interface PullBacks {
   /**
    * Brings the person back and asks, once the pull-back before it has settled.
    *
+   * @param pullBack - The question.
+   * @param own - Given for a question of the seat's own.
    * @returns What came of it. Rejects when there is no wait yet, or with the question's own error; its entry stays open then.
    */
-  call<A>(pullBack: PullBack<A>): Promise<PullBackOutcome<A>>;
+  call<A>(pullBack: PullBack<A>, own?: OwnQuestion<A>): Promise<PullBackOutcome<A>>;
   /** Whether a pull-back has begun that has not settled. */
   isOpen(): boolean;
   /**
@@ -128,12 +143,13 @@ export function createPullBacks(parts: PullBackParts): PullBacks {
     }
   };
 
-  const settle = async <A>(pullBack: PullBack<A>, { info: { run, label } }: WaitState): Promise<PullBackOutcome<A>> => {
+  const settle = async <A>(pullBack: PullBack<A>, { info: { run, label } }: WaitState, own: OwnQuestion<A> | undefined): Promise<PullBackOutcome<A>> => {
     const { key, reason } = pullBack;
-    const id = `${run}:${key}`;
+    const id = entryId(run, key);
     // Under the open menu the next key typed would be taken as the answer, so it is warned of too.
-    if (stage.isAway() || parts.isPrompting()) await parts.warner.warn(run, reason);
-    await stage.bringBack(reason).catch(fail);
+    const isSwitched = !(stage.isAway() || parts.isPrompting()) || await parts.warner.warn(run, reason);
+    if (!isSwitched && own !== undefined) return { kind: 'answered', value: own.ifCalledOff };
+    await stage.bringBack(own?.waiting() ?? reason).catch(fail);
     await keep((store) => store.openEntry({ id, run, key, label, reason, state: 'open' }));
     const outcome = await ask(pullBack, id);
     const closing = closingCall(outcome.kind, id);
@@ -143,7 +159,7 @@ export function createPullBacks(parts: PullBackParts): PullBacks {
   };
 
   return {
-    async call<A>(pullBack: PullBack<A>): Promise<PullBackOutcome<A>> {
+    async call<A>(pullBack: PullBack<A>, own?: OwnQuestion<A>): Promise<PullBackOutcome<A>> {
       const wait = parts.wait();
       if (wait === undefined) throw new Error('there is no wait to come back from: call begin before needsYou');
       const before = last;
@@ -152,7 +168,7 @@ export function createPullBacks(parts: PullBackParts): PullBacks {
       try {
         // With none before it the warning starts at once, so that the next key typed finds it.
         if (before !== undefined) await before;
-        return await settle(pullBack, wait);
+        return await settle(pullBack, wait, own);
       } finally {
         if (last === settled) last = undefined;
         settleThis();

@@ -24,12 +24,18 @@ export interface WarnerParts {
 
 /** Warns the person, and the quest on the screen. */
 export interface Warner {
-  /** Warns of a question of a run, and resolves once the quest is off the screen and the menu is closed. */
-  warn(run: string, reason: string): Promise<void>;
+  /**
+   * Warns of a question of a run.
+   *
+   * @returns `true` once the quest is off the screen and the menu is closed; `false` when the warning was called off.
+   */
+  warn(run: string, reason: string): Promise<boolean>;
   /** What the warning says now; `undefined` while there is none. */
   current(): Warning | undefined;
   /** Ends the countdown, or the wait for a busy quest. Answers whether there was one. */
   hurry(): boolean;
+  /** Takes the warning back: nothing is hidden, and the quest on the screen is told to go on. It does nothing with no warning. */
+  callOff(): void;
   /** Ends the wait for a busy quest alone, once it is not busy any more. */
   idle(): void;
 }
@@ -41,6 +47,7 @@ interface Part {
   /** Whether a quest that goes idle ends it. */
   readonly endsWhenIdle: boolean;
   readonly finish: () => void;
+  readonly stopTimer: () => void;
 }
 
 const countdownText = (left: string): string => `main thread needs you · switching in ${left}`;
@@ -61,6 +68,8 @@ export function createWarner(parts: WarnerParts): Warner {
   const { clock, options, stage, chord } = parts;
   let part: Part | undefined;
   let question = { run: '', reason: '' };
+  /** Settles the warning. */
+  let answer: (isSwitched: boolean) => void = () => undefined;
 
   const describe = ({ dueAt, text }: Part): Warning => {
     // A timer that runs late leaves no time under 0.
@@ -78,7 +87,7 @@ export function createWarner(parts: WarnerParts): Warner {
       next();
     };
     const stopTimer = clock.setTimeout(finish, ms);
-    const begun: Part = { dueAt: clock.now() + ms, text, endsWhenIdle, finish };
+    const begun: Part = { dueAt: clock.now() + ms, text, endsWhenIdle, finish, stopTimer };
     part = begun;
     stage.redraw();
     return describe(begun);
@@ -86,15 +95,16 @@ export function createWarner(parts: WarnerParts): Warner {
 
   return {
     current: () => part && describe(part),
-    warn(run: string, reason: string): Promise<void> {
-      const { promise, resolve } = Promise.withResolvers<void>();
+    warn(run: string, reason: string): Promise<boolean> {
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      answer = resolve;
       const leave = (): void => {
         try {
           parts.closePrompt();
           stage.cover();
         } finally {
           // Whatever the screen does, the question is asked.
-          resolve();
+          resolve(true);
         }
       };
       question = { run, reason };
@@ -111,6 +121,14 @@ export function createWarner(parts: WarnerParts): Warner {
       if (part === undefined) return false;
       part.finish();
       return true;
+    },
+    callOff(): void {
+      if (part === undefined) return;
+      part.stopTimer();
+      part = undefined;
+      if (stage.isShown()) stage.send({ event: 'resume', run: question.run });
+      stage.redraw();
+      answer(false);
     },
     idle(): void {
       if (part?.endsWhenIdle === true) part.finish();

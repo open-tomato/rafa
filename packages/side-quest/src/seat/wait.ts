@@ -10,6 +10,8 @@ import { PROTOCOL } from '../contract/events.js';
 /** What the strip says once the host called `over`. */
 const OVER_NOTICE = 'wait over · main thread working';
 
+const MINUTE_MS = 60_000;
+
 /** What a host says of a wait it enters. */
 export interface WaitInfo extends WaitFacts {
   /** The host's own id of the run, the same in a later process that goes on with it. */
@@ -18,7 +20,11 @@ export interface WaitInfo extends WaitFacts {
   readonly pending?: string;
   /** Whether a quest may change the repository or the system during this wait. */
   readonly changesSafe: boolean;
-  /** Told when the run has been silent for too long. */
+  /**
+   * Told when the run has been silent for `silenceFactor` rhythms, each time
+   * the seat brings the person back for it. Never told with no `rhythmMs`, or
+   * with no terminal, where the seat does not watch the wait.
+   */
   readonly onSilent?: () => void;
 }
 
@@ -54,6 +60,19 @@ export function timeLeft({ info, startedAt, isOver }: WaitState, now: number): n
   return info.expectedMs === undefined || isOver
     ? undefined
     : Math.max(0, startedAt + info.expectedMs - now);
+}
+
+/** The time left of the wait once its last call has come; `undefined` before that, and once the estimate has passed. */
+export function lastCallLeft(wait: WaitState, now: number, lastCallMs: number): number | undefined {
+  const leftMs = timeLeft(wait, now);
+  return leftMs === undefined || leftMs === 0 || leftMs > lastCallMs
+    ? undefined
+    : leftMs;
+}
+
+/** The strip's words for a wait that is about to end. Under a minute reads as one, since 0 would say that it is over. */
+export function lastCallNote(leftMs: number): string {
+  return `about ${Math.max(1, Math.round(leftMs / MINUTE_MS))} min left`;
 }
 
 /** What the strip shows of the wait. */

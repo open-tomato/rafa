@@ -49,6 +49,7 @@ function readerWith(overrides: Partial<KeyReaderParts>): Typed {
     chord: CHORD,
     isQuestShown: () => false,
     onQuestKeys: (keys) => { got.push(`quest:${new TextDecoder().decode(keys)}`); },
+    onMainKeys: (keys) => { got.push(`main:${new TextDecoder().decode(keys)}`); },
     takesChord: () => false,
     onChord: () => {
       got.push('chord');
@@ -71,12 +72,12 @@ describe('createKeyReader', () => {
     expect(reader.isPrompting()).toBe(true);
   });
 
-  test('with no quest other keys are dropped, and Ctrl+C is an interrupt', async () => {
+  test('with no quest the keys are the main thread\'s, and Ctrl+C is an interrupt that drops what came with it', async () => {
     const { reader, got } = readerWith({});
     reader.push(bytes('ab'));
     reader.push(bytes('a\x03b\x1d'));
     await settle();
-    expect(got).toEqual(['interrupt', 'chord']);
+    expect(got).toEqual(['main:ab', 'interrupt', 'chord']);
   });
 
   test('a prompt gets one key at a time, the chord as Escape, and never Ctrl+C', async () => {

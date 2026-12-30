@@ -4,7 +4,7 @@ import type { FakeQuest } from '../testing/fakes.js';
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 
-import { answerPullBack, beginWait, never, openContractQuest, openPlainQuest, removeStateFolders, setup, timesPrinted, wait } from '../testdata/seat-context.js';
+import { answerPullBack, beginWait, never, openContractQuest, openPlainQuest, removeStateFolders, setup, timesPrinted, wait, waitWithoutRhythm } from '../testdata/seat-context.js';
 
 const ENTRY = { id: 'pr-1812:merge', run: 'pr-1812', key: 'merge', label: 'pr wait 1812', reason: 'checks green, merge?', state: 'open' } as const;
 const RESUME_LINE = 'resume Check stale packages · ^] r';
@@ -250,7 +250,7 @@ describe('a pull-back with no quest open', () => {
   });
 
   test('leaves no timer behind once it is answered, which would keep the host\'s process alive', async () => {
-    const context = await beginWait();
+    const context = await beginWait({}, waitWithoutRhythm);
     const { setTimeout: setTimer } = context.clock;
     let calledOff = 0;
     const timers = spyOn(context.clock, 'setTimeout').mockImplementation((run, ms) => {
@@ -308,6 +308,27 @@ describe('a pull-back with no terminal', () => {
     expect(await outcome).toEqual({ kind: 'released', entry: 'pr-1812:merge' });
     expect(context.surface.calls).toEqual([]);
     expect(timesPrinted(context, CELL)).toBe(2);
+  });
+});
+
+describe('the last call', () => {
+  test('goes out once when two minutes are left', async () => {
+    const context = await beginWait({}, waitWithoutRhythm);
+    const quest = await openContractQuest(context);
+    await context.clock.advance(1_200_000 - 120_000 - 1);
+    expect(quest.sent.filter(({ event }) => event === 'last-call')).toEqual([]);
+    await context.clock.advance(1);
+    const lastCall = { event: 'last-call', run: 'pr-1812', remainingMs: 120_000 } as const;
+    expect(quest.sent.filter(({ event }) => event === 'last-call')).toEqual([lastCall]);
+    await context.clock.advance(3_600_000);
+    expect(quest.sent.filter(({ event }) => event === 'last-call')).toEqual([lastCall]);
+  });
+
+  test('of a plain program is a note on the strip', async () => {
+    const context = await beginWait({}, waitWithoutRhythm);
+    await openPlainQuest(context);
+    await context.clock.advance(1_200_000 - 120_000);
+    expect(context.surface.strip).toContain('about 2 min left');
   });
 });
 

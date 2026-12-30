@@ -48,6 +48,8 @@ export interface KeyReaderParts {
   readonly isQuestShown: () => boolean;
   /** Takes the keys typed to the quest. */
   readonly onQuestKeys: (keys: Uint8Array) => void;
+  /** Takes the keys typed with no quest on the screen, outside the menu. Ctrl+C is not among them, nor what was typed with it. */
+  readonly onMainKeys: (keys: Uint8Array) => void;
   /** Takes the chord before the menu does, in it and out of it. Answers whether it did. */
   readonly takesChord: () => boolean;
   /** The chord was typed outside the menu. Answers what reads the next key. */
@@ -116,7 +118,7 @@ export function createKeyReader(parts: KeyReaderParts): KeyReader {
   /** Ends the wait for what the last key of the prompt started. */
   let letGo = (): void => undefined;
 
-  /** Outside the menu everything up to the chord is one piece: the quest's, or nobody's. */
+  /** Outside the menu everything up to the chord is one piece: the quest's, or the main thread's. */
   const readOutside = (): void => {
     const chordAt = held.indexOf(parts.chord);
     const typed = chordAt === -1
@@ -125,10 +127,10 @@ export function createKeyReader(parts: KeyReaderParts): KeyReader {
     held = chordAt === -1
       ? NO_KEYS
       : held.subarray(chordAt + 1);
-    if (!parts.isQuestShown()) {
-      if (typed.includes(CTRL_C_BYTE)) parts.onInterrupt();
-    } else if (typed.length > 0) {
-      parts.onQuestKeys(typed);
+    if (typed.length > 0) {
+      if (parts.isQuestShown()) parts.onQuestKeys(typed);
+      else if (typed.includes(CTRL_C_BYTE)) parts.onInterrupt();
+      else parts.onMainKeys(typed);
     }
     if (chordAt !== -1 && !parts.takesChord()) prompt = parts.onChord();
   };

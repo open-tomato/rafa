@@ -58,6 +58,8 @@ export interface QuestSession {
   readonly record: QuestRecord;
   /** Whether it is on the screen. */
   isShown(): boolean;
+  /** Whether its time to say `ready` has passed: it reads no event. */
+  isPlain(): boolean;
   /** Whether it was asked to end. */
   isEnding(): boolean;
   /** Whether its last `state` was `busy`: it asks not to be hidden now. */
@@ -119,6 +121,7 @@ function keepLast(limit: number): HiddenOutput {
 /** The events of a quest that may not have said yet whether it reads any. */
 interface EventLine {
   readonly isContract: () => boolean;
+  readonly isPlain: () => boolean;
   readonly send: (event: HostEvent) => void;
   /** The quest said `ready`. It counts once, and only before the time was up. */
   readonly ready: () => void;
@@ -135,6 +138,7 @@ function createEventLine({ clock, options, start }: SessionParts, deliver: (even
 
   return {
     isContract: () => kind === 'contract',
+    isPlain: () => kind === 'plain',
     send(event: HostEvent): void {
       if (kind === 'contract') deliver(event);
       if (kind === 'unknown') early = [...early, event];
@@ -217,6 +221,7 @@ export function launchQuest(parts: SessionParts): QuestSession {
   return {
     record,
     isShown: () => isShown,
+    isPlain: events.isPlain,
     isEnding: () => asked !== undefined,
     isBusy: () => isBusy,
     show(run: string): void {
