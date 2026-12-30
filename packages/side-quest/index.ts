@@ -1,0 +1,22 @@
+/**
+ * The side-quest seat: a host command offers a side quest during a wait,
+ * and any program can be that quest. The package imports nothing from rafa.
+ *
+ * `index.test.ts` holds the list of the values exported here.
+ */
+export type { LineDecoder } from './src/contract/codec.js';
+export type {
+  HostEvent,
+  QuestEvent,
+  ResultOutcome,
+  SeatMessage,
+  WaitFacts,
+} from './src/contract/events.js';
+
+export {
+  createLineDecoder,
+  encodeEvent,
+  parseHostEvent,
+  parseQuestEvent,
+} from './src/contract/codec.js';
+export { MAX_EVENT_LINE_BYTES, PROTOCOL } from './src/contract/events.js';

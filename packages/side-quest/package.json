@@ -1,0 +1,24 @@
+{
+  "name": "@open-tomato/side-quest",
+  "version": "0.0.0",
+  "description": "The side-quest seat: any program runs under a one-row strip while a host command waits, and is hidden when the main thread needs the person.",
+  "private": true,
+  "license": "Apache-2.0",
+  "openTomato": {
+    "team": "@open-tomato/maintainers"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "bun test",
+    "check-types": "tsc --build"
+  },
+  "devDependencies": {
+    "@open-tomato/eslint-config": "^0.2.0",
+    "eslint": "^9.39.4",
+    "typescript": "^5.9.3"
+  }
+}

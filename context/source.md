@@ -99,7 +99,7 @@ and `erasableSyntaxOnly`**. Every tsconfig reaches it by one chain: the
 root `tsconfig.json` and each composite member's `tsconfig.json` extend
 `tsconfig.packages.json`, which extends `@open-tomato/typescript-config/base`,
 the name the root's `^0.1.0` line installs into `node_modules`. So the root
-config and the twelve composite members are held to both flags by
+config and the thirteen composite members are held to both flags by
 `bun run check-types`, with no flag on the command line. The base also sets
 `declaration`, because `tsc` refuses `isolatedDeclarations` without it; under
 the base's `noEmit` it writes no
@@ -107,8 +107,8 @@ file. The root `tsconfig.json` excludes `**/*.test.ts`,
 so `check-types` does not hold a test file under `src/` or `scripts/`. The
 runner's type step does, for the test files a task adds or edits: its scratch
 config extends `tsconfig.json` and takes the flags with it. The
-`tsconfig.json` of each of the twelve composite members leaves its test files out
-too, as the root does, so `check-types` holds no test file anywhere: `tsc`
+`tsconfig.json` of each of the thirteen composite members leaves its test files
+out too, as the root does, so `check-types` holds no test file anywhere: `tsc`
 reports no `isolatedDeclarations` error for a program with any other error,
 and the test files carry hundreds (the spike's probe 8, #804).
 
@@ -784,7 +784,7 @@ names come from, and the facade entry is no node.
 ### Packages under `packages/`
 
 - **`packages/*` is a bun workspace** (`workspaces` in the root
-  `package.json`) with twelve members, all `private`: the three that
+  `package.json`) with thirteen members, all `private`: the three that
   predate the facades, `packages/rafa/` (`@open-tomato/rafa-core`, core, the
   name for good), `packages/rafa-hub/` (`@open-tomato/rafa-hub`),
   `packages/rafa-sync-service/` (`@open-tomato/rafa-sync-service`); the tenth,
@@ -795,8 +795,11 @@ names come from, and the facade entry is no node.
   and which `packages/rafa-hub/src/store/port.ts` re-exports; the twelfth,
   `packages/rafa-hub-postgres/` (`@open-tomato/rafa-hub-postgres`), the
   hub's `postgres` connector on Drizzle over `Bun.sql` (`drizzle-orm` and
-  `drizzle-kit`, its `drizzle.config.ts` beside its `index.ts`); and the six
-  feature packages that
+  `drizzle-kit`, its `drizzle.config.ts` beside its `index.ts`); the
+  thirteenth, `packages/side-quest/` (`@open-tomato/side-quest`), the
+  side-quest seat, which imports nothing from rafa and no third-party package
+  at run time, and is imported by no other member; and the six feature
+  packages that
   `docs/survey/facade-pile.md` lists as passing, `packages/rafa-effort/`,
   `packages/rafa-inventory/`, `packages/rafa-board/`,
   `packages/rafa-release/`, `packages/rafa-pr/` and `packages/rafa-run/`,
@@ -1261,28 +1264,28 @@ names come from, and the facade entry is no node.
   references `../rafa`, has a `check-types` script and an entry in the solution
   file, and its `bunfig.toml` preloads `test-preload.ts`, which registers
   core's section alone, so `bun test` run from its folder reads core's settings.
-- **The composite recipe builds the twelve composite members' declarations.**
+- **The composite recipe builds the thirteen composite members' declarations.**
   The `tsconfig.json` of `packages/rafa`, `packages/rafa-board`,
   `packages/rafa-effort`, `packages/rafa-hub`, `packages/rafa-hub-port`,
   `packages/rafa-hub-postgres`, `packages/rafa-index`, `packages/rafa-inventory`, `packages/rafa-pr`,
-  `packages/rafa-release`, `packages/rafa-run` and `packages/rafa-sync-service`
-  keeps the `extends` of `tsconfig.packages.json` and sets `composite: true`,
+  `packages/rafa-release`, `packages/rafa-run`, `packages/rafa-sync-service`
+  and `packages/side-quest` keeps the `extends` of `tsconfig.packages.json` and sets `composite: true`,
   `noEmit: false`,
   `emitDeclarationOnly: true`, `rootDir` (`"src"` in `packages/rafa`,
   `packages/rafa-hub` and `packages/rafa-sync-service`, or `"."` in the six
-  feature packages, `packages/rafa-hub-port`, `packages/rafa-hub-postgres` and
-  `packages/rafa-index`, whose `index.ts` sits beside `src/`),
+  feature packages, `packages/rafa-hub-port`, `packages/rafa-hub-postgres`,
+  `packages/rafa-index` and `packages/side-quest`, whose `index.ts` sits beside `src/`),
   `outDir: ".tsbuild"` and `tsBuildInfoFile: ".tsbuild/tsconfig.tsbuildinfo"`, the last so two packages
   never share one (TS6377). It leaves its test files out, and its `references`
-  name what it imports: core and `packages/rafa-index` none,
+  name what it imports: core, `packages/rafa-index` and `packages/side-quest` none,
   `packages/rafa-hub-postgres` `../rafa`, `../rafa-hub-port` and
   `../rafa-index`, `packages/rafa-hub` those three and
   `../rafa-hub-postgres`, `packages/rafa-hub-port` `../rafa`, and every other member
   `../rafa` and the feature packages it imports. `tsc --build` builds a reference first, reads core through `paths`
   from that reference's declarations, and is a no-op on a second run.
-  `.tsbuild/` is gitignored at every depth. Each of the six code packages'
+  `.tsbuild/` is gitignored at every depth. Each of the seven code packages'
   `turbo.json` (core, the hub, the hub's store port, the postgres connector,
-  the index and the sync service) extends the root's (`"extends": ["//"]`)
+  the index, the sync service and the side-quest seat) extends the root's (`"extends": ["//"]`)
   and declares `check-types.outputs` as `.tsbuild/**`, so a cache hit restores the
   declarations a dependent's build reads. The six feature packages have no
   `turbo.json`, so their `check-types` runs under the root's definition, which
