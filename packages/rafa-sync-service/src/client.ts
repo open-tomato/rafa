@@ -100,8 +100,9 @@
  *
  * No message any of the three errors carries holds the token, nor does
  * {@link HubRefused.missing}. A hub can repeat what it was sent, and
- * `fetch` writes a header it refuses into its error, so the token is cut
- * out of what another wrote ({@link withoutToken}).
+ * `fetch` writes a header it refuses into its error, so both put the
+ * token into text this module throws; {@link withoutToken} cuts it out
+ * of what each wrote before the error is made.
  */
 import type { WireCursor, WirePayload } from '@open-tomato/rafa/store';
 

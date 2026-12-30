@@ -831,7 +831,7 @@ effort:
 
 ### `hub`
 
-Three settings say how a device reaches a `rafa-hub` under
+Four settings say how a device reaches a `rafa-hub` under
 `effort.sync: service`.
 
 | Key | Default | What it sets |
@@ -839,6 +839,7 @@ Three settings say how a device reaches a `rafa-hub` under
 | `hub.url` | unset | the hub's `http` or `https` address; required with `effort.sync: service`, unless `rafa.lock` has a `hub` section |
 | `hub.tokenSecret` | unset | the name the hub token is stored under in the secret store, never the token |
 | `hub.timeout` | `3s` | how long one request to the hub may take, whole seconds from `1s` to `30s` |
+| `hub.project` | unset | the project the device syncs on the hub; unset, the root commit of the store's repository is read |
 
 A config naming `service` with no `hub.url` in either file is refused,
 unless the checkout's `rafa.lock` has a `hub` section. There the address and

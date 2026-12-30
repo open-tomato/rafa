@@ -814,8 +814,9 @@ own tools.
   project the login may not grant, or a level above the login's highest there.
 - **Grant.** `rafa-hub keys grant <name> --project=<id>:<level>` sets the key's
   level on one project: a new pick, or a changed level on a pick it holds. A
-  machine that later joins another project is given it this way:
-  `rafa-hub keys grant laptop --project=<id>:full`. A key for a dashboard or a
+  machine that later joins another project needs a pick there first:
+  `rafa-hub keys grant laptop --project=<id>:full`. Then `rafa hub adopt` in
+  that project joins its store to the hub. A key for a dashboard or a
   reviewer that only asks questions is made with `:read`.
 - **Revoke.** `rafa-hub keys revoke <name> --project=<id>` removes the
   key's pick on that project, whether or not the hub still lists it. The last

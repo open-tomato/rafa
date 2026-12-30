@@ -1782,8 +1782,10 @@ here only as the later reader of the calibration row.
   the level it names; json mode gives the six sections and `adoption` as
   data, each with `read` (true or false) and its reading or the problem.
   `createStatusHook` reads the project's config (with warnings dropped) and
-  calls `createStatusCommand` by default, so a command can run with seams for
-  the sections and the whole hook. No test needs a command factory seam.
+  takes its reading with `takeSeenSnapshot` by default, each through a seam
+  `StatusHookSeams` names, so a test can stand in for either. It does not call
+  `createStatusCommand`, which only `src/commands/status.ts` and its test
+  reach. No test needs a command factory seam.
 - **`self-update` installs the checkout it runs in**
   (`src/commands/self-update.ts`), as `bun run snapshot` does: both call
   `installRuntime` (`packages/rafa-run/src/runtime/install.ts`), the script from
