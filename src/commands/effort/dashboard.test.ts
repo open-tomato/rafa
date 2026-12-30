@@ -31,7 +31,7 @@ const EFFORT_SUBJECT = { name: 'effort', summary: 'the effort store' };
 
 const NOW = new Date('2026-09-28T10:15:00.000Z');
 
-const USAGE_LINE = 'Usage: rafa effort dashboard [--days=<n>] [--recent=<n>] [--loops=<n>] [--by=effort|model|agent]';
+const USAGE_LINE = 'Usage: rafa effort dashboard [--days=<n>] [--recent=<n>] [--loops=<n>] [--by=effort|model|agent|device]';
 
 /** A project of a case's own, with a home beside it. */
 function plant(): PlantedProject {
@@ -72,7 +72,7 @@ describe('rafa effort dashboard, its refusals', () => {
     const run = await dashboard(plant(), ['--by=x']);
 
     expect(run.exitCode).toBe(1);
-    expect(run.stderr + run.stdout).toContain('❌ rafa effort dashboard: --by value is not a grouping: x (one of effort, model, agent)');
+    expect(run.stderr + run.stdout).toContain('❌ rafa effort dashboard: --by value is not a grouping: x (one of effort, model, agent, device)');
     expect(run.stderr + run.stdout).toContain(USAGE_LINE);
   });
 

@@ -32,7 +32,7 @@ import { ConfigError } from '@open-tomato/rafa/core/config';
 const COMMAND_NAME = 'rafa effort dashboard';
 
 /** The line the refusals end with. */
-const USAGE = 'rafa effort dashboard [--days=<n>] [--recent=<n>] [--loops=<n>] [--by=effort|model|agent]';
+const USAGE = 'rafa effort dashboard [--days=<n>] [--recent=<n>] [--loops=<n>] [--by=effort|model|agent|device]';
 
 /** The flags handed on to the trend parser. */
 const TREND_FLAGS = ['days', 'recent', 'loops', 'by'] as const;
@@ -120,7 +120,7 @@ export function createEffortDashboardCommand(seams: DashboardCommandSeams = {}):
       },
       {
         name: 'by',
-        description: 'Splits each loop row by `effort`, `model` or `agent`.',
+        description: 'Splits each loop row by `effort`, `model`, `agent` or `device`.',
         type: 'string',
       },
     ],

@@ -5,7 +5,9 @@
  * The session rows come from the store the config selects, resolved as
  * `report.ts` resolves the session report's, and the outcomes and agents
  * from the SQLite `task_reports` and `dispatches` tables under the repo
- * root, whichever backend `store` selects. `report-trend.ts` holds every
+ * root, whichever backend `store` selects. The devices come from the same
+ * store and the device record under the home (`report-devices-read.ts`),
+ * which is never minted here. `report-trend.ts` holds every
  * figure; this module only reads and writes.
  *
  * It sits apart from `report.ts`, which imports it, so the command module
@@ -15,6 +17,7 @@
  * safe while every use across it sits inside a function body; a value
  * read at module level on either side would meet it uninitialised.
  */
+import type { ReportDevices } from './report-devices-read.js';
 import type { TrendOptions, TrendReport, TrendSessionRow } from './report-trend.js';
 
 import { homedir } from 'node:os';
@@ -27,6 +30,7 @@ import { selectEffortStore } from '@open-tomato/rafa/store';
 import { readSessionAgents } from '@open-tomato/rafa/store/dispatches';
 import { readReportedSkills } from '@open-tomato/rafa/store/reports';
 
+import { readReportDevices } from './report-devices-read.js';
 import { formatTrendReport } from './report-trend-format.js';
 import { summariseTrend } from './report-trend.js';
 
@@ -36,16 +40,17 @@ export interface TrendReadOptions {
   repoRoot: string;
   /** The checkout, whose module config file (`rafa.config.ts`) is read. `repoRoot` when left out. */
   checkout?: string;
-  /** The home the user scope's config is read under. No default. */
+  /** The home the user scope's config and the device record are read under. No default. */
   home: string;
   options: TrendOptions;
 }
 
-/** What {@link summariseTrend} reads: the session rows, and each session's outcome and agent. */
+/** What {@link summariseTrend} reads: the session rows, and each session's outcome, agent and device. */
 export interface TrendInputs {
   rows: readonly TrendSessionRow[];
   outcomes: ReadonlyMap<string, string>;
   agents: ReadonlyMap<string, string>;
+  devices: ReportDevices;
 }
 
 /**
@@ -62,12 +67,13 @@ export async function readTrendInputs(repoRoot: string, home: string, checkout: 
     rows: selectEffortStore(repoRoot, config).read('sessions'),
     outcomes: new Map(readReportedSkills(repoRoot).map((report) => [report.sessionId, report.outcome])),
     agents: new Map(readSessionAgents(repoRoot).map((dispatch) => [dispatch.sessionId, dispatch.agent])),
+    devices: readReportDevices({ repoRoot, home, configuredName: config.deviceName }),
   };
 }
 
 /** The trend report over its inputs. */
 export function trendReportOf(inputs: TrendInputs, options: TrendOptions): TrendReport {
-  return summariseTrend(inputs.rows, inputs.outcomes, inputs.agents, options);
+  return summariseTrend(inputs.rows, inputs.outcomes, inputs.agents, options, inputs.devices);
 }
 
 /**

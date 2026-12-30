@@ -42,7 +42,7 @@ export interface ReportArgs {
 }
 
 /** What `--by` splits each loop of the trend report into. */
-export const TREND_GROUPINGS = ['effort', 'model', 'agent'] as const;
+export const TREND_GROUPINGS = ['effort', 'model', 'agent', 'device'] as const;
 
 /** One `--by` value. */
 export type TrendGrouping = typeof TREND_GROUPINGS[number];

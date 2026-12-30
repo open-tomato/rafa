@@ -1,7 +1,7 @@
 /**
- * The devices of one group of `rafa effort report`: which ones its
- * sessions ran on, how many sessions each ran, and the `devices` cell
- * that names them.
+ * The devices of one group of `rafa effort report`, or of one loop of
+ * its `--trend`: which ones its sessions ran on, how many sessions each
+ * ran, and the `devices` cell that names them.
  *
  * A group's list is counted session by session as the rollup folds its
  * rows, then ordered once ({@link sortGroupDevices}). The sessions whose
@@ -10,8 +10,9 @@
  *
  * The cell is written from the list alone, so the text and the json of one
  * report cannot name different devices. Its labels are judged over every
- * device of the table, which the totals row lists: judged per row, a name
- * two rows share would lose the id prefix that tells the two apart.
+ * device of the table, which the totals row lists, or
+ * {@link distinctDevices} where there is none: judged per row, a name two
+ * rows share would lose the id prefix that tells the two apart.
  */
 import type { ReportDevices } from './report-devices-read.js';
 import type { ReportDevice } from './report-devices.js';
@@ -65,12 +66,17 @@ export function sortGroupDevices(devices: readonly GroupDevice[]): readonly Grou
     || compareText(a.deviceId, b.deviceId));
 }
 
+/** Every device of `lists`, once each by its id, in the order each first comes. */
+export function distinctDevices(lists: readonly (readonly ReportDevice[])[]): readonly ReportDevice[] {
+  return [...new Map(lists.flat().map((device) => [device.deviceId, device])).values()];
+}
+
 /**
  * One group's `devices` cell: how many devices, then their labels in the
  * list's order.
  *
  * @param labels - The labels of the whole table's devices, from
- *   `labelsOf` over the totals row's list.
+ *   `labelsOf` over the totals row's list or {@link distinctDevices}.
  *
  * @example
  * formatGroupDevices(group.devices, labelsOf(totals.devices)); // '2 (laptop, studio)'

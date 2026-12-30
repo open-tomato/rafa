@@ -10,7 +10,9 @@
  *
  * Minutes are written at one decimal, hours at one, token counts compact
  * (`52k`, `5.4M`), shares and changes as whole percents, and instants as
- * UTC minutes, so nothing here reads the machine's time zone.
+ * UTC minutes, so nothing here reads the machine's time zone. A device is
+ * written by the rule of `report-devices.ts`, over the devices of every
+ * listed loop.
  */
 import type {
   LoopDrift,
@@ -27,7 +29,9 @@ import type {
 
 import { plural } from '@open-tomato/rafa/core/plan';
 
+import { labelsOf } from './report-devices.js';
 import { alignRows, formatHistogram, formatMinutes, oneLine } from './report-format.js';
+import { distinctDevices, formatGroupDevices } from './report-group-devices.js';
 
 /** Minutes in one hour. */
 const MINUTES_PER_HOUR = 60;
@@ -224,8 +228,15 @@ function perTaskCells(perTask: PerTask): string[] {
   ];
 }
 
-/** One loop row, then its `--by` sub-rows. */
-function loopCells(row: LoopRow): string[][] {
+/** What a sub-row is written as: its device's label under `--by=device`, its key otherwise. */
+function groupLabel(group: LoopGroup, labels: ReturnType<typeof labelsOf>): string {
+  return group.deviceId === undefined
+    ? group.key
+    : labels.get(group.deviceId) ?? group.key;
+}
+
+/** One loop row, then its `--by` sub-rows, the devices written by `labels`. */
+function loopCells(row: LoopRow, labels: ReturnType<typeof labelsOf>): string[][] {
   const main = [
     row.key,
     formatInstant(row.firstTimestamp),
@@ -235,14 +246,16 @@ function loopCells(row: LoopRow): string[][] {
     ...perTaskCells(row.perTask),
     String(row.notDone),
     formatHistogram(row.efforts),
+    formatGroupDevices(row.devices, labels),
   ];
   const groups = (row.groups ?? []).map((group: LoopGroup) => [
-    `  ${group.key}`,
+    `  ${groupLabel(group, labels)}`,
     '',
     '',
     formatHours(group.workMinutes),
     String(group.tasks),
     ...perTaskCells(group.perTask),
+    '',
     '',
     '',
   ]);
@@ -276,17 +289,21 @@ export function formatLoopsSegment(loops: LoopsSegment): string[] {
 
   const columns = [
     'loop', 'started', 'wall-h', 'work-h', 'tasks', 'min', 'max', 'avg', 'p50',
-    'avg out', 'avg cache-r', 'avg turns', 'not done', 'effort',
+    'avg out', 'avg cache-r', 'avg turns', 'not done', 'effort', 'devices',
   ];
   const drift = loops.drift[0];
+  const labels = labelsOf(distinctDevices(loops.rows.map((row) => row.devices)));
   return [
     ...lines,
     '',
-    ...alignRows(columns, loops.rows.flatMap(loopCells), new Set(columns.slice(2, 13))),
+    ...alignRows(columns, loops.rows.flatMap((row) => loopCells(row, labels)), new Set(columns.slice(2, 13))),
     '',
     `  drift across ${drift?.n ?? 0} loops, oldest to newest (Mann-Kendall; rising or falling at |z| >= 1.96)`,
     ...alignRows(['metric', 'tau', 'z', 'reading'], loops.drift.map(driftCells), new Set(['tau', 'z']))
       .map((line) => `  ${line}`),
+    ...(loops.deviceNote === null
+      ? []
+      : [`  note: ${loops.deviceNote}`]),
   ];
 }
 
@@ -296,5 +313,8 @@ export function formatTrendReport(report: TrendReport): string[] {
   const header = anchor === null
     ? `effort report --trend: ${plural(report.taskSessions, 'task session')}`
     : `effort report --trend: ${plural(report.taskSessions, 'task session')}, newest ends ${formatInstant(anchor)} UTC`;
-  return [header, '', ...formatTrendSegment(report.trend), ...formatLoopsSegment(report.loops)];
+  const problem = report.deviceProblem === null
+    ? []
+    : [`  note: ${report.deviceProblem}`];
+  return [header, ...problem, '', ...formatTrendSegment(report.trend), ...formatLoopsSegment(report.loops)];
 }

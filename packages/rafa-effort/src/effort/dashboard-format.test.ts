@@ -24,6 +24,7 @@ function loopRow(key: string, firstTimestamp: string): LoopRow {
     models: {},
     efforts: {},
     agents: {},
+    devices: [],
     groups: null,
   };
 }
@@ -75,7 +76,7 @@ function dashboardOf(status: StatusWidget, rows: LoopRow[], plans: SkillsPlanSum
       days: [],
       outliers: { limitMinutes: null, sessions: [] },
     },
-    loops: { days: 14, loops: null, by: null, rows, drift: [] },
+    loops: { days: 14, loops: null, by: null, rows, drift: [], deviceNote: null },
     skills: { plans, report: { plans: [] } },
     totals: {
       sessions: 1045,
