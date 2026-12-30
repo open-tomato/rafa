@@ -6608,7 +6608,7 @@
       "edges": [],
       "fileCounts": {
         "source": 191,
-        "test": 702,
+        "test": 703,
         "testSupport": 27
       },
       "files": [
@@ -7207,6 +7207,7 @@
         "src/tests/dependabot-config.test.ts",
         "src/tests/detached-head-start-integration.test.ts",
         "src/tests/device-recording-spawned.test.ts",
+        "src/tests/device-reports-spawned.test.ts",
         "src/tests/dispatch-records.test.ts",
         "src/tests/dispatcher-start.test.ts",
         "src/tests/docs-plan-spawned.test.ts",
