@@ -9,6 +9,12 @@ a phase is a minor, a fix between phases is a patch. Each released
 version is tagged `v<version>` (`v0.1.0` was never tagged;
 `f9954e2..da0a76c` is its range).
 
+## 0.62.1 — 2026-12-30, A repository-wide privacy sweep, and neutral sample values
+<!-- rafa:fragments privacy-sweep -->
+
+- tests: a sweep over every file git tracks refuses the private names, hosts and paths on the shared list, so a source comment that would ship in the bundle is caught first
+- docs: sample home paths, handles and host words in comments, docs and fixtures use neutral values
+
 ## 0.62.0 — 2026-12-25, chore(deps): bump the minor-and-patch group with 5 updates; `rafa doctor` names every workspace folder that holds no `package.json`; Bug sweep 54 — ci status head and startup_failure, a label fake, the atlas key, epic close base, pr wait durations; `rafa stretch item` waits while checks run, and reads the base; `rafa pr triage --resolve` repairs a red test the change caused; `rafa stretch item` refuses in a loop worktree and names the main checkout; A linear trailing-slash trim in the workspace glob reader
 <!-- rafa:fragments dependabot-1799 rafa-1736-rafa-doctor-names-workspace rafa-1768-fix-storybook-11-addons rafa-1769-bug-sweep-54 rafa-1770-stretch-item-waits-while rafa-1771-pr-triage-resolve-repairs rafa-1772-stretch-item-loop-worktree rafa-workspace-dir-trim -->
 
