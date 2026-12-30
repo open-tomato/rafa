@@ -35,6 +35,7 @@
     "./core/config/config-schema": "./src/core/config/config-schema.ts",
     "./store/*": "./src/effort/store/*.ts",
     "./ports/*": "./src/ports/*.ts",
+    "./device/*": "./src/device/*.ts",
     "./errors/*": "./src/errors/*.ts",
     "./adapters/logger/*": "./src/adapters/logger/*.ts",
     "./adapters/output/events": "./src/adapters/output/events.ts",

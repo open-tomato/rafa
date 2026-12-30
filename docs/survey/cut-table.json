@@ -4284,8 +4284,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 241,
-        "test": 188,
+        "source": 245,
+        "test": 191,
         "testSupport": 9
       },
       "files": [
@@ -4479,6 +4479,13 @@
         "packages/rafa/src/core/services/registry.test.ts",
         "packages/rafa/src/core/services/registry.ts",
         "packages/rafa/src/core/services/shapes.ts",
+        "packages/rafa/src/device/messages.en.ts",
+        "packages/rafa/src/device/messages.test.ts",
+        "packages/rafa/src/device/messages.ts",
+        "packages/rafa/src/device/name.test.ts",
+        "packages/rafa/src/device/name.ts",
+        "packages/rafa/src/device/record.test.ts",
+        "packages/rafa/src/device/record.ts",
         "packages/rafa/src/effort/session-log-dirs.test.ts",
         "packages/rafa/src/effort/session-log-dirs.ts",
         "packages/rafa/src/effort/session-log-path.test.ts",
@@ -4731,7 +4738,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 440
+        "packages/rafa/": 447
       },
       "folders": [
         "packages/rafa/"
