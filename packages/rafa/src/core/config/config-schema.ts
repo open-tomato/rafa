@@ -169,7 +169,7 @@ export interface RafaConfig {
    */
   trustLinkHostsWellKnown: readonly string[];
   /**
-   * Hosts no tracked file may name, a homelab's among them, read from
+   * Hosts no tracked file may name, a home server's among them, read from
    * the project's gitignored `.rafa/config.local.yaml` and the user
    * scope's files alone: a project's other file giving the key is
    * refused. `trust.linkHosts.private`.

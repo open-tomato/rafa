@@ -18,11 +18,14 @@
  * `git@host:path` as `host/path`, drop a trailing `.git` and slashes —
  * followed by its lowercasing of a network URL only. A local path
  * keeps its case because a case-sensitive filesystem makes
- * `/Users/Marcos` and `/users/marcos` different directories.
+ * `/Users/Alex` and `/users/alex` different directories.
  *
  * Six remotes were run through the shell function's own text and
  * `shasum -a 256` on 2026-09-18, and their normalised forms and
- * digests are pinned as literals in `project-id.test.ts`. That pinning
+ * digests are pinned as literals in `project-id.test.ts`. On 2026-12-29
+ * the two local paths took a neutral account name, and their digests
+ * were taken again with `shasum -a 256` over the normalised form, which
+ * the rename leaves in the same shape. That pinning
  * is the ONLY thing that can catch this implementation drifting from
  * the shell one: nothing else in the repository compares them, and a
  * drift produces two stores that quietly disagree rather than an
@@ -65,7 +68,7 @@ export const PROJECT_ID_PATTERN: RegExp = new RegExp(`^[0-9a-f]{${PROJECT_ID_LEN
  * and a mutation swapping one for the other leaves every case green.
  * The distinction this function does draw is the one the table
  * measures: `Git@GitHub.com:O/R.git` is a network remote and is
- * lowercased, while `/Users/Marcos/repos/My@Repo.git`, which has the
+ * lowercased, while `/Users/Alex/repos/My@Repo.git`, which has the
  * `@` and no `:` after it, is a path and keeps its case.
  */
 function hasColonAfterAt(url: string): boolean {

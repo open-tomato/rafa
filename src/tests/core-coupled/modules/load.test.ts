@@ -192,7 +192,7 @@ describe('a path source allowList names', () => {
       types: ['tracker', 'store', 'output'],
       provides: {
         tracker: { kind: 'demo', entry: './tracker.ts' },
-        store: { kind: 'homelab', entry: './adapters/store.ts' },
+        store: { kind: 'selfhosted', entry: './adapters/store.ts' },
         output: { kind: 'mqtt', entry: './adapters/output.ts', channels: ['socket'] },
       },
       requires: { rafa: '>=0.1', ports: { tracker: 1, store: 1, output: 1 } },
@@ -201,9 +201,9 @@ describe('a path source allowList names', () => {
     const loaded = await load([pathSource(dir)], ['many']);
 
     expect(loaded.warnings).toEqual([]);
-    expect(loaded.modules[0]?.adapters).toEqual(['tracker/demo', 'store/homelab', 'output/mqtt']);
+    expect(loaded.modules[0]?.adapters).toEqual(['tracker/demo', 'store/selfhosted', 'output/mqtt']);
     expect(loaded.commands).toEqual([]);
-    expect(loaded.adapters.find('store', 'homelab')).toBeDefined();
+    expect(loaded.adapters.find('store', 'selfhosted')).toBeDefined();
     expect(loaded.adapters.find('output', 'mqtt')).toBeDefined();
   });
 });
@@ -549,7 +549,7 @@ describe('an enabled module that is refused', () => {
       types: ['tracker', 'store', 'commands'],
       provides: {
         tracker: { kind: 'github', entry: './tracker.ts' },
-        store: { kind: 'homelab', entry: './tracker.ts' },
+        store: { kind: 'selfhosted', entry: './tracker.ts' },
         commands: { entry: './commands.ts' },
       },
       requires: { rafa: '>=0.1', ports: { tracker: 1, store: 1 } },
@@ -559,7 +559,7 @@ describe('an enabled module that is refused', () => {
 
     expect(loaded.warnings).toEqual(['module "demo": adapter registry: tracker/github is already registered']);
     expect(loaded.modules[0]?.adapters).toEqual([]);
-    expect(loaded.adapters.find('store', 'homelab')).toBeUndefined();
+    expect(loaded.adapters.find('store', 'selfhosted')).toBeUndefined();
     expect(loaded.adapters).toBe(CORE_ADAPTER_REGISTRY);
     expect(loaded.commands).toEqual([]);
   });
