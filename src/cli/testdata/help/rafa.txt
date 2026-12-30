@@ -25,6 +25,7 @@ Quick start:
   rafa stretch start --dry-run
   rafa bug codes
   rafa docs plan
+  rafa hub login https://hub.example.org
   rafa status
   rafa next
   rafa roadmap
@@ -76,6 +77,7 @@ Subjects:
              in words, check for codes that read alike, and recheck whether a
              bug still reproduces
   docs       write a plan repairing the open lines of the stale-docs issues
+  hub        get a key for a hub and keep it on this machine, for every project
 
 Commands:
   status, next 🪙, roadmap, switch, init, doctor, cleanup, self-update, describe

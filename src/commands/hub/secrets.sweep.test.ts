@@ -5,8 +5,8 @@
  * the root manifest links it for development alone, and the build script
  * bundles the file it imports.
  *
- * No command imports the module at this commit, so `dist/cli.js` holds
- * nothing of it yet and is no witness. The build cases run the real
+ * `hub login` imports the module, and `src/tests/package-build.test.ts`
+ * builds and runs the whole CLI over it. The build cases here run the real
  * `scripts/build/bundle.ts` over a planted workspace instead: a copy of
  * this module and of the real package, with an entry that uses them and
  * stand-ins for the other entries. The built `cli.js` then runs from a

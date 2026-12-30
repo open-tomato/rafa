@@ -531,7 +531,7 @@ import { PINNED_PLAN_CLASSES, pinnedPlanFileName, readPinnedPlan } from '@open-t
 import { RELEASE_PUBLISH_FILE, RELEASE_TEMPLATES_DIRNAME, readReleaseTemplate } from '@open-tomato/rafa-release/release/templates';
 import { CONTINUE_CRITERIA_FILE, DECISION_PROMPT_FILE, readBundledFile } from '@open-tomato/rafa-run/start/decision-prompt';
 
-import { bundlesFor, NOTICES_FILE, TERMINAL_PACKAGE } from '../../scripts/build/bundle.js';
+import { bundlesFor, NOTICES_FILE, SYNC_SERVICE_PACKAGE, TERMINAL_PACKAGE } from '../../scripts/build/bundle.js';
 import * as configSource from '../config/index.js';
 import * as rootSource from '../index.js';
 import * as planSource from '../plan/index.js';
@@ -792,6 +792,9 @@ function facadePackageName(name: string): string {
   return `@open-tomato/rafa-${name}`;
 }
 
+/** The service sync package's folder, whose token module the CLI bundles for `rafa hub login`. */
+const SYNC_SERVICE_PACKAGE_DIR = 'packages/rafa-sync-service';
+
 /** What no published declaration may name: the facade packages, which are private and inlined. */
 const FACADE_SPECIFIER = /@open-tomato\/rafa-(?:effort|inventory|board|release|pr|run)(?![\w-])/;
 
@@ -947,6 +950,7 @@ beforeAll(() => {
   cpSync(join(REPO_ROOT, CORE_PACKAGE_DIR), join(PACKAGE_DIR, CORE_PACKAGE_DIR), COPY_SOURCE_TREE);
   cpSync(join(REPO_ROOT, TERMINAL_PACKAGE_DIR), join(PACKAGE_DIR, TERMINAL_PACKAGE_DIR), COPY_SOURCE_TREE);
   linkFacades(PACKAGE_DIR);
+  linkWorkspace(PACKAGE_DIR, SYNC_SERVICE_PACKAGE_DIR, SYNC_SERVICE_PACKAGE);
   linkTerminalDependencies(PACKAGE_DIR);
   linkDefineConfig(PACKAGE_DIR);
   linkTypeScript(PACKAGE_DIR);
@@ -993,15 +997,17 @@ function linkDefineConfig(dir: string): void {
   linkInstalled(dir, DEFINE_CONFIG);
 }
 
-/** Copies each facade folder into `dir` beside `packages/rafa/` and links it under its package name, as `bun install` does, a relative link to the copy. */
+/** Copies the workspace folder `packageDir` into `dir` and links it under `name`, as `bun install` does, a relative link to the copy. */
+function linkWorkspace(dir: string, packageDir: string, name: string): void {
+  cpSync(join(REPO_ROOT, packageDir), join(dir, packageDir), COPY_SOURCE_TREE);
+  const link = join(dir, 'node_modules', name);
+  mkdirSync(dirname(link), { recursive: true });
+  symlinkSync(relative(dirname(link), join(dir, packageDir)), link, 'dir');
+}
+
+/** Copies each facade folder into `dir` beside `packages/rafa/` and links it under its package name. */
 function linkFacades(dir: string): void {
-  for (const name of FACADE_NAMES) {
-    const packageDir = join('packages', `rafa-${name}`);
-    cpSync(join(REPO_ROOT, packageDir), join(dir, packageDir), COPY_SOURCE_TREE);
-    const link = join(dir, 'node_modules', facadePackageName(name));
-    mkdirSync(dirname(link), { recursive: true });
-    symlinkSync(relative(dirname(link), join(dir, packageDir)), link, 'dir');
-  }
+  for (const name of FACADE_NAMES) linkWorkspace(dir, join('packages', `rafa-${name}`), facadePackageName(name));
 }
 
 /** Links {@link TERMINAL_DEPENDENCIES} into the copied renderer's `node_modules`, as they stand in the installed one's. */

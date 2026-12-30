@@ -42,7 +42,7 @@
  *
  * An action of a subject sits at `src/commands/<subject>/<action>.ts`,
  * and a top-level command at `src/commands/<name>.ts`. The default export
- * of each is its command. Four of the hundred and eleven registered so far
+ * of each is its command. Four of the hundred and twelve registered so far
  * wrap a phase 0 command (`wrap.ts`), which keeps its own parser and its
  * own writes. `describe` wraps none: it builds its document from the registry
  * its context carries. Nor do `plan list`, `plan show`,
@@ -144,7 +144,8 @@
  * `bug recheck`, which reads each bug's `Rerun` through
  * `src/bugs/test-reference.ts` and reruns it through
  * `packages/rafa/src/suite/run.ts` in `./bug/recheck-run.ts`, nor `docs plan`, which writes a plan from the open lines of the
- * stale-docs issues through `packages/rafa-release/src/docs/open-lines.ts`.
+ * stale-docs issues through `packages/rafa-release/src/docs/open-lines.ts`, nor
+ * `hub login`, which gets a key through `./hub/login-client.ts`.
  *
  * ## What is registered
  *
@@ -487,6 +488,8 @@
  *     escaped; refused with exit code 1, writing nothing, when the plan
  *     file exists, when no line is open and when no tracker can be read
  *     (`./docs/plan.ts`). It starts no session.
+ *   - `hub login <url>`: a key for the hub kept in the secret store, and the
+ *     hub's entry in `~/.rafa/hubs.json` (`./hub/login.ts`). It starts no session.
  *   - `switch <n | -> [--no-rehome]`, top-level: this checkout's place
  *     moved to a board or an epic by its number, or back to the previous
  *     place with `-`, re-homing unless `--no-rehome`, and written to
@@ -562,6 +565,7 @@ import effortMove from './effort/move.js';
 import effortReport from './effort/report.js';
 import effortSchema from './effort/schema.js';
 import effortSync from './effort/sync.js';
+import hubLogin from './hub/login.js';
 import init from './init.js';
 import instinctCheck from './instinct/check.js';
 import instinctFlag from './instinct/flag.js';
@@ -621,6 +625,7 @@ const CI_SUBJECT: SubjectSpec = { name: 'ci', summary: 'read every CI workflow o
 const STRETCH_SUBJECT: SubjectSpec = { name: 'stretch', summary: 'open a stretch: its integration branch, pr.base pointed at it, and the operators in tmux' };
 const BUG_SUBJECT: SubjectSpec = { name: 'bug', summary: 'list the cause codes a bug can carry, rank the closest to a cause in words, check for codes that read alike, and recheck whether a bug still reproduces' };
 const DOCS_SUBJECT: SubjectSpec = { name: 'docs', summary: 'write a plan repairing the open lines of the stale-docs issues' };
+const HUB_SUBJECT: SubjectSpec = { name: 'hub', summary: 'get a key for a hub and keep it on this machine, for every project' };
 
 /** Core's own subjects, in roster order: those no bundled feature declares. */
 export const CORE_SUBJECTS: readonly SubjectSpec[] = Object.freeze([
@@ -637,6 +642,7 @@ export const CORE_SUBJECTS: readonly SubjectSpec[] = Object.freeze([
   STRETCH_SUBJECT,
   BUG_SUBJECT,
   DOCS_SUBJECT,
+  HUB_SUBJECT,
 ]);
 
 /** Every subject, core's and the bundled features', in roster order: the order the root help lists them in. */
@@ -660,6 +666,7 @@ export const ROSTER_SUBJECTS: readonly SubjectSpec[] = Object.freeze([
   STRETCH_SUBJECT,
   BUG_SUBJECT,
   DOCS_SUBJECT,
+  HUB_SUBJECT,
 ]);
 
 /** Core's own commands, in roster order, top-level ones last: those no bundled feature declares. */
@@ -727,6 +734,7 @@ export const CORE_COMMANDS: readonly RafaCommand[] = Object.freeze([
   bugCodes,
   bugRecheck,
   docsPlan,
+  hubLogin,
   status,
   next,
   roadmap,

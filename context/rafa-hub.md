@@ -345,7 +345,6 @@ and nowhere else.
 - Wider reads and `dangerous.publicRead` wait for #1810.
 - The query action and its routes wait for #1462. Until they exist `read`
   reaches only `/v1/status`.
-- `rafa hub login` with picks waits for #1493.
 - The check of a pushed row's origin waits for #1634.
 
 Access per person on the hub's login, finer permissions and refreshed tokens

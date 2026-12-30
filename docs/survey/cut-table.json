@@ -6576,7 +6576,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 690,
+        "test": 691,
         "testSupport": 27
       },
       "files": [
@@ -6783,6 +6783,7 @@
         "src/commands/effort/sync.test.ts",
         "src/commands/hub/login-client.test.ts",
         "src/commands/hub/login-questions.test.ts",
+        "src/commands/hub/login.test.ts",
         "src/commands/hub/no-echo.test.ts",
         "src/commands/hub/secrets.sweep.test.ts",
         "src/commands/index.roster.sweep.test.ts",
