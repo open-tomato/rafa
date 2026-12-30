@@ -24,6 +24,13 @@ export type {
   LaunchRequest,
   QuestProcess,
 } from './src/launcher/launcher.js';
+export type {
+  NeedsYouEntry,
+  ParkedQuest,
+  SeatStore,
+  StoredStatus,
+  WatchSpan,
+} from './src/store/store.js';
 export type { FilterResult, QuestFilter } from './src/surface/quest-filter.js';
 export type { Surface, WindowSize } from './src/surface/surface.js';
 export type { TerminalStreams } from './src/surface/terminal-surface.js';
@@ -37,5 +44,7 @@ export {
 export { MAX_EVENT_LINE_BYTES, PROTOCOL } from './src/contract/events.js';
 export { dispatchResponse } from './src/handlers/dispatch.js';
 export { createBunLauncher } from './src/launcher/launcher.js';
+export { createFileStore } from './src/store/file-store.js';
+export { createMemoryStore } from './src/store/memory-store.js';
 export { createQuestFilter } from './src/surface/quest-filter.js';
 export { createTerminalSurface } from './src/surface/terminal-surface.js';

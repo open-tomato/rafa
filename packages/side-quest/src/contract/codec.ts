@@ -29,18 +29,21 @@ export interface LineDecoder<E> {
   ignored(): number;
 }
 
-type Fields = Readonly<Record<string, unknown>>;
+/** A JSON object whose fields are still to be checked. */
+export type Fields = Readonly<Record<string, unknown>>;
 
-function isFields(value: unknown): value is Fields {
+/** Whether a value is a JSON object, neither `null` nor a list. */
+export function isFields(value: unknown): value is Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isText(value: unknown): value is string {
+/** Whether a value is text. */
+export function isText(value: unknown): value is string {
   return typeof value === 'string';
 }
 
 /** A number JSON can carry: `1e999` parses to infinity, which no event means. */
-function isAmount(value: unknown): value is number {
+export function isAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
@@ -68,7 +71,13 @@ function parseWait(value: unknown): WaitFacts | undefined {
   };
 }
 
-function parseMessage(value: unknown): SeatMessage | undefined {
+/**
+ * Reads a parsed JSON value as a host's message.
+ *
+ * @param value - Anything `JSON.parse` answers.
+ * @returns The message with its known fields alone, or `undefined` for a wrong field.
+ */
+export function parseMessage(value: unknown): SeatMessage | undefined {
   if (!isFields(value)) return undefined;
   const { name, data, summary, mark } = value;
   if (!isText(name) || !isFields(data) || !isText(summary) || !isAbsentOr(mark, isMark)) return undefined;
