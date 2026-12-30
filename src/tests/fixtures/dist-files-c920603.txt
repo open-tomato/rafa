@@ -69,6 +69,7 @@ core/config/config-items.d.ts
 core/config/config-keys.d.ts
 core/config/config-load-module.d.ts
 core/config/config-load.d.ts
+core/config/config-lock.d.ts
 core/config/config-origins.d.ts
 core/config/config-readers.d.ts
 core/config/config-schema.d.ts
@@ -176,6 +177,8 @@ ports/log-level.d.ts
 ports/message.d.ts
 ports/question.d.ts
 ports/spec-review.d.ts
+project/lock.d.ts
+project/semantic-version.d.ts
 ready-<hash>.js
 release-templates/release-bot-fragment.yml
 release-templates/release-publish.yml

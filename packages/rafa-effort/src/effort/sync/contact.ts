@@ -46,7 +46,8 @@
  * `local` moves no rows, and `file` moves them only when a person names
  * the directory and the file (`rafa effort copy` and `rafa effort
  * import`), which a command syncing on its own never has. Every other
- * kind is selected by `selectSync` (`select.ts`) through the registry
+ * kind is selected by `selectProjectSync` (`select.ts`), which also says
+ * which hub is reached (`hub-address.ts`), through the registry
  * `loadModules` (`packages/rafa/src/modules/load.ts`) answers for the config's
  * `modules:` and `allowList:`, as `rafa doctor`'s `effort sync` row
  * selects it: modules resolve against the checkout
@@ -72,6 +73,14 @@
  * the pull after it, so a command waits out one timeout and not two, as
  * a pull first that found it so skips the push after it. Every later
  * run still pushes and pulls: rows sync on the next contact.
+ *
+ * ## The hub's id
+ *
+ * In a checkout its `rafa.lock` locks to a hub, every run reads the hub's
+ * status before any row is counted, sent or merged, and ends there unless
+ * the hub's id is the lock's (`hub-id-check.ts`). Another id, or none, is
+ * one line, once per contact, and the run's first step is `refused`. A read
+ * that rejects is that step's own rejection, an unreachable hub's as above.
  *
  * ## Contract mismatch
  *
@@ -169,7 +178,7 @@
  * is written through `warn` and not hidden, since a sync that failed in
  * silence would leave two devices apart while reporting nothing:
  *
- *   - A kind no loaded module registers is `selectSync`'s
+ *   - A kind no loaded module registers is the selection's
  *     `SyncModuleMissing`, written as its message stands, naming the
  *     `modules:` and `allowList:` lines that load the module. Any other
  *     selection or loading throw is written the same way. Selection
@@ -203,9 +212,9 @@
  * unknown (null) rather than throwing, and the line names it `unknown`.
  * A project the hub names no entry for is named by its id.
  *
- * `hubStatus()` is asked only after a pull that answered, once per run,
- * and the cap a full page asks for (`The payload cap`) is read off that
- * one answer.
+ * `hubStatus()` is asked only after a pull that answered, or before it in
+ * a locked checkout (`The hub's id`), once per run, and the cap a full
+ * page asks for (`The payload cap`) is read off that one answer.
  * A pull that found the hub unreachable, speaking another contract,
  * refusing for skew or failing is not followed by it: its own line is
  * the one that stands in the hub line's place, and the hub step is
@@ -261,14 +270,14 @@
  *      with the conflicts the merge recorded or, under a dry run, would
  *      have: no second status read.
  *
- * A run is refused when a step meets one of four causes, and its
+ * A run is refused when a step meets one of five causes, and its
  * reading's `refusal` names the cause and the one line written for it,
- * once per contact, in the hub line's place: `skew` (step 2's check, or
- * a `HubUpgradeRequired` or `RafaUpdateRequired` rejection), `contract`
- * (step 2's check, or a `HubContractMismatch`), `token` (an error named
- * `HubTokenError`, the token reader's) and `project` (an error named
- * `HubProjectNotServed`, or one saying the hub's own `project <id> is
- * not served here`). A token or project refusal's line is its first
+ * once per contact, in the hub line's place: `hub` (step 1; `The hub's
+ * id`), `skew` (step 2's check, or a `HubUpgradeRequired` or
+ * `RafaUpdateRequired` rejection), `contract` (step 2's check, or a
+ * `HubContractMismatch`), `token` (an error named `HubTokenError`, the
+ * token reader's) and `project` (an error named `HubProjectNotServed`, or
+ * one saying the hub's own `project <id> is not served here`). A token or project refusal's line is its first
  * line, opening `effort sync: ` when it opens otherwise; the others are
  * written as their messages stand. Matching is by name and sentence
  * ({@link refusalCauseOf}), as for the errors above. Only `sync()`
@@ -327,7 +336,8 @@ import type {
   HubSyncStatus,
   HubSyncStop,
 } from './contact-readings.js';
-import type { AdapterRegistry } from '@open-tomato/rafa/core/adapters';
+import type { StatusRead } from './hub-id-check.js';
+import type { SelectedSync } from './select.js';
 import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { ConfigRoots } from '@open-tomato/rafa/core/config/load';
 import type { ModuleLoadSeams } from '@open-tomato/rafa/modules/load';
@@ -355,7 +365,8 @@ import {
   skewCheck,
 } from './contact-facts.js';
 import { pagedPull, splitPush } from './contact-pages.js';
-import { selectSync } from './select.js';
+import { endedAtCheck, statusOnce } from './hub-id-check.js';
+import { selectProjectSync } from './select.js';
 
 export {
   HUB_CONTRACT_MISMATCH,
@@ -480,15 +491,10 @@ export interface HubContact {
 }
 
 /** The selected `Sync`, or why there is none. */
-type Selection =
-  | { readonly sync: Sync }
-  | { readonly problem: string };
+type Selection = SelectedSync | { readonly problem: string };
 
 /** A run's reading when it contacted nothing. */
 type Uncontacted = Exclude<HubContactReading, { readonly state: 'contacted' }>;
-
-/** A run's one read of the hub's status: asked the first time it is called, its answer kept for the run. */
-type StatusRead = () => Promise<unknown>;
 
 /** What one run came to, the `Sync` it ran over, null when it contacted none, and its status read, null when the `Sync` has none. */
 type Ran =
@@ -506,17 +512,6 @@ interface StatusStep extends Attempted<HubSyncStatus> {
 
 /** What a `sync()` run's push puts on its reading. */
 type PushFields = Pick<HubSyncContacted, 'pending' | 'conflicted' | 'refusal'> & { readonly push: HubContactStep<SyncPushResult> };
-
-/** `sync`'s `hubStatus()` as a run's {@link StatusRead}, or null when it has none: asked once, its answer or rejection kept, and asked again only after one that threw before answering. */
-function statusOnce(sync: Sync): StatusRead | null {
-  const ask = memberOf(sync, 'hubStatus');
-  if (ask === null) return null;
-  let asked: Promise<unknown> | undefined;
-  return () => {
-    asked ??= ask();
-    return asked;
-  };
-}
 
 /** A step that was not run. */
 const SKIPPED = Object.freeze({ outcome: 'skipped' } as const);
@@ -541,8 +536,7 @@ function isCoreStrategy(kind: unknown): boolean {
 async function select(input: HubContactInput, seams: HubContactSeams): Promise<Selection> {
   try {
     const settings = moduleSettings(input.resolved, { root: input.root, home: input.home });
-    const registry: AdapterRegistry = (await loadModules(settings, seams.modules)).adapters;
-    return { sync: selectSync(input.stateRoot ?? input.root, input.resolved.config, registry) };
+    return selectProjectSync(input, (await loadModules(settings, seams.modules)).adapters);
   } catch (error) {
     return { problem: messageOf(error) };
   }
@@ -558,7 +552,8 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
   const strategy = strategyOf(config.effortSync);
   const known = seams.migrations ?? KNOWN_MIGRATIONS;
   let selection: Promise<Selection> | null = null;
-  const { tell, checked, attempted, attempt } = createAttempts({ warn: input.warn, strategy, hubUrl: config.hubUrl });
+  let hubUrl: string | null = null;
+  const { tell, checked, attempted, attempt } = createAttempts({ warn: input.warn, strategy, hubUrl: () => hubUrl });
   const pullRequest: SyncPullRequest = Object.freeze({
     from: null,
     dryRun: false,
@@ -571,13 +566,14 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
   const selected = (): Promise<Selection> => {
     selection ??= select(input, seams).then((answer) => {
       if ('problem' in answer) input.warn(answer.problem);
+      else hubUrl = answer.address.url;
       return answer;
     });
     return selection;
   };
 
   /** The selected `Sync`, or the reading of a run that contacts none. */
-  const reach = async (): Promise<{ readonly sync: Sync } | { readonly reading: Uncontacted }> => {
+  const reach = async (): Promise<SelectedSync | { readonly reading: Uncontacted }> => {
     if (isCoreStrategy(config.effortSync)) return { reading: { state: 'not-contacted', strategy } };
     const answer = await selected();
     return 'problem' in answer
@@ -603,8 +599,14 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
   const run = async (direction: HubContactDirection): Promise<Ran> => {
     const reached = await reach();
     if ('reading' in reached) return { reading: reached.reading, sync: null, hub: null };
-    const { sync } = reached;
-    const hub = statusOnce(sync);
+    const { sync, address } = reached;
+    const hub = statusOnce(sync, address);
+    if (hub !== null && address.hubId !== null) {
+      const check = await attempt(direction === 'push-then-pull'
+        ? 'push'
+        : 'pull', hub);
+      if (check.outcome !== 'done') return { reading: { state: 'contacted', strategy, ...endedAtCheck(direction, check) }, sync, hub };
+    }
     const cap: PayloadCap = hub === null
       ? null
       : async () => capOf(await hub());
@@ -644,12 +646,10 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
   };
 
   /**
-   * A `sync()` run's first step: the hub's status, asked once, every
-   * fact unknown and no cap for a strategy with no `hubStatus`, and the
-   * cap it answered beside it.
+   * A `sync()` run's first step: the hub's status off `ask`, and the cap it
+   * answered; every fact unknown and no cap for a strategy with no `hubStatus`.
    */
-  const readStatus = async (sync: Sync): Promise<StatusStep> => {
-    const ask = memberOf(sync, 'hubStatus');
+  const readStatus = async (ask: StatusRead | null): Promise<StatusStep> => {
     if (ask === null) return { step: { outcome: 'done', result: hubSyncStatusOf(null) }, refusal: null, cap: null };
     const { step, refusal } = await attempted('hub status', ask, true);
     return step.outcome === 'done'
@@ -715,14 +715,14 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
     : 'pull-then-push';
 
   /** Runs a `sync()` over the selected `sync`, step by step, stopping at `stop` or the first step the run cannot pass. */
-  const syncSteps = async (sync: Sync, stop: HubSyncStop | null): Promise<HubSyncContacted> => {
+  const syncSteps = async ({ sync, address }: SelectedSync, stop: HubSyncStop | null): Promise<HubSyncContacted> => {
     const at = {
       state: 'contacted', strategy, stop, refusal: null, pending: null, push: null, pull: null, conflicted: null, hub: SKIPPED,
     } as const;
-    const read = await readStatus(sync);
+    const read = await readStatus(statusOnce(sync, address));
     const status = read.step;
     if (status.outcome !== 'done') return { ...at, status, refusal: read.refusal };
-    const skew = skewCheck({ status: status.result, migrations: known, syncSkew: config.effortSyncSkew, hubUrl: config.hubUrl });
+    const skew = skewCheck({ status: status.result, migrations: known, syncSkew: config.effortSyncSkew, hubUrl });
     if (skew !== null) tell(skew);
     if (skew !== null) return { ...at, status, refusal: skew };
     if (stop === 'status') return { ...at, status, pending: await pendingStep(sync) };
@@ -760,7 +760,7 @@ export function createHubContact(input: HubContactInput, seams: HubContactSeams 
     const reached = await reach();
     return 'reading' in reached
       ? reached.reading
-      : syncSteps(reached.sync, options.stop ?? null);
+      : syncSteps(reached, options.stop ?? null);
   };
 
   return Object.freeze({

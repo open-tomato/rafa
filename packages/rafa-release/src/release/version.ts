@@ -113,55 +113,22 @@
  */
 import type { GitRunner } from '@open-tomato/rafa/core/git';
 import type { PlanReleaseLevel } from '@open-tomato/rafa/core/plan';
+import type { SemanticVersion } from '@open-tomato/rafa/project/semantic-version';
 
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { gitSaid } from '@open-tomato/rafa/core/git';
+import { parseSemanticVersion } from '@open-tomato/rafa/project/semantic-version';
+
+export type { SemanticVersion };
+export { parseSemanticVersion };
 
 /** The remote the base version is read from, unless a caller names another. */
 export const RELEASE_REMOTE = 'origin';
 
 /** The branch on it that carries the released versions. */
 export const RELEASE_BASE_BRANCH = 'main';
-
-/**
- * A version as semver spells it: three numbers, with the prerelease and
- * the build metadata kept apart so a bump can drop them.
- */
-export interface SemanticVersion {
-  /** The first number. */
-  readonly major: number;
-  /** The second. */
-  readonly minor: number;
-  /** The third. */
-  readonly patch: number;
-  /** What followed a `-`, without it; empty when there was none. */
-  readonly prerelease: string;
-  /** What followed a `+`, without it; empty when there was none. */
-  readonly build: string;
-}
-
-/**
- * Semver's shape, with leading zeros refused in each number as the
- * specification refuses them. No `v` prefix and no surrounding space:
- * a manifest's version is the string it stores, trimmed by
- * {@link readManifestVersion} before it arrives.
- */
-const VERSION_SHAPE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/;
-
-/** `raw` as its three numbers and two tails, or null when it is no version. */
-export function parseSemanticVersion(raw: string): SemanticVersion | null {
-  const found = VERSION_SHAPE.exec(raw);
-  if (found === null) return null;
-  return {
-    major: Number(found[1]),
-    minor: Number(found[2]),
-    patch: Number(found[3]),
-    prerelease: found[4] ?? '',
-    build: found[5] ?? '',
-  };
-}
 
 /** A parsed version back as the string it came from. */
 export function formatSemanticVersion(version: SemanticVersion): string {

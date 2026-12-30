@@ -14,10 +14,11 @@
  * its reason in {@link MEMBERS_LEFT_OUT}: the hub server is a bin of its
  * own and never in the CLI; the hub's store port, its postgres connector
  * and its search index are imported by the hub and its connectors and not
- * shipped in the CLI; the service sync strategy is loaded by the hub's
- * users and not shipped in the CLI; and the terminal renderer is a package
- * of its own that `src/cli/render/` loads at run time: the build puts it in
- * `dist/terminal/`, beside `dist/cli.js` and never inside it, and it reads
+ * shipped in the CLI; the service sync strategy is a package of its own
+ * that a project loads as a module, and the CLI bundles one file of it
+ * alone, `token.ts`, through `src/commands/hub/secrets.ts`; and the
+ * terminal renderer is a package of its own that `src/cli/render/` loads
+ * at run time: the build puts it in `dist/terminal/`, beside `dist/cli.js` and never inside it, and it reads
  * nothing of rafa, so what the sweeps hold rafa's code to is not asked of
  * it. The unit tests in `./source-roots.test.ts` sort every
  * `packages/<name>/` directory into one of the two, so a package added later
@@ -46,6 +47,6 @@ export const MEMBERS_LEFT_OUT: Readonly<Record<string, string>> = Object.freeze(
   'packages/rafa-hub-port': 'the hub\'s store port, types its connectors implement, not shipped in the CLI',
   'packages/rafa-hub-postgres': 'the hub\'s postgres connector, loaded by the hub alone, not shipped in the CLI',
   'packages/rafa-index': 'the hub\'s search index, imported by the hub alone, not shipped in the CLI',
-  'packages/rafa-sync-service': 'the service sync strategy, loaded by the hub\'s users, not shipped in the CLI',
+  'packages/rafa-sync-service': 'the service sync strategy, a package of its own a project loads as a module; the CLI bundles its token.ts alone, through src/commands/hub/secrets.ts',
   'packages/terminal': 'the terminal renderer, a package of its own that src/cli/render/ loads at run time, built into dist/terminal/ and never into dist/cli.js',
 });

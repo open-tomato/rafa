@@ -896,7 +896,7 @@ describe('readSettle and buildSettle under release.moveLock', () => {
 
     expect(built.build.outcome).toBe('unread');
     if (built.build.outcome !== 'unread') return;
-    expect(built.build.problem).toBe('rafa.lock is in lockfileVersion 99, and this rafa reads 1: a newer rafa wrote it');
+    expect(built.build.problem).toBe('rafa.lock is in lockfileVersion 99, and this rafa reads 1 and 2: a newer rafa wrote it');
     expect(built.head).toBe(built.before);
     expect(built.status).toBe('');
     expect(built.files[LOCK_FILE]).toBe(UNKNOWN_LOCK);
@@ -946,10 +946,10 @@ describe('readSettle and buildSettle under release.moveLock', () => {
 
     expect(reading.outcome).toBe('folded');
     if (reading.outcome !== 'folded') return;
-    expect(reading.lock).toEqual({ path: LOCK_FILE, from: '0.4.0', to: '0.5.0' });
+    expect(reading.lock).toEqual({ path: LOCK_FILE, from: '0.4.0', held: true, to: '0.5.0' });
     expect(built.build.outcome).toBe('built');
     if (built.build.outcome !== 'built') return;
-    expect(built.build.lock).toEqual({ path: LOCK_FILE, from: '0.4.0', to: '0.5.0' });
+    expect(built.build.lock).toEqual({ path: LOCK_FILE, from: '0.4.0', held: true, to: '0.5.0' });
     expect(built.files[LOCK_FILE]).toBe(projectLockText('0.5.0'));
     expect(built.status).toBe('');
     expect(w.git(w.caller, ['log', '-1', '--format=%s%n%P', built.head])).toBe(`chore: release 0.5.0\n${second}`);
@@ -962,6 +962,22 @@ describe('readSettle and buildSettle under release.moveLock', () => {
     ]);
   });
 
+  it('commits a version 2 lock with rafa moved and hub and project byte for byte', async () => {
+    const hub = `"hub": {"adoption" :"required", "project":"${'0123456789'.repeat(4)}",\t"id": "3f0c1f5e-8f0a-4c3b-9a35-0f6f1f3a2b1c"}`;
+    const project = `"project":{ "keys": { "a": [1, 2.50] }, "digest": "sha256:${'ab'.repeat(32)}" }`;
+    const lockAt = (version: string): string => `{ "lockfileVersion": 2, ${hub},\n  "rafa":  "${version}", ${project} }\n`;
+    const w = world({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: lockAt('0.4.0') });
+    landTwo(w);
+
+    const built = await buildIn(w, LOCK_SETTINGS);
+
+    expect(built.build.outcome).toBe('built');
+    expect(built.status).toBe('');
+    expect(built.files[LOCK_FILE]).toContain(hub);
+    expect(built.files[LOCK_FILE]).toContain(project);
+    expect(built.files[LOCK_FILE]).toBe(lockAt('0.5.0'));
+  });
+
   it('creates a missing lock at the folded version in the release commit', async () => {
     const w = world({ 'package.json': RAFA_MANIFEST });
     const { second } = landTwo(w);
@@ -970,7 +986,7 @@ describe('readSettle and buildSettle under release.moveLock', () => {
 
     expect(built.build.outcome).toBe('built');
     if (built.build.outcome !== 'built') return;
-    expect(built.build.lock).toEqual({ path: LOCK_FILE, from: null, to: '0.5.0' });
+    expect(built.build.lock).toEqual({ path: LOCK_FILE, from: null, held: false, to: '0.5.0' });
     expect(built.files[LOCK_FILE]).toBe(projectLockText('0.5.0'));
     expect(built.status).toBe('');
     expect(w.git(w.caller, ['diff', '--name-status', second, built.head]).split('\n')).toContain(`A\t${LOCK_FILE}`);

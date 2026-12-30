@@ -95,6 +95,7 @@ const TABLES = [
   'dispatches',
   'findings',
   'held_rows',
+  'hub_adoption',
   'merge_conflicts',
   'merges',
   'out_of_scope_bugs',
@@ -206,7 +207,7 @@ describe('the dispatches table', () => {
     // The control: the first six entries make every earlier table and no
     // dispatches table, so the table this write fills came from a later
     // entry, and was not added to a shipped one.
-    expect(tablesOf(root)).toEqual(TABLES.filter((table) => table !== 'schema_migrations' && table !== 'dispatches' && table !== 'changes' && table !== 'skill_invocations' && table !== 'plan_ci' && table !== 'stale_docs' && table !== 'bug_routes' && table !== 'reading_supersedes' && table !== 'calibrations' && table !== 'consultations' && table !== 'store_meta' && table !== 'store_replaced' && table !== 'merges' && table !== 'merge_conflicts' && table !== 'held_rows' && table !== 'public_refs' && table !== 'push_held'));
+    expect(tablesOf(root)).toEqual(TABLES.filter((table) => table !== 'schema_migrations' && table !== 'dispatches' && table !== 'changes' && table !== 'skill_invocations' && table !== 'plan_ci' && table !== 'stale_docs' && table !== 'bug_routes' && table !== 'reading_supersedes' && table !== 'calibrations' && table !== 'consultations' && table !== 'store_meta' && table !== 'store_replaced' && table !== 'merges' && table !== 'merge_conflicts' && table !== 'held_rows' && table !== 'public_refs' && table !== 'push_held' && table !== 'hub_adoption'));
 
     writeDispatch(root, writeOf('s-1', 'Do it'), CLOCK);
 

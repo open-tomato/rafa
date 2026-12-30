@@ -115,7 +115,8 @@ const command: RafaCommand = wrapPhaseZeroCommand({
     + ' how many pairs it pushed; a failure there is a warning, never a refusal. A run over an'
     + ' unchanged history appends nothing. An unrecognised'
     + ' argument, a `--since` that is no date and a config the loop cannot run on are each refused,'
-    + ' one line per problem.',
+    + ' one line per problem. So is a store not joined to the hub `rafa.lock` requires, before a session log is'
+    + ' read: `rafa hub login` and `rafa hub adopt` join it, and the first collect after that reads the logs.',
   args: [],
   flags: [
     {

@@ -12,9 +12,10 @@
  * `ORIGIN_TABLES` (`origins.ts`). A `local` table never leaves its
  * machine: the migration log, the store's identity row, the ids it
  * replaced, the merge trail, the rows held back from a projected pull
- * (`held_rows`), the refs seen public (`public_refs`) and the rows a push
- * leaves out (`push_held`) describe this one file, and a merge neither
- * reads them from the other store nor writes them from it.
+ * (`held_rows`), the refs seen public (`public_refs`), the rows a push
+ * leaves out (`push_held`) and the hubs the store was joined to
+ * (`hub_adoption`) describe this one file, and a merge neither reads
+ * them from the other store nor writes them from it.
  *
  * ## Identity
  *
@@ -157,4 +158,5 @@ export const MERGE_RULES: Readonly<Record<string, MergeRule>> = {
   held_rows: { scope: 'local' },
   public_refs: { scope: 'local' },
   push_held: { scope: 'local' },
+  hub_adoption: { scope: 'local' },
 };

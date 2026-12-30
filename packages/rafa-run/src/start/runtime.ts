@@ -5,10 +5,11 @@
  * The loop edits the code it runs from, so a plan in a rafa checkout runs
  * from an installed copy and never from the checkout's `src/`
  * (`.rafa/specs/rafa-roadmap.md`). `start()` hands its words to
- * {@link runFromSelectedRuntime} right after the detached refusal and
- * before anything else is read, so a run that goes elsewhere loads no
- * config, waits for no `--start-at` and writes no session record here:
- * the runtime it goes to does all of that itself.
+ * {@link runFromSelectedRuntime} right after the refusals of its words, of
+ * `RAFA_EFFORT_DIR` and of a store not joined to the hub `rafa.lock`
+ * requires, so a run that goes elsewhere loads no config, waits for no
+ * `--start-at` and writes no session record here: the runtime it goes to
+ * does all of that itself.
  *
  * ## What the value names
  *

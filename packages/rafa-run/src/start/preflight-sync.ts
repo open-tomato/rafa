@@ -1,8 +1,8 @@
 /**
  * What the preflight `loop start` runs (`start/preflight.ts`) does for
  * the effort store's sync. {@link refuseUnservedSync} opens it: a run
- * whose `effort.sync` names a kind no adapter serves is refused before
- * any probe and any session. {@link recordRunPublicRefs} closes it: a
+ * whose `effort.sync` names a kind no adapter serves, or one that cannot
+ * be set up for this project, is refused before any probe and any session. {@link recordRunPublicRefs} closes it: a
  * run nothing refused records the refs seen public.
  *
  * ## What it reads
@@ -10,15 +10,16 @@
  * The same reading as the `effort sync` row of `rafa doctor`, taken
  * through `readDoctorEffortSync` (`effort/sync/doctor-reading.ts`) so the
  * two can never disagree: the resolved config's `effortSync` selected
- * through `selectSync` over `CORE_ADAPTER_REGISTRY` for a kind core
+ * through `selectProjectSync` over `CORE_ADAPTER_REGISTRY` for a kind core
  * holds (`local`, `file`), and over the registry `loadModules` answers
- * for any other. Selecting makes the adapter and touches nothing on disk,
- * so a passing reading prints nothing and stores no row.
+ * for any other. Selecting makes the adapter, writes nothing and asks no
+ * hub, so a passing reading prints nothing and stores no row.
  *
  * ## The refusal
  *
  * A failing reading throws `CommandExit` with exit code 1, the problem
- * `selectSync` worded indented under one opening line. For a module
+ * the selection worded indented under one opening line, which
+ * {@link syncRefusal} picks by the reading's `missingModule`. For a module
  * strategy no loaded module serves, that problem is
  * `SyncModuleMissing`'s, so the refusal names the kind and the
  * `modules:` and `allowList:` lines that load a module providing it:
@@ -39,6 +40,16 @@
  *        Nothing was checked and nothing was dispatched.
  *
  * That is `preflight-sync.test.ts`'s reading, its two long lines wrapped here.
+ *
+ * Any other failure is not about a missing adapter, so its opening line
+ * claims none and the problem under it gives the reason. A project whose
+ * `rafa.lock` names a hub this machine has not logged in to reads, its
+ * long line wrapped here:
+ *
+ *     ❌ Refusing to start: the strategy effort.sync names cannot be set up.
+ *        rafa.lock requires the hub <hub id>, and this machine has not
+ *        logged in to it. Next step: rafa hub login <url>
+ *        Nothing was checked and nothing was dispatched.
  *
  * ## The refs seen public
  *
@@ -82,13 +93,21 @@ export interface StartPreflightSync {
   readonly refs?: PublicRefsSeams;
 }
 
+/** The opening line for a module strategy no loaded module serves. */
+const UNSERVED = '❌ Refusing to start: effort.sync names a strategy no adapter serves.';
+
+/** The opening line for every other failure, whose reason is the problem under it. */
+const NOT_SET_UP = '❌ Refusing to start: the strategy effort.sync names cannot be set up.';
+
 /** The refusal for a failing reading; see the module note. */
 export function syncRefusal(reading: DoctorEffortSyncReading): string {
   const problem = String(reading.problem)
     .split('\n')
     .map((line) => `   ${line}`);
   return [
-    '❌ Refusing to start: effort.sync names a strategy no adapter serves.',
+    reading.missingModule
+      ? UNSERVED
+      : NOT_SET_UP,
     ...problem,
     '   Nothing was checked and nothing was dispatched.',
   ].join('\n');
@@ -96,8 +115,8 @@ export function syncRefusal(reading: DoctorEffortSyncReading): string {
 
 /**
  * Refuses the run when the project's `effort.sync` names a kind no
- * adapter serves, throwing `CommandExit` with exit code 1; answers the
- * passing reading otherwise. The store is read under `stateRoot`, the
+ * adapter serves or one that cannot be set up, throwing `CommandExit`
+ * with exit code 1; answers the passing reading otherwise. The store is read under `stateRoot`, the
  * folder whose `.rafa/` is the project scope, `repoRoot` when left out.
  * See the module note.
  */

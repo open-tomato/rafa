@@ -168,6 +168,8 @@ export {
   runBuild,
 } from './src/runtime/install.js';
 
+export { refuseUnadoptedRun } from './src/start/adoption-refusal.js';
+
 export {
   isBudgetExit,
   markBudgetExit,

@@ -93,9 +93,9 @@ const NOTHING: SettleNothing = { ...BASIS, outcome: 'nothing', fragments: [] };
 const ONLY_NONE: SettleNothing = { ...BASIS, outcome: 'nothing' };
 const FOLDED: SettleFolded = { ...BASIS, outcome: 'folded', units: [ROOT_UNIT], lock: null };
 
-/** A fold that creates a changelog and moves the lock from `from`. */
-function foldedWithLock(from: string | null): SettleFolded {
-  return { ...FOLDED, units: [ROOT_UNIT, PACKAGE_UNIT], lock: { path: 'rafa.lock', from, to: '0.5.0' } };
+/** A fold that creates a changelog and moves the lock from `from`, the base holding a lock when `held`. */
+function foldedWithLock(from: string | null, held = from !== null): SettleFolded {
+  return { ...FOLDED, units: [ROOT_UNIT, PACKAGE_UNIT], lock: { path: 'rafa.lock', from, held, to: '0.5.0' } };
 }
 
 const UNBUILT: SettleUnbuilt = { ...FOLDED, outcome: 'unbuilt', problem: 'git commit failed' };
@@ -124,6 +124,7 @@ const READINGS: readonly (readonly [string, SettleReading])[] = [
   ['folded', FOLDED],
   ['folded, creating a changelog and moving the lock', foldedWithLock('0.4.0')],
   ['folded, creating a changelog and the lock', foldedWithLock(null)],
+  ['folded, adding the version to a lock that records none', foldedWithLock(null, true)],
 ];
 
 /** What a delivery that built no commit ended on. */

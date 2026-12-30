@@ -108,6 +108,16 @@
  * record and a file naming different libraries are one `config.refused`
  * line, the start opening nothing.
  *
+ * ## The hub's id at start
+ *
+ * Once the record and the config are read, `runHub` reads the hub's id
+ * from `rafa-hub.id.json` in the record's `dataDir`, minting it when
+ * there is no file (`hub-id.ts`), and the server answers it as `hubId`
+ * on `/v1/status`. An id file that cannot be read, or created, is one
+ * `config.refused` line naming its path, and the command exits 1 without
+ * listening. The id is read before the keys file is opened, so a refused
+ * one sets no login. It is never written to the install record.
+ *
  * ## The start under `postgres`
  *
  * Under `postgres` the start opens the connector before it listens,
@@ -194,6 +204,7 @@ import {
 import { readHubConfig, yamlConfigWarning } from './config-file.js';
 import { HUB_CONFIG_ENV, HubConfigError } from './config.js';
 import { connectHub, hubOpeners, readInstallAtStart, servedProjects, sqliteLibraryAt } from './hub-connect.js';
+import { readOrMintHubId } from './hub-id.js';
 import { openApiKeyIdentity } from './identity/api-key.js';
 import { GITHUB_API, openGitHubIdentity } from './identity/github.js';
 import { openSqliteKeyStore, resolveKeysFile } from './identity/key-store.js';
@@ -264,6 +275,17 @@ function refusalOf(what: string, error: unknown): HubConfigError {
 function keysFileAt(install: HubInstallReading | null, config: HubConfig): KeysFilePlace {
   if (install === null) throw new HubConfigError([`${HUB_CONFIG_ENV} is not set, so no install record names the keys file's dataDir`]);
   return resolveKeysFile(install.record.dataDir, config.storePath);
+}
+
+/**
+ * The id of a hub over `install`'s `dataDir` (`readOrMintHubId`).
+ *
+ * @throws {HubConfigError} When no config file is named, so no record
+ *   was read, or the id file is refused.
+ */
+async function hubIdAt(install: HubInstallReading | null): Promise<string> {
+  if (install === null) throw new HubConfigError([`${HUB_CONFIG_ENV} is not set, so no install record names the hub id's dataDir`]);
+  return readOrMintHubId(install.record.dataDir);
 }
 
 /**
@@ -427,8 +449,8 @@ function warnMissingInstallRecord(reading: HubInstallReading | null, log: HubLog
 
 /**
  * Reads the install record beside the config file `env` names, then
- * the config, and starts the hub over it, answering the running
- * server, or null when the record or the config was refused, which is
+ * the config and the hub's id, and starts the hub over them, answering
+ * the running server, or null when one of the three was refused, which is
  * logged. Under `api-key` it opens the key and login stores in the keys
  * file in the record's `dataDir` first, bootstraps the login from `env`, and closes both when the
  * server stops. Never exits the process.
@@ -445,6 +467,7 @@ export async function runHub(env: Readonly<Record<string, string | undefined>>, 
   let config;
   let location;
   let library: SqliteLibraryChoice | undefined;
+  let hubId: string;
   let keysFile: KeysFilePlace | undefined;
   let identity;
   let keyLogin: OpenedLogin | undefined;
@@ -453,6 +476,7 @@ export async function runHub(env: Readonly<Record<string, string | undefined>>, 
     install = await readInstallAtStart(env, HUB_VERSION);
     ({ config, ...location } = await readHubConfig(env));
     library = sqliteLibraryAt(install, config, env);
+    hubId = await hubIdAt(install);
     keysFile = config.authAdapter === 'api-key'
       ? keysFileAt(install, config)
       : undefined;
@@ -482,6 +506,7 @@ export async function runHub(env: Readonly<Record<string, string | undefined>>, 
       port,
       hostname,
       version: HUB_VERSION,
+      hubId,
       identity,
       openConnected: firstThen(connected, reopen),
       rebuildAfterPush,

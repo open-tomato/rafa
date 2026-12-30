@@ -2804,6 +2804,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/hub-reads.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/hub-requirements-page.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2945,6 +2950,11 @@
     {
       "kind": "test",
       "path": "src/tests/linked-worktree-sites-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/lock-sections-settle-update.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -4108,6 +4118,11 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test-support",
+      "path": "src/tests/testdata/lock-reader-at-base.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test",
       "path": "src/tests/tracker-declarations.test.ts",
       "upwardEdgesIn": 0
@@ -4269,8 +4284,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 240,
-        "test": 182,
+        "source": 241,
+        "test": 188,
         "testSupport": 9
       },
       "files": [
@@ -4507,6 +4522,9 @@
         "packages/rafa/src/effort/store/fix-schema.ts",
         "packages/rafa/src/effort/store/fixture-extract.ts",
         "packages/rafa/src/effort/store/held-rows-migration.test.ts",
+        "packages/rafa/src/effort/store/hub-adoption-migration.test.ts",
+        "packages/rafa/src/effort/store/hub-adoption.test.ts",
+        "packages/rafa/src/effort/store/hub-adoption.ts",
         "packages/rafa/src/effort/store/index.ts",
         "packages/rafa/src/effort/store/legacy.test.ts",
         "packages/rafa/src/effort/store/legacy.ts",
@@ -4652,12 +4670,16 @@
         "packages/rafa/src/preflight/shell.ts",
         "packages/rafa/src/project/bin-path.test.ts",
         "packages/rafa/src/project/bin-path.ts",
+        "packages/rafa/src/project/hubs-file.test.ts",
+        "packages/rafa/src/project/lock-project.test.ts",
+        "packages/rafa/src/project/lock.test.ts",
         "packages/rafa/src/project/package-of.ts",
         "packages/rafa/src/project/position.test.ts",
         "packages/rafa/src/project/position.ts",
         "packages/rafa/src/project/roots.test.ts",
         "packages/rafa/src/project/roots.ts",
         "packages/rafa/src/project/scope.ts",
+        "packages/rafa/src/project/semantic-version.test.ts",
         "packages/rafa/src/project/worktree-root.ts",
         "packages/rafa/src/release/fragment.test.ts",
         "packages/rafa/src/release/fragment.ts",
@@ -4709,7 +4731,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 433
+        "packages/rafa/": 440
       },
       "folders": [
         "packages/rafa/"
@@ -5817,8 +5839,8 @@
         }
       ],
       "fileCounts": {
-        "source": 125,
-        "test": 136,
+        "source": 126,
+        "test": 137,
         "testSupport": 0
       },
       "files": [
@@ -5907,6 +5929,8 @@
         "packages/rafa-run/src/preflight/fork.ts",
         "packages/rafa-run/src/runtime/install.test.ts",
         "packages/rafa-run/src/runtime/install.ts",
+        "packages/rafa-run/src/start/adoption-refusal.test.ts",
+        "packages/rafa-run/src/start/adoption-refusal.ts",
         "packages/rafa-run/src/start/background-wait.test.ts",
         "packages/rafa-run/src/start/background-wait.ts",
         "packages/rafa-run/src/start/branch.test.ts",
@@ -6085,7 +6109,7 @@
         "src/suite/run-recheck-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-run/": 192,
+        "packages/rafa-run/": 194,
         "src/commands/claim/": 2,
         "src/start/": 29,
         "src/suite/": 2
@@ -6282,8 +6306,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 40,
-        "test": 27,
+        "source": 46,
+        "test": 33,
         "testSupport": 0
       },
       "files": [
@@ -6349,6 +6373,18 @@
         "packages/rafa-effort/src/effort/sync/contact.ts",
         "packages/rafa-effort/src/effort/sync/doctor-reading.ts",
         "packages/rafa-effort/src/effort/sync/file.ts",
+        "packages/rafa-effort/src/effort/sync/hub-address.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-address.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adopt-counts.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adopt-counts.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adopt.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adopt.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adoption-refusal.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adoption-refusal.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adoption-state.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adoption-state.ts",
+        "packages/rafa-effort/src/effort/sync/hub-id-check.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-id-check.ts",
         "packages/rafa-effort/src/effort/sync/record-public-refs.test.ts",
         "packages/rafa-effort/src/effort/sync/record-public-refs.ts",
         "packages/rafa-effort/src/effort/sync/select.ts",
@@ -6356,7 +6392,7 @@
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 66
+        "packages/rafa-effort/": 78
       },
       "folders": [
         "packages/rafa-effort/"
@@ -6372,7 +6408,7 @@
       "edges": [],
       "fileCounts": {
         "source": 11,
-        "test": 68,
+        "test": 71,
         "testSupport": 9
       },
       "files": [
@@ -6393,7 +6429,10 @@
         "packages/rafa-hub/src/config.ts",
         "packages/rafa-hub/src/contract-skew.integration.test.ts",
         "packages/rafa-hub/src/core-subpaths.test.ts",
+        "packages/rafa-hub/src/hub-adopt.integration.test.ts",
         "packages/rafa-hub/src/hub-connect.test.ts",
+        "packages/rafa-hub/src/hub-id.integration.test.ts",
+        "packages/rafa-hub/src/hub-id.test.ts",
         "packages/rafa-hub/src/hub-index.integration.test.ts",
         "packages/rafa-hub/src/hub-keys.integration.test.ts",
         "packages/rafa-hub/src/hub-oauth.integration.test.ts",
@@ -6487,7 +6526,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 69,
+        "packages/rafa-hub/": 72,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },
@@ -6548,8 +6587,8 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 681,
-        "testSupport": 26
+        "test": 696,
+        "testSupport": 27
       },
       "files": [
         "packages/terminal/src/colour.test.ts",
@@ -6753,6 +6792,13 @@
         "src/commands/effort/schema.test.ts",
         "src/commands/effort/schema.ts",
         "src/commands/effort/sync.test.ts",
+        "src/commands/hub/adopt.test.ts",
+        "src/commands/hub/lock.test.ts",
+        "src/commands/hub/login-client.test.ts",
+        "src/commands/hub/login-questions.test.ts",
+        "src/commands/hub/login.test.ts",
+        "src/commands/hub/no-echo.test.ts",
+        "src/commands/hub/secrets.sweep.test.ts",
         "src/commands/index.roster.sweep.test.ts",
         "src/commands/index.test.ts",
         "src/commands/index.ts",
@@ -7078,6 +7124,7 @@
         "src/tests/core-coupled/config-schema-triage.test.ts",
         "src/tests/core-coupled/config-schema-wrap-up.test.ts",
         "src/tests/core-coupled/core/command/version.test.ts",
+        "src/tests/core-coupled/core/config/config-load-lock.test.ts",
         "src/tests/core-coupled/core/config/config-load-templates.test.ts",
         "src/tests/core-coupled/core/config/config-load.test.ts",
         "src/tests/core-coupled/core/config/config-schema-board.test.ts",
@@ -7178,6 +7225,11 @@
         "src/tests/finished-task.test.ts",
         "src/tests/git-identity.sweep.test.ts",
         "src/tests/hint-tool-names.test.ts",
+        "src/tests/hub-address-sync-spawned.test.ts",
+        "src/tests/hub-adoption-files-integration.test.ts",
+        "src/tests/hub-adoption-lock-spawned.test.ts",
+        "src/tests/hub-commands-spawned.test.ts",
+        "src/tests/hub-reads.sweep.test.ts",
         "src/tests/hub-requirements-page.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
         "src/tests/info-lines.sweep.test.ts",
@@ -7208,6 +7260,7 @@
         "src/tests/lesson-push-e2e.test.ts",
         "src/tests/linked-worktree-contact-spawned.test.ts",
         "src/tests/linked-worktree-sites-spawned.test.ts",
+        "src/tests/lock-sections-settle-update.test.ts",
         "src/tests/logger-harness.ts",
         "src/tests/loop-continue-spawned.test.ts",
         "src/tests/loop-events-file-integration.test.ts",
@@ -7219,6 +7272,7 @@
         "src/tests/loop-scratch.ts",
         "src/tests/loop-session-fixtures.ts",
         "src/tests/loop-sessions.test.ts",
+        "src/tests/loop-start-adoption-spawned.test.ts",
         "src/tests/loop-start-claim-spawned.test.ts",
         "src/tests/loop-start-effort-store.test.ts",
         "src/tests/loop-suite-sigint-spawned.test.ts",
@@ -7440,6 +7494,7 @@
         "src/tests/testdata/calibration-store.test.ts",
         "src/tests/testdata/calibration-store.ts",
         "src/tests/testdata/calibration-table.ts",
+        "src/tests/testdata/lock-reader-at-base.ts",
         "src/tests/tracker-declarations.test.ts",
         "src/tests/triage-local.test.ts",
         "src/tests/turbo-config.sweep.test.ts",

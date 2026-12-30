@@ -21,7 +21,8 @@ Format `1` holds six keys:
 - `hub`, the version of the hub that wrote it.
 - `bun`, the Bun version the install ran on.
 - `dataDir`, the absolute directory the hub keeps what it writes in: the config
-  file's directory by default.
+  file's directory by default. It must be writable: the start writes the hub id
+  there, and refuses when it cannot (see [The hub id](#the-hub-id)).
 - `sqliteLibrary`, the absolute path of the SQLite library to load, or `null`
   for Bun's own.
 - `models`, one `{ id, path, hash, dimension }` per installed embedding model,
@@ -59,6 +60,27 @@ the record, the hub loads the key's library and logs one `config.deprecated`
 warning naming `rafa-hub install`. With both naming the same library, the
 record's is loaded and the warning is given. Two different libraries stop the
 start with a refusal, so remove the key once the record names the library.
+
+## The hub id
+
+`rafa-hub.id.json` in the record's `dataDir` holds the hub's id, one UUID as
+`{ "id": "<uuid>" }`. `readOrMintHubId` in `packages/rafa-hub/src/hub-id.ts` is
+the one reader and writer. A start reads the file, and mints a UUID into it
+only when there is no file, so the id survives a restart: a later start reads
+the same file and never rewrites it.
+
+- `dataDir` must be writable. A missing one is created; one that cannot be
+  written refuses the start, naming the file's path.
+- Instances that serve one store share one `dataDir`, and so share the id: the
+  first to start mints it, and the others read it. The file is linked into
+  place under its name, so two starts racing settle on one id.
+- A file that cannot be read, is not JSON, or holds no UUID refuses the start:
+  one `config.refused` line names its path, and the command exits 1 without
+  listening. The hub never replaces the file, since a new id would lock out
+  every project that adopted the hub. The id is read before the keys file is
+  opened, so a refused start sets no login.
+- The server answers the id as `hubId` on `/v1/status`, to a caller at `read`
+  and to one at `full`. It is never written to the install record.
 
 ## Running config
 
@@ -345,7 +367,6 @@ and nowhere else.
 - Wider reads and `dangerous.publicRead` wait for #1810.
 - The query action and its routes wait for #1462. Until they exist `read`
   reaches only `/v1/status`.
-- `rafa hub login` with picks waits for #1493.
 - The check of a pushed row's origin waits for #1634.
 
 Access per person on the hub's login, finer permissions and refreshed tokens

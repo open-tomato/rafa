@@ -156,6 +156,12 @@ export interface ConfigCheckInput {
    * which both report `user`, apart.
    */
   readonly provenance: Readonly<Record<ConfigSetting, SettingOrigin | null>>;
+  /**
+   * Whether the checkout's `rafa.lock` has a `hub` section. The lock is
+   * read when a check calls it, and one that cannot be read throws a
+   * `ConfigError` in the lock's own words (`config-lock.ts`).
+   */
+  readonly hubLocked: () => boolean;
 }
 
 /**

@@ -128,11 +128,12 @@ function plannedLines(reading: Reading, branch: string): readonly Line[] {
 }
 
 /** How the release commit would move the lock. */
-function lockLine({ path, from, to }: NonNullable<SettleFolded['lock']>): Line {
+function lockLine({ path, from, held, to }: NonNullable<SettleFolded['lock']>): Line {
   const lock = marked('file', path);
-  return from === null
-    ? line(words('settle.lock-created', { lock, to }))
-    : line(words('settle.lock-planned', { lock, from, to }));
+  if (from !== null) return line(words('settle.lock-planned', { lock, from, to }));
+  return held
+    ? line(words('settle.lock-added', { lock, to }))
+    : line(words('settle.lock-created', { lock, to }));
 }
 
 /** What a delivery that landed did: the files it created or moved, then `landed`. */

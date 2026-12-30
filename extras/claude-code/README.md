@@ -141,6 +141,13 @@ nothing. It also prints nothing outside a rafa project, under a rafa
 with no `effort sync` action, or when `rafa` is not on `PATH`. It exits
 0 whatever `rafa` answers, so a session always starts.
 
+The hook runs `effort sync` and never `effort collect`, so it neither
+meets nor prints the refusal `rafa effort collect` gives while the
+project's `rafa.lock` requires a hub its store is not joined to. Under
+such a lock, on a machine with no login for that hub, the hook prints
+the sync's own line, which ends `Next step: rafa hub login <url>`, and
+the session starts as usual.
+
 To check before a sync writes anything, run these in the project's
 checkout:
 

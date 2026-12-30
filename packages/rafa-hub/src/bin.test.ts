@@ -27,6 +27,10 @@
  * `sqliteVec` the line holds; under `postgres` the stand-in connector is
  * the `sqlite` one, which answers a `sqliteVec` the line must not hold.
  *
+ * The hub id cases read `hubId` off `GET /v1/status`, as a caller GitHub
+ * gives the `read` role and as one it gives `write`, beside the
+ * `rafa-hub.id.json` the start writes in the record's `dataDir`.
+ *
  * The `config.yaml` cases start the hub from a named YAML file, from the
  * `rafa-hub.yaml` read beside a missing named `.ts` file, and, as the
  * control, from a `.ts` file, which logs none.
@@ -46,6 +50,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { hubCommandOf, HUB_VERSION, isLoopbackHostname, runHub } from './bin.js';
 import { HUB_CONFIG_ENV } from './config.js';
+import { HUB_ID_FILE } from './hub-id.js';
 import { keysFileName } from './identity/key-store.js';
 import { LOGIN_PASSWORD_VARIABLE, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
@@ -1072,6 +1077,133 @@ describe('runHub and the install record', () => {
     expect(String(lines[0]?.['problems'])).toContain('written by hub 0.0.0-other');
     expect(String(lines[0]?.['problems'])).toEndWith('run rafa-hub install');
   });
+});
+
+describe('runHub and the hub id', () => {
+  const READER = 'ghp_bin_reader_token_0000001';
+  const GITHUB_USERS = {
+    [READER]: { login: 'reader', roles: { [REPOSITORY]: 'read' } },
+    [WRITER]: { login: 'writer', roles: { [REPOSITORY]: 'write' } },
+  } as const;
+
+  /** The id file in the record's `dataDir`, a directory apart from the config file's. */
+  function idPath(): string {
+    return join(root, 'data', HUB_ID_FILE);
+  }
+
+  /** The id {@link idPath} holds. */
+  function idOnDisk(): unknown {
+    return (JSON.parse(readFileSync(idPath(), 'utf8')) as Record<string, unknown>)['id'];
+  }
+
+  /** Starts a hub on the case's root, asks `/v1/status` with each of `tokens` and a pull with the first, then stops it. */
+  async function askedOnce(tokens: readonly string[]): Promise<{ readonly ids: unknown[]; readonly pull: number }> {
+    const github = startStandInGitHub(GITHUB_USERS);
+    const { log, logged } = collecting();
+    try {
+      const server = await runHub({ [HUB_CONFIG_ENV]: writeConfig(await freePort()) }, { log, githubApi: github.url, hostname: '127.0.0.1' });
+      if (server === null) throw new Error(`the hub refused its start: ${JSON.stringify(logged)}`);
+      running = [...running, server];
+      const get = (path: string, token = ''): Promise<Response> => fetch(`${server.url}${path}`, { headers: { authorization: `Bearer ${token}` } });
+
+      const ids: unknown[] = [];
+      for (const token of tokens) {
+        const status = await get(HUB_ROUTES.status, token);
+        expect(status.status).toBe(200);
+        ids.push((await status.json() as { readonly data: Record<string, unknown> }).data['hubId']);
+      }
+      const pull = await get(`${HUB_ROUTES.pull}?device=${DEVICE}`, tokens[0]);
+      running = running.filter((other) => other !== server);
+      await server.stop();
+      return { ids, pull: pull.status };
+    } finally {
+      await github.stop();
+    }
+  }
+
+  it('answers the id in rafa-hub.id.json as hubId on /v1/status to a caller at read, who may take no pull, and to one at full', async () => {
+    mkdirStore();
+    writeInstallRecord({ dataDir: join(root, 'data') });
+
+    const { ids, pull } = await askedOnce([READER, WRITER]);
+
+    const held = idOnDisk();
+    expect(held).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids).toEqual([held, held]);
+    expect(pull).toBe(403);
+  });
+
+  it('answers the same id after a second start, and another once the file is gone', async () => {
+    mkdirStore();
+    writeInstallRecord({ dataDir: join(root, 'data') });
+
+    const first = await askedOnce([READER]);
+    const second = await askedOnce([READER]);
+    rmSync(idPath());
+    const third = await askedOnce([READER]);
+
+    expect(first.ids[0]).toBeString();
+    expect(second.ids).toEqual(first.ids);
+    // The control: the id comes from the file, not from anything else the root keeps.
+    expect(third.ids[0]).toBeString();
+    expect(third.ids).not.toEqual(first.ids);
+  });
+
+  it('changes no byte of the install record, minting the id or reading it', async () => {
+    mkdirStore();
+    const record = writeInstallRecord({ dataDir: join(root, 'data') });
+    const before = readFileSync(record);
+
+    await askedOnce([READER]);
+    const minted = readFileSync(record);
+    await askedOnce([READER]);
+
+    expect(existsSync(idPath())).toBe(true);
+    expect(minted.equals(before)).toBe(true);
+    expect(readFileSync(record).equals(before)).toBe(true);
+  });
+
+  it('refuses the id file before it opens the keys file or sets the login', async () => {
+    mkdirStore();
+    writeInstallRecord();
+    writeFileSync(join(root, HUB_ID_FILE), '{}');
+    const env = {
+      [HUB_CONFIG_ENV]: writeConfig(await freePort(), apiKeyAuth()),
+      RAFA_HUB_BIN_KEY: API_KEY,
+      [LOGIN_USER_VARIABLE]: 'ada',
+      [LOGIN_PASSWORD_VARIABLE]: 'bin login password 0001',
+    };
+    const { log, logged } = collecting();
+
+    const server = await runHub(env, { log, hostname: '127.0.0.1' });
+
+    expect(server).toBeNull();
+    expect(logged.map((entry) => entry.event)).toEqual(['config.refused']);
+    expect(existsSync(keysFileName(root))).toBe(false);
+  });
+
+  it('exits 1 as a process with one config.refused line naming the id file it refuses, leaving its bytes', async () => {
+    mkdirStore();
+    writeInstallRecord();
+    const path = join(root, HUB_ID_FILE);
+    const held = '{ "id": "not-a-uuid" }';
+    writeFileSync(path, held);
+    const port = await freePort();
+    const env = { ...process.env, [HUB_CONFIG_ENV]: writeConfig(port) };
+
+    const child = Bun.spawn([process.execPath, BIN], { env, stdout: 'pipe', stderr: 'pipe', timeout: READY_WITHIN_MS });
+    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+
+    expect(code).toBe(1);
+    expect(stderr).toBe('');
+    const lines = jsonLines(stdout);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ level: 'error', event: 'config.refused' });
+    expect(lines[0]?.['problems']).toEqual([expect.stringContaining(`${path}: the hub id file holds no UUID`)]);
+    expect(stdout).not.toContain('not-a-uuid');
+    expect(readFileSync(path, 'utf8')).toBe(held);
+    expect(await answersAt(port)).toBe(false);
+  }, READY_WITHIN_MS + 5_000);
 });
 
 /** A `sqlite` opener recording the library each open is handed, then opening the real connector without it. */

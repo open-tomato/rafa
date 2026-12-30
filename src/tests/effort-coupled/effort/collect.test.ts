@@ -136,7 +136,8 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { ConfigError } from '@open-tomato/rafa/core/config';
 import { stampPrompt } from '@open-tomato/rafa/core/plan';
 import { listSessionLogs, projectLogDirName, sessionLogDir } from '@open-tomato/rafa/effort/session-log-dirs';
-import { openNdjsonStore, openSqliteStore } from '@open-tomato/rafa/store';
+import { writeLockSection } from '@open-tomato/rafa/project/lock';
+import { openNdjsonStore, openSqliteStore, recordHubAdoption } from '@open-tomato/rafa/store';
 import { sqliteStorePath, withSqliteStore } from '@open-tomato/rafa/store/sqlite';
 import { scratchHomeEnv } from '@open-tomato/rafa/tests/scratch-home-env';
 import { PROMPT_SHAPES } from '@open-tomato/rafa-effort/effort/classify';
@@ -1478,11 +1479,11 @@ function makeRepo(config: string): string {
   return root;
 }
 
-/** Runs `effort collect` inside a repository, as the dispatcher would. */
-function runCollect(root: string, args: readonly string[]): CommandRun {
+/** Runs `effort collect` inside a repository, as the dispatcher would, under `home`, an empty one when left out. */
+function runCollect(root: string, args: readonly string[], home: string = makeScratch()): CommandRun {
   const run = Bun.spawnSync(
     [process.execPath, RAFA_ENTRY, 'effort', 'collect', ...args],
-    { cwd: root, env: { TMPDIR: tmpdir(), ...process.env, ...scratchHomeEnv(makeScratch()) } },
+    { cwd: root, env: { TMPDIR: tmpdir(), ...process.env, ...scratchHomeEnv(home) } },
   );
   return {
     exitCode: run.exitCode,
@@ -1512,6 +1513,69 @@ describe('the collect command', () => {
       expect.stringMatching(/^rafa effort collect: .*store is "postgres"/),
     ]);
     expect(run.stdout).toBe('');
+    expect(existsSync(storeDir(root))).toBe(false);
+  });
+});
+
+/** The hub the planted lock requires, and the project's id on it. */
+const HUB_ID = '11111111-0000-4000-8000-000000000001';
+const HUB_PROJECT = 'a'.repeat(40);
+
+/** Every path under `root` outside `.git`, without the notice state a text run of any command writes. */
+function pathsUnder(root: string): readonly string[] {
+  return (readdirSync(root, { recursive: true }) as string[])
+    .filter((path) => path !== '.git' && !path.startsWith('.git/') && path !== '.rafa/status-seen.json')
+    .sort();
+}
+
+/** A repository whose lock requires {@link HUB_ID}, and a home with one uncollected session. */
+function plantLocked(): { readonly root: string; readonly home: string } {
+  const root = makeRepo('store: sqlite\n');
+  writeLockSection(root, 'hub', { id: HUB_ID, project: HUB_PROJECT, adoption: 'required' });
+  const home = makeScratch();
+  const logs = sessionLogDir(root, home);
+  mkdirSync(logs, { recursive: true });
+  taskLog(logs, 's-waiting', 'feat/waiting');
+  return { root, home };
+}
+
+describe('the collect command under a lock that requires a hub', () => {
+  it('refuses with one line before a log is read or a store is made, and reads the waiting log once adopted', () => {
+    const { root, home } = plantLocked();
+    const before = pathsUnder(root);
+
+    const refused = runCollect(root, ['--verbose'], home);
+
+    expectExit(refused, 1, { root });
+    expect(refused.stderr.trimEnd().split('\n')).toEqual([
+      expect.stringMatching(/^rafa effort collect: rafa\.lock requires the hub .*rafa hub login .*rafa hub adopt$/),
+    ]);
+    expect(refused.stdout).toBe('');
+    expect(pathsUnder(root)).toEqual(before);
+
+    recordHubAdoption(sqliteStorePath(root), {
+      hubId: HUB_ID,
+      project: HUB_PROJECT,
+      keyName: null,
+      adoptedAt: new Date('2026-12-30T08:00:00.000Z'),
+    });
+    const adopted = runCollect(root, ['--verbose'], home);
+
+    expectExit(adopted, 0, { root });
+    expect(adopted.stdout).toContain('sessions: read s-waiting');
+    expect(adopted.stdout).toContain('1 logs, 0 outside window, 0 already stored, 1 read, 0 failed, +1 rows');
+  });
+
+  it.each([
+    ['the commit half alone', ['--no-sessions']],
+    ['the stored skills alone', ['--no-git', '--no-sessions', '--skills']],
+  ])('refuses %s too', (_name, args) => {
+    const { root, home } = plantLocked();
+
+    const run = runCollect(root, args, home);
+
+    expectExit(run, 1, { root });
+    expect(run.stderr).toContain('rafa hub adopt');
     expect(existsSync(storeDir(root))).toBe(false);
   });
 });

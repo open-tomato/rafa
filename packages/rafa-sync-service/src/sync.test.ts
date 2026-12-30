@@ -1109,6 +1109,7 @@ describe('hubStatus', () => {
       projectName: 'other/project',
       migrations: exportWirePayload({ path: a.path }).migrations,
       maxPayloadRows: null,
+      hubId: null,
     });
     expect(answer.migrations.length).toBeGreaterThan(0);
     expect(await service.push({ to: null })).toEqual({ status: 'pushed', path: null });
@@ -1135,7 +1136,22 @@ describe('hubStatus', () => {
       projectName: null,
       migrations: [],
       maxPayloadRows: null,
+      hubId: null,
     });
+  });
+
+  it('answers the hub\'s hubId, null from a hub naming none, and pushes and pulls with either', async () => {
+    const over = hub();
+    const a = device(1);
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const unnamed = serviceOf(a, over);
+    expect((await unnamed.hubStatus()).hubId).toBeNull();
+    expect((await unnamed.push({ to: null })).status).toBe('pushed');
+    over.setHubId(id);
+    const named = serviceOf(device(1), over);
+    expect((await named.hubStatus()).hubId).toBe(id);
+    expect((await named.push({ to: null })).status).toBe('pushed');
+    expect((await named.pull({ from: null, dryRun: false })).status).toBe('pulled');
   });
 
   it('answers a hub speaking another contract without refusing it, where push still refuses it', async () => {
@@ -1171,6 +1187,63 @@ describe('hubStatus', () => {
     const service = serviceOf(a, over);
     await over.stop();
     expect((await rejectionOf(service.hubStatus())).name).toBe('HubUnreachable');
+  });
+});
+
+describe('restartCursors', () => {
+  it('makes the next push send every row again and the next pull ask from zero, where the push before it sent none', async () => {
+    const over = hub();
+    const at = device(2);
+    const service = serviceOf(at, over);
+    await service.push({ to: null });
+    await service.pull({ from: null, dryRun: false });
+    expect(await service.pendingPush()).toBe(0);
+    const requests = over.requests.length;
+    const statusReads = over.statusReads();
+
+    await service.restartCursors();
+    expect(stateOf(at).stores).toEqual({});
+    expect(await service.pendingPush()).toBe(2);
+    // No contact: neither a request nor a status read, where the push below is a request.
+    expect(over.requests.length).toBe(requests);
+    expect(over.statusReads()).toBe(statusReads);
+
+    await service.push({ to: null });
+    expect(over.requests.length).toBe(requests + 1);
+    expect(await service.pendingPush()).toBe(0);
+    await service.pull({ from: null, dryRun: false });
+    // The client leaves `since` out for an empty cursor.
+    expect(over.requests.at(-1)?.since).toBeNull();
+    // Control: the pull after it asks past the cursor that pull kept, so the empty one is the restart's doing.
+    await service.pull({ from: null, dryRun: false });
+    expect(over.requests.at(-1)?.since).toMatchObject({ commits: 2 });
+  });
+
+  it('keeps the cursors kept for another hub url, where that hub\'s own strategy starts them over', async () => {
+    const over = hub();
+    const at = device();
+    const service = serviceOf(at, over);
+    await service.push({ to: null });
+    const before = readFileSync(statePathOf(at), 'utf8');
+    await serviceOf(at, hub()).restartCursors();
+    expect(readFileSync(statePathOf(at), 'utf8')).toBe(before);
+    await service.restartCursors();
+    expect(readFileSync(statePathOf(at), 'utf8')).not.toBe(before);
+  });
+
+  it('is no error with no state file or no store, and writes neither', async () => {
+    const at = device();
+    await serviceOf(at, hub()).restartCursors();
+    expect(existsSync(statePathOf(at))).toBe(false);
+    const bare = freshRoot();
+    await serviceOf(bare, hub()).restartCursors();
+    expect(existsSync(openSqliteStore(bare).path('commits'))).toBe(false);
+  });
+
+  it('refuses an NDJSON project and a store with no origin, as a push does', async () => {
+    const over = hub();
+    expect(await rejectionOf(serviceOf(device(), over, { backend: 'ndjson' }).restartCursors())).toBeInstanceOf(ServiceSyncRefusal);
+    expect(await rejectionOf(serviceOf(device(1, false), over).restartCursors())).toBeInstanceOf(ServiceSyncRefusal);
   });
 });
 

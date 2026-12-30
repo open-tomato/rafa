@@ -321,4 +321,14 @@ export interface SettingSpec<K extends ConfigSetting> {
    * `trust.linkHosts.private` sets it.
    */
   userScopeOnly?: true;
+  /**
+   * Whether a hub reads the setting. The hub never runs a project's
+   * config, so it reads a marked value off the project's committed
+   * `rafa.lock`. The value must therefore be pure data: no function, and
+   * nothing holding one. A function that computes the value is fine,
+   * since the result is what is kept; a function that is the value, such
+   * as a handler, can never be marked.
+   * `src/tests/hub-reads.sweep.test.ts` holds every marked setting to it.
+   */
+  hubReads?: true;
 }

@@ -33,7 +33,7 @@ function refused(reason: RangeRefusal, message: string): CurrentRange {
   return { kind: 'refused', reason, message };
 }
 
-/** The move from `recorded` (null for no lock) to `installed`; see the module note. */
+/** The move from `recorded` (null for no lock, or one that records no version) to `installed`; see the module note. */
 export function readCurrentRange(recorded: string | null, installed: string): CurrentRange {
   const to = parseSemanticVersion(installed);
   if (to === null) return refused('unreadable', `the installed rafa answers "${installed}", which is no version`);

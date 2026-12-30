@@ -173,6 +173,14 @@ describe('bundledPackageFiles in a build that carries a package', () => {
   });
 });
 
+describe('bundledPackageFiles in a build that takes single files', () => {
+  test('passes over the taken file alone, and finds the rest of its package', () => {
+    expect(bundledPackageFiles(BUNDLED_BOTH, [CORE, PLUGIN], ROOT, undefined, ['packages/plugin/src/index.ts'])).toEqual([
+      { file: 'packages/plugin/src/util.ts', packageName: '@scope/plugin', importers: ['packages/plugin/src/index.ts'] },
+    ]);
+  });
+});
+
 describe('rootRelative', () => {
   test('makes an absolute path relative and leaves a relative one', () => {
     expect(rootRelative(`${ROOT}/packages/plugin/src/index.ts`, ROOT)).toBe('packages/plugin/src/index.ts');
@@ -200,7 +208,11 @@ describe('the lines', () => {
 describe('bundlesFor', () => {
   test('builds the CLI to <out>/cli.js and the five library entries with splitting into <out>/', () => {
     const [cli, library] = bundlesFor('dist/', '/abs/dist');
-    expect(cli).toEqual({ label: 'dist/cli.js', args: ['src/rafa.ts', '--target=bun', '--outfile=/abs/dist/cli.js'] });
+    expect(cli).toEqual({
+      label: 'dist/cli.js',
+      args: ['src/rafa.ts', '--target=bun', '--outfile=/abs/dist/cli.js'],
+      takes: { packageName: '@open-tomato/rafa-sync-service', files: ['packages/rafa-sync-service/src/token.ts'] },
+    });
     expect(library).toEqual({
       label: 'dist/',
       args: [...LIBRARY_ENTRIES, '--target=bun', '--splitting', '--root=src', '--outdir=/abs/dist'],
@@ -235,6 +247,7 @@ describe('bundlesFor', () => {
       carries: '@open-tomato/terminal',
     });
     expect(builds.map((build) => build.carries)).toEqual([undefined, undefined, undefined, TERMINAL_PACKAGE]);
+    expect(builds.map((build) => build.takes === undefined)).toEqual([false, true, true, true]);
   });
 
   test('passes the renderer the arguments its own package builds it with', () => {

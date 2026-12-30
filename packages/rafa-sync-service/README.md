@@ -59,7 +59,10 @@ export default [
 ```
 
 The hub is reached at `hub.url` as written, so a hub served under a path
-prefix (for example, `https://host/rafa`) is named exactly. A network error,
+prefix (for example, `https://host/rafa`) is named exactly. In a checkout whose
+`rafa.lock` has a `hub` section, core hands the module the address and the
+secret's name from `~/.rafa/hubs.json` instead, and refuses a hub whose id is
+not the one the section names, before any row moves. A network error,
 timeout, or `5xx` response is treated as unreachable, as described under
 Offline behaviour. Other errors are reported as refusals.
 
@@ -67,10 +70,16 @@ The `hub` block may also name `tokenSecret`, the secret's name in the secret
 store, never the token itself. The client reads the GitHub token with
 `Bun.secrets.get` under the service name `rafa` and that name, so
 `tokenSecret: 'rafa-hub-token'` reads service `rafa`, name `rafa-hub-token`. A
-missing or empty secret refuses the sync. A test process (`RAFA_TEST=1`) that
+missing or empty secret refuses the sync, and so does one no request can carry,
+such as a token with a line break inside it. No message holds the token: `<key>`
+stands where a hub's line repeated it. A test process (`RAFA_TEST=1`) that
 also sets `RAFA_TEST_SECRETS_FILE` reads the token from that JSON file
 instead, shaped `{ "rafa": { "rafa-hub-token": "<token>" } }`, and never from
-`Bun.secrets`.
+`Bun.secrets`. The secret writer in `src/token.ts` stores and deletes in the
+same place the reader reads, that file included. While a `.env` file Bun loads
+from the working directory names either variable, that secrets file is refused,
+and so is every read and write of the token, so that no checkout can say where a
+key is kept.
 
 ## Checking the config
 

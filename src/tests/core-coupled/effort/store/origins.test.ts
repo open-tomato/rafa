@@ -701,7 +701,7 @@ describe('the production inserts, read from source', () => {
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'));
   const found = modules.flatMap((name) => insertsIn(name, readFileSync(join(storeDir, name), 'utf8')));
 
-  it('stamps every insert into a merged table, and leaves the six bookkeeping ones, the merge union, its conflict trail, its merges row, the fixture restore and the wire materialiser alone', () => {
+  it('stamps every insert into a merged table, and leaves the seven bookkeeping ones, the merge union, its conflict trail, its merges row, the fixture restore and the wire materialiser alone', () => {
     const unstamped = found.filter(({ stamped }) => !stamped).map(({ file, table }) => `${file}: ${table}`);
 
     const stamped = found.filter((insert) => insert.stamped).map(({ file }) => file);
@@ -714,6 +714,7 @@ describe('the production inserts, read from source', () => {
       ['bring-forward.ts: ', '${', 'MIGRATION_LOG_TABLE}'].join(''),
       ['fix-schema.ts: main.', '${', 'quoted(table)}'].join(''),
       ['fixture-extract.ts: ', '${', 'quoted(table)}'].join(''),
+      'hub-adoption.ts: hub_adoption',
       ['merge-conflicts.ts: ', '${', 'quoted(table)}'].join(''),
       'merge-conflicts.ts: merge_conflicts',
       ['merge-store.ts: ', '${', 'HELD_TABLE}'].join(''),

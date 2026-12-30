@@ -50,6 +50,10 @@ warning line, as the [legacy YAML form](#legacy-yaml-form) describes. The hub
 then keeps:
 
 - `rafa-hub.install.json`, the install record, written by each start.
+- `rafa-hub.id.json`, the hub's id, written by the first start and read by every
+  later one. `dataDir` must be writable for it. Instances serving one store
+  share this file, and `/v1/status` answers its id as `hubId`. Keep it: a start
+  refuses a file it cannot read and never replaces it.
 - `rafa-hub.sqlite`, the store, unless `hub.storePath` names another file.
   Under `hub.projects`, each project's `storePath` names its own.
 - `rafa-hub.devices.sqlite`, the devices table.
@@ -797,6 +801,12 @@ for them otherwise. A hub whose login is `oauth` answers with a line pointing to
 The key page at `/login` does the same as the CLI: sign in, see the projects the
 login may grant, select the ones the key opens, and set the level on each.
 
+A device that syncs to the hub does not take a key from these routes. It runs
+`rafa hub login <url>` on its own machine, once per machine, and the rafa CLI
+keeps the key in that machine's secret store; `~/.rafa/hubs.json` names the
+secret and never holds its value. `rafa-hub keys create` is for the operator's
+own tools.
+
 ### Creating, granting, revoking and listing
 
 - **Create.** `rafa-hub keys create <name> --project=<id>:<level>` mints a key
@@ -804,8 +814,9 @@ login may grant, select the ones the key opens, and set the level on each.
   project the login may not grant, or a level above the login's highest there.
 - **Grant.** `rafa-hub keys grant <name> --project=<id>:<level>` sets the key's
   level on one project: a new pick, or a changed level on a pick it holds. A
-  machine that later joins another project is given it this way:
-  `rafa-hub keys grant laptop --project=<id>:full`. A key for a dashboard or a
+  machine that later joins another project needs a pick there first:
+  `rafa-hub keys grant laptop --project=<id>:full`. Then `rafa hub adopt` in
+  that project joins its store to the hub. A key for a dashboard or a
   reviewer that only asks questions is made with `:read`.
 - **Revoke.** `rafa-hub keys revoke <name> --project=<id>` removes the
   key's pick on that project, whether or not the hub still lists it. The last

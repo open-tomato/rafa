@@ -311,7 +311,7 @@ describe('rafa effort sync --dry-run', () => {
 });
 
 describe('the exit codes of rafa effort sync', () => {
-  it.each(['skew', 'contract', 'project', 'token'] as const)('exits 1 for a %s refusal, writing its line once and no hub line', async (cause) => {
+  it.each(['hub', 'skew', 'contract', 'project', 'token'] as const)('exits 1 for a %s refusal, writing its line once and no hub line', async (cause) => {
     const line = `effort sync: refused for ${cause}`;
     const reading: HubSyncReading = {
       ...AT,

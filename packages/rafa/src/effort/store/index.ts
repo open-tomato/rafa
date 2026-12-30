@@ -91,6 +91,9 @@
  *   - {@link readProjectIdentity} (`store-identity.ts`), the root commit
  *     and the remote of a repository, by which a sync strategy names its
  *     project;
+ *   - {@link readHubAdoption} and {@link recordHubAdoption}
+ *     (`hub-adoption.ts`), the record of a store file having been joined
+ *     to one hub, so the commands that read or write it hold no SQL;
  *   - `TRUSTED_PERMISSIONS` (`trusted-permissions.ts`), the repository
  *     permissions that are write access, so a hub checking a token's
  *     login spells them as core does.
@@ -123,6 +126,7 @@ export type {
   WireRow,
   WireValue,
 } from './wire.js';
+export type { HubAdoption, HubAdoptionWrite } from './hub-adoption.js';
 export type { MergeOptions, MergeResult as StoreMergeResult } from './merge-store.js';
 export type {
   NdjsonAppendResult,
@@ -158,6 +162,7 @@ export {
   WireExportRefusal,
   WireFormatError,
 } from './wire.js';
+export { readHubAdoption, recordHubAdoption } from './hub-adoption.js';
 export { readConflictedRows } from './merge-conflicts.js';
 export { mergeStore, readHeldMigrations } from './merge-store.js';
 export { openNdjsonStore } from './ndjson.js';

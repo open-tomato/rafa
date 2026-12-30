@@ -583,6 +583,26 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
     WHERE origin_store IS NOT NULL;
   `,
   },
+  // Which hubs this store was joined to, one row per hub, local as
+  // `store_replaced` is: an adoption is this file's on this machine, so
+  // neither a merge nor a push carries it. `hub_id` is the id the hub
+  // answers for itself, never its address, which may change. `project`
+  // is the project the store syncs as there, `key_name` the name of the
+  // key it was joined with, NULL when none is known and never the key's
+  // value, and `adopted_at` when. A store without the table, as an older
+  // runtime leaves it, was joined to no hub.
+  {
+    id: 'hub-adoption',
+    breaks: [],
+    sql: `
+  CREATE TABLE hub_adoption (
+    hub_id     TEXT NOT NULL PRIMARY KEY CHECK (hub_id <> ''),
+    project    TEXT NOT NULL CHECK (project <> ''),
+    key_name   TEXT CHECK (key_name <> ''),
+    adopted_at TEXT NOT NULL CHECK (adopted_at <> '')
+  );
+  `,
+  },
 ];
 
 /**

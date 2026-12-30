@@ -144,6 +144,9 @@
  * a message. `--skills` lifts that refusal, since it leaves the stored
  * sessions to count. The parser is `collect-args.ts`.
  *
+ * The command entry also refuses, before any log is read or store made, a
+ * store not joined to the hub `rafa.lock` requires (`sync/hub-adoption-refusal.ts`).
+ *
  * An EMPTY plan roster is not refused — `plan.dir` is untracked by
  * default and absent on a fresh clone — but it makes every session's
  * `planStub` resolve to null, which reads as a collector that failed
@@ -205,6 +208,7 @@ import { parseCollectArgs } from './collect-args.js';
 import { collectSkillHalf, formatSkillSummary } from './collect-skills.js';
 import { readCommitLog } from './commits.js';
 import { createHubContact } from './sync/contact.js';
+import { collectProblems } from './sync/hub-adoption-refusal.js';
 import { recordPublicRefs } from './sync/record-public-refs.js';
 
 /**
@@ -759,6 +763,8 @@ export default async function collect(
 ): Promise<void> {
   const parsed = parseCollectArgs(args);
   if (parsed.errors.length > 0) refuse(parsed.errors);
+  const unadopted = collectProblems({ checkout, stateRoot: repoRoot });
+  if (unadopted.length > 0) refuse(unadopted);
 
   let result: CollectResult;
   let resolved: ResolvedConfig;

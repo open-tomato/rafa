@@ -27,14 +27,15 @@
  * one it found after them, so the contact's test of which strategies
  * are core's reads the same registry under the package's preload and
  * the root's. Every root is a path under a temporary directory of this
- * file's own that is never made.
+ * file's own that is never made, but for the locked project's, which
+ * holds its `rafa.lock` and hubs file.
  */
 import type { HubContactSeams, HubSyncContacted, HubSyncReading, HubSyncStatus } from './contact.js';
 import type { AdapterContext, AdapterRegistry, AnyAdapter } from '@open-tomato/rafa/core/adapters';
 import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { Sync, SyncPullRequest, SyncPullResult, SyncPushRequest, SyncPushResult } from '@open-tomato/rafa/ports';
 
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -664,6 +665,19 @@ describe('sync() refused for the contract', () => {
     expect(reading).toMatchObject({ refusal: { cause: 'contract', line }, push: null, pull: null });
     expect(service.calls).toEqual(['hubStatus']);
     expect(lines).toEqual([line]);
+  });
+
+  it('names the hubs file\'s hub in the next step for a locked project, where hub.url names another', async () => {
+    const hubId = '3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b';
+    const root = mkdtempSync(join(tempBase, 'locked-'));
+    writeFileSync(join(root, 'rafa.lock'), JSON.stringify({ lockfileVersion: 2, hub: { id: hubId, project: 'a'.repeat(40), adoption: 'required' } }));
+    mkdirSync(join(root, '.rafa'));
+    const entry = { url: 'http://127.0.0.1:7999', tokenSecret: 'entry-secret', keyName: null };
+    writeFileSync(join(root, '.rafa', 'hubs.json'), JSON.stringify({ [hubId]: entry }));
+    const service = stub({ hubStatus: statusWith({ contractVersion: WIRE_CONTRACT_VERSION - 1, hubId }) });
+    const contact = createHubContact({ root, home: root, resolved: resolving(SERVICE), warn: () => {} }, service.seams);
+
+    expect(contacted(await contact.sync()).refusal?.line).toEndWith(`upgrade the hub at ${entry.url} to a rafa-hub that speaks this rafa's contract`);
   });
 
   it('refuses a push rejecting with HubContractMismatch under merge, and skips the pull', async () => {
