@@ -1435,6 +1435,9 @@ here only as the later reader of the calibration row.
   digest (`applyTracking`); then `~/.rafa/`,
   its `config.yaml` and `instincts/`. Each is written only when missing,
   so a rerun changes no byte and ends with the line `Nothing changed.`
+  Its summary out, it mints `~/.rafa/device.json` on a machine with none and
+  says one line naming the device (`packages/rafa/src/device/recording.ts`);
+  a record it cannot read or write is a warning.
   It warns when `~/.rafa/bin` is not ahead of `~/.bun/bin` on its
   context's `PATH` (`packages/rafa/src/project/bin-path.ts`). It also warns, and never
   copies, when a plan under `plan.dir` routes to an agent that resolves

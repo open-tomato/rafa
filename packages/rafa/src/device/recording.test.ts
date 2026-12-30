@@ -4,7 +4,7 @@
  * the machine's facts and the clock handed in. The store and the device
  * record are real files; what a recording left is read through the
  * readers of `devices.ts` and `record.ts`, and the row counts off the
- * file itself.
+ * file itself. The cases of `mintDevice` read that it opens no store.
  */
 import type { MintDeviceSeams } from './record.js';
 
@@ -22,7 +22,7 @@ import { gitIdentityEnv } from '../tests/git-identity.js';
 import { sinkOutput } from '../tests/output-sinks.js';
 
 import { deviceRecordPath, readDeviceRecord } from './record.js';
-import { recordDevice } from './recording.js';
+import { mintDevice, recordDevice } from './recording.js';
 
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-device-recording-')));
 
@@ -223,5 +223,53 @@ describe('recordDevice', () => {
 
     expect(said).toEqual({ info: [noticeOf(ID.slice(0, 8))], warn: [] });
     expect(rowCounts()).toEqual({ devices: 0, storeDevices: 1 });
+  });
+});
+
+describe('mintDevice', () => {
+  beforeEach(plantRepository);
+
+  /** Mints over the case's home, and answers what it said. */
+  function mintOnce(configuredName: string | null = null): Said {
+    const info: string[] = [];
+    const warn: string[] = [];
+    mintDevice({
+      home,
+      configuredName,
+      output: sinkOutput({ info: (line) => info.push(line), warn: (line) => warn.push(line) }),
+      machine: LAPTOP,
+    });
+    return { info, warn };
+  }
+
+  it('mints the record and says the notice once, and makes no store', () => {
+    expect(mintOnce()).toEqual({ info: [noticeOf('laptop')], warn: [] });
+    expect(mintOnce()).toEqual({ info: [], warn: [] });
+
+    expect(readDeviceRecord(home)).toEqual({ deviceId: ID, name: 'laptop', hostId: 'host-of-laptop' });
+    expect(existsSync(sqliteStorePath(root))).toBe(false);
+  });
+
+  it('leaves the notice said, so the first recording after it adds the rows and says nothing', () => {
+    mintOnce();
+
+    expect(recordOnce()).toEqual({ info: [], warn: [] });
+    expect(rowCounts()).toEqual({ devices: 1, storeDevices: 1 });
+  });
+
+  it('announces the configured name and leaves the record its own', () => {
+    expect(mintOnce('studio').info).toEqual([noticeOf('studio')]);
+    expect(readDeviceRecord(home)?.name).toBe('laptop');
+  });
+
+  it('warns once of a corrupt record and leaves the file', () => {
+    mkdirSync(dirname(deviceRecordPath(home)));
+    writeFileSync(deviceRecordPath(home), '{ "deviceId": ');
+
+    expect(mintOnce()).toEqual({
+      info: [],
+      warn: [`which device this is could not be recorded (${deviceRecordPath(home)}: the device record is not JSON); the next rafa effort collect tries again`],
+    });
+    expect(readFileSync(deviceRecordPath(home), 'utf8')).toBe('{ "deviceId": ');
   });
 });

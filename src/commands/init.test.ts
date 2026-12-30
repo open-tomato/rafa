@@ -99,6 +99,8 @@ import { delimiter, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'bun:test';
 
 import { parseConfigText } from '@open-tomato/rafa/core/config';
+import { deviceMinted } from '@open-tomato/rafa/device/messages';
+import { readDeviceRecord } from '@open-tomato/rafa/device/record';
 import { readBinPath } from '@open-tomato/rafa/project/bin-path';
 import { rootCandidates } from '@open-tomato/rafa/project/roots';
 import { BOARD_LABELS } from '@open-tomato/rafa-board/board/setup';
@@ -332,6 +334,13 @@ function settingUnder(root: string): boolean | 'auto' | null {
  */
 function commonNoticeLines(root: string, entries: readonly string[] = COMMON_ENTRIES): readonly string[] {
   return `warn: ${commonEntriesNotice(join(root, '.gitignore'), entries)}`.split('\n');
+}
+
+/** The line a run says when it mints the device record of `home`, naming what that record holds. */
+function deviceLine(home: string): string {
+  const record = readDeviceRecord(home);
+  if (record === null) throw new Error('init minted no device record');
+  return deviceMinted(record).summary;
 }
 
 /** `stdout` with the common-entry notice for `root` taken out, failing the case when it is not there. */
@@ -595,6 +604,7 @@ describe('what it writes', () => {
       `Initialised a rafa project at ${world.repo} (named by --root).`,
       ...createdLines(world.repo, world.home),
       RELEASE_UNSET_LINE,
+      deviceLine(world.home),
       '',
     ].join('\n'));
     expect(readFileSync(join(world.repo, '.rafa', 'config.yaml'), 'utf8')).toBe(projectConfigText());
@@ -1081,6 +1091,7 @@ describe('the PATH check', () => {
     expect(warned.stdout).toEndWith([
       `${join(missing.home, '.rafa', 'instincts')}/`,
       RELEASE_UNSET_LINE,
+      deviceLine(missing.home),
       `warn: ${String(warning)}`,
       '',
     ].join('\n'));
@@ -1095,9 +1106,10 @@ describe('the PATH check', () => {
 
     const events = eventsOf(run.stdout);
     const result = resultOf(run.stdout);
-    expect(events.map((event) => event.type)).toEqual(['start', 'log', 'log', 'result']);
+    expect(events.map((event) => event.type)).toEqual(['start', 'log', 'log', 'log', 'result']);
     expect(JSON.stringify(events[1])).toContain(`${join(world.repo, '.gitignore')} did not hold these common entries`);
-    expect(JSON.stringify(events[2])).toContain(`${world.rafaBin} is on PATH after ${world.bunBin}`);
+    expect(JSON.stringify(events[2])).toContain(deviceLine(world.home));
+    expect(JSON.stringify(events[3])).toContain(`${world.rafaBin} is on PATH after ${world.bunBin}`);
     expect([result.binPath.state, result.binPath.rafaIndex, result.binPath.bunIndex]).toEqual(['behind', 1, 0]);
     expect([result.root, result.start, result.configExisted, result.changed]).toEqual([world.repo, world.sub, false, true]);
     expect(result.writes.filter((write) => !write.path.startsWith(`${tempBase}/`))).toEqual([]);

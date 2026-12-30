@@ -1176,6 +1176,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/core/config', ['ConfigError', 'configFilePath']],
     ['@open-tomato/rafa/core/config/load', ['loadConfig']],
     ['@open-tomato/rafa/core/config/sections', ['messageOf']],
+    ['@open-tomato/rafa/device/recording', ['mintDevice']],
     ['@open-tomato/rafa/project/bin-path', ['readBinPath']],
     ['@open-tomato/rafa/project/roots', ['DISK_ROOTS_FILE_SYSTEM', 'gitToplevel', 'rootCandidates']],
     ['@open-tomato/rafa/schema/project-id', ['gitRemoteUrl']],

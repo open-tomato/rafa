@@ -124,6 +124,17 @@
  * in json mode each is one `progress` event ahead of the terminal
  * result. The phases are timed by the `now` seam.
  *
+ * ## The device record
+ *
+ * Once the summary is out, `mintDevice` (core's `device/recording.ts`)
+ * gives this machine its device record, `~/.rafa/device.json`, when it has
+ * none, and says the one line naming the device and the setting that
+ * renames it. A machine that has a record gets no line. It writes neither
+ * user config file, opens no effort store, and is no part of `writes` or
+ * `changed`: a rerun that only mints still says `Nothing changed.`. A
+ * record that cannot be read or written is a warning. A refused `init`
+ * never gets here.
+ *
  * ## A rerun
  *
  * Each writer writes only what is missing or stale, so a rerun over a
@@ -175,8 +186,8 @@
  * In text mode, the head line naming the root and where it came from,
  * then one line per path created or updated, a path under the root
  * relative to it and a directory ending in `/`, then the release step's
- * line and the board step's own rows. Warnings go through the context's
- * `warn`: a `package.json` the monorepo walk could not read, an unknown
+ * line and the board step's own rows, then the device line when this run
+ * minted the record. Warnings go through the context's `warn`: a `package.json` the monorepo walk could not read, an unknown
  * config key, the `tracking.all` notice, the `PATH` warning and every
  * sentence the release step and the board step came back with. In json mode the terminal result's `data`
  * is an {@link InitResult}, every path absolute, and each warning a
@@ -218,6 +229,7 @@ import { CommandExit , createLinePrompter } from '@open-tomato/rafa/core/command
 import { ConfigError, configFilePath } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
+import { mintDevice } from '@open-tomato/rafa/device/recording';
 import { readBinPath } from '@open-tomato/rafa/project/bin-path';
 import { DISK_ROOTS_FILE_SYSTEM, gitToplevel, rootCandidates } from '@open-tomato/rafa/project/roots';
 import { gitRemoteUrl } from '@open-tomato/rafa/schema/project-id';
@@ -704,6 +716,7 @@ async function runInit(context: RafaContext, seams: InitSeams): Promise<void> {
 
   if (context.outputMode === 'json') context.output.result(result);
   else for (const line of renderInit(result)) context.output.info(line);
+  mintDevice({ home, configuredName: scopes.config.deviceName, output: context.output });
   if (result.binPath.warning !== null) context.output.warn(result.binPath.warning);
   for (const line of release.warnings) context.output.warn(line);
   for (const line of board.warnings) context.output.warn(line);
@@ -731,8 +744,10 @@ export function createInitCommand(seams: InitSeams = DEFAULT_INIT_SEAMS): RafaCo
       + ' `.rafa/config.yaml` with every setting commented out at its default, the tree `specs/`, `plans/`,'
       + ' `runs/`, `effort/` and `instincts/` under `.rafa/`, and the rafa block in `.gitignore` from the'
       + ' `tracking` settings; under the home it writes `~/.rafa/config.yaml` and `~/.rafa/instincts/` when'
-      + ' they are missing. Only what is missing or stale is written, so a rerun changes no byte and says'
-      + ' so. It warns when `~/.rafa/bin` is not on PATH ahead of `~/.bun/bin`, and when a plan under'
+      + ' they are missing. On a machine with no device record it writes `~/.rafa/device.json`, a random device id'
+      + ' and a name taken from the hostname, and prints one line naming the device; `device.name` in your user'
+      + ' config renames it, and no config file is written for it.'
+      + ' Only what is missing or stale is written, so a rerun changes no byte and says so. It warns when `~/.rafa/bin` is not on PATH ahead of `~/.bun/bin`, and when a plan under'
       + ' `plan.dir` routes to an agent that resolves only in `~/.claude/agents` and rafa does not ship,'
       + ' naming `rafa agent vendor <name>`; it writes nothing under `.claude/` itself. A repository whose pull request provider is `gh` ends with one'
       + ' question about setting up the GitHub board, which `--board` and `--no-board` answer for a'

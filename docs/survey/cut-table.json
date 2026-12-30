@@ -6602,7 +6602,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 698,
+        "test": 699,
         "testSupport": 27
       },
       "files": [
@@ -6826,6 +6826,7 @@
         "src/commands/init-board-project.ts",
         "src/commands/init-board.test.ts",
         "src/commands/init-board.ts",
+        "src/commands/init-device.test.ts",
         "src/commands/init-release.test.ts",
         "src/commands/init-release.ts",
         "src/commands/init-scratch.test.ts",
