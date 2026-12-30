@@ -164,6 +164,8 @@ const FIXTURES: Readonly<Record<OriginTable, (key: string) => FixtureRow>> = {
     build: `SRC-build-${key}`, degraded: 'SRC-vector', withheld: 2, flagged: 1, outcome: 'answered',
     hits: JSON.stringify([{ table: 'SRC-findings', originStore: 'SRC-store', originSeq: 7, matched: ['SRC-lexical'] }]),
   }),
+  devices: (key) => ({ device_id: `SRC-device-${key}`, name: `SRC-laptop-${key}`, first_seen_at: timeOf(key) }),
+  store_devices: (key) => ({ store_id: `SRC-store-${key}`, device_id: `SRC-device-${key}`, first_seen_at: timeOf(key) }),
 };
 
 let base = '';
@@ -285,6 +287,10 @@ describe('extractStores over a copy then divergence', () => {
       expect(valueAt(a, table, seqOf('k1'), 'session_id')).toBe(session);
       expect(valueAt(b, table, seqOf('k1'), 'session_id')).toBe(session);
     }
+    const device = valueAt(a, 'devices', seqOf('k1'), 'device_id');
+    expect(device).toMatch(/^anon:[0-9a-f]{24}$/);
+    expect(valueAt(b, 'store_devices', seqOf('k1'), 'device_id')).toBe(device);
+    expect(valueAt(a, 'devices', seqOf('k1'), 'name')).toMatch(/^anon:[0-9a-f]{24}$/);
     expect(valueAt(b, 'store_meta', 1, 'project_root_commit')).toBe(valueAt(a, 'store_meta', 1, 'project_root_commit'));
     expect(valueAt(b, 'store_meta', 1, 'project_remote')).toBe(valueAt(a, 'store_meta', 1, 'project_remote'));
     const storeA = valueAt(a, 'store_meta', 1, 'store_id');
@@ -346,6 +352,7 @@ describe('extractStores over a copy then divergence', () => {
 
     expect(columnOf(a, 'findings', 'collected_at')).toEqual([...SHARED_KEYS, ...A_KEYS].map(timeOf));
     expect(columnOf(b, 'plan_ci', 'read_at')).toEqual([...SHARED_KEYS, ...B_KEYS].map(timeOf));
+    expect(columnOf(a, 'devices', 'first_seen_at')).toEqual([...SHARED_KEYS, ...A_KEYS].map(timeOf));
     expect(columnOf(a, 'findings', 'seq')).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(columnOf(a, 'findings', 'origin_store')[0]).toBeNull();
     expect(columnOf(a, 'findings', 'origin_seq')).toEqual([null, 2, 3, 4, 5, 6, 7]);

@@ -737,7 +737,7 @@ no merged table, or one naming a column its table lacks. The six ways:
 | `commits` | `calibrations` | every sha in its `worst_mismatches` is a public tip or reachable from one; so is a row naming none |
 | `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes`, `consultations` | the `sessions` row the session id names is public; held when the store has no such row, and a row naming no session (`none`, for `consultations`) is held too, since no `sessions` row has that id |
 | `reading` | `reading_supersedes` | the superseded reading is public; held when it is not found |
-| `always`, `never` | `plan_ci`, `preflight` | `plan_ci` always; `preflight` never |
+| `always`, `never` | `plan_ci`, `devices`, `store_devices`, `preflight` | `plan_ci`, `devices` and `store_devices` always; `preflight` never |
 
 **The check reads the ref and never a row's content.** Each entry names only
 the column that leads to the ref: `row_json` for `sessions`, `sha` for
@@ -745,6 +745,8 @@ the column that leads to the ref: `row_json` for `sessions`, `sha` for
 tables, and `table_name` with `superseded_key` for `reading_supersedes`. A table with no entry is held
 whole, and so is a row whose declared column leads to nothing. `preflight`
 rows carry a `run_id` and no session, plan or branch, so none is ever public.
+A `devices` or `store_devices` row names a device or a store and no session,
+branch or commit, so nothing in it can point at a private one.
 A `calibrations` row is held when one commit its mismatches name is not public,
 when that JSON does not parse, and whenever git fails, one naming no commit
 included.
@@ -953,7 +955,7 @@ today and in the future.
 
 **`QUOTABLE_ROWS` names the rows a search index may quote.**
 `packages/rafa/src/effort/store/quotable-rows.ts` has one entry per merged
-table of `MERGE_RULES`, seventeen in all. A quotable entry names the columns
+table of `MERGE_RULES`, nineteen in all. A quotable entry names the columns
 whose text is quoted, in the order they join, the kind a reader labels a quote
 with, the date column it is shown with, and at most one skip rule. An
 unquotable entry says why in words. A `local` table has no entry. Four tables
@@ -966,8 +968,8 @@ are quotable, all dated by `collected_at`:
 | `out_of_scope_bugs` | `what` | `bug` | `security` is `1` |
 | `changes` | `summary` | `change` | none |
 
-The other thirteen are unquotable, `consultations` among them, each with its
-reason in the file.
+The other fifteen are unquotable, `consultations`, `devices` and
+`store_devices` among them, each with its reason in the file.
 
 **`quoteOf` is the one place the row rules are written.** It answers `null` for
 a row of an unquotable table, for a row the skip rule names, and for text that
@@ -1303,9 +1305,10 @@ busy timeout.
 `findings`, `blockers`, `out_of_scope_bugs`, `changes`, `report_absences`,
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
 `stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
-`consultations`, `schema_migrations`, `store_meta`, `merges`,
-`merge_conflicts`, `held_rows`, `public_refs`, `push_held`, `store_replaced`
-and `hub_adoption` are SQLite-only and stay out of the port's row map. The
+`consultations`, `devices`, `store_devices`, `schema_migrations`,
+`store_meta`, `merges`, `merge_conflicts`, `held_rows`, `public_refs`,
+`push_held`, `store_replaced` and `hub_adoption` are SQLite-only and stay out
+of the port's row map. The
 nine tables `MERGE_RULES` declares `local` are `schema_migrations`,
 `store_meta`, `store_replaced`, `merges`, `merge_conflicts`, `held_rows`,
 `public_refs`, `push_held` and `hub_adoption`; `effort-merge.md` lists the same
@@ -1406,7 +1409,7 @@ hash and a store travels. The path is the real path, so a symlinked spelling
 does not mint; the device and inode are bigints. A `.bak` renamed over the store
 has a new inode and mints, but one restored with `cp` over the existing file
 keeps the old inode and does not (measured on tmpfs); the merge's collision
-check is what catches it. Every production insert into the seventeen tables a
+check is what catches it. Every production insert into the nineteen tables a
 merge unions stamps `origin_store` from that row and `origin_seq` as the row's
 own `seq`, which the insert names itself as `COALESCE(MAX(seq), 0) + 1` so the
 two cannot differ: `STAMPED_COLUMNS` and `stampedValues` (`store/origins.ts`)
@@ -1513,8 +1516,9 @@ A new table moves every full table-list expectation with it: two in
 the tables an open adds to an older store in
 `stale-docs-migration.test.ts`, `bug-routes-migration.test.ts`,
 `reading-supersedes-migration.test.ts`, `held-rows-migration.test.ts`,
-`push-scope-migration.test.ts`, `calibrations-migration.test.ts` and
-`consultations-migration.test.ts`,
+`push-scope-migration.test.ts`, `calibrations-migration.test.ts`,
+`consultations-migration.test.ts`, `hub-adoption-migration.test.ts` and
+`devices-migration.test.ts`,
 and the filter the version-5 case of `preflight.test.ts` takes the later
 tables out with, beside the version-6 filter of `dispatches.test.ts`, the
 two version-7 filters of `changes.test.ts`, the two version-10 filters of
@@ -1573,11 +1577,23 @@ origin_store)`, and the device is part of it.** A session's log copied to
 another device resumes under the same session id, so two devices can write
 under one. Without `origin_store`, a receipt from the second device would
 count as a repeat of the first and be skipped. Two NULL origins count as
-equal, as `consultations_by_question` counts them through `ifnull`. That same
-key is the one Postgres constraint: `consultations` is the one table whose
-natural key the Postgres schema repeats as a unique constraint
-(`consultations_by_question` in `packages/rafa-hub-postgres/src/schema.ts`),
-and the hub keeps no other natural-key constraint.
+equal, as `consultations_by_question` counts them through `ifnull`. The
+Postgres schema repeats that key as a unique constraint of the same name
+(`packages/rafa-hub-postgres/src/schema.ts`), as it does for the two other
+tables whose identity names `origin_store`: `devices_by_name` and
+`store_devices_by_device`. The hub keeps no other natural-key constraint.
+
+**`devices` holds each name a store recorded for a device, and `store_devices`
+which device holds which store.** Migration `devices` creates both, and no
+module inserts into either yet. A `devices` row is `device_id` (the id in
+`~/.rafa/device.json`), `name` and `first_seen_at`, unique by `(device_id,
+name, origin_store)`. A `store_devices` row is `store_id`, `device_id` and
+`first_seen_at`, unique by `(store_id, device_id, origin_store)`. Both are
+`merged` and append-only by those keys. The recording store is part of each,
+because two clones on one machine record one name at two times: without it a
+merge would match the two rows and file a `merge_conflicts` row on every run.
+`hub_devices` on Postgres is another table: the hub's own record of each
+store's last push.
 
 **Nothing prunes a receipt, and no key turns them off.** A receipt is never
 edited and never deleted: no statement `UPDATE`s or `DELETE`s the table, and
@@ -2064,7 +2080,7 @@ a public tip or reachable from one, and a row naming none is public too. It is
 held when git fails or the JSON does not parse.
 
 **It is a merged table.** `MERGE_RULES` (`store/merge-rules.ts`) holds it
-`merged` and append-only by `id`, and it is one of the seventeen `ORIGIN_TABLES`
+`merged` and append-only by `id`, and it is one of the nineteen `ORIGIN_TABLES`
 (`store/origins.ts`), so each insert stamps `origin_store` and `origin_seq`.
 `effort-merge.md` names it among the merged tables.
 

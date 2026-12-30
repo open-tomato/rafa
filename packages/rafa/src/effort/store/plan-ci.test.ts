@@ -61,6 +61,7 @@ const TABLES = [
   'changes',
   'commits',
   'consultations',
+  'devices',
   'dispatches',
   'findings',
   'held_rows',
@@ -78,6 +79,7 @@ const TABLES = [
   'sessions',
   'skill_invocations',
   'stale_docs',
+  'store_devices',
   'store_meta',
   'store_replaced',
   'task_reports',
@@ -198,7 +200,7 @@ describe('the plan_ci table', () => {
     // The control: the first twelve entries make every earlier table and
     // no plan_ci table, so the table this write fills came from a later
     // entry, and was not added to a shipped one.
-    expect(tablesOf(root)).toEqual(TABLES.filter((table) => table !== 'schema_migrations' && table !== 'plan_ci' && table !== 'stale_docs' && table !== 'bug_routes' && table !== 'reading_supersedes' && table !== 'calibrations' && table !== 'consultations' && table !== 'store_meta' && table !== 'store_replaced' && table !== 'merges' && table !== 'merge_conflicts' && table !== 'held_rows' && table !== 'public_refs' && table !== 'push_held' && table !== 'hub_adoption'));
+    expect(tablesOf(root)).toEqual(TABLES.filter((table) => table !== 'schema_migrations' && table !== 'plan_ci' && table !== 'stale_docs' && table !== 'bug_routes' && table !== 'reading_supersedes' && table !== 'calibrations' && table !== 'consultations' && table !== 'devices' && table !== 'store_devices' && table !== 'store_meta' && table !== 'store_replaced' && table !== 'merges' && table !== 'merge_conflicts' && table !== 'held_rows' && table !== 'public_refs' && table !== 'push_held' && table !== 'hub_adoption'));
 
     writePlanCi(root, RED);
 
@@ -429,7 +431,7 @@ describe('readPlanCi', () => {
   it('brings a version-12 store forward and answers none, the table just made', () => {
     const root = freshRoot('read-from-v12');
     plantAtVersion(root, 12);
-    expect(tablesOf(root)).toEqual(TABLES.filter((table) => table !== 'schema_migrations' && table !== 'plan_ci' && table !== 'stale_docs' && table !== 'bug_routes' && table !== 'reading_supersedes' && table !== 'calibrations' && table !== 'consultations' && table !== 'store_meta' && table !== 'store_replaced' && table !== 'merges' && table !== 'merge_conflicts' && table !== 'held_rows' && table !== 'public_refs' && table !== 'push_held' && table !== 'hub_adoption'));
+    expect(tablesOf(root)).toEqual(TABLES.filter((table) => table !== 'schema_migrations' && table !== 'plan_ci' && table !== 'stale_docs' && table !== 'bug_routes' && table !== 'reading_supersedes' && table !== 'calibrations' && table !== 'consultations' && table !== 'devices' && table !== 'store_devices' && table !== 'store_meta' && table !== 'store_replaced' && table !== 'merges' && table !== 'merge_conflicts' && table !== 'held_rows' && table !== 'public_refs' && table !== 'push_held' && table !== 'hub_adoption'));
 
     expect(readPlanCi(root)).toEqual([]);
     expect(tablesOf(root)).toEqual(TABLES);

@@ -26,8 +26,9 @@
  * natural key the table's own UNIQUE constraint or index names for the
  * rest. Two NULLs in an identity column count as equal, as the
  * `ifnull` of `skill_invocations_by_use` and of
- * `consultations_by_question` counts them. `consultations` is the one
- * table whose identity names `origin_store`.
+ * `consultations_by_question` counts them. Three tables name
+ * `origin_store` in their identity: `consultations`, `devices` and
+ * `store_devices`.
  *
  * ## Edited fields
  *
@@ -150,6 +151,22 @@ export const MERGE_RULES: Readonly<Record<string, MergeRule>> = {
    * one session, and each one's receipt is its own.
    */
   consultations: appendOnly('reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'),
+  /**
+   * One name one store recorded for one device. No column is edited: a
+   * rename is a row of its own, and the name a device had stays read
+   * beside the sessions it ran then. The store is part of the identity
+   * because two clones on one machine record one name at two times:
+   * without it, a merge would match the two rows, find `first_seen_at`
+   * differing and file a `merge_conflicts` row on every run.
+   */
+  devices: appendOnly('device_id', 'name', 'origin_store'),
+  /**
+   * One link one store recorded between a store's id and the device
+   * holding it. No column is edited: a store another device takes over
+   * gets a second row, and the newest is read. The store that recorded
+   * the link is part of the identity for the reason `devices` gives.
+   */
+  store_devices: appendOnly('store_id', 'device_id', 'origin_store'),
   schema_migrations: { scope: 'local' },
   store_meta: { scope: 'local' },
   store_replaced: { scope: 'local' },

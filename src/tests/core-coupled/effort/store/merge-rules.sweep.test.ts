@@ -336,11 +336,11 @@ function scratchFaults(scratch: SqliteMigration, rules: Readonly<Record<string, 
 describe('MERGE_RULES against the schema every migration builds', () => {
   const schema = withStore(SQLITE_MIGRATIONS, liveSchema);
 
-  it('reads the twenty-six tables the migrations create', () => {
+  it('reads the twenty-eight tables the migrations create', () => {
     expect(Object.keys(schema).sort()).toEqual([
-      'blockers', 'bug_routes', 'calibrations', 'changes', 'commits', 'consultations', 'dispatches', 'findings', 'held_rows', 'hub_adoption',
+      'blockers', 'bug_routes', 'calibrations', 'changes', 'commits', 'consultations', 'devices', 'dispatches', 'findings', 'held_rows', 'hub_adoption',
       'merge_conflicts', 'merges', 'out_of_scope_bugs', 'plan_ci', 'preflight', 'public_refs', 'push_held', 'reading_supersedes', 'report_absences',
-      'schema_migrations', 'sessions', 'skill_invocations', 'stale_docs', 'store_meta', 'store_replaced', 'task_reports',
+      'schema_migrations', 'sessions', 'skill_invocations', 'stale_docs', 'store_devices', 'store_meta', 'store_replaced', 'task_reports',
     ]);
   });
 

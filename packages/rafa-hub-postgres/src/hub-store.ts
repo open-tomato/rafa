@@ -31,9 +31,10 @@
  * answers new are inserted past its highest `seq`. `added` counts the
  * rows inserted.
  *
- * One table's insert can still meet a row the merge did not match: two
- * receipts of `consultations` are one when they agree in the five columns
- * of `consultations_by_question` (`schema.ts`), whatever their other
+ * An insert can still meet a row the merge did not match, in the three
+ * tables whose natural key the schema repeats (`schema.ts`). One of them
+ * skips it: two receipts of `consultations` are one when they agree in
+ * the five columns of `consultations_by_question`, whatever their other
  * columns hold. A receipt whose identity the table already holds, or an
  * earlier one of the same payload carries, is skipped, the held row
  * unchanged, and is not in `added`; the `seq` it was given stays unused

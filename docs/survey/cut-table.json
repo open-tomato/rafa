@@ -4285,7 +4285,7 @@
       "edges": [],
       "fileCounts": {
         "source": 246,
-        "test": 192,
+        "test": 193,
         "testSupport": 9
       },
       "files": [
@@ -4520,6 +4520,7 @@
         "packages/rafa/src/effort/store/copy.ts",
         "packages/rafa/src/effort/store/development-build.test.ts",
         "packages/rafa/src/effort/store/development-build.ts",
+        "packages/rafa/src/effort/store/devices-migration.test.ts",
         "packages/rafa/src/effort/store/dispatches-run-id-migration.test.ts",
         "packages/rafa/src/effort/store/dispatches.test.ts",
         "packages/rafa/src/effort/store/dispatches.ts",
@@ -4740,7 +4741,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 449
+        "packages/rafa/": 450
       },
       "folders": [
         "packages/rafa/"

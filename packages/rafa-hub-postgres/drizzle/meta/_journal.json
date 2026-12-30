@@ -64,6 +64,13 @@
       "when": 1798582770227,
       "tag": "0008_hub_adoption",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798644108276,
+      "tag": "0009_devices",
+      "breakpoints": true
     }
   ]
 }

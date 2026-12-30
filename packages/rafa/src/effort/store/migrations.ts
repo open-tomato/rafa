@@ -603,6 +603,60 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
   );
   `,
   },
+  // Which device each store is on, and what each device is called, two
+  // merged tables so a report on one machine can name another. Both are
+  // written by a recording (`rafa effort collect`, and a loop's start),
+  // which only ever inserts. `device_id` is the random id of the device
+  // record, `~/.rafa/device.json`, and what every reader matches on.
+  // `devices` holds one row per name a store recorded for a device:
+  // `name` is the name in effect at the recording, `device.name` or the
+  // record's own, so a rename is a second row and two devices may share
+  // a name. `store_devices` holds one row per store id recorded as held
+  // by a device: `store_id` is the origin that store stamps on its rows,
+  // its present id or one it carried before. In both, `first_seen_at` is
+  // when the recording first wrote the row, ISO 8601 in UTC, checked for
+  // shape and for naming a time that exists.
+  // The recording store is part of both keys, since two clones on one
+  // machine record one name at two times and each one's row is its own.
+  // Each index counts two NULL origins as equal, as that of
+  // `consultations` does.
+  {
+    id: 'devices',
+    breaks: [],
+    sql: `
+  CREATE TABLE devices (
+    seq           INTEGER PRIMARY KEY,
+    device_id     TEXT NOT NULL CHECK (device_id <> ''),
+    name          TEXT NOT NULL CHECK (name <> ''),
+    first_seen_at TEXT NOT NULL CHECK (first_seen_at GLOB '????-??-??T*Z' AND julianday(first_seen_at) IS NOT NULL),
+    origin_store  TEXT CHECK (origin_store <> ''),
+    origin_seq    INTEGER
+  );
+
+  CREATE UNIQUE INDEX devices_by_name
+    ON devices (device_id, name, ifnull(origin_store, ''));
+
+  CREATE UNIQUE INDEX devices_by_origin
+    ON devices (origin_store, origin_seq)
+    WHERE origin_store IS NOT NULL;
+
+  CREATE TABLE store_devices (
+    seq           INTEGER PRIMARY KEY,
+    store_id      TEXT NOT NULL CHECK (store_id <> ''),
+    device_id     TEXT NOT NULL CHECK (device_id <> ''),
+    first_seen_at TEXT NOT NULL CHECK (first_seen_at GLOB '????-??-??T*Z' AND julianday(first_seen_at) IS NOT NULL),
+    origin_store  TEXT CHECK (origin_store <> ''),
+    origin_seq    INTEGER
+  );
+
+  CREATE UNIQUE INDEX store_devices_by_device
+    ON store_devices (store_id, device_id, ifnull(origin_store, ''));
+
+  CREATE UNIQUE INDEX store_devices_by_origin
+    ON store_devices (origin_store, origin_seq)
+    WHERE origin_store IS NOT NULL;
+  `,
+  },
 ];
 
 /**
