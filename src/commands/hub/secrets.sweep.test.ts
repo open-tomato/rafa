@@ -40,12 +40,14 @@ import {
   TERMINAL_ENTRY,
   TERMINAL_PACKAGE,
 } from '../../../scripts/build/bundle.js';
+import { expectExit } from '../../tests/cli-capture.js';
 import { SOURCE_ROOTS } from '../../tests/source-roots.js';
+import { SWEEP_TIMEOUT } from '../../tests/sweep-timeout.js';
 
 import { defaultSecretReader, defaultSecretWriter, SECRET_SERVICE, trySecretStore } from './secrets.js';
 
-// Each build case makes four `bun build` runs, above bun's 5 s on a busy machine.
-setDefaultTimeout(60_000);
+// The importers case reads the tree, and each build case makes four `bun build` runs.
+setDefaultTimeout(SWEEP_TIMEOUT);
 
 /** The repository root, three folders above this file's. */
 const REPO_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -166,9 +168,10 @@ describe('the build over an entry that uses the module', () => {
     });
 
     expect(readFileSync(join(alone, 'cli.js'), 'utf8')).not.toMatch(/(?:from|import|require)\s*\(?\s*["']@open-tomato\//);
-    expect(ran.stderr.toString()).toBe('');
-    expect(ran.stdout.toString()).toBe('{"ok":true}\n');
-    expect(ran.exitCode).toBe(0);
+    const run = { exitCode: ran.exitCode, stderr: ran.stderr.toString(), stdout: ran.stdout.toString() };
+    expectExit(run, 0);
+    expect(run.stderr).toBe('');
+    expect(run.stdout).toBe('{"ok":true}\n');
     // The trial wrote and deleted through the file, so the system store was not asked.
     expect(existsSync(secrets)).toBe(true);
   });
