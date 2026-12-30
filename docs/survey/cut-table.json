@@ -6320,8 +6320,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 46,
-        "test": 33,
+        "source": 48,
+        "test": 35,
         "testSupport": 0
       },
       "files": [
@@ -6356,6 +6356,10 @@
         "packages/rafa-effort/src/effort/report-args.ts",
         "packages/rafa-effort/src/effort/report-budgets.test.ts",
         "packages/rafa-effort/src/effort/report-budgets.ts",
+        "packages/rafa-effort/src/effort/report-devices-read.test.ts",
+        "packages/rafa-effort/src/effort/report-devices-read.ts",
+        "packages/rafa-effort/src/effort/report-devices.test.ts",
+        "packages/rafa-effort/src/effort/report-devices.ts",
         "packages/rafa-effort/src/effort/report-doc-bugs.test.ts",
         "packages/rafa-effort/src/effort/report-doc-bugs.ts",
         "packages/rafa-effort/src/effort/report-format.test.ts",
@@ -6406,7 +6410,7 @@
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 78
+        "packages/rafa-effort/": 82
       },
       "folders": [
         "packages/rafa-effort/"
