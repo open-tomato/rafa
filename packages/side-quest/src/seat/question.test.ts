@@ -73,4 +73,19 @@ describe('createKeyQuestion', () => {
     question.push(bytes('k'));
     expect([await first, await second]).toEqual(['yes', 'yes']);
   });
+
+  test('that waits to be printed takes its keys at once, and is not printed when one answers it by then', async () => {
+    const { question, printed } = questionWith();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    const early = question.ask('early', readK, never, promise);
+    question.push(bytes('k'));
+    const late = question.ask('late', readK, never, promise);
+    expect(printed).toEqual([]);
+    resolve();
+    expect(await early).toBe('yes');
+    await promise;
+    expect(printed).toEqual(['late']);
+    question.push(bytes('k'));
+    expect(await late).toBe('yes');
+  });
 });

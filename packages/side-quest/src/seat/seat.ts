@@ -3,8 +3,8 @@
  * parts that make a side quest out of it.
  *
  * `begin`, `status` and `over` start their work and return at once, so the
- * host never waits for a quest. A fault in that work puts the terminal back
- * and leaves the host running.
+ * host never waits for a quest; `end` alone does. A fault in that work puts
+ * the terminal back and leaves the host running.
  */
 import type { Clock } from './clock.js';
 import type { SeatOptions } from './options.js';
@@ -21,6 +21,7 @@ import { createBunLauncher } from '../launcher/launcher.js';
 import { toPlainLine } from '../surface/width.js';
 
 import { createSystemClock } from './clock.js';
+import { createEnding } from './ending.js';
 import { createFaults, guardClock } from './faults.js';
 import { createKeyReader } from './keys.js';
 import { createLastCall } from './last-call.js';
@@ -32,7 +33,7 @@ import { createKeyQuestion } from './question.js';
 import { createOrderedStore, recordStatus } from './run-record.js';
 import { createSilenceCheck } from './silence.js';
 import { createStage, resumeLine } from './stage.js';
-import { startWait, withOver, withReport } from './wait.js';
+import { startWait, withEnd, withOver, withReport } from './wait.js';
 import { createWarner } from './warning.js';
 
 /** The fewest rows a window may have to offer a quest: the strip, and two for the quest. */
@@ -69,14 +70,24 @@ export interface Seat {
   /**
    * The host needs the person: the main thread gets the window and the
    * question is asked. A second question waits for the first to settle.
-   * Rejects before the first {@link Seat.begin}, and with the question's own error.
+   * Rejects before the first {@link Seat.begin}, after {@link Seat.end}, and with the question's own error.
    */
   needsYou<A>(call: PullBack<A>): Promise<PullBackOutcome<A>>;
   /** The wait is over and nobody is needed. A quest keeps the window. Silence is not checked any more, and there is no last call. */
   over(): void;
   /** What the person is still needed for, in every run of the store. */
   entries(): Promise<readonly NeedsYouEntry[]>;
-  /** The host command is done. */
+  /**
+   * The host command is done, after its last wait: nothing it reports later
+   * is taken. Prints the return cell, asks about a quest that still runs,
+   * offers the quests that had to wait, and gives the keyboard back.
+   *
+   * The one call that waits for a quest: it resolves once none runs any
+   * more. After a question that was released it asks nothing.
+   *
+   * @param result - `finished` when the thing waited for is over: the run's
+   *   record is deleted. Otherwise a later process goes on with it.
+   */
   end(result: { readonly finished: boolean }): Promise<void>;
 }
 
@@ -96,6 +107,10 @@ export function createSeat(parts: SeatParts): Seat {
   let window: WindowSize = { cols: 0, rows: 0 };
   let watchedRun: string | undefined;
   let stopSizes: (() => void) | undefined;
+  /** Whether a question was released and nothing was typed since. Never stored. */
+  let isNobodyThere = false;
+  /** The call of `end` that has not resolved. */
+  let ending: Promise<void> | undefined;
 
   const say = (...lines: readonly string[]): void => surface.print(lines.map(toPlainLine));
   const faults = createFaults({
@@ -107,6 +122,7 @@ export function createSeat(parts: SeatParts): Seat {
       lastCall.stop();
       stage.abandon();
       warner.hurry();
+      hostEnd.changed();
     },
   });
   const { attempt, attemptAsync, fail, guard } = faults;
@@ -114,6 +130,7 @@ export function createSeat(parts: SeatParts): Seat {
   const records = createOrderedStore(store, fail);
   const hasRoom = (): boolean => window.rows >= MIN_ROWS;
   const currentWait = (): WaitState | undefined => wait;
+  const isEnded = (): boolean => wait?.isEnded === true;
 
   const stage = createStage({
     surface,
@@ -132,6 +149,7 @@ export function createSeat(parts: SeatParts): Seat {
     onBack: () => warner.hurry(),
     onIdle: () => warner.idle(),
     onLaunch: () => lastCall.launched(),
+    onChange: () => hostEnd.changed(),
   });
   const lastCall = createLastCall({ clock, options, wait: currentWait, send: stage.send });
   const question = createKeyQuestion(say);
@@ -141,7 +159,8 @@ export function createSeat(parts: SeatParts): Seat {
     isQuestShown: stage.isShown,
     onQuestKeys: stage.type,
     onMainKeys: question.push,
-    takesChord: () => pullBacks.takesChord(),
+    // Once the host has ended there is no menu but the one over a quest.
+    takesChord: () => pullBacks.takesChord() || (isEnded() && !stage.isAway()),
     onChord: () => {
       stage.cover();
       return openMenu();
@@ -156,9 +175,12 @@ export function createSeat(parts: SeatParts): Seat {
     stage,
     warner,
     fail,
-    wait: currentWait,
+    wait: () => isEnded()
+      ? undefined
+      : wait,
     isPrompting: keys.isPrompting,
     closePrompt: keys.closePrompt,
+    onReleased: () => { isNobodyThere = true; },
     offerBack: () => {
       const quest = stage.live();
       // With the seat off nobody reads the key the line names, and an answer may have shown the quest already.
@@ -182,12 +204,66 @@ export function createSeat(parts: SeatParts): Seat {
     stage,
     chord,
     load: offers.load,
-    hasRoom,
+    offersQuests: () => hasRoom() && !isEnded(),
     say,
     drawInput: (text) => surface.drawInput(text),
     isOpen: keys.isPrompting,
     later: pullBacks.later,
   });
+
+  const stopWatching = (): void => {
+    const run = watchedRun;
+    if (run === undefined) return;
+    const at = clock.now();
+    records.write((to) => to.watchStopped(run, at));
+    watchedRun = undefined;
+  };
+  const hostEnd = createEnding({
+    clock,
+    options,
+    stage,
+    question,
+    load: offers.load,
+    hasRoom,
+    isOff: faults.isOff,
+    isNobodyThere: () => isNobodyThere,
+    onNobody: () => { isNobodyThere = true; },
+    closePrompt: keys.closePrompt,
+    say,
+    fail,
+  });
+
+  /** Ends the run's part of the store once its return cell is printed. */
+  const closeRun = async (run: string, finished: boolean): Promise<void> => {
+    await stage.bringBack();
+    stopWatching();
+    if (finished) records.write((to) => to.forgetRun(run));
+  };
+  /** Leaves nothing behind that holds the terminal or keeps the process alive. */
+  const letGo = async (): Promise<void> => {
+    keys.closePrompt();
+    stage.abandon();
+    stopSizes?.();
+    stopSizes = undefined;
+    wait = undefined;
+    await records.ask(async () => undefined);
+    if (surface.isTerminal) surface.releaseKeyboard();
+  };
+  const endHost = async (finished: boolean): Promise<void> => {
+    silence.heard();
+    silence.stop();
+    lastCall.stop();
+    // The keys belong to an open question of the host's until it has settled.
+    while (pullBacks.isOpen()) await pullBacks.settled();
+    if (wait === undefined) return;
+    wait = withEnd(wait);
+    keys.closePrompt();
+    try {
+      await hostEnd.run(closeRun(wait.info.run, finished).catch(fail));
+    } finally {
+      await letGo();
+    }
+  };
 
   const onResize = (size: WindowSize): void => guard(() => {
     window = size;
@@ -197,7 +273,7 @@ export function createSeat(parts: SeatParts): Seat {
   const watchRun = (run: string, at: number): void => {
     const before = watchedRun;
     if (before === run) return;
-    if (before !== undefined) records.write((to) => to.watchStopped(before, at));
+    stopWatching();
     records.write((to) => to.watchStarted(run, at));
     watchedRun = run;
   };
@@ -213,12 +289,15 @@ export function createSeat(parts: SeatParts): Seat {
       watchRun(info.run, now);
       silence.watch(info);
       lastCall.arm();
-      surface.holdKeyboard((bytes) => guard(() => keys.push(bytes)));
+      surface.holdKeyboard((bytes) => guard(() => {
+        isNobodyThere = false;
+        keys.push(bytes);
+      }));
       stage.redraw();
       if (!stage.isAway()) offers.announce(info).catch(fail);
     }),
     status: (message) => attempt(() => {
-      if (wait === undefined || !surface.isTerminal) return;
+      if (wait === undefined || wait.isEnded || !surface.isTerminal) return;
       const at = clock.now();
       const { run } = wait.info;
       const isSeen = !stage.isAway();
@@ -238,6 +317,9 @@ export function createSeat(parts: SeatParts): Seat {
       stage.redraw();
     }),
     entries: () => attemptAsync(() => records.ask((from) => from.listEntries())),
-    end: () => Promise.reject(new Error('not built yet')),
+    end({ finished }): Promise<void> {
+      ending ??= attemptAsync(() => endHost(finished)).finally(() => { ending = undefined; });
+      return ending;
+    },
   };
 }

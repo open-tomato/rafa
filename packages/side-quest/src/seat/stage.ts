@@ -22,7 +22,7 @@ import { endLine, isLeftToResume, passResponse } from './quest-end.js';
 import { launchQuest } from './quest-session.js';
 import { showReturnCell } from './run-record.js';
 import { stripText } from './strip-text.js';
-import { lastCallLeft, lastCallNote, startEvent, waitStrip } from './wait.js';
+import { finishingNotice, lastCallLeft, lastCallNote, startEvent, waitStrip } from './wait.js';
 
 /** How often the strip is drawn again while the times on it move. */
 const STRIP_TICK_MS = 1_000;
@@ -55,6 +55,11 @@ export interface StageParts {
   readonly onIdle: () => void;
   /** Called when a quest was launched. */
   readonly onLaunch: () => void;
+  /**
+   * Called when a quest has ended or says whether it is busy, and when the
+   * main thread gets the window after the host has ended.
+   */
+  readonly onChange: () => void;
 }
 
 /** What is said, at this moment, before a question of the host's takes the window. */
@@ -79,6 +84,10 @@ export interface Stage {
   isShown(): boolean;
   /** Whether the quest on the screen asks not to be hidden now. */
   isBusy(): boolean;
+  /** Whether the live quest, on the screen or not, said that it is busy. */
+  isLiveBusy(): boolean;
+  /** Whether a quest's process runs, one that was asked to end included. */
+  hasProcess(): boolean;
   /** Starts a quest and gives it the window, once the quest before it is gone. */
   open(record: QuestRecord, note?: string): Promise<void>;
   /** Gives the live quest the window again. */
@@ -87,14 +96,15 @@ export interface Stage {
   cover(): void;
   /** Ends what `cover` started: the quest is shown again, or the main thread when there is none. */
   back(): Promise<void>;
-  /** Gives the main thread the window, and resolves once the return cell is printed. The quest keeps running. */
+  /** Gives the main thread the window, and resolves once the return cell is printed. The quest keeps running. After the host has ended there is no cell. */
   toMain(): Promise<void>;
   /**
-   * Gives the main thread the window for a question of the host's, and
-   * resolves once the return cell is printed with what waits for the person.
-   * It is printed whether or not the person was away. The quest keeps running.
+   * Gives the main thread the window for a question of the host's, or for
+   * the end of the host, and resolves once the return cell is printed with
+   * what waits for the person. It is printed whether or not the person was
+   * away. The quest keeps running.
    */
-  bringBack(waiting: string): Promise<void>;
+  bringBack(waiting?: string): Promise<void>;
   /** Asks the live quest to end. */
   finish(how: EndRequest): void;
   /** Types keys into the quest's terminal. */
@@ -152,6 +162,7 @@ export function createStage(parts: StageParts): Stage {
     surface.drawStrip(stripText({
       ...waitStrip(wait, now, chord),
       ...(leftMs !== undefined && { note: lastCallNote(leftMs) }),
+      ...(wait.isEnded && session.isBusy() && { notice: finishingNotice(session.record.name) }),
       ...(warning !== undefined && { notice: warning.notice }),
     }, parts.window().cols));
     if (warning !== undefined || !wait.isOver) stopTick = clock.setTimeout(redraw, STRIP_TICK_MS);
@@ -186,7 +197,12 @@ export function createStage(parts: StageParts): Stage {
       return;
     }
     isAway = false;
-    await printCell(wait, undefined, after);
+    if (!wait.isEnded) {
+      await printCell(wait, undefined, after);
+      return;
+    }
+    say(...after);
+    parts.onChange();
   };
 
   const show = (): void => {
@@ -199,6 +215,12 @@ export function createStage(parts: StageParts): Stage {
     redraw();
   };
 
+  const onState = (): void => {
+    redraw();
+    if (session?.isBusy() === false) parts.onIdle();
+    parts.onChange();
+  };
+
   const launch = ({ record, note }: Opening, wait: WaitState, resumed: boolean): void => {
     session = launchQuest({
       record,
@@ -209,7 +231,7 @@ export function createStage(parts: StageParts): Stage {
       clock,
       options,
       guard,
-      onIdle: parts.onIdle,
+      onState,
       onResult: (result) => passResponse(responseParts, wait.info.run, record.id, result),
       onEnd: (end) => ended(record, end),
     });
@@ -244,6 +266,7 @@ export function createStage(parts: StageParts): Stage {
       records.write((store) => store.writeParked(undefined));
     }
     launchNext().catch(parts.fail);
+    parts.onChange();
   };
 
   return {
@@ -256,6 +279,8 @@ export function createStage(parts: StageParts): Stage {
     isAway: () => isAway,
     isShown: () => session?.isShown() === true,
     isBusy: () => session?.isShown() === true && session.isBusy(),
+    isLiveBusy: () => live() !== undefined && session?.isBusy() === true,
+    hasProcess: () => session !== undefined,
     open(record: QuestRecord, note?: string): Promise<void> {
       next = { record, ...(note !== undefined && { note }) };
       if (session !== undefined) say(`${record.name} opens once ${session.record.name} has ended`);
@@ -270,12 +295,12 @@ export function createStage(parts: StageParts): Stage {
     },
     toMain(): Promise<void> {
       const quest = live();
-      // After a question the quest is offered anyway.
-      return quest === undefined || parts.warning() !== undefined
+      // After a question the quest is offered anyway, and after the end of the host the person is asked about it.
+      return quest === undefined || parts.warning() !== undefined || parts.wait()?.isEnded === true
         ? comeBack()
         : comeBack(resumeLine(quest.name, chord));
     },
-    async bringBack(waiting: string): Promise<void> {
+    async bringBack(waiting?: string): Promise<void> {
       cover();
       next = undefined;
       isAway = false;

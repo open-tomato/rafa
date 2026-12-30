@@ -67,9 +67,16 @@ export async function recordStatus(store: SeatStore, { run, at, message, isSeen 
 /** What the return cell says beside the run's own record. */
 export type ReturnFacts = Pick<ReturnInput, 'label' | 'note' | 'pending' | 'waiting'> & { readonly run: string };
 
+/** What the run still needs the person for; the newest entry when it has several. */
+async function openReason(store: SeatStore, run: string): Promise<string | undefined> {
+  const entries = await store.listEntries();
+  return entries.filter((entry) => entry.run === run).at(-1)?.reason;
+}
+
 /**
  * Prints the return cell with everything after the mark, then moves the mark
- * to the last status it showed.
+ * to the last status it showed. With no question to name it names the one
+ * that nobody answered.
  *
  * @param store - The store itself, inside a call on the {@link OrderedStore}.
  * @param facts - The run, and what the cell says beside its record.
@@ -83,7 +90,8 @@ export async function showReturnCell(store: SeatStore, { run, ...facts }: Return
   // A watch that ended before the last status shown has had its gap stated.
   const spans = (await store.watchSpans(run))
     .filter(({ to }) => to === undefined || shownAt === undefined || to >= shownAt);
-  print(renderReturnCell({ ...facts, statuses, spans, clockText: formatClock }));
+  const waiting = facts.waiting ?? await openReason(store, run);
+  print(renderReturnCell({ ...facts, ...(waiting !== undefined && { waiting }), statuses, spans, clockText: formatClock }));
   const last = statuses.at(-1);
   if (last !== undefined) await store.writeMark(run, last.seq);
 }

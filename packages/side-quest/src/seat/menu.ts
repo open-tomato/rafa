@@ -17,6 +17,8 @@ import { pickable } from './offer.js';
 /** The keys that pick a quest, in the order of the list. A quest past the last one is listed without a key. */
 const PICK_KEYS = '123456789abcdefghijklmnopqrstuvwxyz';
 
+const HELD_TITLE = 'after this wait:';
+
 const ENTER_KEYS: readonly string[] = ['\r', '\n'];
 const ERASE_KEYS: readonly string[] = ['\x7f', '\b'];
 
@@ -30,8 +32,8 @@ export interface MenuParts {
   readonly chord: string;
   /** Reads the quests on offer. */
   readonly load: () => Promise<PickerList>;
-  /** Whether the window has room for a quest. */
-  readonly hasRoom: () => boolean;
+  /** Whether a quest can be picked: the window has room for one, and the host has not ended. */
+  readonly offersQuests: () => boolean;
   /** Prints lines. */
   readonly say: (...lines: readonly string[]) => void;
   readonly drawInput: Surface['drawInput'];
@@ -50,20 +52,32 @@ interface MenuItem {
   readonly choose: () => ReturnType<Prompt>;
 }
 
+/** A quest as the list shows it, with the key that picks it. */
+function pickLine({ name }: QuestRecord, index: number): string {
+  return `  ${PICK_KEYS[index] ?? ' '} ${name}`;
+}
+
+/** The quest a key picks from a list. */
+export function pickedBy(key: string, quests: readonly QuestRecord[]): QuestRecord | undefined {
+  return quests[PICK_KEYS.indexOf(key)];
+}
+
 /** The lines of the quest list. A quest that has to wait for the end of the wait has no key. */
 export function listLines({ resume, now, afterThisWait }: PickerList): readonly string[] {
-  const withKey = (first: number) => ({ name }: QuestRecord, index: number): string => {
-    const key = PICK_KEYS[first + index] ?? ' ';
-    return `  ${key} ${name}`;
-  };
+  const withKey = (first: number) => (record: QuestRecord, index: number): string => pickLine(record, first + index);
   const group = (title: string, lines: readonly string[]): readonly string[] => lines.length === 0
     ? []
     : [title, ...lines];
   return [
     ...group('resume:', resume.map(withKey(0))),
     ...group('now:', now.map(withKey(resume.length))),
-    ...group('after this wait:', afterThisWait.map(({ name }) => `  ${name}`)),
+    ...group(HELD_TITLE, afterThisWait.map(({ name }) => `  ${name}`)),
   ];
+}
+
+/** The quests that had to wait for the end of the wait, once that has come: each has its key now. */
+export function heldLines(quests: readonly QuestRecord[]): readonly string[] {
+  return [HELD_TITLE, ...quests.map(pickLine)];
 }
 
 /** A text without its last character, whatever number of code points that has. */
@@ -139,7 +153,7 @@ function createPicker({ stage, load, say, drawInput, isOpen }: MenuParts): { rea
       : lines), 'Esc back');
     const readPick: Prompt = (key) => {
       if (key === ESC_KEY) return goBack();
-      const picked = quests[PICK_KEYS.indexOf(key)];
+      const picked = pickedBy(key, quests);
       return picked === undefined
         ? readPick
         : pick(picked);
@@ -165,7 +179,7 @@ function createPicker({ stage, load, say, drawInput, isOpen }: MenuParts): { rea
  *   `undefined` when there is nothing to choose.
  */
 export function createMenu(parts: MenuParts): () => Prompt | undefined {
-  const { stage, chord, hasRoom, say } = parts;
+  const { stage, chord, offersQuests, say } = parts;
   const { openList, pick } = createPicker(parts);
 
   const close = (act: () => Promise<void>) => async (): Promise<undefined> => {
@@ -187,10 +201,10 @@ export function createMenu(parts: MenuParts): () => Prompt | undefined {
       ? undefined
       : stage.parked();
     return [
-      ...(hasRoom()
+      ...(offersQuests()
         ? [{ key: 'q', text: 'quests', choose: openList }]
         : []),
-      ...(hasRoom() && parked !== undefined
+      ...(offersQuests() && parked !== undefined
         ? [{ key: 'r', text: `resume ${parked.name}`, choose: () => pick(parked) }]
         : []),
       ...(live !== undefined && stage.isAway()

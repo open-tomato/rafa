@@ -13,9 +13,10 @@ export interface KeyQuestion {
    * @param line - The question, with its keys.
    * @param read - What a key answers; `undefined` for a key that answers nothing, and the next one is read.
    * @param signal - Takes the question back. One that was taken back before it is asked is not printed.
+   * @param after - The question is printed once this has resolved, and not at all when it is settled by then. Its keys count from the call on.
    * @returns The answer, or `undefined` once the question was taken back.
    */
-  ask<A>(line: string, read: (key: string) => A | undefined, signal: AbortSignal): Promise<A | undefined>;
+  ask<A>(line: string, read: (key: string) => A | undefined, signal: AbortSignal, after?: Promise<void>): Promise<A | undefined>;
   /** Takes keys typed on the main thread. With no question open they are dropped. */
   push(keys: Uint8Array): void;
 }
@@ -31,9 +32,9 @@ export function createKeyQuestion(say: (line: string) => void): KeyQuestion {
   let give: ((key: string) => void) | undefined;
 
   return {
-    ask<A>(line: string, read: (key: string) => A | undefined, signal: AbortSignal): Promise<A | undefined> {
+    ask<A>(line: string, read: (key: string) => A | undefined, signal: AbortSignal, after?: Promise<void>): Promise<A | undefined> {
       if (signal.aborted) return Promise.resolve(undefined);
-      const { promise, resolve } = Promise.withResolvers<A | undefined>();
+      const { promise, resolve, reject } = Promise.withResolvers<A | undefined>();
       const giveThis = (key: string): void => {
         const answer = read(key);
         if (answer !== undefined) settle(answer);
@@ -43,7 +44,8 @@ export function createKeyQuestion(say: (line: string) => void): KeyQuestion {
         resolve(answer);
       };
       signal.addEventListener('abort', () => settle(undefined), { once: true });
-      say(line);
+      if (after === undefined) say(line);
+      else after.then(() => { if (give === giveThis) say(line); }).catch(reject);
       give = giveThis;
       return promise;
     },

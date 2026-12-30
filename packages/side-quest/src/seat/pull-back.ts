@@ -64,6 +64,8 @@ export interface PullBackParts {
   readonly isPrompting: () => boolean;
   /** Closes the menu. */
   readonly closePrompt: () => void;
+  /** Called when a question was released: nobody was there. */
+  readonly onReleased: () => void;
   /** Offers the quest that is hidden, once the question has settled. */
   readonly offerBack: () => void;
   /** Takes the error of something the question does not depend on. */
@@ -82,6 +84,8 @@ export interface PullBacks {
   call<A>(pullBack: PullBack<A>, own?: OwnQuestion<A>): Promise<PullBackOutcome<A>>;
   /** Whether a pull-back has begun that has not settled. */
   isOpen(): boolean;
+  /** Resolves once every pull-back called so far has settled. */
+  settled(): Promise<void>;
   /**
    * Takes the chord before the menu does, and answers whether it did. The
    * chord ends the warning. It does nothing while the window changes hands:
@@ -154,6 +158,7 @@ export function createPullBacks(parts: PullBackParts): PullBacks {
     const outcome = await ask(pullBack, id);
     const closing = closingCall(outcome.kind, id);
     if (closing !== undefined) await keep(closing);
+    if (outcome.kind === 'released') parts.onReleased();
     parts.offerBack();
     return outcome;
   };
@@ -175,6 +180,7 @@ export function createPullBacks(parts: PullBackParts): PullBacks {
       }
     },
     isOpen: () => last !== undefined,
+    settled: async () => last,
     takesChord: () => parts.warner.hurry() || (last !== undefined && setAside === undefined),
     later: () => setAside,
   };

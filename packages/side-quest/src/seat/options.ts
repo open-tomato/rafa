@@ -16,7 +16,11 @@ export interface SeatOptions {
   readonly lastCallMs: number;
   /** How long a started quest has to say `ready`; past it, it is a plain program. */
   readonly readyWaitMs: number;
-  /** How long a quest has to end after `stop` or `close` before it is hung up. */
+  /**
+   * How long a quest has to end after `stop` or `close` before it is hung
+   * up, and how long one that was busy at the end of the host has to end by
+   * itself before the person is asked about it.
+   */
   readonly graceMs: number;
   /** How much of a plain program's hidden output is written again when it is shown. */
   readonly replayBytes: number;

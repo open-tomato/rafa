@@ -45,8 +45,8 @@ export interface SessionParts {
   readonly options: Pick<SeatOptions, 'graceMs' | 'readyWaitMs' | 'replayBytes'>;
   /** Runs what the quest's process calls, and catches what it throws. */
   readonly guard: (act: () => void) => void;
-  /** Called when the quest says `idle`. */
-  readonly onIdle: () => void;
+  /** Called each time the quest says whether it is busy. */
+  readonly onState: () => void;
   /** Gets the typed response, the first one alone. */
   readonly onResult: (result: QuestResult) => void;
   /** Called once, when the process is gone and nothing comes from it any more. */
@@ -176,7 +176,7 @@ export function launchQuest(parts: SessionParts): QuestSession {
     if (event.event === 'ready') events.ready();
     if (event.event === 'state') {
       isBusy = event.state === 'busy';
-      if (!isBusy) parts.onIdle();
+      parts.onState();
     }
     if (event.event !== 'result' || result !== undefined) return;
     result = event;
