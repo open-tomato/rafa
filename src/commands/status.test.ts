@@ -25,6 +25,9 @@
  *   seam; the offline and missing-token lines sit beside the reachable
  *   hub's line, and `effort.sync: local` runs the default seam, which
  *   contacts nothing.
+ * - The adoption cases plant a real `rafa.lock` and a real store in the
+ *   checkout, under one hub that answers its id, so the three states
+ *   differ by those two files alone.
  * - The positional word exits 2 with the reader never called, beside
  *   the same line without the word, which reads.
  */
@@ -37,7 +40,7 @@ import type { HubStatusReading, PullBeforeReadInput } from '@open-tomato/rafa-ef
 
 import '../config-registry.js';
 
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -45,6 +48,11 @@ import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 
 import { createAdapterRegistry, PORT_VERSIONS } from '@open-tomato/rafa/core/adapters';
 import { parseConfigText, resolveConfig } from '@open-tomato/rafa/core/config';
+import { writeHubEntry } from '@open-tomato/rafa/project/hubs-file';
+import { LOCK_FILE, writeLockSection } from '@open-tomato/rafa/project/lock';
+import { recordHubAdoption } from '@open-tomato/rafa/store';
+import { sqliteStorePath, withSqliteStore } from '@open-tomato/rafa/store/sqlite';
+import { gitIdentityEnv } from '@open-tomato/rafa/tests/git-identity';
 import { createHubContact } from '@open-tomato/rafa-effort/effort/sync/contact';
 
 import { createServiceSync } from '../../packages/rafa-sync-service/src/sync.js';
@@ -212,7 +220,7 @@ describe('rafa status --output=json', () => {
     expect(outcome.exitCode).toBe(0);
     const events = eventsOf(outcome.stdout);
     const result = events.find((event) => event.type === 'result');
-    expect(result).toMatchObject({ type: 'result', ok: true, data: statusData({ ...ALL_READ, board: NONE_READ.board }) });
+    expect(result).toMatchObject({ type: 'result', ok: true, data: { ...statusData({ ...ALL_READ, board: NONE_READ.board }), adoption: { read: true, state: 'no-lock' } } });
     expect(outcome.stdout).not.toContain('Housekeeping: ');
     expect(events.filter((event) => event.type === 'log')).toEqual([]);
   });
@@ -340,9 +348,13 @@ function serviceSeam(over: StandInHub, project: string, token: string | null): (
 }
 
 /** Dispatches `rafa status` with `pull` as its pull seam and a read seam answering ALL_READ. */
-async function statusWith(pull: StatusCommandSeams['pull']): Promise<CapturedRun> {
+async function statusWith(
+  pull: StatusCommandSeams['pull'],
+  project: PlantedProject = plant(),
+  words: readonly string[] = [],
+): Promise<CapturedRun> {
   const seams: StatusCommandSeams = { read: () => Promise.resolve(ALL_READ), pull };
-  return dispatchInProject(['status'], [], [createStatusCommand(seams)], plant());
+  return dispatchInProject(['status', ...words], [], [createStatusCommand(seams)], project);
 }
 
 /** The lines a captured run wrote about the hub: the hub line and every contact line. */
@@ -359,7 +371,7 @@ describe('the hub line of rafa status', () => {
 
     expect(outcome.exitCode).toBe(0);
     const all = lines(outcome.stdout);
-    expect(all[0]).toMatch(/^hub: reachable, contract \d+, project Alpha; pulled 0 rows$/u);
+    expect(all[0]).toMatch(/^hub: reachable, contract \d+, project Alpha; pulled 0 rows; no lock$/u);
     expect(all.slice(1)).toEqual([...written(ALL_READ)]);
   });
 
@@ -412,5 +424,135 @@ describe('the hub line of rafa status', () => {
     expect(outcome.exitCode).toBe(0);
     expect([...lines(outcome.stdout + outcome.stderr)]).toEqual([...written(ALL_READ)]);
     expect([...hubLines(outcome)]).toEqual([]);
+  });
+});
+
+const REQUIRED_HUB = '11111111-0000-4000-8000-000000000001';
+const OTHER_HUB = '22222222-0000-4000-8000-000000000002';
+const HUB_PROJECT = 'a'.repeat(40);
+
+/** Runs git in `cwd` with no `GIT_*` variable of this process reaching it. */
+function git(cwd: string, ...args: readonly string[]): void {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const ran = Bun.spawnSync(['git', '-c', 'commit.gpgsign=false', ...args], { cwd, env: { ...env, ...gitIdentityEnv() } });
+  if (ran.exitCode !== 0) throw new Error(`git ${args.join(' ')} failed: ${ran.stderr.toString()}`);
+}
+
+/**
+ * A project whose lock requires {@link REQUIRED_HUB}, on a machine logged
+ * in to it at `over`, its store joined to `joinedTo`, or to no hub for null.
+ * It is a git repository, since a store outside one mints no origin and the
+ * sync refuses it.
+ */
+function plantLocked(over: StandInHub, joinedTo: string | null): PlantedProject {
+  const project = plant();
+  git(project.root, 'init', '-q', '--initial-branch=main');
+  git(project.root, 'commit', '-q', '--allow-empty', '--no-verify', '-m', 'root');
+  writeLockSection(project.root, 'hub', { id: REQUIRED_HUB, project: HUB_PROJECT, adoption: 'required' });
+  writeHubEntry(project.home, REQUIRED_HUB, { url: over.url, tokenSecret: TOKEN_SECRET, keyName: 'test-key' });
+  const store = sqliteStorePath(project.root);
+  withSqliteStore(store, 'write', true, () => undefined);
+  if (joinedTo !== null) {
+    recordHubAdoption(store, { hubId: joinedTo, project: HUB_PROJECT, keyName: null, adoptedAt: new Date('2026-12-30T08:00:00.000Z') });
+  }
+  return project;
+}
+
+/** A stand-in hub serving {@link HUB_PROJECT} under {@link REQUIRED_HUB}'s id. */
+function requiredHub(): StandInHub {
+  const over = hub();
+  over.setProjects([{ id: HUB_PROJECT, name: 'Alpha' }]);
+  over.setHubId(REQUIRED_HUB);
+  return over;
+}
+
+/** A pull that answered with nothing to merge, as the contact gives it. */
+const ANSWERED: HubStatusReading = {
+  state: 'contacted',
+  strategy: 'service',
+  push: null,
+  pull: { outcome: 'done', result: { status: 'nothing-to-sync' } },
+  hub: { outcome: 'done', result: { contractVersion: 1, projectId: HUB_PROJECT, projectName: 'Alpha', pulled: 0, heldBack: 0 } },
+};
+
+/** What a json run's result carries under `adoption`. */
+function adoptionData(outcome: CapturedRun): unknown {
+  const result = eventsOf(outcome.stdout).find((event) => event.type === 'result');
+  return (result as { readonly data?: { readonly adoption?: unknown } } | undefined)?.data?.adoption;
+}
+
+describe('the adoption state of rafa status', () => {
+  const states = [
+    {
+      name: 'adopted, for a store joined to the hub the lock requires',
+      project: (over: StandInHub) => plantLocked(over, REQUIRED_HUB),
+      words: 'adopted',
+      data: { read: true, state: 'adopted', hubId: REQUIRED_HUB },
+    },
+    {
+      name: 'unadopted under a lock, for a store joined to no hub',
+      project: (over: StandInHub) => plantLocked(over, null),
+      words: 'unadopted under a lock',
+      data: { read: true, state: 'unadopted', hubId: REQUIRED_HUB },
+    },
+    {
+      name: 'unadopted under a lock, for a store joined to another hub',
+      project: (over: StandInHub) => plantLocked(over, OTHER_HUB),
+      words: 'unadopted under a lock',
+      data: { read: true, state: 'unadopted', hubId: REQUIRED_HUB },
+    },
+    {
+      name: 'no lock, for a checkout holding none',
+      project: () => plant(),
+      words: 'no lock',
+      data: { read: true, state: 'no-lock' },
+    },
+  ];
+
+  it.each(states)('ends the hub line on, and gives as data: $name', async ({ project: plantState, words, data }) => {
+    const over = requiredHub();
+    const project = plantState(over);
+    const pull = serviceSeam(over, HUB_PROJECT, 'ghp_token');
+
+    const text = await statusWith(pull, project);
+    const json = await statusWith(pull, project, ['--output=json']);
+
+    expect(text.exitCode).toBe(0);
+    expect(hubLines(text)).toEqual([expect.stringMatching(new RegExp(`^hub: reachable, .*; pulled 0 rows; ${words}$`, 'u'))]);
+    expect(json.exitCode).toBe(0);
+    expect(adoptionData(json)).toEqual(data);
+  });
+
+  it('keeps the one line of an unreachable hub in text, and still gives the state as data', async () => {
+    const over = requiredHub();
+    const project = plantLocked(over, REQUIRED_HUB);
+    const pull = serviceSeam(over, HUB_PROJECT, 'ghp_token');
+    await over.stop();
+
+    const text = await statusWith(pull, project);
+    const json = await statusWith(pull, project, ['--output=json']);
+
+    expect(text.exitCode).toBe(0);
+    expect(hubLines(text)).toEqual([expect.stringContaining('is unreachable')]);
+    expect(text.stdout).not.toContain('adopted');
+    expect(lines(text.stdout + text.stderr)).toHaveLength(1 + written(ALL_READ).length);
+    expect(json.exitCode).toBe(0);
+    expect(adoptionData(json)).toEqual({ read: true, state: 'adopted', hubId: REQUIRED_HUB });
+  });
+
+  it('says why a lock was not read, on the hub line and as data, exiting 0 and making no store', async () => {
+    const project = plant();
+    writeFileSync(join(project.root, LOCK_FILE), 'not json');
+    // The contact refuses such a lock itself, so its answer is a literal here.
+    const pull = (): Promise<HubStatusReading> => Promise.resolve(ANSWERED);
+
+    const text = await statusWith(pull, project);
+    const json = await statusWith(pull, project, ['--output=json']);
+
+    expect(text.exitCode).toBe(0);
+    expect(hubLines(text)).toEqual([expect.stringMatching(/; pulled 0 rows; adoption not read: .*rafa\.lock/u)]);
+    expect(json.exitCode).toBe(0);
+    expect(adoptionData(json)).toEqual({ read: false, problem: expect.stringContaining(LOCK_FILE) });
+    expect(existsSync(sqliteStorePath(project.root))).toBe(false);
   });
 });

@@ -1136,11 +1136,12 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['./refusal.js', ['hubRefusal']],
   ]],
   ['./commands/status.js', [
-    ['@open-tomato/rafa-effort', ['createHubContact', 'hubLine']],
+    ['@open-tomato/rafa-effort', ['createHubContact', 'hubLine', 'readAdoptionState']],
     ['@open-tomato/rafa/commands/plan/plan-files', ['resolveProjectConfig']],
     ['@open-tomato/rafa/core/command', ['CommandExit']],
     ['@open-tomato/rafa/core/config', ['ConfigError']],
     ['@open-tomato/rafa/core/config/load', ['loadConfig']],
+    ['@open-tomato/rafa/core/config/sections', ['messageOf']],
     ['../status/render.js', ['renderStatus', 'statusData']],
     ['../status/sections.js', ['readStatusSections']],
   ]],

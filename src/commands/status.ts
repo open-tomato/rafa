@@ -27,11 +27,18 @@
  *
  * After a pull that answered, it prints the hub line the contact's
  * facts make (`hubLine`): `hub: reachable, contract <n>, project
- * <name>; pulled <n> rows`, ending `; <m> rows held back` when the pull
+ * <name>; pulled <n> rows`, then `; <m> rows held back` when the pull
  * held rows back, at `info`, before the sections. The facts come from
  * the status answer the pull already read and kept, so the line costs
  * no second status read. A pull's notice, which the contact writes as a
  * `warn` line, comes first: two lines at most.
+ *
+ * It ends on the adoption state `readAdoptionState` answers
+ * (`packages/rafa-effort/src/effort/sync/hub-adoption-state.ts`):
+ * `; adopted`, `; unadopted under a lock` or `; no lock`, or `; adoption
+ * not read: <why>` when the lock or the store cannot be read. It is read
+ * from `rafa.lock` in the checkout and the store under the state root,
+ * after the pull, whose first write empties a copied store's record.
  *
  * When the pull did not answer, the line the contact wrote stands in the
  * hub line's place and no hub line is printed: the offline line for a
@@ -40,15 +47,21 @@
  * step, and a missing token or a project the hub does not serve inside
  * the contact's `pull over <kind> failed:` line. One line per contact
  * either way, and the sections are read from the local store all the
- * same: the pull never changes the exit code.
+ * same: the pull never changes the exit code. The adoption state has no
+ * text line of its own then; the JSON data still carries it, since
+ * reading it asks no hub.
  *
  * ## What it writes
  *
  * The hub line, at `info`, in either mode, or the contact's line in its
  * place at `warn`. In text mode, each line `renderStatus` answers, at the
  * level it names: `info` for a section read and the lines under it,
- * `warn` for a section that was not. With `--output=json`, `statusData` is the data of the
- * terminal result event, and no section line is written.
+ * `warn` for a section that was not. With `--output=json`, `statusData`
+ * and the adoption state under `adoption` are the data of the terminal
+ * result event, and no section line is written. `adoption` is
+ * `{ read: true, state, hubId }`, `state` being `adopted` or `unadopted`,
+ * `{ read: true, state: 'no-lock' }`, or `{ read: false, problem }`,
+ * whether or not a hub was contacted.
  *
  * ## Exit codes
  *
@@ -64,18 +77,19 @@
  *   when something does not. A hub that cannot be reached, refuses or
  *   finds no token is one `warn` line, and exits 0 too.
  */
-import type { StatusInput, StatusSections } from '../status/sections.js';
+import type { Section, StatusInput, StatusSections } from '../status/sections.js';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { ProjectFound } from '@open-tomato/rafa/project/scope';
-import type { HubStatusReading, PullBeforeReadInput } from '@open-tomato/rafa-effort';
+import type { AdoptionStateReading, HubStatusReading, PullBeforeReadInput } from '@open-tomato/rafa-effort';
 
-import { createHubContact, hubLine } from '@open-tomato/rafa-effort';
+import { createHubContact, hubLine, readAdoptionState } from '@open-tomato/rafa-effort';
 
 import { resolveProjectConfig } from '@open-tomato/rafa/commands/plan/plan-files';
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { ConfigError } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
+import { messageOf } from '@open-tomato/rafa/core/config/sections';
 
 import { renderStatus, statusData } from '../status/render.js';
 import { readStatusSections } from '../status/sections.js';
@@ -124,10 +138,32 @@ export async function statusBeforeRead(input: PullBeforeReadInput): Promise<HubS
   return createHubContact({ ...roots, resolved, warn }).status();
 }
 
-/** The hub line a `status()` reading makes, or null when the pull did not answer and its own line stands instead. */
-export function hubLineOf(reading: HubStatusReading | null): string | null {
+/** How the hub line words each adoption state. */
+const ADOPTION_WORDS: Readonly<Record<AdoptionStateReading['state'], string>> = Object.freeze({
+  adopted: 'adopted',
+  unadopted: 'unadopted under a lock',
+  'no-lock': 'no lock',
+});
+
+/** The adoption state of `project`'s store, or why its lock or its store could not be read. */
+function adoptionOf({ root, stateRoot }: ProjectFound): Section<AdoptionStateReading> {
+  try {
+    return { read: true, ...readAdoptionState({ checkout: root, stateRoot }) };
+  } catch (error) {
+    return { read: false, problem: messageOf(error) };
+  }
+}
+
+/**
+ * The hub line a `status()` reading makes, ending on `adoption`, or null
+ * when the pull did not answer and its own line stands instead.
+ */
+export function hubLineOf(reading: HubStatusReading | null, adoption: Section<AdoptionStateReading>): string | null {
   if (reading?.state !== 'contacted' || reading.hub.outcome !== 'done') return null;
-  return hubLine(reading.hub.result);
+  const words = adoption.read
+    ? ADOPTION_WORDS[adoption.state]
+    : `adoption not read: ${adoption.problem}`;
+  return `${hubLine(reading.hub.result)}; ${words}`;
 }
 
 /** The project the dispatcher resolved, which this command declares it needs. */
@@ -156,13 +192,14 @@ export async function runStatus(context: RafaContext, seams: StatusCommandSeams)
     context.output.warn(message);
   };
   const reading = await (seams.pull ?? statusBeforeRead)({ roots: { root: project.root, stateRoot: project.stateRoot, home: project.home }, warn });
-  const line = hubLineOf(reading);
+  const adoption = adoptionOf(project);
+  const line = hubLineOf(reading, adoption);
   if (line !== null) context.output.info(line);
   const read = seams.read ?? ((input: StatusInput): Promise<StatusSections> => readStatusSections(input));
   const sections = await read({ root: project.root, stateRoot: project.stateRoot, home: project.home, config });
 
   if (context.outputMode === 'json') {
-    context.output.result(statusData(sections));
+    context.output.result({ ...statusData(sections), adoption });
     return;
   }
   for (const line of renderStatus(sections)) {
@@ -179,8 +216,9 @@ export function createStatusCommand(seams: StatusCommandSeams = DEFAULT_STATUS_S
     action: 'status',
     summary: 'where the project stands: branch and plan, loops, pull request, board, claims and housekeeping',
     description: 'Pulls the other devices\' effort rows first and, when the sync strategy reached a hub, prints'
-      + ' one hub line: `hub: reachable, contract <n>, project <name>; pulled <n> rows`, ending `; <m> rows held'
-      + ' back` when the pull held rows back. A hub that cannot be reached, refuses or has no token is one `warn`'
+      + ' one hub line: `hub: reachable, contract <n>, project <name>; pulled <n> rows`, then `; <m> rows held'
+      + ' back` when the pull held rows back, ending on whether this project\'s effort store is joined to the hub'
+      + ' `rafa.lock` requires: `; adopted`, `; unadopted under a lock` or `; no lock`. A hub that cannot be reached, refuses or has no token is one `warn`'
       + ' line in its place, and under `effort.sync: local` or `file` nothing is printed for it. Then prints one'
       + ' line for each of six sections. Branch: the branch checked out at the project root and the plan its'
       + ' `feat/<stub>` names, with its task counts. Loops: how many sessions are running and'
@@ -196,7 +234,7 @@ export function createStatusCommand(seams: StatusCommandSeams = DEFAULT_STATUS_S
       + ' short deadline, and nothing is fetched. A section that cannot be read is one `warn` line saying why,'
       + ' and the others are printed all the same: neither a hub nor a section changes the exit code, and it'
       + ' exits 1 only for a config that cannot be used. With `--output=json` the six sections are the data of'
-      + ' the terminal result event. Starts no session.',
+      + ' the terminal result event, beside `adoption`, which is given also when no hub answered. Starts no session.',
     args: [],
     flags: [],
     examples: [
@@ -206,7 +244,7 @@ export function createStatusCommand(seams: StatusCommandSeams = DEFAULT_STATUS_S
       },
       {
         cmd: 'rafa status --output=json',
-        note: 'Gives the six sections as data, each with `read` and its reading or the problem.',
+        note: 'Gives the six sections and the adoption state as data, each with `read` and its reading or the problem.',
       },
     ],
     outputs: ['text', 'json'],

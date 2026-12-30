@@ -99,6 +99,9 @@ export { adoptHub } from './src/effort/sync/hub-adopt.js';
 
 export { adoptionProblems } from './src/effort/sync/hub-adoption-refusal.js';
 
+export type { AdoptionStateReading } from './src/effort/sync/hub-adoption-state.js';
+export { readAdoptionState } from './src/effort/sync/hub-adoption-state.js';
+
 export { recordPublicRefs } from './src/effort/sync/record-public-refs.js';
 
 export type { SelectedSync } from './src/effort/sync/select.js';

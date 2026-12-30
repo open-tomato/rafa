@@ -451,9 +451,10 @@ passes the run's own record; `rafa next` (including `--dry-run`) and
 `src/commands/next.ts` and `packages/rafa-effort/src/effort/report.ts`),
 and `rafa status` pulls alone through a contact's `status()` kind, then
 prints the hub line, `hub: reachable, contract <n>, project <name>; pulled
-<n> rows`, ending `; <m> rows held back` when the
-pull held rows back, or nothing when the pull did not answer and its own
-line stands in its place (`src/commands/status.ts`); and `rafa effort sync`
+<n> rows`, then `; <m> rows held back` when the
+pull held rows back, ending on the adoption state (`; adopted`,
+`; unadopted under a lock` or `; no lock`), or nothing when the pull did
+not answer and its own line stands in its place (`src/commands/status.ts`); and `rafa effort sync`
 runs a contact's `sync({ stop })` kind, `--status` and `--dry-run` its two
 stop points, and exits 1 for a refusal or a step that failed and 0 otherwise,
 an unreachable hub and `local` or `file` included
