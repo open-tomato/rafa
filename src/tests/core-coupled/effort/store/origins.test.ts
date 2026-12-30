@@ -35,6 +35,7 @@ import { readBugRoutesForPlan, writeBugRoutes } from '@open-tomato/rafa/store/bu
 import { liveCalibration, readCalibrations, writeCalibrations } from '@open-tomato/rafa/store/calibrations';
 import { readPlanChanges, writeChanges } from '@open-tomato/rafa/store/changes';
 import { readConsultations, writeConsultation } from '@open-tomato/rafa/store/consultations';
+import { readDeviceNames, readSessionDevices, readStoreDevices, writeDevice } from '@open-tomato/rafa/store/devices';
 import { readSessionBudgets, writeDispatch } from '@open-tomato/rafa/store/dispatches';
 import { writeFindings } from '@open-tomato/rafa/store/findings';
 import { ORIGIN_TABLES } from '@open-tomato/rafa/store/origins';
@@ -175,14 +176,14 @@ function appendSession(root: string, session: string): void {
 
 /**
  * The merged tables no module under `packages/rafa/src/effort/store/` inserts into:
- * `devices` and `store_devices`, whose migration `devices` landed ahead
- * of their writer, as every table listed here did. The last group below reads the modules' source and fails
+ * none now. A table whose migration lands ahead of its writer is listed
+ * here. The last group below reads the modules' source and fails
  * once one of them inserts into a table listed here, so a table leaves
  * this list for {@link WRITERS} and {@link PLANTED} in the commit that
  * adds its writer, as `stale_docs`, `bug_routes`, `reading_supersedes`,
- * `calibrations` and `consultations` did.
+ * `calibrations`, `consultations`, `devices` and `store_devices` did.
  */
-const UNWRITTEN_TABLES: readonly OriginTable[] = ['devices', 'store_devices'];
+const UNWRITTEN_TABLES: readonly OriginTable[] = [];
 
 /** The merged tables a production writer inserts into: every one but the {@link UNWRITTEN_TABLES}. */
 const WRITTEN_TABLES: readonly OriginTable[] = ORIGIN_TABLES.filter((table) => !UNWRITTEN_TABLES.includes(table));
@@ -191,6 +192,8 @@ const WRITTEN_TABLES: readonly OriginTable[] = ORIGIN_TABLES.filter((table) => !
 interface WriterCase {
   readonly name: string;
   readonly tables: readonly OriginTable[];
+  /** Set for the writer that adds no row to a store with no origin, since each row it writes names the store. */
+  readonly skipsUnminted?: true;
   readonly write: (root: string, session: string) => void;
 }
 
@@ -382,6 +385,14 @@ const WRITERS: readonly WriterCase[] = [
     },
   },
   {
+    name: 'writeDevice',
+    tables: ['devices', 'store_devices'],
+    skipsUnminted: true,
+    write: (root, session) => {
+      writeDevice(root, { deviceId: `device-${session}`, name: 'laptop', seenAt: WRITTEN_AT });
+    },
+  },
+  {
     name: 'writeTrackerRef, inserting the row it sets the reference on',
     tables: ['findings'],
     write: (root, session) => {
@@ -396,12 +407,12 @@ const WRITERS: readonly WriterCase[] = [
 ];
 
 describe('every production insert stamps the store\'s origin', () => {
-  it('covers the seventeen merged tables with a writer, and names the two without one', () => {
+  it('covers the nineteen merged tables with a writer, and names none without one', () => {
     const covered = new Set(WRITERS.flatMap(({ tables }) => tables));
 
     expect([...covered].sort()).toEqual([...WRITTEN_TABLES].sort());
-    expect(WRITTEN_TABLES).toHaveLength(17);
-    expect(UNWRITTEN_TABLES).toEqual(['devices', 'store_devices']);
+    expect(WRITTEN_TABLES).toHaveLength(19);
+    expect(UNWRITTEN_TABLES).toEqual([]);
     expect([...WRITTEN_TABLES, ...UNWRITTEN_TABLES].sort()).toEqual([...ORIGIN_TABLES].sort());
   });
 
@@ -419,7 +430,7 @@ describe('every production insert stamps the store\'s origin', () => {
     expect(storeIdOf(root)).toBe('store-a');
   });
 
-  it.each(WRITERS.map((writer) => [writer.name, writer] as const))('%s stamps neither column on a store with no origin, and seq still counts', (_, writer) => {
+  it.each(WRITERS.filter(({ skipsUnminted }) => skipsUnminted === undefined).map((writer) => [writer.name, writer] as const))('%s stamps neither column on a store with no origin, and seq still counts', (_, writer) => {
     const root = freshRoot('unminted');
 
     writer.write(root, 's-1');
@@ -432,6 +443,17 @@ describe('every production insert stamps the store\'s origin', () => {
         { seq: 2, origin_store: null, origin_seq: null },
       ]);
     }
+  });
+});
+
+describe('a writer whose rows name the store', () => {
+  it.each(WRITERS.filter(({ skipsUnminted }) => skipsUnminted === true).map((writer) => [writer.name, writer] as const))('%s adds no row to a store with no origin', (_, writer) => {
+    const root = freshRoot('unminted');
+
+    writer.write(root, 's-1');
+
+    expect(storeIdOf(root)).toBeNull();
+    expect(writer.tables.map((table) => originsOf(root, table))).toEqual(writer.tables.map(() => []));
   });
 });
 
@@ -477,12 +499,13 @@ describe('seq across a new mint', () => {
 });
 
 /**
- * One row for each of the seventeen {@link WRITTEN_TABLES} with the
+ * One row for each of the nineteen {@link WRITTEN_TABLES} with the
  * origin columns left out of its insert: for the twelve tables older
  * than `row-origins`, as a runtime before that migration inserts it,
  * every column it knew named; for `stale_docs`, `bug_routes`,
- * `reading_supersedes`, `calibrations` and `consultations`, which no
- * such runtime holds, the same shape of insert. All under task session `old` (its absence under
+ * `reading_supersedes`, `calibrations`, `consultations`, `devices` and
+ * `store_devices`, which no such runtime holds, the same shape of
+ * insert. All under task session `old` (its absence under
  * `old-absent`) and {@link PLAN}, each shaped for the reader of its
  * table to answer it. The supersede is the one row of session `new`: it
  * supersedes the first of the two readings {@link SIGHTED_AT} by the
@@ -524,6 +547,8 @@ const PLANTED: readonly (readonly [OriginTable, string])[] = [
     + ' 3, 1, 0, 4, 0.75, 1, \'[]\')'],
   ['consultations', 'INSERT INTO consultations (reader, session_id, task_line, asked_at, question_hash, scope, mode_asked, hits, withheld, flagged, outcome)'
     + ' VALUES (\'recall\', \'none\', NULL, \'2026-09-28T10:00:00.000Z\', \'hash-old\', \'all\', \'fts\', \'[]\', 0, 0, \'empty\')'],
+  ['devices', 'INSERT INTO devices (device_id, name, first_seen_at) VALUES (\'device-old\', \'studio\', \'2026-09-28T10:00:00.000Z\')'],
+  ['store_devices', 'INSERT INTO store_devices (store_id, device_id, first_seen_at) VALUES (\'store-old\', \'device-old\', \'2026-09-28T10:00:00.000Z\')'],
 ];
 
 describe('a row planted with NULL origins', () => {
@@ -641,6 +666,12 @@ describe('a row planted with NULL origins', () => {
     ]);
   });
 
+  it('is read by readDeviceNames, readStoreDevices and readSessionDevices, the session with no origin as the holding store\'s', () => {
+    expect([...readDeviceNames(root).values()].flat().map(({ deviceId, name }) => [deviceId, name])).toEqual([['device-new', 'laptop'], ['device-old', 'studio']]);
+    expect([...readStoreDevices(root).values()].map(({ storeId, deviceId }) => [storeId, deviceId])).toEqual([['store-a', 'device-new'], ['store-old', 'device-old']]);
+    expect([...readSessionDevices(root)]).toEqual([['old', 'device-new'], ['new', 'device-new']]);
+  });
+
   it('is read by readSkillFacts, from dispatches, findings, blockers and bugs alike', () => {
     const facts = readSkillFacts(root).map((fact) => ({
       sessionId: fact.sessionId,
@@ -707,7 +738,7 @@ describe('the production inserts, read from source', () => {
     const stamped = found.filter((insert) => insert.stamped).map(({ file }) => file);
 
     expect([...stamped].sort()).toEqual([
-      'absences.ts', 'bug-routes.ts', 'calibrations.ts', 'changes.ts', 'consultations.ts', 'dispatches.ts', 'findings.ts', 'plan-ci.ts',
+      'absences.ts', 'bug-routes.ts', 'calibrations.ts', 'changes.ts', 'consultations.ts', 'devices.ts', 'devices.ts', 'dispatches.ts', 'findings.ts', 'plan-ci.ts',
       'preflight.ts', 'reports.ts', 'repository-facts.ts', 'skill-invocations.ts', 'sqlite.ts', 'stale-docs.ts', 'tracker-refs.ts', 'triage.ts', 'triage.ts',
     ]);
     expect(unstamped.sort()).toEqual([

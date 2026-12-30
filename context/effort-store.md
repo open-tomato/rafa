@@ -1415,8 +1415,8 @@ own `seq`, which the insert names itself as `COALESCE(MAX(seq), 0) + 1` so the
 two cannot differ: `STAMPED_COLUMNS` and `stampedValues` (`store/origins.ts`)
 spell both for every writer, in the insert's own column list, with no trigger
 and no `UPDATE`. A store with no row stamps NULL in both. A copy's new origin
-counts on from the `seq` it copied, and no reader names either column, so a row
-an older runtime inserted is read as any other. `origins.test.ts` reads every
+counts on from the `seq` it copied, and no reader filters rows by either column,
+so a row an older runtime inserted is read as any other. `origins.test.ts` reads every
 `INSERT INTO` in the modules directly under `store/` from source, not the
 scenario builders in `store/testdata/merge-scenarios.ts`, which plant a
 `plan-ci` store's rows with no origin columns, and fails on an unstamped one
@@ -1438,7 +1438,8 @@ the schema check. `writeReportAbsence` always has its one row and opens
 `withSqliteStore` directly, as `writeTrackerRef` does. `writeTaskReport` always
 has its one row too, and passes `writeSqliteStore` a count of one, which opens
 the store as that direct call does; so do `writeDispatch`
-(`store/dispatches.ts`) and `writeConsultation` (`store/consultations.ts`). `readTaskReportTallies` reads that table back for `rafa
+(`store/dispatches.ts`), `writeConsultation` (`store/consultations.ts`) and
+`writeDevice` (`store/devices.ts`). `readTaskReportTallies` reads that table back for `rafa
 effort report`, under the repo root whatever `store` selects, and opens nothing
 when the file is absent; `readPreflightHalts` reads `preflight` back the same
 way, `readSessionBudgets` the `dispatches` rows carrying a budget, and
@@ -1584,14 +1585,31 @@ tables whose identity names `origin_store`: `devices_by_name` and
 `store_devices_by_device`. The hub keeps no other natural-key constraint.
 
 **`devices` holds each name a store recorded for a device, and `store_devices`
-which device holds which store.** Migration `devices` creates both, and no
-module inserts into either yet. A `devices` row is `device_id` (the id in
+which device holds which store.** Migration `devices` creates both, and
+`writeDevice` (`store/devices.ts`) writes them, with no caller in production
+yet. A `devices` row is `device_id` (the id in
 `~/.rafa/device.json`), `name` and `first_seen_at`, unique by `(device_id,
 name, origin_store)`. A `store_devices` row is `store_id`, `device_id` and
 `first_seen_at`, unique by `(store_id, device_id, origin_store)`. Both are
 `merged` and append-only by those keys. The recording store is part of each,
 because two clones on one machine record one name at two times: without it a
 merge would match the two rows and file a `merge_conflicts` row on every run.
+
+**`writeDevice` adds only the rows a store lacks.** In one transaction it links
+the device to the store's id and to each id in `store_replaced`, where no row
+links the two yet, and records the name when this store has not recorded it for
+that device, under its present id or an earlier one. A repeat adds nothing, and
+neither does a name taken up again. A store with no id gets no row in either
+table.
+
+**Three readers answer the devices, each on a read-only connection.**
+`readStoreDevices` answers each store's device, the newest link winning.
+`readDeviceNames` answers each device's names newest first, each at its earliest
+`first_seen_at`. `readSessionDevices` answers each session's device by its
+`origin_store`: a NULL reads as the holding store's device, and an origin no row
+links reads as null. A missing store file or table answers nothing, and nothing
+is created or migrated.
+
 `hub_devices` on Postgres is another table: the hub's own record of each
 store's last push.
 

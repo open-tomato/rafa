@@ -52,7 +52,10 @@
  * No reader filters on either column, so a row an older runtime
  * inserts, NULL in both, is read as every stamped row is. The partial
  * unique index `<table>_by_origin` covers only rows whose
- * `origin_store` is not NULL, so any number of such rows coexist.
+ * `origin_store` is not NULL, so any number of such rows coexist. One
+ * reader looks a row's origin up: `readSessionDevices` (`devices.ts`)
+ * answers the device of the store a session's `origin_store` names, and
+ * reads NULL there as the store that holds the row.
  *
  * A reader that answers rows in order and may run over a merged store
  * sorts by {@link ACROSS_STORES_ORDER}, which names both columns. `seq`

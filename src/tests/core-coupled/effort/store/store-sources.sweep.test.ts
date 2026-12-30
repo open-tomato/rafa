@@ -19,8 +19,8 @@
  *   - No `new Database(` outside `sqlite.ts`, `fix-schema.ts`,
  *     `copy.ts`, `schema-report.ts`, `migrate.ts`, `merge-store.ts`,
  *     `merge-conflicts.ts`, `store-meta.ts`, `fixture-extract.ts`,
- *     `testdata/merge-scenarios.ts`, `testdata/store-rows.ts` and
- *     `wire.ts`.
+ *     `testdata/merge-scenarios.ts`, `testdata/store-rows.ts`,
+ *     `wire.ts`, `hub-adoption.ts` and `devices.ts`.
  *     Every other opener of a SQLite
  *     handle is expected to go through `withSqliteStore` (`sqlite.ts`)
  *     so every open runs the test guard, the busy timeout and
@@ -50,6 +50,11 @@
  *     extract at the migrations the extract holds, which an open
  *     through `withSqliteStore` would bring forward; it runs the
  *     guard itself before either.
+ *     `hub-adoption.ts` and `devices.ts` read their tables
+ *     `{ readonly: true }`, since a store without them must answer
+ *     nothing and stay as it is, where an open through
+ *     `withSqliteStore` would create them; `devices.ts` runs the guard
+ *     itself first.
  *     `testdata/merge-scenarios.ts` builds the merge scenarios' stores
  *     under `tmpdir()`: one left at the `plan-ci` schema, which an open
  *     through `withSqliteStore` would bring forward, and every other
@@ -136,6 +141,7 @@ const DATABASE_OPENER_ALLOW_LIST: ReadonlySet<string> = new Set([
   'packages/rafa/src/effort/store/sqlite.ts',
   'packages/rafa/src/effort/store/fix-schema.ts',
   'packages/rafa/src/effort/store/copy.ts',
+  'packages/rafa/src/effort/store/devices.ts',
   'packages/rafa/src/effort/store/hub-adoption.ts',
   'packages/rafa/src/effort/store/schema-report.ts',
   'packages/rafa/src/effort/store/migrate.ts',
