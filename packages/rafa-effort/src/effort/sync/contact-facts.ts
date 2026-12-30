@@ -62,7 +62,7 @@ export function countOf(value: unknown): number | null {
 }
 
 /** The selected `Sync`'s method `name`, read by shape and called with the strategy as `this`, or null when it has none. */
-export function memberOf(sync: Sync, name: 'hubStatus' | 'pendingPush'): (() => Promise<unknown>) | null {
+export function memberOf(sync: Sync, name: 'hubStatus' | 'pendingPush' | 'restartCursors'): (() => Promise<unknown>) | null {
   const member = (sync as unknown as Readonly<Record<string, unknown>>)[name];
   if (typeof member !== 'function') return null;
   const ask = member as (this: Sync) => unknown;
