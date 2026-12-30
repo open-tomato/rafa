@@ -1582,7 +1582,8 @@ equal, as `consultations_by_question` counts them through `ifnull`. The
 Postgres schema repeats that key as a unique constraint of the same name
 (`packages/rafa-hub-postgres/src/schema.ts`), as it does for the two other
 tables whose identity names `origin_store`: `devices_by_name` and
-`store_devices_by_device`. The hub keeps no other natural-key constraint.
+`store_devices_by_device`. The hub keeps no other natural-key constraint, and
+its push skips a row of the three that is held by that key, landing the rest.
 
 **`devices` holds each name a store recorded for a device, and `store_devices`
 which device holds which store.** Migration `devices` creates both, and

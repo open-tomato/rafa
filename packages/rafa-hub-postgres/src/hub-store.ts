@@ -32,14 +32,15 @@
  * rows inserted.
  *
  * An insert can still meet a row the merge did not match, in the three
- * tables whose natural key the schema repeats (`schema.ts`). One of them
- * skips it: two receipts of `consultations` are one when they agree in
- * the five columns of `consultations_by_question`, whatever their other
- * columns hold. A receipt whose identity the table already holds, or an
- * earlier one of the same payload carries, is skipped, the held row
- * unchanged, and is not in `added`; the `seq` it was given stays unused
- * when a later row of the push lands past it. A conflict on any other
- * key, there or in another table, fails the push and leaves nothing of it.
+ * tables whose natural key the schema repeats (`schema.ts`):
+ * `consultations`, `devices` and `store_devices`. Two rows of one of them
+ * are one when they agree in the columns {@link NATURAL_KEYS} names for
+ * it, whatever their other columns hold. A row whose key the table
+ * already holds, or an earlier row of the same payload carries, is
+ * skipped, the held row unchanged, and is not in `added`; the `seq` it was
+ * given stays unused when a later row of the push lands past it. A
+ * conflict on any other key, there or in another table, fails the push
+ * and leaves nothing of it.
  *
  * The device's last push is stamped in `hub_devices` in the same
  * transaction, a push that adds nothing included, at the context's
@@ -101,7 +102,7 @@ import { checkLimit, readPulledRows } from './hub-pull.js';
 import { columnNames, columnOf, inProjectSchema, wireRowOf } from './hub-tables.js';
 import { appliedMigrations, migrateProjectSchema, readFolderMigrations, SHIPPED_MIGRATIONS_FOLDER } from './migrator.js';
 import { PostgresUpgradeRequired } from './refusals.js';
-import { consultations, hubDevices, hubStoreMeta, WIRE_TABLES } from './schema.js';
+import { consultations, devices, hubDevices, hubStoreMeta, storeDevices, WIRE_TABLES } from './schema.js';
 import { wireMigrationIds } from './wire-migrations.js';
 
 /** What the store may vary beyond the port's context. */
@@ -115,8 +116,16 @@ export interface PostgresHubStoreOptions {
 /** The most rows one insert statement carries, well under Postgres's 65535 bound parameters. */
 export const INSERT_BATCH = 1000;
 
-/** The five columns of `consultations_by_question`, which make two receipts one. */
-const RECEIPT_IDENTITY = ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'] as const;
+/**
+ * Each table a push skips a held row of, with the columns that make two
+ * of its rows one: those of the table's unique constraint in `schema.ts`,
+ * which Postgres finds by them, so a list matching none fails the insert.
+ */
+const NATURAL_KEYS: ReadonlyMap<WireTable, readonly string[]> = new Map([
+  [consultations, ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store']],
+  [devices, ['device_id', 'name', 'origin_store']],
+  [storeDevices, ['store_id', 'device_id', 'origin_store']],
+]);
 
 /** What the store can answer beyond push, pull and status: nothing, as the module note says. */
 const CAPABILITIES: HubCapabilities = Object.freeze({ fts: false, vector: false, graph: false, projection: false });
@@ -168,15 +177,16 @@ async function heldOf(tx: HubTransaction, name: string, table: WireTable, rows: 
   return { pairs, contents };
 }
 
-/** Inserts one batch into `table`, skipping a receipt held by its identity (the module note); answers the rows inserted. */
+/** Inserts one batch into `table`, skipping a row held by its natural key (the module note); answers the rows inserted. */
 async function insertBatch(tx: HubTransaction, table: WireTable, batch: readonly WireRow[]): Promise<number> {
   const insert = tx.insert(table).values(batch as never);
-  if (table !== consultations) {
+  const naturalKey = NATURAL_KEYS.get(table);
+  if (naturalKey === undefined) {
     await insert;
     return batch.length;
   }
   const inserted = await insert
-    .onConflictDoNothing({ target: RECEIPT_IDENTITY.map((name) => columnOf(table, name)) })
+    .onConflictDoNothing({ target: naturalKey.map((name) => columnOf(table, name)) })
     .returning({ seq: columnOf(table, SEQ) });
   return inserted.length;
 }

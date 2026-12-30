@@ -2,7 +2,8 @@
  * The connector's `HubStore` over a real Postgres where `POSTGRES_URL` is
  * set: a push merges by origin pair (a repeated push, a relayed row and a
  * row with no origin add nothing twice), a receipt of `consultations`
- * held by its identity is skipped alone, `contract()` and `status()`
+ * and a row of `devices` or `store_devices` held by its natural key is
+ * skipped alone, `contract()` and `status()`
  * answer the wire ids the schema's Drizzle log maps to, a pull cuts its
  * page at the limit and resumes past it, and each listed project keeps
  * its rows in a schema of its own. Each case opens its store under a
@@ -239,6 +240,26 @@ describe.skipIf(url === undefined || url === '')('openPostgresHubStore, live on 
       await expect(refused).rejects.toThrow();
       const { rows } = await hub.status();
       expect([rows['commits'], rows['consultations']]).toEqual([0, 0]);
+    });
+  });
+
+  describe('a device row with no origin, held by its natural key', () => {
+    it.each<[string, WireRow, WireRow]>([
+      ['devices', { device_id: 'device-one', name: 'laptop' }, { device_id: 'device-one', name: 'studio' }],
+      ['store_devices', { store_id: 'store-a', device_id: 'device-one' }, { store_id: 'store-a', device_id: 'device-two' }],
+    ])('is skipped by a push of %s from an earlier push and from its own payload, and the rest lands', async (table, one, other) => {
+      const hub = await open();
+      const later = '2026-11-27T10:00:00.000Z';
+      const row = (key: WireRow, seenAt: string): WireRow => ({ seq: 1, ...key, first_seen_at: seenAt, origin_store: null, origin_seq: null });
+      await hub.push({ device: A, payload: payloadOf({ [table]: [row(one, T0)] }) });
+      const pushed = await hub.push({
+        device: B,
+        payload: payloadOf({ commits: [commit(B, 1)], [table]: [row(one, later), row(other, T0), row(other, later)] }),
+      });
+      const held = (await hub.pull({ device: C, since: {} })).tables[table] ?? [];
+
+      expect([pushed.received, pushed.added]).toEqual([4, 2]);
+      expect(held.map((pulled): WireRow => ({ ...pulled, seq: 1 }))).toEqual([row(one, T0), row(other, T0)]);
     });
   });
 

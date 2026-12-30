@@ -25,9 +25,8 @@
  * It does not know the three natural keys the Postgres schema repeats,
  * those of `consultations`, `devices` and `store_devices`: two rows that
  * agree in a key's columns and differ in another are both answered as
- * new. For `consultations` the insert of `hub-store.ts` skips the second,
- * so the rows answered here are the ones to try, and may be more than
- * the push adds. For the other two the constraint fails the push.
+ * new. The insert of `hub-store.ts` skips the second, so the rows
+ * answered here are the ones to try, and may be more than the push adds.
  *
  * A device's merge also fills a set-once field held NULL from the other
  * store and recomputes a commit's `minutesSincePrevious`; the hub keeps

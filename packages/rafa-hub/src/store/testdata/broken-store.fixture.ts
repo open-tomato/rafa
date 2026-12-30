@@ -41,24 +41,29 @@ function withRowJsonKey(row: WireRow, key: string, value: unknown): WireRow {
     : row;
 }
 
-/** The columns a receipt is known by, less `origin_store`. */
-const ORIGINLESS_IDENTITY = ['reader', 'session_id', 'asked_at', 'question_hash'] as const;
+/** The columns a row of each table is known by, less `origin_store`. */
+type OriginlessKeys = Readonly<Record<string, readonly string[]>>;
+const RECEIPT_KEYS: OriginlessKeys = { consultations: ['reader', 'session_id', 'asked_at', 'question_hash'] };
+const DEVICE_KEYS: OriginlessKeys = { devices: ['device_id', 'name'], store_devices: ['store_id', 'device_id'] };
 
-/** A hub knowing a receipt without its origin, so two stores' receipts of one question are one. */
-function forgetsReceiptOrigin(store: HubStore): HubStore {
+/** A hub knowing a row of each table of `keys` without its origin, so one thing two stores recorded is one row. */
+function forgetsOrigin(store: HubStore, keys: OriginlessKeys): HubStore {
   let seen: ReadonlySet<string> = new Set();
+  const isNew = (table: string, columns: readonly string[], row: WireRow): boolean => {
+    const key = JSON.stringify([table, ...columns.map((column) => row[column])]);
+    if (seen.has(key)) return false;
+    seen = new Set([...seen, key]);
+    return true;
+  };
   return {
     ...store,
     push: (request) => {
-      const receipts = request.payload.tables['consultations'];
-      if (receipts === undefined) return store.push(request);
-      const kept = receipts.filter((row) => {
-        const key = JSON.stringify(ORIGINLESS_IDENTITY.map((column) => row[column]));
-        if (seen.has(key)) return false;
-        seen = new Set([...seen, key]);
-        return true;
-      });
-      const tables = { ...request.payload.tables, consultations: kept };
+      const tables = Object.fromEntries(Object.entries(request.payload.tables).map(([table, rows]) => {
+        const columns = keys[table];
+        return [table, columns === undefined
+          ? rows
+          : rows.filter((row) => isNew(table, columns, row))];
+      }));
       return store.push({ ...request, payload: { ...request.payload, tables } });
     },
   };
@@ -72,7 +77,8 @@ function forgetsReceiptOrigin(store: HubStore): HubStore {
  * pull names; `skips-past-page` cuts the page but answers the cursor of
  * a pull naming none, so the rows the page left out are never answered.
  * `forgets-receipt-origin` drops a pushed receipt that agrees with an
- * earlier one in every column of its identity but `origin_store`.
+ * earlier one in every column of its identity but `origin_store`, and
+ * `forgets-device-origin` a pushed row of `devices` or `store_devices`.
  */
 const FAULTS: Readonly<Record<string, (store: HubStore) => HubStore>> = {
   'none': (store) => store,
@@ -103,7 +109,8 @@ const FAULTS: Readonly<Record<string, (store: HubStore) => HubStore>> = {
   }),
   'forgets-last-push': (store) => ({ ...store, status: async (request) => ({ ...await store.status(request), devices: [] }) }),
   'shares-projects': (store) => store,
-  'forgets-receipt-origin': forgetsReceiptOrigin,
+  'forgets-receipt-origin': (store) => forgetsOrigin(store, RECEIPT_KEYS),
+  'forgets-device-origin': (store) => forgetsOrigin(store, DEVICE_KEYS),
   'miscounts': (store) => ({ ...store, status: async (request) => ({ ...await store.status(request), rows: {} }) }),
   'ignores-limit': (store) => ({ ...store, pull: (request) => store.pull({ ...request, limit: undefined }) }),
   'skips-past-page': (store) => ({

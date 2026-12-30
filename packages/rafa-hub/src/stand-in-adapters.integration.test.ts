@@ -6,9 +6,10 @@
  *
  * The identity stand-in reads a scheme the default adapter does not,
  * a key in `x-hub-key`, so the suite cannot lean on `Authorization`.
- * The store stand-in keeps rows in `Map`s by origin pair, and counts
- * its hub `seq` per table apart from the rows it holds. It keeps one such
- * store per project the context lists, and one for a context listing none.
+ * The store stand-in keeps rows in `Map`s by origin pair, skips a row
+ * held by its table's natural key, and counts its hub `seq` per table
+ * apart from the rows it holds. It keeps one such store per project the
+ * context lists, and one for a context listing none.
  * A pull naming a `limit` stops once it has answered that many rows, its
  * cursor at the last row answered in the table it stopped in.
  */
@@ -31,6 +32,7 @@ import { identityContract } from './identity/contract.js';
 import { HUB_ACTIONS } from './identity/port.js';
 import { hubStoreContract } from './store/contract.js';
 import { openSqliteHubStore } from './store/sqlite.js';
+import { naturalKeyOf } from './store/testdata/memory-store.js';
 
 /** The provider the identity stand-in answers with. */
 const KEY_PROVIDER = 'header-key';
@@ -98,10 +100,13 @@ function openMapProjectStore(context: HubStoreContext): HubStore {
     let added = 0;
     for (const [name, pushed] of Object.entries(request.payload.tables)) {
       const rows = new Map(next.get(name)?.rows ?? []);
+      const naturalKeys = new Set([...rows.values()].map((row) => naturalKeyOf(name, row)));
       let lastSeq = next.get(name)?.lastSeq ?? 0;
       for (const row of pushed) {
         received += 1;
-        if (rows.has(pairKey(row))) continue;
+        const naturalKey = naturalKeyOf(name, row);
+        if (rows.has(pairKey(row)) || (naturalKey !== null && naturalKeys.has(naturalKey))) continue;
+        naturalKeys.add(naturalKey);
         lastSeq += 1;
         rows.set(pairKey(row), { ...row, seq: lastSeq });
         added += 1;

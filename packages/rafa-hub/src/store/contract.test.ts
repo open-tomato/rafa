@@ -426,6 +426,11 @@ const FAULT_CASES: readonly (readonly [string, readonly string[]])[] = [
   ]],
   ['skips-past-page', ['a paged pull > reaches every row once over pages pulled with the cursor each answered, each page but the last full']],
   ['forgets-receipt-origin', ['receipts > answers a third device both of two receipts differing only in origin_store']],
+  ['forgets-device-origin', [
+    'device rows > skips a row held by its natural key under another origin pair, and lands and counts the rest of that push',
+    'device rows > keeps one name, and one link, recorded under two origins as two rows',
+    'device rows > answers a third device both tables of two devices\' pushes with every column equal',
+  ]],
 ];
 
 describe('the contract suite against a broken stand-in', () => {

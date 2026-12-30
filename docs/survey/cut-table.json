@@ -6419,7 +6419,7 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 11,
+        "source": 12,
         "test": 71,
         "testSupport": 9
       },
@@ -6486,6 +6486,7 @@
         "packages/rafa-hub/src/stand-in-adapters.integration.test.ts",
         "packages/rafa-hub/src/store/connectors.test.ts",
         "packages/rafa-hub/src/store/connectors.ts",
+        "packages/rafa-hub/src/store/contract-devices.ts",
         "packages/rafa-hub/src/store/contract.test.ts",
         "packages/rafa-hub/src/store/contract.ts",
         "packages/rafa-hub/src/store/port.ts",
@@ -6538,7 +6539,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 72,
+        "packages/rafa-hub/": 73,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },

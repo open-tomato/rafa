@@ -3,7 +3,9 @@
  * so the contract suite runs against an adapter that is not the SQLite
  * one, as the spec's definition of done asks. It keeps each table's rows
  * as pushed under a hub `seq` of its own, knows a row by its origin
- * pair, and merges nothing, so it is the port's rules and no more.
+ * pair, and one of the three tables whose key names the recording store
+ * by that key too, and merges nothing, so it is the port's rules and no
+ * more.
  *
  * It keeps one state per project its context lists, routing a request
  * naming no project to the first listed, and refusing one naming a
@@ -72,10 +74,32 @@ function pairOf(row: WireRow): string {
   return `${String(row['origin_store'])}:${String(row['origin_seq'])}`;
 }
 
-/** `held` with the rows of `pushed` whose origin pair it lacks appended under new hub seqs. */
-function appendNew(held: readonly WireRow[], pushed: readonly WireRow[]): readonly WireRow[] {
+/** The columns that make two rows of a table one, for each table whose key names `origin_store`. */
+const NATURAL_KEYS: Readonly<Record<string, readonly string[]>> = {
+  consultations: ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'],
+  devices: ['device_id', 'name', 'origin_store'],
+  store_devices: ['store_id', 'device_id', 'origin_store'],
+};
+
+/** A row's natural key as one string, or `null` in a table known by origin pair alone. */
+export function naturalKeyOf(table: string, row: WireRow): string | null {
+  const columns = NATURAL_KEYS[table];
+  return columns === undefined
+    ? null
+    : JSON.stringify(columns.map((column) => row[column]));
+}
+
+/** Whether `left` and `right`, two rows of `table`, are one: by origin pair, or by the table's natural key. */
+function sameRow(table: string, left: WireRow, right: WireRow): boolean {
+  if (pairOf(left) === pairOf(right)) return true;
+  const key = naturalKeyOf(table, left);
+  return key !== null && key === naturalKeyOf(table, right);
+}
+
+/** `held`, rows of `table`, with the rows of `pushed` it lacks appended under new hub seqs. */
+function appendNew(table: string, held: readonly WireRow[], pushed: readonly WireRow[]): readonly WireRow[] {
   return pushed.reduce<readonly WireRow[]>((rows, row) => {
-    if (rows.some((kept) => pairOf(kept) === pairOf(row))) return rows;
+    if (rows.some((kept) => sameRow(table, kept, row))) return rows;
     return [...rows, { ...row, seq: rows.length + 1 }];
   }, held);
 }
@@ -127,7 +151,7 @@ export function openMemoryHubStore(context: HubStoreContext): HubStore {
     const state = states[key] ?? EMPTY;
     const at = context.now().toISOString();
     const pushed = Object.entries(payload.tables);
-    const tables = Object.fromEntries(pushed.map(([table, rows]) => [table, appendNew(state.tables[table] ?? [], rows)]));
+    const tables = Object.fromEntries(pushed.map(([table, rows]) => [table, appendNew(table, state.tables[table] ?? [], rows)]));
     const added = pushed.reduce((total, [table]) => total + (tables[table]?.length ?? 0) - (state.tables[table]?.length ?? 0), 0);
     states = {
       ...states,
