@@ -627,6 +627,82 @@ the loop's preflight, and every command that runs a sync. A module loaded
 but not allowed by `allowList:` is equally refused, since it is not
 trustworthy.
 
+### Adoption
+
+**A project's store is joined to its hub once, by `rafa hub adopt`, and the
+checkout's `rafa.lock` names the hub.** The lock has three sections, and each
+has one writer. `rafa` (the rafa version, a string) is written by `rafa release
+settle` and `rafa update current` through `writeLockSection`
+(`packages/rafa/src/project/lock.ts`). `hub` (`{ id, project, adoption:
+"required" }`) and `project` (`{ digest, keys }`) are written together by
+`rafa hub lock` (`src/commands/hub/lock.ts`). A write changes its own section
+and keeps every other byte. A lock holding `rafa` alone is `lockfileVersion: 1`;
+the first `hub` or `project` section makes it 2, which an older rafa refuses
+rather than dropping the section. `rafa hub lock --check` asks no hub and exits
+1 when there is no `hub` section or the `project` section differs from the
+config, naming the keys.
+
+The hubs file, `~/.rafa/hubs.json`, is written by `rafa hub login` alone
+(`writeHubEntry`, `packages/rafa/src/project/hubs-file.ts`). An entry holds
+`url`, `tokenSecret` and `keyName` for one hub id, never a key's value. Which
+address a locked checkout uses is in "In a locked checkout the hub's address"
+above, and the id check is in the paragraph after it.
+
+**`rafa hub adopt` refuses first, then joins the store in one fixed order.**
+Before the store is touched it refuses: `effort.sync` other than `service`; a
+repository with no commit; a hub that cannot be reached, answers no id, or,
+under a lock, is not the lock's hub; a project the hub does not list; and a key
+at `read`, which the hub refuses at the pull with `403`, the line naming
+`rafa-hub keys grant <key> --project=<id>:full`. Then it makes the store when
+there is none, and `adoptHub`
+(`packages/rafa-effort/src/effort/sync/hub-adopt.ts`) runs these steps:
+
+1. the hub's status, with the id check;
+2. the cursors for the hub's address started over, when the store has no
+   `hub_adoption` row for this hub id, since cursors are kept by address alone;
+3. the pull, page by page, so the hub's rows win by origin pair;
+4. the public refs recorded as `rafa effort collect` records them, then the
+   sort;
+5. the push of every shared row of every origin, page by page, conflicted rows
+   included under either `effort.syncMerge`;
+6. the `hub_adoption` row, written last by `recordHubAdoption`.
+
+A step that fails, or a push that leaves any shared row behind, writes no
+record. Running the command again starts over, and the hub skips each row whose
+origin pair it already holds. `--dry-run` asks the hub its status and the key's
+access and counts the store as it stands, zeros when there is none. It pulls
+nothing and writes nothing.
+
+**A locked checkout refuses the commands that would write rows before the
+store is joined.** With a lock and no `hub_adoption` row for the lock's hub id,
+the state is `unadopted`, and these refuse, writing nothing:
+
+- `rafa effort collect`, before it reads a session log or makes a store, with
+  one line naming `rafa hub login` and `rafa hub adopt`. The line says the
+  waiting logs are read by the first collect after adoption, within Claude
+  Code's retention of 30 days by default. Every flag combination is refused
+  (`packages/rafa-effort/src/effort/sync/hub-adoption-refusal.ts`).
+- `rafa loop start`, ahead of `--runtime`, the wait, the claim and the
+  worktree, with exit 1 and one stderr line
+  (`packages/rafa-run/src/start/adoption-refusal.ts`). `rafa stretch item`
+  meets the same lines.
+
+Neither refusal asks a hub or reads the config. `rafa effort sync` is not
+refused for a missing record; it meets only the id check. The session hook runs
+`effort sync`, not collect, so it does not meet the collect refusal. The reading
+commands still work on an unadopted clone: `rafa status`, whose hub line ends
+with `unadopted under a lock`, `effort report`, `effort schema --check`, `loop
+list`, `plan list` and `hub lock --check`. A lock that cannot be read is refused
+in its own words by both refusals.
+
+**A copy of an adopted store is not refused until its first write.** The
+adoption reading opens the store for reading alone and settles no identity, so
+a copy at another path still holds the original's record and reads `adopted`.
+Its first collect or `loop start` is therefore not refused. That write mints a
+new origin and empties `hub_adoption` for the copy, as "`hub_adoption` follows
+`store_replaced` through a mint" above says, so the next one is refused. A
+refusal that must hold from the first run needs the identity settled first.
+
 ### Row scope
 
 **A held row is a row a push leaves out because no public ref leads to
@@ -1220,9 +1296,13 @@ busy timeout.
 `findings`, `blockers`, `out_of_scope_bugs`, `changes`, `report_absences`,
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
 `stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
-`consultations`, `store_meta`, `merges`, `merge_conflicts`, `held_rows`,
-`public_refs`, `push_held`, `store_replaced` and `hub_adoption` are SQLite-only
-and stay out of the port's row map. Migration `hub-adoption` creates
+`consultations`, `schema_migrations`, `store_meta`, `merges`,
+`merge_conflicts`, `held_rows`, `public_refs`, `push_held`, `store_replaced`
+and `hub_adoption` are SQLite-only and stay out of the port's row map. The
+nine tables `MERGE_RULES` declares `local` are `schema_migrations`,
+`store_meta`, `store_replaced`, `merges`, `merge_conflicts`, `held_rows`,
+`public_refs`, `push_held` and `hub_adoption`; `effort-merge.md` lists the same
+nine. Migration `hub-adoption` creates
 `hub_adoption`, one row per hub the store was joined to (`hub_id` as its primary
 key, `project`, `key_name` or NULL, `adopted_at`), `local` in `MERGE_RULES`.
 `readHubAdoption` (`packages/rafa/src/effort/store/hub-adoption.ts`) answers the
