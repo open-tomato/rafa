@@ -12,6 +12,10 @@
     "directory": "packages/rafa-sync-service"
   },
   "type": "module",
+  "exports": {
+    "./token": "./src/token.ts",
+    "./package.json": "./package.json"
+  },
   "files": ["src", "!src/**/*.test.ts", "!src/testdata", "README.md"],
   "publishConfig": {
     "access": "public",

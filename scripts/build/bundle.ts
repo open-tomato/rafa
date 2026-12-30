@@ -2,8 +2,9 @@
  * The published JavaScript build: the four `bun build` runs of the root
  * `build` script, each with every publishable workspace package left
  * external, and a guard that fails the build when a bundle holds a file
- * of one anyway. The fourth run is the exception by design: it builds one
- * such package, the terminal renderer, into a folder of its own.
+ * of one anyway. Two runs are exceptions by design: the fourth builds one
+ * such package, the terminal renderer, into a folder of its own, and the
+ * CLI's takes in {@link TOKEN_FILE}, one file of the service sync package.
  *
  * Usage, from the repository root (the `build` script runs it this way,
  * after `rm -rf dist` and before its `tsc` and `cp` segments):
@@ -44,13 +45,24 @@
  *      ({@link findingLine}):
  *      `dist/cli.js bundles packages/plugin/src/index.ts of @scope/plugin, imported by src/plugins/load.ts`.
  *      The files of the package a build {@link BundleSpec.carries} are no
- *      findings in that build, and stay findings in every other;
+ *      findings in that build, and stay findings in every other. Neither
+ *      are the files a build names in {@link BundleSpec.takes}, while
+ *      every other file of their package stays one;
  *   4. copies the {@link NOTICES_FILE} of a carried package beside its
  *      bundle, since the bundle holds other people's code and their
  *      licences ask to travel with it. A package without the file fails
  *      the build;
  *   5. prints one line per bundle naming the externals it was built
  *      with ({@link externalsLine}), and exits 0.
+ *
+ * ## The file the CLI takes
+ *
+ * `rafa hub login` stores a hub key where the `service` sync strategy
+ * reads it, so both go through {@link TOKEN_FILE}. The strategy publishes
+ * on its own and an installed rafa has no `node_modules` to find it in, so
+ * `cli.js` holds that file. An external applies to a package's every
+ * subpath, so the CLI's build passes none for that package, and the guard
+ * alone keeps the rest of it out.
  *
  * ## The renderer's build
  *
@@ -108,6 +120,12 @@ export const TERMINAL_PACKAGE = '@open-tomato/terminal';
 /** The entry of {@link TERMINAL_PACKAGE}. */
 export const TERMINAL_ENTRY = 'packages/terminal/src/index.ts';
 
+/** The package of the `service` sync strategy, which publishes on its own. */
+export const SYNC_SERVICE_PACKAGE = '@open-tomato/rafa-sync-service';
+
+/** The file of {@link SYNC_SERVICE_PACKAGE} the CLI bundles: the reader and writer of the hub token. */
+export const TOKEN_FILE = 'packages/rafa-sync-service/src/token.ts';
+
 /** The licences of the code a carried package's bundle holds, at the root of that package. */
 export const NOTICES_FILE = 'THIRD-PARTY-NOTICES.md';
 
@@ -123,6 +141,16 @@ export interface BundleSpec {
    * package's {@link NOTICES_FILE} is copied into the directory `label` names.
    */
   readonly carries?: string;
+  /** The single files of a publishable package this build bundles, which are no findings either. */
+  readonly takes?: TakenFiles;
+}
+
+/** Files of one publishable package that a build bundles, the rest of the package staying out. */
+export interface TakenFiles {
+  /** The `name` of the package, which the build is passed no external for. */
+  readonly packageName: string;
+  /** The files, relative to the root, `/` between segments. */
+  readonly files: readonly string[];
 }
 
 /**
@@ -140,6 +168,7 @@ export function bundlesFor(out: string, outPath: string): BundleSpec[] {
     {
       label: posix.join(dir, 'cli.js'),
       args: ['src/rafa.ts', '--target=bun', `--outfile=${join(outPath, 'cli.js')}`],
+      takes: { packageName: SYNC_SERVICE_PACKAGE, files: [TOKEN_FILE] },
     },
     {
       label: `${dir}/`,
@@ -212,13 +241,15 @@ export function rootRelative(path: string, root: string): string {
  * input whose path, made relative to `root`, sits under a publishable
  * member's `dir`, with every input whose `imports` name that path,
  * absolute or relative. A private member's files are never findings, and
- * neither are those of the package the build carries.
+ * neither are those of the package the build carries, nor the single files
+ * it takes.
  *
  * @param metafile - A metafile of a build run in `root`.
  * @param packages - The workspace members, private ones included.
  * @param root - The root the build ran in, against which absolute paths
  *   are made relative.
  * @param carries - The {@link BundleSpec.carries} of the build.
+ * @param taken - The files of the build's {@link BundleSpec.takes}.
  * @returns The findings, sorted by file.
  */
 export function bundledPackageFiles(
@@ -226,6 +257,7 @@ export function bundledPackageFiles(
   packages: readonly WorkspacePackage[],
   root: string,
   carries?: string,
+  taken: readonly string[] = [],
 ): BundledPackageFile[] {
   const guarded = publishableOf(packages).filter((member) => member.name !== carries);
   const inputs = Object.entries(metafile.inputs).map(([key, input]) => ({
@@ -236,6 +268,7 @@ export function bundledPackageFiles(
   }));
   return inputs
     .flatMap(({ file }) => {
+      if (taken.includes(file)) return [];
       const owner = guarded.find((member) => file === member.dir || file.startsWith(`${member.dir}/`));
       if (owner === undefined) return [];
       const importers = inputs
@@ -375,7 +408,7 @@ function copyNotices(spec: BundleSpec, packages: readonly WorkspacePackage[], ro
  * @param args - The arguments after the script path.
  * @param write - Where each line goes.
  * @returns The exit code: 0 when every bundle built and holds no file of
- *   a publishable package it does not carry, 1 otherwise.
+ *   a publishable package it does not carry or take, 1 otherwise.
  */
 export function main(args: readonly string[], write: (line: string) => void): number {
   const parsed = parseBundleArgs(args, process.cwd());
@@ -392,7 +425,8 @@ export function main(args: readonly string[], write: (line: string) => void): nu
   const externals = parsed.externals
     ? publishableOf(workspace.packages).map((member) => member.name)
     : [];
-  const externalsOf = (spec: BundleSpec): string[] => externals.filter((name) => name !== spec.carries);
+  const externalsOf = (spec: BundleSpec): string[] => externals
+    .filter((name) => name !== spec.carries && name !== spec.takes?.packageName);
   const realRoot = realpathSync.native(root);
   const scratch = mkdtempSync(join(tmpdir(), 'rafa-bundle-'));
   try {
@@ -404,7 +438,7 @@ export function main(args: readonly string[], write: (line: string) => void): nu
         failures.push(built.problem);
         break;
       }
-      const findings = bundledPackageFiles(built.metafile, workspace.packages, realRoot, spec.carries);
+      const findings = bundledPackageFiles(built.metafile, workspace.packages, realRoot, spec.carries, spec.takes?.files);
       failures.push(...findings.map((finding) => findingLine(spec.label, finding)));
       const problem = copyNotices(spec, workspace.packages, root);
       if (problem !== null) failures.push(problem);

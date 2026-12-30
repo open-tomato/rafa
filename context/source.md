@@ -1170,11 +1170,13 @@ names come from, and the facade entry is no node.
   `scripts/workspace/publish-rules.ts`. Three members hold no `private` today,
   `packages/rafa-sync-service`, `packages/terminal` and `addons/atlas/ui`, all
   at `0.0.0` and unreleased, so the build passes their three names as
-  externals. This repository's `release.packageFragments` is `allow`, so a
-  fragment can name any of the three; `packages/rafa-sync-service` is the first
-  to release on its own.
-- **The root `build` script keeps every publishable member out of `dist/cli.js`,
-  and carries one, the terminal renderer, in `dist/terminal/`.**
+  externals, but for the one file `dist/cli.js` takes (next bullet). This
+  repository's `release.packageFragments` is `allow`, so a fragment can name
+  any of the three; `packages/rafa-sync-service` is the first to release on its
+  own.
+- **The root `build` script keeps every publishable member out of `dist/cli.js`
+  but for one file, and carries one member, the terminal renderer, in
+  `dist/terminal/`.**
   The script runs `bun scripts/build/bundle.ts` after `rm -rf dist`. That
   script makes four builds: `src/rafa.ts` alone to `dist/cli.js`, the five
   library entries under `src/` together, with `--splitting --root=src`, into
@@ -1187,15 +1189,21 @@ names come from, and the facade entry is no node.
   (bun bundles React's development build under `NODE_ENV=test`), and the
   package's `THIRD-PARTY-NOTICES.md` is copied beside the bundle. Each build
   passes `--external <name>` for every publishable member's name but the one it
-  carries. bun applies an external to the name and to every `<name>/<subpath>`
-  before it resolves the import, so the bundle keeps the bare specifier; a
-  private member such as `@open-tomato/rafa-core` is bundled, as before. The
+  carries or takes a file of. bun applies an external to the name and to every
+  `<name>/<subpath>` before it resolves the import, so the bundle keeps the
+  bare specifier; a private member such as `@open-tomato/rafa-core` is bundled, as before. The
   bundle guard then reads each build's metafile and fails the build, exit 1, when a file under a
   publishable member's folder is in a bundle, one line per file:
   `dist/cli.js bundles <file> of <name>, imported by <importers>`. The
   externals only name bare imports, so the guard is what catches a relative
   import that reaches into a publishable member's folder. A clean build prints
   one line per bundle, `<label> built with externals: <names>`, or `none`.
+  The CLI's build `takes` one file, `packages/rafa-sync-service/src/token.ts`,
+  since an installed rafa has no copy of that package to load: the root links
+  the member as a dev dependency, the member's `exports` name that file
+  `./token`, `src/commands/hub/secrets.ts` is the one file that imports it,
+  that build passes no external for the package, and the
+  guard still refuses every other file of it.
   `--no-externals`, which the tests alone pass, builds with no `--external`,
   so the guard's failure has a planted-tree control.
 - **The shared configs are installed, not kept under `packages/`.**
@@ -1372,8 +1380,9 @@ names come from, and the facade entry is no node.
   `src/rafa.ts`, five library entries under `src/` and, each alone, the
   learning entry the inventory package holds since pass 4a and the terminal
   renderer's, with every publishable member as `--external` (core is private,
-  so it stays bundled), and fails when a bundle holds a file of a publishable
-  member it does not carry. Two of the library entries,
+  so it stays bundled) but one the build carries or takes a file of, and fails
+  when a bundle holds a file of a publishable member it neither carries nor
+  takes. Two of the library entries,
   `src/effort/store/index.ts` and `src/ports/index.ts`, are one-line
   `export *` shims of `@open-tomato/rafa/store` and `@open-tomato/rafa/ports`,
   so the `dist/` files the root `exports` name exist until #808 bundles core

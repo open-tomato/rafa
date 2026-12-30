@@ -164,6 +164,7 @@
     "@open-tomato/rafa-pr": "workspace:*",
     "@open-tomato/rafa-release": "workspace:*",
     "@open-tomato/rafa-run": "workspace:*",
+    "@open-tomato/rafa-sync-service": "workspace:*",
     "@open-tomato/terminal": "workspace:*",
     "@open-tomato/typescript-config": "^0.1.1",
     "@types/bun": "^1.4.5",
