@@ -1074,6 +1074,30 @@ here only as the later reader of the calibration row.
   `status`, `trend`, `loops`, `skills` and `totals`, beside `generatedAt`. `plan
   create` and `effort collect` write each line as a `log` event of its level and
   give no result.
+- **The device columns, the drift note and the device fields.**
+  `effort report` puts a `devices` column on every group and on the total
+  row, each written `N (label, label)` (`2 (laptop, studio)`), or `-` for a
+  group no session ran in. A label is the device's name when it has one
+  recorded name, the newest with `*` when it has several (`studio*`),
+  `laptop·<8 characters>` when another device of the report has the same
+  name, the first 8 characters of the id when it has no name, and `unknown`
+  for a session whose device is not known. Devices are told apart by their
+  id alone, so two sharing a name stay two. The json gives each group and the
+  totals a `devices` list of `deviceId`, `deviceName`, `deviceNames` and
+  `sessions`, and each budgeted session `deviceId`, `deviceName` and
+  `deviceNames`. An unreadable device record adds one `note` line, and
+  `deviceProblem` in json. `--by=device` belongs to `--trend`, refused
+  without it: `effort report --trend --by=device` splits each loop row into
+  one sub-row per device, labelled as above. When the listed loops ran on more
+  than one device, the drift table gets the note `note: the listed loops ran
+  on <n> devices, and a faster machine lowers minutes per task`, and json's
+  `loops.deviceNote` holds that text, or null when they ran on one device.
+  `effort dashboard` names this device on its status block, `device <label>;
+  only the loops running on this device are listed`, its json the status
+  widget's `deviceId`, `deviceName`, `deviceNames`, `deviceNote` and
+  `deviceProblem`; each live loop carries the first three. It takes the same
+  `--by=device`. With no device record the label is `unknown`, and nothing is
+  minted.
 - **The plan readers start no session, and read the configured
   directory.** `plan list` and `plan show` read the directory
   `resolvePlansDir` (`packages/rafa/src/commands/plan/plan-files.ts`) answers:
@@ -1435,9 +1459,14 @@ here only as the later reader of the calibration row.
   digest (`applyTracking`); then `~/.rafa/`,
   its `config.yaml` and `instincts/`. Each is written only when missing,
   so a rerun changes no byte and ends with the line `Nothing changed.`
-  Its summary out, it mints `~/.rafa/device.json` on a machine with none and
-  says one line naming the device (`packages/rafa/src/device/recording.ts`);
-  a record it cannot read or write is a warning.
+  Its summary out, it mints `~/.rafa/device.json` on a machine with none
+  (`packages/rafa/src/device/recording.ts`): a random device id (a UUID),
+  the name the hostname gives with its domain suffix removed, and the host
+  id `readHostId` answers. It then says one line, `device name: <name>
+  (used for effort synchronization; change it by setting device.name in your
+  user config)`, the first 8 characters of the id standing in where the
+  hostname gives no name. A rerun mints nothing, since the record is there.
+  A record it cannot read or write is a warning.
   It warns when `~/.rafa/bin` is not ahead of `~/.bun/bin` on its
   context's `PATH` (`packages/rafa/src/project/bin-path.ts`). It also warns, and never
   copies, when a plan under `plan.dir` routes to an agent that resolves
@@ -1759,6 +1788,20 @@ here only as the later reader of the calibration row.
   `release` (`{ enabled: false }` where the release is off), the `--deep`
   sections as its `deep`, null without the flag, and a halt gives the
   `command_exit` error and no `data`.
+- **The device row of `rafa doctor`** (`src/commands/doctor-device.ts`)
+  reads `~/.rafa/device.json` before its preflight and writes its warning
+  after, and never mints a record. Its states are `none`, which prints
+  nothing; `ok`; `other-host`, when the record's host id is not the one
+  `readHostId` answers; and `unreadable`, when the file cannot be read as a
+  record. `other-host` warns `rafa doctor: <path> names another host than
+  this one`, and says the repair: delete the file, and the next `rafa effort
+  collect` mints another, with a new device id. The cause is either a copied
+  `~/.rafa/` or a host renamed on a machine whose host id comes from its
+  hostname, and the warning cannot tell them apart. `unreadable` warns with
+  the problem and that no device is recorded until the file is repaired or
+  deleted. Neither changes the exit code. Json mode gives the reading as
+  `device`, with `state`, `deviceId` (null when there is no readable record)
+  and `warning`.
 - **`status` reads where the project stands in six sections**
   (`src/commands/status.ts`, `src/status/sections.ts`, `src/status/render.ts`).
   First it pulls through a hub contact's `status()` kind and, when the pull

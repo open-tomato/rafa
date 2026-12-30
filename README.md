@@ -478,6 +478,50 @@ consistently using `rafa effort copy` and `rafa effort import`:
    rafa effort import <copied-store-file>
    ```
 
+A new machine makes its own device record the first time rafa runs on it:
+`rafa init` or the first `rafa effort collect` writes `~/.rafa/device.json`
+with a new device id. Copy the store and the project's config, not `~/.rafa/`.
+
+**Each machine has a device name.** The first time rafa makes the record, it
+names the machine from its hostname, without the domain suffix, and prints one
+line:
+
+```text
+device name: laptop (used for effort synchronization; change it by setting device.name in your user config)
+```
+
+The device id is what rafa counts; the name is for people to read. Think of the
+id as a serial number and the name as the sticker someone put on the laptop: the
+sticker helps a person, and the serial number is what the inventory counts. Set
+`device.name` in your own config to choose the name (see
+[`device`](#device) under Configuration). rafa never edits your config to do so.
+
+**Renaming a machine.** Edit `device.name`, and nothing else happens: a rename
+writes no row and starts no sync. The reports show the new name with `*` once
+effort is written under it.
+
+**Two machines with one name.** Two machines that both read `laptop` stay two
+devices. Each shows as `laptop·` and the first 8 characters of its id, and
+nothing merges them. Give one of them another `device.name` to tell them apart.
+
+**Copying `~/.rafa/`.** A copy of `~/.rafa/` carries its `device.json`, so the
+copy and the original report as one device, and `rafa doctor` warns that the
+record names another host than this one. The repair is to delete
+`~/.rafa/device.json` on the copy: the next `rafa effort collect` mints another,
+with a new device id. A store copied for testing keeps its own device link, so
+it reads as the device it was recorded on.
+
+Limits:
+
+- A name taken up again records no new row, so the other machines keep showing
+  the name it replaced, with `*`, until a new name is recorded. This machine
+  shows the name in effect.
+- A store merged in before its own machine recorded a device reads as `unknown`
+  until that machine has collected and the store has been merged again.
+- Under `effort.sync: service`, the collect that prints the notice also pushes
+  the name to the hub. To use another name there, set `device.name` before that
+  first collect.
+
 ### Joining a hub
 
 A machine joins a `rafa-hub` with one command and a project with two, and a
@@ -808,6 +852,29 @@ naming the file and entry that set it, such as:
 ```text
 dangerous.selfUpdateDuringLoop: true (/repo/rafa.config.ts, entry 0)
 ```
+
+### `device`
+
+One setting names this machine in the effort reports. It is refused in a
+project's tracked file, since every clone would then carry one machine's name,
+and `rafa config set` refuses it too. rafa never writes it.
+
+| Key | Default | What it sets |
+|---|---|---|
+| `device.name` | unset | the name this machine shows as in the reports; unset, the name in `~/.rafa/device.json`, the hostname without its domain suffix |
+
+Write it by hand in `.rafa/config.local.yaml` or in `~/.rafa/config.yaml`:
+
+```yaml
+# ~/.rafa/config.yaml
+device:
+  name: studio
+```
+
+The name is for people to read, and two machines may share one. Devices are
+told apart by their ids. See
+[Starting a second device](#starting-a-second-device) for the notice, renaming
+and the limits.
 
 ### `effort`
 
