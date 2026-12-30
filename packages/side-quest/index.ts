@@ -24,6 +24,7 @@ export type {
   LaunchRequest,
   QuestProcess,
 } from './src/launcher/launcher.js';
+export type { ReturnInput } from './src/return/return-cell.js';
 export type {
   NeedsYouEntry,
   ParkedQuest,
@@ -44,6 +45,8 @@ export {
 export { MAX_EVENT_LINE_BYTES, PROTOCOL } from './src/contract/events.js';
 export { dispatchResponse } from './src/handlers/dispatch.js';
 export { createBunLauncher } from './src/launcher/launcher.js';
+export { formatSpan } from './src/return/format.js';
+export { renderReturnCell } from './src/return/return-cell.js';
 export { createFileStore } from './src/store/file-store.js';
 export { createMemoryStore } from './src/store/memory-store.js';
 export { createQuestFilter } from './src/surface/quest-filter.js';

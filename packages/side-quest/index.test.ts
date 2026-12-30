@@ -16,8 +16,10 @@ const VALUE_EXPORTS: readonly string[] = [
   'createTerminalSurface',
   'dispatchResponse',
   'encodeEvent',
+  'formatSpan',
   'parseHostEvent',
   'parseQuestEvent',
+  'renderReturnCell',
 ];
 
 describe('the package entry', () => {
