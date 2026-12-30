@@ -8,7 +8,9 @@ import { describe, expect, test } from 'bun:test';
 const VALUE_EXPORTS: readonly string[] = [
   'MAX_EVENT_LINE_BYTES',
   'PROTOCOL',
+  'buildPickerList',
   'createBunLauncher',
+  'createFileQuestSource',
   'createFileStore',
   'createLineDecoder',
   'createMemoryStore',
@@ -19,6 +21,7 @@ const VALUE_EXPORTS: readonly string[] = [
   'formatSpan',
   'parseHostEvent',
   'parseQuestEvent',
+  'parseQuestRecords',
   'renderReturnCell',
 ];
 

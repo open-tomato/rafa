@@ -56,7 +56,7 @@ function isOutcome(value: unknown): value is ResultOutcome {
 }
 
 /** Whether an optional field is absent, or present and right. */
-function isAbsentOr<T>(value: unknown, check: (value: unknown) => value is T): value is T | undefined {
+export function isAbsentOr<T>(value: unknown, check: (value: unknown) => value is T): value is T | undefined {
   return value === undefined || check(value);
 }
 
