@@ -26,9 +26,11 @@ import { createKeyReader } from './keys.js';
 import { createMenu } from './menu.js';
 import { createOffers } from './offer.js';
 import { chordByte, chordText, DEFAULT_SEAT_OPTIONS } from './options.js';
+import { createPullBacks } from './pull-back.js';
 import { createOrderedStore, recordStatus } from './run-record.js';
-import { createStage } from './stage.js';
+import { createStage, resumeLine } from './stage.js';
 import { startWait, withOver, withReport } from './wait.js';
+import { createWarner } from './warning.js';
 
 /** The fewest rows a window may have to offer a quest: the strip, and two for the quest. */
 const MIN_ROWS = 3;
@@ -61,7 +63,11 @@ export interface Seat {
   begin(wait: WaitInfo): void;
   /** The host reports. Before the first {@link Seat.begin} there is no run to report on, and nothing happens. */
   status(message: SeatMessage): void;
-  /** The host needs the person: the main thread gets the window and the question is asked. */
+  /**
+   * The host needs the person: the main thread gets the window and the
+   * question is asked. A second question waits for the first to settle.
+   * Rejects before the first {@link Seat.begin}, and with the question's own error.
+   */
   needsYou<A>(call: PullBack<A>): Promise<PullBackOutcome<A>>;
   /** The wait is over and nobody is needed. A quest keeps the window. */
   over(): void;
@@ -95,6 +101,7 @@ export function createSeat(parts: SeatParts): Seat {
     abandon: () => {
       keys.closePrompt();
       stage.abandon();
+      warner.hurry();
     },
   });
   const { attempt, attemptAsync, fail, guard } = faults;
@@ -116,17 +123,38 @@ export function createSeat(parts: SeatParts): Seat {
     wait: currentWait,
     window: () => window,
     closePrompt: () => keys.closePrompt(),
+    warning: () => warner.current(),
+    onBack: () => warner.hurry(),
+    onIdle: () => warner.idle(),
   });
+  const warner = createWarner({ clock, options, stage, chord, say, closePrompt: () => keys.closePrompt() });
   const keys = createKeyReader({
     chord: chordByte(options.escapeKey),
     isQuestShown: stage.isShown,
     onQuestKeys: stage.type,
+    takesChord: () => pullBacks.takesChord(),
     onChord: () => {
       stage.cover();
       return openMenu();
     },
     onInterrupt,
     onError: fail,
+  });
+  const pullBacks = createPullBacks({
+    clock,
+    options,
+    records,
+    stage,
+    warner,
+    fail,
+    wait: currentWait,
+    isPrompting: keys.isPrompting,
+    closePrompt: keys.closePrompt,
+    offerBack: () => {
+      const quest = stage.live();
+      // With the seat off nobody reads the key the line names.
+      if (quest !== undefined && !faults.isOff()) say(resumeLine(quest.name, chord));
+    },
   });
   const offers = createOffers({
     quests,
@@ -137,10 +165,19 @@ export function createSeat(parts: SeatParts): Seat {
     autoStart: options.autoStart,
     wait: currentWait,
     hasRoom,
-    isPrompting: keys.isPrompting,
+    isPrompting: () => keys.isPrompting() || pullBacks.isOpen(),
     say,
   });
-  const openMenu = createMenu({ stage, chord, load: offers.load, hasRoom, say, drawInput: (text) => surface.drawInput(text) });
+  const openMenu = createMenu({
+    stage,
+    chord,
+    load: offers.load,
+    hasRoom,
+    say,
+    drawInput: (text) => surface.drawInput(text),
+    isOpen: keys.isPrompting,
+    later: pullBacks.later,
+  });
 
   const onResize = (size: WindowSize): void => guard(() => {
     window = size;
@@ -178,7 +215,7 @@ export function createSeat(parts: SeatParts): Seat {
       stage.send({ event: 'status', run, message });
       stage.redraw();
     }),
-    needsYou: () => Promise.reject(new Error('not built yet')),
+    needsYou: (call) => attemptAsync(() => pullBacks.call(call)),
     over: () => attempt(() => {
       if (wait === undefined) return;
       wait = withOver(wait);

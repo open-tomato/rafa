@@ -1,7 +1,7 @@
 /** What the host reports and says of its wait, the interrupt, and faults, on the fakes. */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 
-import { openContractQuest, openQuest, removeStateFolders, setup, wait } from '../testdata/seat-context.js';
+import { answerPullBack, beginWait, openContractQuest, openQuest, removeStateFolders, setup, timesPrinted, wait } from '../testdata/seat-context.js';
 
 afterEach(removeStateFolders);
 
@@ -181,6 +181,33 @@ describe('a fault', () => {
     seat.begin(wait);
     await expect(seat.entries()).rejects.toThrow('no entries');
     expect(surface.calls.at(-1)).toBe('restore');
+  });
+
+  test('of a question that throws before it gives a promise reaches the host, and leaves the entry open', async () => {
+    const context = await beginWait();
+    await expect(context.seat.needsYou({ key: 'merge', reason: 'r', ask: () => { throw new Error('boom'); } })).rejects.toThrow('boom');
+    expect((await context.store.listEntries()).length).toBe(1);
+  });
+
+  test('of the store costs the person no question, and the host no answer', async () => {
+    const context = await beginWait({ store: {
+      openEntry: () => Promise.reject(new Error('disk full')),
+      deleteEntry: () => Promise.reject(new Error('disk full')),
+    } });
+    await openContractQuest(context);
+    expect(await answerPullBack(context, 'yes')).toEqual({ kind: 'answered', value: 'yes' });
+    expect(timesPrinted(context, 'side quests are off: disk full')).toBe(1);
+    // The seat is off, so its chord opens nothing.
+    expect(context.surface.printed).not.toContain('resume Check stale packages · ^] r');
+  });
+
+  test('under the warning of a question ends it, and the question is asked', async () => {
+    const context = await beginWait({ store: { appendStatus: () => Promise.reject(new Error('disk full')) } });
+    await openContractQuest(context);
+    const outcome = context.seat.needsYou({ key: 'merge', reason: 'r', ask: async () => 'yes' });
+    context.seat.status({ name: 'a', data: {}, summary: 'one' });
+    expect(await outcome).toEqual({ kind: 'answered', value: 'yes' });
+    expect(context.surface.calls.slice(-2)).toEqual(['leaveQuest', 'restore']);
   });
 
   test('in the options is thrown at once', async () => {

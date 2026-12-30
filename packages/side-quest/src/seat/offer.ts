@@ -31,7 +31,7 @@ export interface OfferParts {
   readonly wait: () => WaitState | undefined;
   /** Whether the window has room for a quest. */
   readonly hasRoom: () => boolean;
-  /** Whether the person has the menu open. */
+  /** Whether the person has the menu open, or a question of the host's. */
   readonly isPrompting: () => boolean;
   readonly say: (line: string) => void;
 }
@@ -98,7 +98,7 @@ export function createOffers(parts: OfferParts): Offers {
     async announce(info: WaitInfo): Promise<void> {
       const offer = await load();
       const wait = parts.wait();
-      // By now the host may be further, and the person may have opened the menu or a quest already.
+      // By now the host may be further, or have a question, and the person may have opened the menu or a quest already.
       if (wait === undefined || wait.info !== info || wait.isOver || !parts.hasRoom()) return;
       if (stage.isAway() || parts.isPrompting()) return;
       const first = firstFitting(offer, timeLeft(wait, clock.now()));

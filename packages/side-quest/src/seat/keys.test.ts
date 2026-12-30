@@ -49,6 +49,7 @@ function readerWith(overrides: Partial<KeyReaderParts>): Typed {
     chord: CHORD,
     isQuestShown: () => false,
     onQuestKeys: (keys) => { got.push(`quest:${new TextDecoder().decode(keys)}`); },
+    takesChord: () => false,
     onChord: () => {
       got.push('chord');
       return stay;
@@ -121,6 +122,40 @@ describe('createKeyReader', () => {
     resolve(() => undefined);
     await settle();
     expect(reader.isPrompting()).toBe(false);
+  });
+
+  test('a prompt closed while its key is worked on holds no key back', async () => {
+    const { promise, reject } = Promise.withResolvers<Prompt | undefined>();
+    let chords = 0;
+    const { reader, got } = readerWith({ onChord: () => {
+      chords += 1;
+      return () => promise;
+    } });
+    reader.push(bytes('\x1dq'));
+    await settle();
+    reader.closePrompt();
+    reader.push(bytes('\x1d'));
+    await settle();
+    expect(chords).toBe(2);
+    // What was started is still heard of when it fails.
+    reject(new Error('no list'));
+    await settle();
+    expect(got).toEqual(['error:Error: no list']);
+  });
+
+  test('a chord that is taken opens no menu, and is no key of the open one', async () => {
+    let isTaken = true;
+    const { reader, got } = readerWith({ takesChord: () => isTaken });
+    reader.push(bytes('\x1d'));
+    await settle();
+    expect(reader.isPrompting()).toBe(false);
+    isTaken = false;
+    reader.push(bytes('\x1da'));
+    await settle();
+    isTaken = true;
+    reader.push(bytes('\x1db'));
+    await settle();
+    expect(got).toEqual(['chord', 'prompt:"a"', 'prompt:"b"']);
   });
 
   test('a prompt that fails closes, drops the keys after it, and is reported', async () => {

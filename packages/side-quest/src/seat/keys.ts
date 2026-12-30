@@ -48,6 +48,8 @@ export interface KeyReaderParts {
   readonly isQuestShown: () => boolean;
   /** Takes the keys typed to the quest. */
   readonly onQuestKeys: (keys: Uint8Array) => void;
+  /** Takes the chord before the menu does, in it and out of it. Answers whether it did. */
+  readonly takesChord: () => boolean;
   /** The chord was typed outside the menu. Answers what reads the next key. */
   readonly onChord: () => Prompt | undefined;
   /** Ctrl+C was typed with no quest on the screen. */
@@ -111,6 +113,8 @@ export function createKeyReader(parts: KeyReaderParts): KeyReader {
   let held = NO_KEYS;
   let prompt: Prompt | undefined;
   let isReading = false;
+  /** Ends the wait for what the last key of the prompt started. */
+  let letGo = (): void => undefined;
 
   /** Outside the menu everything up to the chord is one piece: the quest's, or nobody's. */
   const readOutside = (): void => {
@@ -126,7 +130,7 @@ export function createKeyReader(parts: KeyReaderParts): KeyReader {
     } else if (typed.length > 0) {
       parts.onQuestKeys(typed);
     }
-    if (chordAt !== -1) prompt = parts.onChord();
+    if (chordAt !== -1 && !parts.takesChord()) prompt = parts.onChord();
   };
 
   /** Hands one key to the prompt. Answers whether there was a whole one. */
@@ -138,11 +142,15 @@ export function createKeyReader(parts: KeyReaderParts): KeyReader {
       parts.onInterrupt();
       return true;
     }
-    const next = await asked(taken.key === chordKey
+    if (taken.key === chordKey && parts.takesChord()) return true;
+    const closed = new Promise<undefined>((resolve) => { letGo = () => resolve(undefined); });
+    const work = asked(taken.key === chordKey
       ? ESC_KEY
       : taken.key);
-    // A prompt that was closed in the meantime stays closed.
+    const next = await Promise.race([work, closed]);
+    // A prompt that was closed in the meantime stays closed, and only its failure is still heard of.
     if (prompt === asked) prompt = next;
+    else if (work instanceof Promise) work.catch(parts.onError);
     return true;
   };
 
@@ -175,6 +183,9 @@ export function createKeyReader(parts: KeyReaderParts): KeyReader {
       if (!isReading) void readAll();
     },
     isPrompting: () => prompt !== undefined,
-    closePrompt(): void { prompt = undefined; },
+    closePrompt(): void {
+      prompt = undefined;
+      letGo();
+    },
   };
 }

@@ -6,6 +6,7 @@ import type { ResponseHandlers } from '../handlers/dispatch.js';
 import type { Launcher } from '../launcher/launcher.js';
 import type { QuestRecord } from '../picker/records.js';
 import type { SeatOptions } from '../seat/options.js';
+import type { PullBackOutcome } from '../seat/pull-back.js';
 import type { Seat } from '../seat/seat.js';
 import type { WaitInfo } from '../seat/wait.js';
 import type { SeatStore } from '../store/store.js';
@@ -15,6 +16,7 @@ import type { FakeClock, FakeLauncher, FakeQuest, FakeSurface } from '../testing
 import { rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+import { DEFAULT_SEAT_OPTIONS } from '../seat/options.js';
 import { createSeat } from '../seat/seat.js';
 import { createMemoryStore } from '../store/memory-store.js';
 import { createFakeClock, createFakeLauncher, createFakeSurface } from '../testing/fakes.js';
@@ -94,6 +96,14 @@ export async function setup(overrides: SeatOverrides = {}): Promise<SeatContext>
   return { seat, surface, launcher, clock, store };
 }
 
+/** Builds a seat as {@link setup} does, in {@link wait}, with its offer printed. */
+export async function beginWait(overrides?: SeatOverrides): Promise<SeatContext> {
+  const context = await setup(overrides);
+  context.seat.begin(wait);
+  await context.clock.advance(0);
+  return context;
+}
+
 /** Picks a quest from the list with no note, and answers the one the launcher started. */
 export async function openQuest({ surface, launcher }: SeatContext, digit: string = '1'): Promise<FakeQuest> {
   await surface.press(`\x1dq${digit}\r`);
@@ -102,9 +112,31 @@ export async function openQuest({ surface, launcher }: SeatContext, digit: strin
   return quest;
 }
 
+/** Opens a quest that let its time to say `ready` pass. */
+export async function openPlainQuest(context: SeatContext, digit?: string): Promise<FakeQuest> {
+  const quest = await openQuest(context, digit);
+  await context.clock.advance(DEFAULT_SEAT_OPTIONS.readyWaitMs);
+  return quest;
+}
+
 /** Opens a quest that has said `ready`. */
 export async function openContractQuest(context: SeatContext, digit?: string): Promise<FakeQuest> {
   const quest = await openQuest(context, digit);
   await quest.emit({ event: 'ready', protocol: 1 });
   return quest;
+}
+
+/** The question of a pull-back that nobody answers. */
+export const never = (): Promise<never> => new Promise(() => {});
+
+/** Brings the person back from a quest with a question that is answered at once. */
+export async function answerPullBack({ seat, clock }: SeatContext, value: string): Promise<PullBackOutcome<string>> {
+  const outcome = seat.needsYou({ key: 'merge', reason: 'r', ask: async () => value });
+  await clock.advance(DEFAULT_SEAT_OPTIONS.countdownMs);
+  return outcome;
+}
+
+/** How often a line was printed. */
+export function timesPrinted({ surface }: SeatContext, line: string): number {
+  return surface.printed.filter((printed) => printed === line).length;
 }

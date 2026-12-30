@@ -47,6 +47,20 @@ export interface StageParts {
   readonly fail: (error: unknown) => void;
   /** Closes the menu, or what it led to. */
   readonly closePrompt: () => void;
+  /** The warning of a question that is on its way; `undefined` while there is none. */
+  readonly warning: () => Warning | undefined;
+  /** Called when the person came back by another way while there is a warning. */
+  readonly onBack: () => void;
+  /** Called when the live quest says `idle`. */
+  readonly onIdle: () => void;
+}
+
+/** What is said, at this moment, before a question of the host's takes the window. */
+export interface Warning {
+  /** For the person, on the strip. */
+  readonly notice: string;
+  /** For a contract quest. */
+  readonly pause: HostEvent;
 }
 
 /** The window, and the one quest that may have it. */
@@ -61,6 +75,8 @@ export interface Stage {
   isAway(): boolean;
   /** Whether a quest is on the screen. */
   isShown(): boolean;
+  /** Whether the quest on the screen asks not to be hidden now. */
+  isBusy(): boolean;
   /** Starts a quest and gives it the window, once the quest before it is gone. */
   open(record: QuestRecord, note?: string): Promise<void>;
   /** Gives the live quest the window again. */
@@ -71,6 +87,12 @@ export interface Stage {
   back(): Promise<void>;
   /** Gives the main thread the window, and resolves once the return cell is printed. The quest keeps running. */
   toMain(): Promise<void>;
+  /**
+   * Gives the main thread the window for a question of the host's, and
+   * resolves once the return cell is printed with what waits for the person.
+   * It is printed whether or not the person was away. The quest keeps running.
+   */
+  bringBack(waiting: string): Promise<void>;
   /** Asks the live quest to end. */
   finish(how: EndRequest): void;
   /** Types keys into the quest's terminal. */
@@ -120,8 +142,12 @@ export function createStage(parts: StageParts): Stage {
     stopTick();
     const wait = parts.wait();
     if (wait === undefined || session?.isShown() !== true) return;
-    surface.drawStrip(stripText(waitStrip(wait, clock.now(), chord), parts.window().cols));
-    if (!wait.isOver) stopTick = clock.setTimeout(redraw, STRIP_TICK_MS);
+    const warning = parts.warning();
+    const facts = waitStrip(wait, clock.now(), chord);
+    surface.drawStrip(stripText(warning === undefined
+      ? facts
+      : { ...facts, notice: warning.notice }, parts.window().cols));
+    if (warning !== undefined || !wait.isOver) stopTick = clock.setTimeout(redraw, STRIP_TICK_MS);
   };
 
   const cover = (): void => {
@@ -129,21 +155,31 @@ export function createStage(parts: StageParts): Stage {
     redraw();
   };
 
-  /** Ends the time away: the return cell, then the lines that belong under it. */
+  /** Prints the return cell, then the lines that belong under it. */
+  const printCell = ({ info: { run, label, pending } }: WaitState, waiting: string | undefined, after: readonly string[]): Promise<void> => {
+    const note = parked?.note;
+    return records.ask((store) => showReturnCell(store, {
+      run,
+      label,
+      ...(pending !== undefined && { pending }),
+      ...(note !== undefined && { note }),
+      ...(waiting !== undefined && { waiting }),
+    }, (cell) => say(...cell, ...after)));
+  };
+
+  /** Ends the time away, unless a question is on its way: that one ends it, with the one return cell there is. */
   const comeBack = async (...after: readonly string[]): Promise<void> => {
     cover();
     next = undefined;
     const wait = parts.wait();
     if (!isAway || wait === undefined) return;
+    if (parts.warning() !== undefined) {
+      if (after.length > 0) say(...after);
+      parts.onBack();
+      return;
+    }
     isAway = false;
-    const { run, label, pending } = wait.info;
-    const note = parked?.note;
-    await records.ask((store) => showReturnCell(store, {
-      run,
-      label,
-      ...(pending !== undefined && { pending }),
-      ...(note !== undefined && { note }),
-    }, (cell) => say(...cell, ...after)));
+    await printCell(wait, undefined, after);
   };
 
   const show = (): void => {
@@ -151,6 +187,8 @@ export function createStage(parts: StageParts): Stage {
     if (wait === undefined || live() === undefined) return;
     isAway = true;
     session?.show(wait.info.run);
+    const warning = parts.warning();
+    if (warning !== undefined) session?.send(warning.pause);
     redraw();
   };
 
@@ -164,6 +202,7 @@ export function createStage(parts: StageParts): Stage {
       clock,
       options,
       guard,
+      onIdle: parts.onIdle,
       onResult: (result) => passResponse(responseParts, wait.info.run, record.id, result),
       onEnd: (end) => ended(record, end),
     });
@@ -208,6 +247,7 @@ export function createStage(parts: StageParts): Stage {
     },
     isAway: () => isAway,
     isShown: () => session?.isShown() === true,
+    isBusy: () => session?.isShown() === true && session.isBusy(),
     open(record: QuestRecord, note?: string): Promise<void> {
       next = { record, ...(note !== undefined && { note }) };
       if (session !== undefined) say(`${record.name} opens once ${session.record.name} has ended`);
@@ -222,9 +262,17 @@ export function createStage(parts: StageParts): Stage {
     },
     toMain(): Promise<void> {
       const quest = live();
-      return quest === undefined
+      // After a question the quest is offered anyway.
+      return quest === undefined || parts.warning() !== undefined
         ? comeBack()
         : comeBack(resumeLine(quest.name, chord));
+    },
+    async bringBack(waiting: string): Promise<void> {
+      cover();
+      next = undefined;
+      isAway = false;
+      const wait = parts.wait();
+      if (wait !== undefined) await printCell(wait, waiting, []);
     },
     finish: (how) => session?.finish(how),
     type: (keys) => session?.type(keys),

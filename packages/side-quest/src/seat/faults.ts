@@ -24,6 +24,8 @@ export interface Faults {
   attempt(act: () => void): void;
   /** As {@link Faults.attempt}, for a call that answers later. */
   attemptAsync<T>(act: () => Promise<T>): Promise<T>;
+  /** Whether a fault has turned the seat off. */
+  isOff(): boolean;
   /** A wait begins, so the seat is on again. */
   reset(): void;
 }
@@ -79,6 +81,7 @@ export function createFaults({ surface, say, abandon }: FaultParts): Faults {
         throw error;
       }
     },
+    isOff: () => isOff,
     reset(): void { isOff = false; },
   };
 }

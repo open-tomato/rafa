@@ -35,6 +35,10 @@ export interface MenuParts {
   /** Prints lines. */
   readonly say: (...lines: readonly string[]) => void;
   readonly drawInput: Surface['drawInput'];
+  /** Whether the menu, or what it led to, is still open. */
+  readonly isOpen: () => boolean;
+  /** Sets the host's open question aside; `undefined` while none is open. */
+  readonly later: () => (() => void) | undefined;
 }
 
 /** One line of the menu: a key and what it does. */
@@ -77,7 +81,7 @@ function typedNote(note: string, key: string): string {
 }
 
 /** The quest list and what follows a pick. */
-function createPicker({ stage, load, say, drawInput }: MenuParts): { readonly openList: () => Promise<Prompt | undefined>; readonly pick: (record: QuestRecord) => ReturnType<Prompt> } {
+function createPicker({ stage, load, say, drawInput, isOpen }: MenuParts): { readonly openList: () => Promise<Prompt | undefined>; readonly pick: (record: QuestRecord) => ReturnType<Prompt> } {
   const goBack = async (): Promise<undefined> => {
     await stage.back();
     return undefined;
@@ -126,6 +130,8 @@ function createPicker({ stage, load, say, drawInput }: MenuParts): { readonly op
 
   const openList = async (): Promise<Prompt | undefined> => {
     const list = await load();
+    // The host's question may have closed the menu while the list was read.
+    if (!isOpen()) return undefined;
     const quests = pickable(list);
     const lines = listLines(list);
     say(...(lines.length === 0
@@ -150,6 +156,10 @@ function createPicker({ stage, load, say, drawInput }: MenuParts): { readonly op
  * `p` and `m` do the same, since the quest keeps running either way: the
  * main thread gets the window and the quest is offered back.
  *
+ * While the host's question is open the menu takes one key, and offers no
+ * quest: the question reads the same keys, so what is typed to a quest could
+ * answer it.
+ *
  * @param parts - What it reads and calls.
  * @returns Opens the menu: prints it and answers what reads the next key,
  *   `undefined` when there is nothing to choose.
@@ -164,8 +174,15 @@ export function createMenu(parts: MenuParts): () => Prompt | undefined {
   };
 
   /** What can be chosen as things stand. A window with no room offers no quest, and still lets go of one. */
-  const items = (): readonly MenuItem[] => {
+  const items = (later: (() => void) | undefined): readonly MenuItem[] => {
     const live = stage.live();
+    const stop: readonly MenuItem[] = live === undefined
+      ? []
+      : [{ key: 'x', text: `stop ${live.name}`, choose: close(() => {
+        stage.finish('stop');
+        return stage.toMain();
+      }) }];
+    if (later !== undefined) return [{ key: 'l', text: 'later', choose: close(async () => later()) }, ...stop];
     const parked = stage.isAway()
       ? undefined
       : stage.parked();
@@ -182,17 +199,13 @@ export function createMenu(parts: MenuParts): () => Prompt | undefined {
           { key: 'm', text: 'main thread now', choose: close(stage.toMain) },
         ]
         : []),
-      ...(live !== undefined
-        ? [{ key: 'x', text: `stop ${live.name}`, choose: close(() => {
-          stage.finish('stop');
-          return stage.toMain();
-        }) }]
-        : []),
+      ...stop,
     ];
   };
 
   return () => {
-    const choices = items();
+    const later = parts.later();
+    const choices = items(later);
     if (choices.length === 0) {
       say('this window is too small for a side quest');
       return undefined;
@@ -202,9 +215,10 @@ export function createMenu(parts: MenuParts): () => Prompt | undefined {
     say(`${chord} menu: ${all.map(({ key, keyName, text }) => `${keyName ?? key} ${text}`).join(' · ')}`);
     const readChoice: Prompt = (key) => {
       const chosen = all.find((item) => item.key === key);
-      return chosen === undefined
+      if (chosen !== undefined) return chosen.choose();
+      return later === undefined
         ? readChoice
-        : chosen.choose();
+        : undefined;
     };
     return readChoice;
   };

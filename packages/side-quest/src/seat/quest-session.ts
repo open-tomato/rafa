@@ -42,9 +42,11 @@ export interface SessionParts {
   readonly launcher: Launcher;
   /** A clock whose timers may throw: the seat catches it. */
   readonly clock: Clock;
-  readonly options: Pick<SeatOptions, 'graceMs' | 'readyWaitMs'>;
+  readonly options: Pick<SeatOptions, 'graceMs' | 'readyWaitMs' | 'replayBytes'>;
   /** Runs what the quest's process calls, and catches what it throws. */
   readonly guard: (act: () => void) => void;
+  /** Called when the quest says `idle`. */
+  readonly onIdle: () => void;
   /** Gets the typed response, the first one alone. */
   readonly onResult: (result: QuestResult) => void;
   /** Called once, when the process is gone and nothing comes from it any more. */
@@ -58,9 +60,15 @@ export interface QuestSession {
   isShown(): boolean;
   /** Whether it was asked to end. */
   isEnding(): boolean;
-  /** Puts it on the screen. One that was there before is told so with `resume` for this run, or has to paint again. */
+  /** Whether its last `state` was `busy`: it asks not to be hidden now. */
+  isBusy(): boolean;
+  /**
+   * Puts it on the screen. One that was there before is told so with
+   * `resume` for this run. A plain program has what it wrote meanwhile
+   * written again, and has to paint again.
+   */
   show(run: string): void;
-  /** Takes it off the screen. It keeps running, and what it writes meanwhile is dropped. */
+  /** Takes it off the screen. It keeps running, and the last `replayBytes` of what it writes meanwhile are kept. */
   hide(): void;
   /** Types keys into its terminal. */
   type(keys: Uint8Array): void;
@@ -82,6 +90,30 @@ function hostEnv(): Readonly<Record<string, string>> {
   return Object.fromEntries(Object.entries(process.env).flatMap(([name, value]) => value === undefined
     ? []
     : [[name, value]]));
+}
+
+/** The last bytes a quest wrote while it was hidden. */
+interface HiddenOutput {
+  readonly add: (bytes: Uint8Array) => void;
+  /** Hands them out, once. */
+  readonly take: () => Uint8Array;
+}
+
+function keepLast(limit: number): HiddenOutput {
+  let kept: Uint8Array = new Uint8Array();
+
+  return {
+    add(bytes: Uint8Array): void {
+      // Joining them copies the bytes, which may be the launcher's own buffer.
+      const all = Buffer.concat([kept, bytes]);
+      kept = all.subarray(Math.max(0, all.length - limit));
+    },
+    take(): Uint8Array {
+      const taken = kept;
+      kept = new Uint8Array();
+      return taken;
+    },
+  };
 }
 
 /** The events of a quest that may not have said yet whether it reads any. */
@@ -130,18 +162,27 @@ export function launchQuest(parts: SessionParts): QuestSession {
   let size = questSize(parts.window);
   let isShown = false;
   let wasShown = false;
+  let isBusy = false;
   let result: QuestResult | undefined;
   let asked: EndRequest | undefined;
   let stopGrace = (): void => undefined;
+  const hidden = keepLast(options.replayBytes);
 
   const onEvent = (event: QuestEvent): void => {
     if (event.event === 'ready') events.ready();
+    if (event.event === 'state') {
+      isBusy = event.state === 'busy';
+      if (!isBusy) parts.onIdle();
+    }
     if (event.event !== 'result' || result !== undefined) return;
     result = event;
     parts.onResult(event);
   };
   const quest = parts.launcher.launch({ command: record.command, ...size, env: hostEnv() }, {
-    onOutput: (bytes) => guard(() => { if (isShown) surface.writeQuest(bytes); }),
+    onOutput: (bytes) => guard(() => {
+      if (isShown) surface.writeQuest(bytes);
+      else hidden.add(bytes);
+    }),
     onEvent: (event) => guard(() => onEvent(event)),
     // The exit follows, and it is what ends the session.
     onPipesClosed: () => undefined,
@@ -165,16 +206,25 @@ export function launchQuest(parts: SessionParts): QuestSession {
     quest.resize(size.cols, size.rows);
   };
 
+  /** Puts a plain program's picture back. A contract quest paints its own once it gets `resume`. */
+  const repaint = (): void => {
+    const written = hidden.take();
+    if (events.isContract()) return;
+    if (written.length > 0) surface.writeQuest(written);
+    askToPaint();
+  };
+
   return {
     record,
     isShown: () => isShown,
     isEnding: () => asked !== undefined,
+    isBusy: () => isBusy,
     show(run: string): void {
       if (isShown) return;
       surface.enterQuest();
       isShown = true;
       if (wasShown) {
-        if (!events.isContract()) askToPaint();
+        repaint();
         events.send({ event: 'resume', run });
       }
       wasShown = true;
