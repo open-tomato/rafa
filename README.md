@@ -794,6 +794,10 @@ views are refused together.
 the key it sets wins over the module file's value, key by key. rafa never
 writes the module file.
 
+It refuses `device.name` and `trust.linkHosts.private`, which rafa never
+reads from a file a repository may track. Write those by hand in
+`.rafa/config.local.yaml` or `~/.rafa/config.yaml`.
+
 ### `dangerous.*` settings
 
 A `dangerous.*` key is a person's consent, so rafa says what is in force:

@@ -61,8 +61,9 @@
  * refusal, each naming why and that nothing was written: a malformed
  * argument, a key of the `dangerous` section under an agent, a file
  * that cannot be read or written, and each `ConfigSetRefusal` (an unknown
- * key, a value its reader refuses, a key written twice or in flow style,
- * an edit that does not read back). With `--output=json` the
+ * key, a key read from untracked files alone such as `device.name`, a
+ * value its reader refuses, a key written twice or in flow style, an
+ * edit that does not read back). With `--output=json` the
  * {@link ConfigSetResult} is the data of the terminal result event, and
  * a refusal is the `CommandExit` it is in text mode.
  */
@@ -209,6 +210,7 @@ export function createConfigSetCommand(): RafaCommand {
       + ' section is appended. The edited text is read back through the config reader before it is'
       + ' written, and a file already reading the value is left as it was. Exit code 1, with nothing'
       + ' written, for an argument that is not `<key>=<value>`, a key the config schema does not know, a'
+      + ' key never read from a project file a repository may track (`device.name`), a'
       + ' value the key\'s reader refuses, and a key written twice or in flow style. A key of the'
       + ' `dangerous` section is a person\'s consent, so it is refused the same way, before the file is'
       + ' read, in a shell an agent runs (`CLAUDECODE` set): the refusal prints the line to run in a'
