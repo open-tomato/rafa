@@ -22,7 +22,7 @@ import type { ReportDevice } from '@open-tomato/rafa-effort/effort/report-device
 import type { TrendReport } from '@open-tomato/rafa-effort/effort/report-trend';
 
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -217,8 +217,16 @@ function exportStore(clone: ScratchRepo): string {
   return join(dir, 'effort.sqlite');
 }
 
-/** Merges the store at `file` into that of `clone`. */
+/**
+ * Merges the store at `file` into that of `clone`. The backup an earlier
+ * merge left is removed first: its name is stamped to the second, and a
+ * second merge within that second refuses over it.
+ */
 function mergeInto(clone: ScratchRepo, file: string): void {
+  const storeDir = join(clone.repo, '.rafa', 'effort');
+  for (const name of readdirSync(storeDir)) {
+    if (name.startsWith('effort.sqlite.before-merge-')) rmSync(join(storeDir, name));
+  }
   expect(effort(clone, 'merge', file).stdout).toContain('✅ Merged.');
 }
 
