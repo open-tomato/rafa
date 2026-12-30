@@ -73,7 +73,8 @@ store, never the token itself. The client reads the GitHub token with
 missing or empty secret refuses the sync. A test process (`RAFA_TEST=1`) that
 also sets `RAFA_TEST_SECRETS_FILE` reads the token from that JSON file
 instead, shaped `{ "rafa": { "rafa-hub-token": "<token>" } }`, and never from
-`Bun.secrets`.
+`Bun.secrets`. The secret writer in `src/token.ts` stores and deletes in the
+same place the reader reads, that file included.
 
 ## Checking the config
 
