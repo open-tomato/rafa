@@ -1065,8 +1065,8 @@ here only as the later reader of the calibration row.
   code 1, its message ending with `DELIVERY_BLOCKED_TAIL`.
 - **What json mode gives for the others**: `effort report` gives the
   report as the terminal result's `data`, the document phase 0's `--json`
-  printed with the task report tallies, the preflight halts and the
-  budgeted sessions added, or under `--skills` the `SkillsReport`
+  printed with the task report tallies, the preflight halts, the
+  budgeted sessions and the devices added, or under `--skills` the `SkillsReport`
   (`packages/rafa-effort/src/effort/report-skills.ts`), or under `--trend` the
   `TrendReport` (`packages/rafa-effort/src/effort/report-trend.ts`), and
   writes no table line. `effort dashboard` gives the `Dashboard`

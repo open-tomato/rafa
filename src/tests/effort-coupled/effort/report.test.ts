@@ -968,6 +968,8 @@ describe('the budgets a report carries', () => {
 
     const filtered = await buildReport({ home: HOME, repoRoot: root, kinds: ['other'] });
 
+    // No device was recorded in this store.
+    const unknownDevice = { deviceId: null, deviceName: null, deviceNames: [] };
     // `q19-a` is a task session the filter leaves out of the table.
     expect(filtered.totals.sessions).toBe(2);
     expect(filtered.budgets).toEqual([
@@ -976,6 +978,7 @@ describe('the budgets a report carries', () => {
         planStub: 'q19-loop-economics',
         taskLine: 'A task',
         budgetUsd: 0.5,
+        ...unknownDevice,
         usage: {
           assistantTurns: 10,
           inputTokens: 100,
@@ -985,7 +988,7 @@ describe('the budgets a report carries', () => {
           totalTokens: 5820,
         },
       },
-      { sessionId: 'uncollected', planStub: 'q19-loop-economics', taskLine: 'A task', budgetUsd: 2, usage: null },
+      { sessionId: 'uncollected', planStub: 'q19-loop-economics', taskLine: 'A task', budgetUsd: 2, ...unknownDevice, usage: null },
     ]);
 
     // The control: the same session rows with no dispatch stored.

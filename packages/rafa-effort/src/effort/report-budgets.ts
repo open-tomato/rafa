@@ -21,11 +21,19 @@
  * in, so a session a filter left out of the table still shows its usage
  * here.
  *
+ * Each session also carries the device it ran on, as `report-devices.ts`
+ * gives one: `deviceId`, `deviceName` and `deviceNames`. It is read from the
+ * stored session, so one no collect has read yet has a null `deviceId`.
+ *
  * The import back into `report.ts` is type-only, so `report.ts` importing
  * {@link budgetedSessions} forms no runtime cycle.
  */
+import type { ReportDevices } from './report-devices-read.js';
+import type { ReportDevice } from './report-devices.js';
 import type { ReportSessionRow } from './report.js';
 import type { SessionBudget } from '@open-tomato/rafa/store/dispatches';
+
+import { deviceOfSession, NO_SESSION_DEVICES } from './report-group-devices.js';
 
 /** What one session's row measured, in the columns the report's table uses. */
 export interface BudgetUsage {
@@ -38,8 +46,8 @@ export interface BudgetUsage {
   readonly totalTokens: number;
 }
 
-/** One session dispatched with a budget, beside what its row measured. */
-export interface BudgetedSession extends SessionBudget {
+/** One session dispatched with a budget, beside the device it ran on and what its row measured. */
+export interface BudgetedSession extends SessionBudget, ReportDevice {
   /** Its row's usage, or null when no row for the session was handed in. */
   readonly usage: BudgetUsage | null;
 }
@@ -61,18 +69,20 @@ function usageOf(row: ReportSessionRow): BudgetUsage {
 }
 
 /**
- * Each budgeted session, in the order handed in, beside the usage of the
- * row holding its session id. Pure over its inputs; see the module note.
+ * Each budgeted session, in the order handed in, beside its device and
+ * the usage of the row holding its session id. Pure over its inputs; see the module note.
  */
 export function budgetedSessions(
   rows: readonly ReportSessionRow[],
   budgets: readonly SessionBudget[],
+  devices: ReportDevices = NO_SESSION_DEVICES,
 ): BudgetedSession[] {
   const bySession = new Map(rows.map((row) => [row.sessionId, row]));
   return budgets.map((budget) => {
     const row = bySession.get(budget.sessionId);
     return {
       ...budget,
+      ...deviceOfSession(budget.sessionId, devices),
       usage: row === undefined
         ? null
         : usageOf(row),

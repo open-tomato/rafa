@@ -4,8 +4,8 @@
  * The collector answers one row per session; this answers one row per
  * PLAN, which is the unit a cost question is actually asked in. It
  * reads the config, the store the config selects, and the task reports,
- * preflight checks, dispatches, out-of-scope bugs and routes the loop stored, and
- * nothing else — no log, no clock — so a report is
+ * preflight checks, dispatches, out-of-scope bugs, routes and devices stored, this
+ * machine's device record, and nothing else — no log, no clock — so a report is
  * a pure projection of rows already on disk and two runs over an
  * unchanged store produce identical bytes.
  *
@@ -68,6 +68,8 @@
  * tallies there, and the filters do not narrow them.
  * {@link EffortReport.docOnlyBugs} is `report-doc-bugs.ts`'s to describe,
  * and {@link EffortReport.bugKinds}, read from `bug_routes`, `report-kinds.ts`'s.
+ * {@link EffortGroup.devices} is `report-group-devices.ts`'s, over the devices
+ * `report-devices-read.ts` reads from the SQLite store under either backend.
  *
  * ## What a group is keyed on
  *
@@ -168,7 +170,10 @@
 import type { SessionKind } from './classify.js';
 import type { SessionEffortRow } from './collect.js';
 import type { BudgetedSession } from './report-budgets.js';
+import type { ReportDevices } from './report-devices-read.js';
+import type { ReportDevice } from './report-devices.js';
 import type { DocOnlyBugs } from './report-doc-bugs.js';
+import type { GroupDevice } from './report-group-devices.js';
 import type { BugKindsReading } from './report-kinds.js';
 import type { SkillsReport } from './report-skills.js';
 import type { ConfigRoots } from '@open-tomato/rafa/core/config/load';
@@ -193,8 +198,10 @@ import { PROMPT_SHAPES } from './classify.js';
 import { minutesBetween } from './commits.js';
 import { parseReportArgs } from './report-args.js';
 import { budgetedSessions } from './report-budgets.js';
+import { readReportDevices } from './report-devices-read.js';
 import { readDocOnlyBugs } from './report-doc-bugs.js';
 import { formatReport, formatStoredSections } from './report-format.js';
+import { countDevice, deviceOfSession, NO_SESSION_DEVICES, sortGroupDevices } from './report-group-devices.js';
 import { readBugKinds } from './report-kinds.js';
 import { formatSkillsReport } from './report-skills-format.js';
 import { readSkillsReport } from './report-skills-read.js';
@@ -279,6 +286,8 @@ export interface EffortGroup {
   sessionsWithoutEffort: number;
   models: Record<string, number>;
   efforts: Record<string, number>;
+  /** The devices its sessions ran on, each with its count of them, the most first. */
+  devices: readonly GroupDevice[];
 }
 
 /** What a report was narrowed to. Null means everything. */
@@ -317,6 +326,8 @@ export interface EffortReport {
   docOnlyBugs: DocOnlyBugs;
   /** The routed out-of-scope entries by plan and kind, or why they could not be read. Never narrowed. */
   bugKinds: BugKindsReading;
+  /** Why this machine's device record could not be read, or null. The devices are listed either way. */
+  deviceProblem: string | null;
 }
 
 /** Where a report reads from and what it narrows to. */
@@ -326,15 +337,15 @@ export interface ReportOptions {
   /** The checkout, whose module config file (`rafa.config.ts`) is read. `repoRoot` when left out. */
   checkout?: string;
   /**
-   * The home the user scope's config is read under. No default: the
-   * command passes `homedir()`, so a caller cannot reach the real home by
-   * leaving it out. Unread when a store is passed.
+   * The home the user scope's config and the device record are read
+   * under. No default: the command passes `homedir()`, so a caller cannot
+   * reach the real home by leaving it out.
    */
   home: string;
   /**
    * The store the session rows are read from. Defaults to the backend
    * the config under the two roots and the home selects; a store passed
-   * here means no config file is read. See the module note.
+   * here means no config file is read, `device.name` included.
    */
   store?: EffortStore;
   kinds?: readonly SessionKind[] | null;
@@ -382,6 +393,7 @@ export function emptyGroup(
     sessionsWithoutEffort: 0,
     models: {},
     efforts: {},
+    devices: [],
   };
 }
 
@@ -489,8 +501,8 @@ function widenSpan(group: EffortGroup, row: ReportSessionRow): void {
   }
 }
 
-/** Folds one row into one group, in place. */
-function addRow(group: EffortGroup, row: ReportSessionRow): void {
+/** Folds one row, run on `device`, into one group, in place. */
+function addRow(group: EffortGroup, row: ReportSessionRow, device: ReportDevice): void {
   const usage = row.usage;
 
   group.sessions += 1;
@@ -515,10 +527,11 @@ function addRow(group: EffortGroup, row: ReportSessionRow): void {
   widenSpan(group, row);
   mergeHistogram(group.models, row.modelCounts);
   mergeHistogram(group.efforts, row.effortCounts);
+  group.devices = countDevice(group.devices, device);
 }
 
 /**
- * Closes a group: rounds the accumulated minutes and derives the span.
+ * Closes a group: rounds its minutes, derives its span, orders its devices.
  *
  * The rounding is re-applied because a sum of values already rounded
  * to three places is still a binary float, and leaving it would put a
@@ -528,6 +541,7 @@ function finishGroup(group: EffortGroup): EffortGroup {
   const first = group.firstTimestamp;
   const last = group.lastTimestamp;
 
+  group.devices = sortGroupDevices(group.devices);
   group.workMinutes = Number(group.workMinutes.toFixed(SUM_MINUTE_DECIMALS));
   group.spanMinutes = first === null || last === null
     ? null
@@ -564,7 +578,8 @@ export function sortGroups(groups: readonly EffortGroup[]): EffortGroup[] {
  * planted row needs no store, no log and no repository. `taskReports`,
  * `preflightHalts`, `docOnlyBugs` and `bugKinds` are carried into the report as handed
  * in, never filtered, and each of `budgets` is joined against every row
- * handed in, filtered out or not (`report-budgets.ts`).
+ * handed in, filtered out or not (`report-budgets.ts`). With no `devices`
+ * every session's device is not known.
  */
 export function summariseSessions(
   rows: readonly ReportSessionRow[],
@@ -574,6 +589,7 @@ export function summariseSessions(
   budgets: readonly SessionBudget[] = [],
   docOnlyBugs: DocOnlyBugs = { bugs: 0, docOnly: 0 },
   bugKinds: BugKindsReading = { plans: [], problem: null },
+  devices: ReportDevices = NO_SESSION_DEVICES,
 ): EffortReport {
   const groups = new Map<string, EffortGroup>();
   const totals = emptyGroup(TOTAL_KEY, 'total');
@@ -597,8 +613,9 @@ export function summariseSessions(
     );
     if (held === undefined) groups.set(mapKey, group);
 
-    addRow(group, row);
-    addRow(totals, row);
+    const device = deviceOfSession(row.sessionId, devices);
+    addRow(group, row, device);
+    addRow(totals, row, device);
   }
 
   return {
@@ -609,27 +626,28 @@ export function summariseSessions(
     filters,
     taskReports,
     preflightHalts,
-    budgets: budgetedSessions(rows, budgets),
+    budgets: budgetedSessions(rows, budgets, devices),
     docOnlyBugs,
     bugKinds,
+    deviceProblem: devices.problem,
   };
 }
 
 /**
- * The store a report reads: the one passed, else the one the config
- * under `roots` selects, resolved as `rafa effort collect` resolves its
- * own.
+ * The store a report reads, and the `device.name` in effect: the store
+ * passed and no name, else those the config under `roots` selects,
+ * resolved as `rafa effort collect` resolves its own.
  *
  * Throws a `ConfigError` when the config is one the loop cannot run on.
  */
 async function resolveStore(
   store: EffortStore | undefined,
   roots: ConfigRoots,
-): Promise<EffortStore> {
-  if (store !== undefined) return store;
+): Promise<{ store: EffortStore; configuredName: string | null }> {
+  if (store !== undefined) return { store, configuredName: null };
 
-  const resolved = await loadConfig(roots);
-  return selectEffortStore(roots.stateRoot ?? roots.root, resolved.config);
+  const { config } = await loadConfig(roots);
+  return { store: selectEffortStore(roots.stateRoot ?? roots.root, config), configuredName: config.deviceName };
 }
 
 /**
@@ -648,7 +666,7 @@ async function resolveStore(
  */
 export async function buildReport(options: ReportOptions): Promise<EffortReport> {
   const { repoRoot, checkout = repoRoot, home } = options;
-  const store = await resolveStore(options.store, { root: checkout, stateRoot: repoRoot, home });
+  const { store, configuredName } = await resolveStore(options.store, { root: checkout, stateRoot: repoRoot, home });
 
   return summariseSessions(
     asReportRows(store.read('sessions')),
@@ -661,6 +679,7 @@ export async function buildReport(options: ReportOptions): Promise<EffortReport>
     readSessionBudgets(repoRoot),
     readDocOnlyBugs(repoRoot),
     readBugKinds(repoRoot),
+    readReportDevices({ repoRoot, home, configuredName }),
   );
 }
 

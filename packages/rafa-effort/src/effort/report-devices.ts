@@ -109,6 +109,16 @@ function labelOf({ deviceId, deviceName, deviceNames }: ReportDevice, shared: bo
 }
 
 /**
+ * The label of each of `devices`, by device id, in their order. Hand it
+ * every device the report draws, each once: a shared name is judged over
+ * these alone.
+ */
+export function labelsOf(devices: readonly ReportDevice[]): ReadonlyMap<string | null, string> {
+  const isShared = ({ deviceName }: ReportDevice): boolean => devices.filter((other) => other.deviceName === deviceName).length > 1;
+  return new Map(devices.map((device) => [device.deviceId, labelOf(device, isShared(device))]));
+}
+
+/**
  * The label of each device of one report, by device id, in the order each
  * first comes in `deviceIds`. Null, a device that is not known, is one
  * entry however often it comes, as every id is; so the size of the answer
@@ -120,7 +130,5 @@ function labelOf({ deviceId, deviceName, deviceNames }: ReportDevice, shared: bo
  * deviceLabels([id, id, null], names); // Map { id => 'laptop', null => 'unknown' }
  */
 export function deviceLabels(deviceIds: Iterable<string | null>, names: DeviceNames): ReadonlyMap<string | null, string> {
-  const devices = [...new Set(deviceIds)].map((deviceId) => reportDevice(deviceId, names));
-  const isShared = ({ deviceName }: ReportDevice): boolean => devices.filter((other) => other.deviceName === deviceName).length > 1;
-  return new Map(devices.map((device) => [device.deviceId, labelOf(device, isShared(device))]));
+  return labelsOf([...new Set(deviceIds)].map((deviceId) => reportDevice(deviceId, names)));
 }

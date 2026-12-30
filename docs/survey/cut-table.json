@@ -6320,8 +6320,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 48,
-        "test": 35,
+        "source": 49,
+        "test": 36,
         "testSupport": 0
       },
       "files": [
@@ -6364,6 +6364,8 @@
         "packages/rafa-effort/src/effort/report-doc-bugs.ts",
         "packages/rafa-effort/src/effort/report-format.test.ts",
         "packages/rafa-effort/src/effort/report-format.ts",
+        "packages/rafa-effort/src/effort/report-group-devices.test.ts",
+        "packages/rafa-effort/src/effort/report-group-devices.ts",
         "packages/rafa-effort/src/effort/report-kinds.test.ts",
         "packages/rafa-effort/src/effort/report-kinds.ts",
         "packages/rafa-effort/src/effort/report-skills-format.test.ts",
@@ -6410,7 +6412,7 @@
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 82
+        "packages/rafa-effort/": 84
       },
       "folders": [
         "packages/rafa-effort/"
@@ -6606,7 +6608,7 @@
       "edges": [],
       "fileCounts": {
         "source": 191,
-        "test": 701,
+        "test": 702,
         "testSupport": 27
       },
       "files": [
@@ -7218,6 +7220,7 @@
         "src/tests/effort-coupled/effort/collect-device.test.ts",
         "src/tests/effort-coupled/effort/collect.test.ts",
         "src/tests/effort-coupled/effort/dashboard-status.test.ts",
+        "src/tests/effort-coupled/effort/report-devices-build.test.ts",
         "src/tests/effort-coupled/effort/report-skills.test.ts",
         "src/tests/effort-coupled/effort/report-trend-read.test.ts",
         "src/tests/effort-coupled/effort/report.test.ts",
