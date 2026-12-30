@@ -21,9 +21,19 @@
  *   (`core/loop/session-readings.ts`, "The rough ETA"): from this run's
  *   start to its last finished task, per task finished in this run.
  *
+ * ## The device
+ *
+ * The session records are read off this machine's disk, so a loop running
+ * on another device cannot be seen from here. The widget therefore names
+ * this device, on itself and on each loop, and says that only its loops
+ * are listed ({@link STATUS_DEVICE_NOTE}). With no device record the three
+ * fields are those of a device that is not known, and none is minted.
+ *
  * `byProgress` reads the clock, which is why the dashboard, unlike
  * `rafa effort report`, is not a pure projection of the store.
  */
+import type { ReportDevices } from './report-devices-read.js';
+import type { ReportDevice } from './report-devices.js';
 import type { LoopRow } from './report-trend.js';
 import type { PidProbe, SessionRecord, SessionTask } from '@open-tomato/rafa/core/loop';
 import type { SessionEta } from '@open-tomato/rafa/core/loop/readings';
@@ -33,11 +43,16 @@ import { readSessions } from '@open-tomato/rafa/core/loop';
 import { estimateEta, isLive, readSessionChecklist, readSessionFinishes } from '@open-tomato/rafa/core/loop/readings';
 import { countTasks } from '@open-tomato/rafa/core/plan';
 
+import { reportDevice } from './report-devices.js';
+
 /** Milliseconds in one second. */
 const MS_PER_SECOND = 1_000;
 
 /** Seconds in one minute. */
 const SECONDS_PER_MINUTE = 60;
+
+/** What the widget leaves out, said in text and json alike. */
+export const STATUS_DEVICE_NOTE = 'only the loops running on this device are listed';
 
 /** An estimate of the time left, from one time per task. */
 export interface Estimate {
@@ -59,8 +74,8 @@ export interface ByProgressEstimate extends Estimate {
   elapsedSeconds: number;
 }
 
-/** One loop running or paused. */
-export interface StatusLoop {
+/** One loop running or paused, with the device it runs on: this one. */
+export interface StatusLoop extends ReportDevice {
   sessionId: string;
   planStub: string | null;
   branch: string;
@@ -76,8 +91,12 @@ export interface StatusLoop {
   bySession: SessionEta | null;
 }
 
-/** The status widget: the counters over every live loop, then each loop. */
-export interface StatusWidget {
+/** The status widget: this device, the counters over every live loop on it, then each loop. */
+export interface StatusWidget extends ReportDevice {
+  /** {@link STATUS_DEVICE_NOTE}. */
+  deviceNote: string;
+  /** Why this machine's device record could not be read, or null when it was read or is absent. */
+  deviceProblem: string | null;
   running: number;
   paused: number;
   /** Tasks summed over the live loops that have a checklist. */
@@ -93,6 +112,8 @@ export interface StatusInputs {
   loopRows: readonly LoopRow[];
   /** The instant `byProgress` measures to. */
   now: Date;
+  /** This machine's own device and the recorded names. */
+  devices: Pick<ReportDevices, 'own' | 'recorded' | 'problem'>;
 }
 
 /** The tasks left: open and blocked, as `rafa loop status` counts them. */
@@ -142,14 +163,21 @@ function planStartOf(record: SessionRecord, records: readonly SessionRecord[]): 
     : oldest), starts[0] ?? record.startedAt);
 }
 
-/** One live loop's status. */
-function statusLoop(root: string, record: SessionRecord, records: readonly SessionRecord[], inputs: StatusInputs): StatusLoop {
+/** One live loop's status, `device` the one it runs on. */
+function statusLoop(
+  root: string,
+  record: SessionRecord,
+  records: readonly SessionRecord[],
+  inputs: StatusInputs,
+  device: ReportDevice,
+): StatusLoop {
   const checklist = readSessionChecklist(root, record);
   const tasks = checklist === null
     ? null
     : countTasks(checklist.tasks);
   const row = inputs.loopRows.find((loop) => loop.kind === 'plan' && loop.key === record.planStub);
   return {
+    ...device,
     sessionId: record.sessionId,
     planStub: record.planStub,
     branch: record.branch,
@@ -191,8 +219,13 @@ function summedTasks(loops: readonly StatusLoop[]): TaskCounts {
 
 /** The widget over the given records. Pure but for the checklists and finishes it reads under `root`. */
 export function statusWidget(root: string, records: readonly SessionRecord[], inputs: StatusInputs): StatusWidget {
-  const loops = records.filter(isLive).map((record) => statusLoop(root, record, records, inputs));
+  const { devices } = inputs;
+  const device = reportDevice(devices.own?.deviceId ?? null, devices);
+  const loops = records.filter(isLive).map((record) => statusLoop(root, record, records, inputs, device));
   return {
+    ...device,
+    deviceNote: STATUS_DEVICE_NOTE,
+    deviceProblem: devices.problem,
     running: loops.filter((loop) => loop.state === 'running').length,
     paused: loops.filter((loop) => loop.state === 'paused').length,
     tasks: summedTasks(loops),

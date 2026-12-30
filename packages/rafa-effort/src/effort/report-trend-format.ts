@@ -14,6 +14,7 @@
  * written by the rule of `report-devices.ts`, over the devices of every
  * listed loop.
  */
+import type { ReportDevice } from './report-devices.js';
 import type {
   LoopDrift,
   LoopGroup,
@@ -276,8 +277,13 @@ function driftCells(drift: LoopDrift): string[] {
   ];
 }
 
-/** The loops segment's lines. */
-export function formatLoopsSegment(loops: LoopsSegment): string[] {
+/**
+ * The loops segment's lines.
+ *
+ * @param others - Devices written beside the segment, by the dashboard's
+ *   status, which a shared name is judged over as well.
+ */
+export function formatLoopsSegment(loops: LoopsSegment, others: readonly ReportDevice[] = []): string[] {
   const selection = loops.loops === null
     ? `loops active in the last ${loops.days} days`
     : `the newest ${loops.loops} loops`;
@@ -292,7 +298,7 @@ export function formatLoopsSegment(loops: LoopsSegment): string[] {
     'avg out', 'avg cache-r', 'avg turns', 'not done', 'effort', 'devices',
   ];
   const drift = loops.drift[0];
-  const labels = labelsOf(distinctDevices(loops.rows.map((row) => row.devices)));
+  const labels = labelsOf(distinctDevices([...loops.rows.map((row) => row.devices), others]));
   return [
     ...lines,
     '',

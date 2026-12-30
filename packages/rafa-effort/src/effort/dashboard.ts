@@ -4,8 +4,9 @@
  *
  * The widgets, in the order text mode prints them:
  *
- * - `status`: the loops running now, their tasks and three estimates of
- *   the time left (`dashboard-status.ts`).
+ * - `status`: this device, the loops running on it now, their tasks and
+ *   three estimates of the time left (`dashboard-status.ts`). Every other
+ *   widget is over the sessions of every device in the store.
  * - `trend`: the trend segment of `rafa effort report --trend`.
  * - `loops`: its loops segment, drift included (`report-trend.ts`).
  * - `skills`: per plan, the skills report's M1 and M2 summed over its
@@ -152,7 +153,7 @@ export async function readDashboard(options: DashboardOptions): Promise<Dashboar
   const skills = await readSkillsReport({ repoRoot: checkout, stateRoot: repoRoot, home });
   return {
     generatedAt: now.toISOString(),
-    status: readStatusWidget(repoRoot, { loopRows: everyLoopRow(inputs), now }),
+    status: readStatusWidget(repoRoot, { loopRows: everyLoopRow(inputs), now, devices: inputs.devices }),
     trend: trend.trend,
     loops: trend.loops,
     skills: { plans: summariseSkills(skills), report: skills },
