@@ -6576,7 +6576,7 @@
       "edges": [],
       "fileCounts": {
         "source": 190,
-        "test": 692,
+        "test": 693,
         "testSupport": 27
       },
       "files": [
@@ -7215,6 +7215,7 @@
         "src/tests/hint-tool-names.test.ts",
         "src/tests/hub-address-sync-spawned.test.ts",
         "src/tests/hub-adoption-files-integration.test.ts",
+        "src/tests/hub-commands-spawned.test.ts",
         "src/tests/hub-reads.sweep.test.ts",
         "src/tests/hub-requirements-page.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
