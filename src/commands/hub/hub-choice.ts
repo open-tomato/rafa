@@ -59,7 +59,7 @@ export class HubChoiceError extends Error {
 }
 
 /** `url`, an `http` or `https` URL, as an entry of the hubs file spells it. */
-function plainAddress(url: string): string {
+export function plainAddress(url: string): string {
   const { origin, pathname } = new URL(url);
   return `${origin}${pathname.replace(/\/+$/, '')}`;
 }

@@ -91,6 +91,17 @@ export { createFileSync } from './src/effort/sync/file.js';
 
 export { personalHubUrl } from './src/effort/sync/hub-address.js';
 
+export type { AdoptionRowCounts } from './src/effort/sync/hub-adopt-counts.js';
+export { countAdoptionRows } from './src/effort/sync/hub-adopt-counts.js';
+
+export type { HubAdoptionReading } from './src/effort/sync/hub-adopt.js';
+export { adoptHub } from './src/effort/sync/hub-adopt.js';
+
 export { recordPublicRefs } from './src/effort/sync/record-public-refs.js';
 
-export { createLocalSync } from './src/effort/sync/select.js';
+export type { SelectedSync } from './src/effort/sync/select.js';
+export {
+  SyncModuleMissing,
+  createLocalSync,
+  selectProjectSync,
+} from './src/effort/sync/select.js';

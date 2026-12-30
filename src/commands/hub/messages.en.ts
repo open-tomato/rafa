@@ -21,4 +21,10 @@ export const MESSAGES_EN = {
   'lock.commit': 'Commit it to ask that of every clone:',
   'lock.git-add': '  git add {file}',
   'lock.matches': '{path} names the hub {hubId}, and its project section matches the config.',
+  'adopt.table': '{table}: {shared} shared, {held} held',
+  'adopt.total': 'Total: {shared} shared, {held} held',
+  'adopt.git': 'git could not say what is on origin ({problem}), so the rows that need it are counted as held',
+  'adopt.conflicts': '{conflicts} rows differ from the hub\'s copy. The store lists them in merge_conflicts.',
+  'adopt.done': 'Adopted: this store syncs with the hub {hubId} at {url}, as the project {project}. A held row goes with the push after its branch is seen on origin.',
+  'adopt.dry-run': 'Dry run: nothing was written, sent or pulled. The key opens the project {project} on the hub at {url}. Next step: rafa hub adopt',
 } as const;

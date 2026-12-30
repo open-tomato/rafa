@@ -47,8 +47,6 @@
  * section is not the one the config gives, naming the keys that differ
  * and never a value.
  */
-import type { HubChoice } from './hub-choice.js';
-import type { HubStatus } from './login-client.js';
 import type { Answer, RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { LoadedConfig } from '@open-tomato/rafa/core/config/load';
 import type { Line } from '@open-tomato/rafa/ports';
@@ -58,7 +56,6 @@ import type { ProjectFound } from '@open-tomato/rafa/project/scope';
 import { personalHubUrl } from '@open-tomato/rafa-effort';
 
 import { expectNoArgument, readSwitch, requireProject } from '@open-tomato/rafa/commands/plan/plan-files';
-import { hubTimeoutMs } from '@open-tomato/rafa/config-schema-hub';
 import { defineCommand } from '@open-tomato/rafa/core/command';
 import { resolveConfig } from '@open-tomato/rafa/core/config';
 import { loadConfig, readProjectScope } from '@open-tomato/rafa/core/config/load';
@@ -69,11 +66,10 @@ import { LOCK_FILE, lockPath, readProjectLock, ROOT_COMMIT, writeLockSections } 
 import { projectLockSection, projectSectionDrift } from '@open-tomato/rafa/project/lock-project';
 import { readProjectIdentity } from '@open-tomato/rafa/store';
 
+import { askHub, hubTimeoutOf, storedKey } from './ask-hub.js';
 import { chooseHub } from './hub-choice.js';
-import { createHubLoginClient } from './login-client.js';
 import { MESSAGES_EN } from './messages.en.js';
 import { hubRefusal } from './refusal.js';
-import { defaultSecretReader, SECRET_SERVICE } from './secrets.js';
 
 /** The command's spelling, as its refusals name it. */
 const COMMAND_NAME = 'rafa hub lock';
@@ -85,12 +81,6 @@ const CHECK_FLAG = 'check';
 
 /** What brings a lock `--check` refuses up to date. */
 const RELOCK = `Next step: ${COMMAND_NAME}, then commit ${LOCK_FILE}`;
-
-/** How long the hub may take when `hub.timeout` spells no time, which no config that loads does. */
-const HUB_TIMEOUT_MS = 3000;
-
-/** The id a hub lists its one project under when its config names no projects. */
-const SINGLE_PROJECT = 'default';
 
 const words = createTranslator(MESSAGES_EN);
 
@@ -176,47 +166,9 @@ function projectIdOf(root: string, configured: string | null): string {
   throw refusal(`hub.project is "${id}", and ${LOCK_FILE} names a project by its root commit sha`);
 }
 
-/** The key kept for the hub, or a refusal naming the login. */
-async function keyOf({ env }: RafaContext, { tokenSecret: name, url }: HubChoice): Promise<string> {
-  const key = await reading(() => defaultSecretReader(env)({ service: SECRET_SERVICE, name }));
-  if (key !== null && key !== '') return key;
-  throw refusal(`no key for the hub at ${url} is stored under service "${SECRET_SERVICE}", name "${name}"`, `Next step: rafa hub login ${url}`);
-}
-
-/** Whether a hub whose status lists `projects` serves `project`; see the module note. */
-function serves(projects: HubStatus['projects'], project: string): boolean {
-  return projects === null
-    || projects.includes(project)
-    || (projects.length === 1 && projects[0] === SINGLE_PROJECT);
-}
-
 /** The project's whole config, a hub it names nowhere no refusal: this command is what will name it. */
 async function configOf({ root, stateRoot, home }: ProjectFound, warn: (message: string) => void): Promise<LoadedConfig> {
   return loadConfig({ root, stateRoot, home }, {}, warn, { hubLocked: () => true });
-}
-
-/** The id `hub` answers, once it is the locked one and lists `project`. */
-async function hubIdOf(
-  { url, keyName }: HubChoice,
-  key: string,
-  { locked, project, timeoutMs }: { readonly locked: HubLockSection | null; readonly project: string; readonly timeoutMs: number },
-): Promise<string> {
-  const status = await createHubLoginClient({ url, timeoutMs }).status(key);
-  if (status.outcome === 'unauthenticated') throw refusal(status.message, `Next step: rafa hub login ${url}`);
-  if (status.outcome !== 'answered') throw refusal(status.message);
-  const { hubId, projects } = status;
-  if (hubId === null) throw refusal(`the hub at ${url} answers no id, so it is older than this command`, 'Next step: upgrade the hub');
-  if (locked !== null && locked.id !== hubId) {
-    throw refusal(
-      `${LOCK_FILE} names the hub ${locked.id}, and the hub at ${url} is ${hubId}`,
-      `To move the project to that hub, take the hub section out of ${LOCK_FILE} first`,
-    );
-  }
-  if (serves(projects, project)) return hubId;
-  throw refusal(
-    `the hub at ${url} does not list the project ${project}, or this machine's key does not open it`,
-    `Next step, on the hub: add it under hub.projects, or run rafa-hub keys grant ${keyName ?? '<key>'} --project=${project}:full`,
-  );
 }
 
 /** Asks the hub and writes the two sections. */
@@ -229,9 +181,13 @@ async function writeLock(context: RafaContext, found: ProjectFound, lock: Projec
   const hubs = await reading(() => readHubsFile(home));
   const chosen = await reading(() => chooseHub({ locked, hubs, personalUrl: personalHubUrl({ root, resolved }), config }));
   const project = projectIdOf(root, config.hubProject);
-  const key = await keyOf(context, chosen);
-  const timeoutMs = hubTimeoutMs(config.hubTimeout) ?? HUB_TIMEOUT_MS;
-  const hubId = await hubIdOf(chosen, key, { locked, project, timeoutMs });
+  const key = await storedKey(context.env, chosen, refusal);
+  const { hubId } = await askHub(chosen, key, {
+    project,
+    timeoutMs: hubTimeoutOf(config),
+    required: locked?.id ?? null,
+    otherHub: `To move the project to that hub, take the hub section out of ${LOCK_FILE} first`,
+  }, refusal);
 
   const hub: HubLockSection = { id: hubId, project, adoption: 'required' };
   await reading(() => writeLockSections(root, { hub, project: section }));

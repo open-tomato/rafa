@@ -17,7 +17,7 @@
  * after `effort move`, `effort calibrate` since after `effort sync`,
  * `ci rerun` since after `ci status`,
  * `stretch base` since after `stretch item`, `hub login` since after
- * `docs plan`, and `hub lock` since after `hub login`. The describe run is placed outside any project, since this repository's
+ * `docs plan`, `hub lock` since after `hub login`, and `hub adopt` since after `hub lock`. The describe run is placed outside any project, since this repository's
  * `rafa.config.ts` mounts the Atlas module (#1765) and its actions are
  * not the roster's.
  */
@@ -43,7 +43,7 @@ const FACADE_IMPORT = /^import \{ ([\w, ]+) \} from '(@open-tomato\/rafa-[a-z]+(
 /** One binding of a facade import taken under an alias, as `command as switchCommand` comes from run's facade. */
 const ALIASED_BINDING = /^(\w+) as (\w+)$/;
 
-/** Command names `bun src/rafa.ts describe` listed at `origin/stretch/102`, `docs plan`, `config show`, `release list`, `release publish`, `release workflows`, `release fragment`, `bug recheck`, `instinct groups`, `instinct pairs`, `effort sync`, `effort calibrate`, `ci rerun`, `stretch base`, `hub login` and `hub lock` added: `<subject> <action>`, then top-level names. */
+/** Command names `bun src/rafa.ts describe` listed at `origin/stretch/102`, `docs plan`, `config show`, `release list`, `release publish`, `release workflows`, `release fragment`, `bug recheck`, `instinct groups`, `instinct pairs`, `effort sync`, `effort calibrate`, `ci rerun`, `stretch base`, `hub login`, `hub lock` and `hub adopt` added: `<subject> <action>`, then top-level names. */
 const BASE_NAMES: readonly string[] = [
   'plan create',
   'plan list',
@@ -147,6 +147,7 @@ const BASE_NAMES: readonly string[] = [
   'docs plan',
   'hub login',
   'hub lock',
+  'hub adopt',
   'status',
   'next',
   'roadmap',
@@ -216,7 +217,7 @@ describe('the commands roster', () => {
     });
   });
 
-  it('lists through `rafa describe` the same command names as at origin/stretch/102, docs plan, config show, release list, release publish, release workflows, release fragment, bug recheck, instinct groups, instinct pairs, effort sync, effort calibrate, ci rerun, stretch base, hub login and hub lock added', () => {
+  it('lists through `rafa describe` the same command names as at origin/stretch/102, docs plan, config show, release list, release publish, release workflows, release fragment, bug recheck, instinct groups, instinct pairs, effort sync, effort calibrate, ci rerun, stretch base, hub login, hub lock and hub adopt added', () => {
     // Arrange
     const outside = mkdtempSync(join(tmpdir(), 'rafa-roster-'));
     const spawned = Bun.spawnSync(['bun', join(REPO_ROOT, 'src', 'rafa.ts'), 'describe'], { cwd: outside, stderr: 'pipe' });

@@ -681,12 +681,14 @@ when a stored session names a branch that `public_refs` still lacks once
 `origin`'s branches are in it. A git or provider failure leaves its rows held
 and writes one warning; no failure turns a ref public.
 
-**The provider is asked at two contacts.** `rafa effort collect` records the
+**The provider is asked at three contacts.** `rafa effort collect` records the
 refs once its rows are stored and before its hub contact (`recordPublicRefs`,
 `packages/rafa-effort/src/effort/sync/record-public-refs.ts`). `rafa loop
 start` records them at the end of a preflight that refused nothing
 (`recordRunPublicRefs`, `packages/rafa-run/src/start/preflight-sync.ts`).
-Both hand over the same reading, the provider's `listHeads` when
+`rafa hub adopt` records them between its pull and its first push (`adoptHub`,
+`packages/rafa-effort/src/effort/sync/hub-adopt.ts`).
+All three hand over the same reading, the provider's `listHeads` when
 `resolvePrProvider` answers `gh`.
 
 **The order of a push.** The service strategy's push

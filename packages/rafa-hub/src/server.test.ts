@@ -1329,6 +1329,15 @@ function effort(server: HubServer, route: 'push' | 'pull', token: string, query:
 }
 
 describe('a caller checked against the project a request acts on', () => {
+  it('answers a pull naming no device 403 at read and 400 at full, which rafa hub adopt asks a key\'s access by', async () => {
+    const { server, calls } = startListed({ identity: levelsIdentity() });
+
+    const asked = await Promise.all([READS_BOTH, WRITER].map((token) => send(server, 'GET', `${HUB_ROUTES.pull}?project=${ONE.id}`, token)));
+
+    expect(asked.map(({ status }) => status)).toEqual([403, 400]);
+    expect(calls.pull).toBe(0);
+  });
+
   for (const route of ['push', 'pull'] as const) {
     it(`answers 403 for a ${route} naming a project the caller holds nothing on, and serves the one it holds`, async () => {
       const { server, calls, lines } = startListed({ identity: levelsIdentity() });

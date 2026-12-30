@@ -12,7 +12,7 @@
  * `skill check`, `skill list`, `skill show`, `skill search`, `skill demote`, `skill backfill`, `instinct check`, `instinct list`, `instinct show`, `instinct flag`, `instinct promote`, `instinct groups`, `instinct pairs`,
  * `release status`, `release settle`, `release tag`, `release publish`, `release workflows`, `release fragment`, `release list`, `board list`, `board sync`,
  * `effort dashboard`, `effort fix-schema`, `effort copy`, `effort schema`, `effort migrate`, `effort merge`, `effort import`, `effort move`, `effort sync`, `effort calibrate`,
- * the four `claim` actions, the eight `update` actions, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `hub login`, `hub lock` and the ten `pr` actions
+ * the four `claim` actions, the eight `update` actions, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `hub login`, `hub lock`, `hub adopt` and the ten `pr` actions
  * wrap none, and each is held to the
  * arguments and flags spelled for it here. Every command is held to
  * exactly one of the two lists.
@@ -227,6 +227,7 @@ const OUTPUTS: Readonly<Record<string, RafaCommand['outputs']>> = {
   'docs plan': ['text', 'json'],
   'hub login': ['text', 'json'],
   'hub lock': ['text', 'json'],
+  'hub adopt': ['text', 'json'],
 };
 
 /** What each command wrapping no phase 0 command declares: its arguments, then its flags, by name. */
@@ -341,6 +342,7 @@ const OWN_DECLARATIONS: Readonly<Record<string, [string[], string[]]>> = {
   'docs plan': [[], []],
   'hub login': [['url'], []],
   'hub lock': [[], ['check']],
+  'hub adopt': [[], ['dry-run']],
   'self-update': [[], ['force']],
   'describe': [[], []],
 };
@@ -466,6 +468,7 @@ const ROUTES: readonly (readonly [string, string, readonly string[], string])[] 
   ['docs plan', 'docs plan', [], ''],
   ['hub login https://hub.example.org', 'hub login', ['https://hub.example.org'], ''],
   ['hub lock --check', 'hub lock', ['--check'], ''],
+  ['hub adopt --dry-run', 'hub adopt', ['--dry-run'], ''],
   ['switch 252', 'switch', ['252'], ''],
   ['switch - --no-rehome', 'switch', ['-', '--no-rehome'], ''],
   ['board list', 'board list', [], ''],
@@ -651,6 +654,7 @@ describe('the core roster', () => {
       'docs plan',
       'hub login',
       'hub lock',
+      'hub adopt',
       'status',
       'next',
       'roadmap',
@@ -750,7 +754,7 @@ describe('the module note\'s count word', () => {
 
   it('reads a planted wrong word as a count the roster does not match, the control', () => {
     expect(numberWord('forty-two')).not.toBe(ROSTER_COMMANDS.length);
-    expect(numberWord('seventy-four')).toBe(CORE_COMMANDS.length);
+    expect(numberWord('seventy-five')).toBe(CORE_COMMANDS.length);
     expect(numberWord('seventy')).not.toBe(ROSTER_COMMANDS.length);
   });
 });
@@ -767,13 +771,13 @@ describe('createRosterRegistry', () => {
       .toEqual([0, 1, 2, 3]);
   });
 
-  it('holds the 113 commands and the twenty subjects of CORE_REGISTRY with no feature off', () => {
+  it('holds the 114 commands and the twenty subjects of CORE_REGISTRY with no feature off', () => {
     const registry = createRosterRegistry();
 
-    expect(registry.commands({ includeHidden: true })).toHaveLength(113);
+    expect(registry.commands({ includeHidden: true })).toHaveLength(114);
     expect(rosterPlaces(registry.commands({ includeHidden: true }))).toEqual(ROSTER_COMMANDS.map((_command, index) => index));
     expect(registry.subjects()).toEqual([...ROSTER_SUBJECTS]);
-    expect(createRosterRegistry({ off: [] }).commands({ includeHidden: true })).toHaveLength(113);
+    expect(createRosterRegistry({ off: [] }).commands({ includeHidden: true })).toHaveLength(114);
   });
 
   it('drops the pr subject and its ten commands under off: [\'pr\'], keeping the rest in order', () => {
@@ -782,7 +786,7 @@ describe('createRosterRegistry', () => {
 
     expect(ROSTER_COMMANDS.filter((command) => command.subject === 'pr')).toHaveLength(PR_FEATURE.commands.length);
     expect(PR_FEATURE.commands).toHaveLength(10);
-    expect(registry.commands({ includeHidden: true })).toHaveLength(103);
+    expect(registry.commands({ includeHidden: true })).toHaveLength(104);
     expect(rosterPlaces(registry.commands({ includeHidden: true }))).toEqual(rosterPlaces(kept));
     expect(registry.subjects().map((subject) => subject.name))
       .toEqual(ROSTER_SUBJECTS.map((subject) => subject.name).filter((name) => name !== 'pr'));

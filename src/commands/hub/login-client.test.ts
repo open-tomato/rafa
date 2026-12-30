@@ -82,9 +82,10 @@ const SIGNED_CALLS: readonly CallCase[] = [
   { name: 'projects', sends: [SIGN_IN.password, PAIR], run: (client) => client.projects(SIGN_IN) },
   { name: 'createKey', sends: [SIGN_IN.password, PAIR], run: (client) => client.createKey(SIGN_IN, 'laptop', PICKS) },
   { name: 'status', sends: [KEY], run: (client) => client.status(KEY) },
+  { name: 'pullAccess', sends: [KEY], run: (client) => client.pullAccess(KEY, ROOT) },
 ];
 
-/** The four calls. */
+/** The five calls. */
 const CALLS: readonly CallCase[] = [{ name: 'kind', sends: [], run: (client) => client.kind() }, ...SIGNED_CALLS];
 
 /** Fails when `result` holds a form of a credential anywhere. */
@@ -216,6 +217,52 @@ describe('status', () => {
   });
 });
 
+describe('pullAccess', () => {
+  /** A hub answering with `answer`, and the address of each request it was sent. */
+  function serveAddresses(answer: () => Response): { readonly url: string; readonly asked: readonly string[] } {
+    const asked: string[] = [];
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      fetch: (request) => {
+        const { pathname, search } = new URL(request.url);
+        asked.push(`${request.method} ${pathname}${search} ${request.headers.get('authorization') ?? 'none'}`);
+        return answer();
+      },
+    });
+    stops.push(() => server.stop(true));
+    return { url: server.url.href, asked };
+  }
+
+  test('asks for a pull naming the project and no device, and no project when there is none to name', async () => {
+    const { url, asked } = serveAddresses(() => refused(400, 'The query names no device.'));
+    await clientOf(url).pullAccess(KEY, ROOT);
+    await clientOf(url).pullAccess(KEY, null);
+    expect(asked).toEqual([
+      `GET ${HUB_LOGIN_ROUTES.pull}?project=${ROOT} Bearer ${KEY}`,
+      `GET ${HUB_LOGIN_ROUTES.pull} Bearer ${KEY}`,
+    ]);
+  });
+
+  test('reads the refusal of the missing device, and a pull that was served, as a key that may pull', async () => {
+    for (const answer of [() => refused(400, 'The query names no device.'), () => served({ tables: {} })]) {
+      expect(await clientOf(serve(answer).url).pullAccess(KEY, ROOT)).toEqual({ outcome: 'allowed' });
+    }
+  });
+
+  test('reads a 403 as a key that may not, with the hub\'s line, and any other refusal as one', async () => {
+    const forbidden = await clientOf(serve(() => refused(403, 'laptop may not take effort.pull.')).url).pullAccess(KEY, ROOT);
+    expect(forbidden).toEqual({ outcome: 'forbidden', message: 'the hub refused a pull with HTTP 403: laptop may not take effort.pull.' });
+    expect(await clientOf(serve(() => refused(404)).url).pullAccess(KEY, ROOT)).toMatchObject({ outcome: 'refused', status: 404 });
+  });
+
+  test('sends no key a header cannot carry', async () => {
+    const { url, sent } = serve(() => served({}));
+    expect((await clientOf(url).pullAccess(`${KEY}\n`, ROOT)).outcome).toBe('unauthenticated');
+    expect(sent).toEqual([]);
+  });
+});
+
 describe('every call', () => {
   test.each(CALLS)('$name reads a hub that is not there as unreachable', async ({ run }) => {
     const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() });
@@ -255,7 +302,7 @@ describe('every call', () => {
     expect(result.message).toEndWith(' with HTTP 401: Sign in.');
   });
 
-  test.each(CALLS)('$name reads a 403 as refused, with its status', async ({ run }) => {
+  test.each(CALLS.filter(({ name }) => name !== 'pullAccess'))('$name reads a 403 as refused, with its status', async ({ run }) => {
     expect(await run(clientOf(serve(() => refused(403)).url))).toMatchObject({ outcome: 'refused', status: 403 });
   });
 
@@ -301,7 +348,8 @@ describe('every call', () => {
     for (const status of [400, 401, 409, 500]) {
       for (const secret of sends.flatMap((form) => [form, encodeURIComponent(form), form.toUpperCase()])) {
         const result = await run(clientOf(serve(() => refused(status, `Refused: ${secret}`)).url));
-        expect(result.message).toEndWith(`HTTP ${String(status)}`);
+        // A pull naming no device is refused 400 when the key may make it, and that answer quotes nothing.
+        if (result.outcome !== 'allowed') expect(result.message).toEndWith(`HTTP ${String(status)}`);
       }
     }
   });

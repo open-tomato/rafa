@@ -1,8 +1,9 @@
 /**
- * The hub client of `rafa hub login` and `rafa hub lock`: the four calls
- * they make to a hub (`packages/rafa-hub/src/server.ts`), each answering a
- * plain result and never throwing for something the hub did. The lock
- * makes the last one alone.
+ * The hub client of the `rafa hub` commands: the five calls they make to
+ * a hub (`packages/rafa-hub/src/server.ts`), each answering a plain
+ * result and never throwing for something the hub did. `rafa hub login`
+ * makes the first four, `rafa hub lock` the status alone, and `rafa hub
+ * adopt` the last two.
  *
  * The sync client in `packages/rafa-sync-service/src/client.ts` is not
  * used: the CLI bundles one file of that package, `token.ts`, and that
@@ -24,6 +25,10 @@
  *   - {@link HubLoginClient.status}: `GET /v1/status` with the key; the
  *     hub's id, null for an older hub, which names none, and the ids of
  *     the projects it lists for the key, null for a hub listing none.
+ *   - {@link HubLoginClient.pullAccess}: `GET /v1/effort/pull` with the
+ *     key, naming no device. The hub checks what a key may do before it
+ *     reads the device, so it answers `403` to a key that may not pull,
+ *     as one at `read`, and `400` to one that may. No row is sent.
  *
  * ## What a call that failed answers
  *
@@ -56,10 +61,12 @@ export const HUB_LOGIN_ROUTES: Readonly<{
   keys: '/v1/keys';
   projects: '/v1/keys/projects';
   status: '/v1/status';
+  pull: '/v1/effort/pull';
 }> = Object.freeze({
   keys: '/v1/keys',
   projects: '/v1/keys/projects',
   status: '/v1/status',
+  pull: '/v1/effort/pull',
 });
 
 /** What a key may do on a project, lowest first, as the hub names it. */
@@ -73,6 +80,12 @@ export const MAX_QUOTED = 300;
 
 /** The status of a request whose login or key the hub does not serve. */
 const UNAUTHORIZED = 401;
+
+/** The status of a request the hub cannot read, as a pull naming no device. */
+const BAD_REQUEST = 400;
+
+/** The status of a request the key may not make. */
+const FORBIDDEN = 403;
 
 /** The status of a path the hub does not serve. */
 const NOT_FOUND = 404;
@@ -90,6 +103,12 @@ const BASIC_CHALLENGE = /^\s*basic(?:\s|$)/i;
 
 /** A key a header can carry: visible ASCII, no white space. */
 const SENDABLE_KEY = /^[\x21-\x7e]+$/;
+
+/** The failure of a call whose key no header can carry. */
+const UNSENDABLE: HubLoginFailure = Object.freeze({
+  outcome: 'unauthenticated',
+  message: 'the key is empty or holds a character no key has, so it was not sent',
+});
 
 /** Every run of white space and control characters, a terminal's escape among them. */
 // eslint-disable-next-line no-control-regex -- the control characters are what this removes
@@ -151,6 +170,9 @@ export interface HubStatus {
 /** What {@link HubLoginClient.status} answers. */
 export type HubStatusResult = { readonly outcome: 'answered' } & HubStatus | HubLoginFailure;
 
+/** What {@link HubLoginClient.pullAccess} answers. */
+export type HubPullAccessResult = { readonly outcome: 'allowed' } | { readonly outcome: 'forbidden'; readonly message: string } | HubLoginFailure;
+
 /** What {@link createHubLoginClient} is made with. */
 export interface HubLoginClientOptions {
   /** The hub's address; a path it names is kept before each route. */
@@ -159,12 +181,14 @@ export interface HubLoginClientOptions {
   readonly timeoutMs: number;
 }
 
-/** The four calls; see the module note. */
+/** The five calls; see the module note. */
 export interface HubLoginClient {
   readonly kind: () => Promise<HubKindResult>;
   readonly projects: (signIn: HubSignIn) => Promise<HubProjectsResult>;
   readonly createKey: (signIn: HubSignIn, name: string, picks: readonly HubKeyPick[]) => Promise<HubCreateKeyResult>;
   readonly status: (key: string) => Promise<HubStatusResult>;
+  /** Whether the key may pull `project`'s rows; null names none, as to a hub whose status lists none. */
+  readonly pullAccess: (key: string, project: string | null) => Promise<HubPullAccessResult>;
 }
 
 /** A credential as a header carries it, with every form of it no message may hold. */
@@ -357,6 +381,14 @@ function readStatus(data: unknown, what: string): HubStatusResult {
     : malformed(what, 'holds projects that are not a list, each with an id');
 }
 
+/** What a hub that answered the pull naming no device says the key may do. */
+function readPullAccess(answered: Answered): HubPullAccessResult {
+  if (answered.outcome === 'served' || answered.status === BAD_REQUEST) return { outcome: 'allowed' };
+  return answered.status === FORBIDDEN
+    ? { outcome: 'forbidden', message: answered.reason }
+    : refusalOf(answered);
+}
+
 /** The address each route sits below: `url` without a credential, a query or a closing slash. */
 function baseOf(url: string): string {
   const parsed = URL.canParse(url)
@@ -446,13 +478,21 @@ export function createHubLoginClient(options: HubLoginClientOptions): HubLoginCl
     },
     status: async (key: string): Promise<HubStatusResult> => {
       const what = 'its status';
-      if (!SENDABLE_KEY.test(key)) {
-        return { outcome: 'unauthenticated', message: 'the key is empty or holds a character no key has, so it was not sent' };
-      }
+      if (!SENDABLE_KEY.test(key)) return UNSENDABLE;
       const answered = await send({ what, path: HUB_LOGIN_ROUTES.status, credential: bearerOf(key) });
       if (answered.outcome === 'said-no') return refusalOf(answered);
       return answered.outcome === 'served'
         ? readStatus(answered.data, what)
+        : answered;
+    },
+    pullAccess: async (key: string, project: string | null): Promise<HubPullAccessResult> => {
+      if (!SENDABLE_KEY.test(key)) return UNSENDABLE;
+      const query = project === null
+        ? ''
+        : `?${new URLSearchParams({ project }).toString()}`;
+      const answered = await send({ what: 'a pull', path: `${HUB_LOGIN_ROUTES.pull}${query}`, credential: bearerOf(key) });
+      return answered.outcome === 'served' || answered.outcome === 'said-no'
+        ? readPullAccess(answered)
         : answered;
     },
   });
