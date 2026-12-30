@@ -1,6 +1,7 @@
 /**
  * Pins the keys of a session row, a commit row, a `stale_docs` row, a
- * `bug_routes` row, a `calibrations` row, a `consultations` row and
+ * `bug_routes` row, a `calibrations` row, a `consultations` row, a
+ * `devices` row, a `store_devices` row and
  * {@link EFFORT_KEY_PROJECTIONS} against `row-fields.lock.json`.
  *
  * A store row is read back by an older installed runtime long after this
@@ -16,9 +17,11 @@
  * {@link SessionEffortRow} and {@link CommitEffortRow}, one field per
  * property the interfaces declare, `STALE_DOC_SAMPLE` against
  * {@link StaleDocRow}, `BUG_ROUTE_SAMPLE` against {@link BugRouteRow},
- * `CALIBRATION_SAMPLE` against {@link CalibrationRow} and
- * `CONSULTATION_SAMPLE` against {@link ConsultationRow}.
- * Those last four rows are no kind of the port: each table holds a column
+ * `CALIBRATION_SAMPLE` against {@link CalibrationRow},
+ * `CONSULTATION_SAMPLE` against {@link ConsultationRow}, `DEVICE_SAMPLE`
+ * against {@link DeviceRow} and `STORE_DEVICE_SAMPLE` against
+ * {@link StoreDeviceRow}.
+ * Those last six rows are no kind of the port: each table holds a column
  * per field, which `migrations.lock.json` freezes with the entry that
  * creates it, and the lock here holds the names a reader answers those
  * columns under. `tsconfig.json` excludes `*.test.ts`
@@ -33,6 +36,7 @@
 import type { BugRouteRow } from './bug-routes.js';
 import type { CalibrationRow } from './calibrations.js';
 import type { ConsultationRow } from './consultations.js';
+import type { DeviceRow, StoreDeviceRow } from './devices.js';
 import type { StaleDocRow } from './stale-docs.js';
 import type { CommitEffortRow, SessionEffortRow } from './types.js';
 
@@ -50,6 +54,8 @@ interface RowFieldsLock {
   readonly bugRoutes: readonly string[];
   readonly calibrations: readonly string[];
   readonly consultations: readonly string[];
+  readonly devices: readonly string[];
+  readonly storeDevices: readonly string[];
 }
 
 const LOCK: RowFieldsLock = ROW_FIELDS_LOCK;
@@ -199,6 +205,26 @@ const CONSULTATION_SAMPLE: ConsultationRow = {
   refusal: null,
 };
 
+/**
+ * A `devices` row with every field {@link DeviceRow} declares, as a
+ * reader of the table would answer one.
+ */
+const DEVICE_SAMPLE: DeviceRow = {
+  deviceId: '1a2b3c4d-0000-4000-8000-000000000001',
+  name: 'laptop',
+  firstSeenAt: '2026-12-30T10:00:00.000Z',
+};
+
+/**
+ * A `store_devices` row with every field {@link StoreDeviceRow} declares,
+ * as a reader of the table would answer one.
+ */
+const STORE_DEVICE_SAMPLE: StoreDeviceRow = {
+  storeId: '57093000-0000-4000-8000-000000000001',
+  deviceId: '1a2b3c4d-0000-4000-8000-000000000001',
+  firstSeenAt: '2026-12-30T10:00:00.000Z',
+};
+
 /** A sample's own keys, sorted — what the lock is checked against. */
 function sortedKeys(sample: object): readonly string[] {
   return Object.keys(sample).sort();
@@ -254,6 +280,18 @@ describe('the row fields lock', () => {
     expect(() => refuseRemovedKeys(LOCK.consultations, actual)).not.toThrow();
   });
 
+  it('holds exactly the devices row\'s keys, sorted', () => {
+    const actual = sortedKeys(DEVICE_SAMPLE);
+    expect(actual).toEqual([...LOCK.devices].sort());
+    expect(() => refuseRemovedKeys(LOCK.devices, actual)).not.toThrow();
+  });
+
+  it('holds exactly the store_devices row\'s keys, sorted', () => {
+    const actual = sortedKeys(STORE_DEVICE_SAMPLE);
+    expect(actual).toEqual([...LOCK.storeDevices].sort());
+    expect(() => refuseRemovedKeys(LOCK.storeDevices, actual)).not.toThrow();
+  });
+
   it('holds exactly EFFORT_KEY_PROJECTIONS\'s keys, sorted', () => {
     const actual = sortedKeys(EFFORT_KEY_PROJECTIONS);
     expect(actual).toEqual([...LOCK.keyProjections].sort());
@@ -301,6 +339,20 @@ describe('a stored row field removed or renamed (control)', () => {
     const withoutRefusal = LOCK.consultations.filter((key) => key !== 'refusal');
 
     expect(() => refuseRemovedKeys(LOCK.consultations, withoutRefusal))
+      .toThrow(REMOVED_FIELD_REFUSAL);
+  });
+
+  it('refuses with the spec\'s text when a devices key drops out', () => {
+    const withoutName = LOCK.devices.filter((key) => key !== 'name');
+
+    expect(() => refuseRemovedKeys(LOCK.devices, withoutName))
+      .toThrow(REMOVED_FIELD_REFUSAL);
+  });
+
+  it('refuses with the spec\'s text when a store_devices key drops out', () => {
+    const withoutStoreId = LOCK.storeDevices.filter((key) => key !== 'storeId');
+
+    expect(() => refuseRemovedKeys(LOCK.storeDevices, withoutStoreId))
       .toThrow(REMOVED_FIELD_REFUSAL);
   });
 

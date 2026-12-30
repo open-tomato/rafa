@@ -4284,8 +4284,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 241,
-        "test": 188,
+        "source": 254,
+        "test": 201,
         "testSupport": 9
       },
       "files": [
@@ -4324,6 +4324,7 @@
         "packages/rafa/src/cli/describe.ts",
         "packages/rafa/src/cli/registry.test.ts",
         "packages/rafa/src/cli/registry.ts",
+        "packages/rafa/src/commands/plan/plan-files-state-root.test.ts",
         "packages/rafa/src/commands/plan/plan-files.ts",
         "packages/rafa/src/config-schema-board-project.ts",
         "packages/rafa/src/config-schema-bugs.ts",
@@ -4331,6 +4332,8 @@
         "packages/rafa/src/config-schema-ci.ts",
         "packages/rafa/src/config-schema-collaborate.test.ts",
         "packages/rafa/src/config-schema-collaborate.ts",
+        "packages/rafa/src/config-schema-device.test.ts",
+        "packages/rafa/src/config-schema-device.ts",
         "packages/rafa/src/config-schema-errors.ts",
         "packages/rafa/src/config-schema-features.ts",
         "packages/rafa/src/config-schema-hints.ts",
@@ -4341,6 +4344,7 @@
         "packages/rafa/src/config-schema-loop-retries.ts",
         "packages/rafa/src/config-schema-readings.ts",
         "packages/rafa/src/config-schema-release.ts",
+        "packages/rafa/src/config-schema-stretch.test.ts",
         "packages/rafa/src/config-schema-stretch.ts",
         "packages/rafa/src/config-schema-tests.ts",
         "packages/rafa/src/config-schema-triage.ts",
@@ -4385,6 +4389,7 @@
         "packages/rafa/src/core/config/config-keys.ts",
         "packages/rafa/src/core/config/config-load-module.ts",
         "packages/rafa/src/core/config/config-load.ts",
+        "packages/rafa/src/core/config/config-lock.ts",
         "packages/rafa/src/core/config/config-origins.test.ts",
         "packages/rafa/src/core/config/config-origins.ts",
         "packages/rafa/src/core/config/config-readers.test.ts",
@@ -4405,6 +4410,7 @@
         "packages/rafa/src/core/config/load.ts",
         "packages/rafa/src/core/config/merge-method.test.ts",
         "packages/rafa/src/core/config/merge-method.ts",
+        "packages/rafa/src/core/config/scope.test.ts",
         "packages/rafa/src/core/config/scope.ts",
         "packages/rafa/src/core/config/section.ts",
         "packages/rafa/src/core/config/sections.test.ts",
@@ -4479,6 +4485,15 @@
         "packages/rafa/src/core/services/registry.test.ts",
         "packages/rafa/src/core/services/registry.ts",
         "packages/rafa/src/core/services/shapes.ts",
+        "packages/rafa/src/device/messages.en.ts",
+        "packages/rafa/src/device/messages.test.ts",
+        "packages/rafa/src/device/messages.ts",
+        "packages/rafa/src/device/name.test.ts",
+        "packages/rafa/src/device/name.ts",
+        "packages/rafa/src/device/record.test.ts",
+        "packages/rafa/src/device/record.ts",
+        "packages/rafa/src/device/recording.test.ts",
+        "packages/rafa/src/device/recording.ts",
         "packages/rafa/src/effort/session-log-dirs.test.ts",
         "packages/rafa/src/effort/session-log-dirs.ts",
         "packages/rafa/src/effort/session-log-path.test.ts",
@@ -4511,6 +4526,9 @@
         "packages/rafa/src/effort/store/copy.ts",
         "packages/rafa/src/effort/store/development-build.test.ts",
         "packages/rafa/src/effort/store/development-build.ts",
+        "packages/rafa/src/effort/store/devices-migration.test.ts",
+        "packages/rafa/src/effort/store/devices.test.ts",
+        "packages/rafa/src/effort/store/devices.ts",
         "packages/rafa/src/effort/store/dispatches-run-id-migration.test.ts",
         "packages/rafa/src/effort/store/dispatches.test.ts",
         "packages/rafa/src/effort/store/dispatches.ts",
@@ -4671,8 +4689,13 @@
         "packages/rafa/src/project/bin-path.test.ts",
         "packages/rafa/src/project/bin-path.ts",
         "packages/rafa/src/project/hubs-file.test.ts",
+        "packages/rafa/src/project/hubs-file.ts",
+        "packages/rafa/src/project/islands.test.ts",
+        "packages/rafa/src/project/islands.ts",
         "packages/rafa/src/project/lock-project.test.ts",
+        "packages/rafa/src/project/lock-project.ts",
         "packages/rafa/src/project/lock.test.ts",
+        "packages/rafa/src/project/lock.ts",
         "packages/rafa/src/project/package-of.ts",
         "packages/rafa/src/project/position.test.ts",
         "packages/rafa/src/project/position.ts",
@@ -4680,6 +4703,7 @@
         "packages/rafa/src/project/roots.ts",
         "packages/rafa/src/project/scope.ts",
         "packages/rafa/src/project/semantic-version.test.ts",
+        "packages/rafa/src/project/semantic-version.ts",
         "packages/rafa/src/project/worktree-root.ts",
         "packages/rafa/src/release/fragment.test.ts",
         "packages/rafa/src/release/fragment.ts",
@@ -4731,7 +4755,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 440
+        "packages/rafa/": 454
       },
       "folders": [
         "packages/rafa/"
@@ -6306,8 +6330,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 46,
-        "test": 33,
+        "source": 49,
+        "test": 36,
         "testSupport": 0
       },
       "files": [
@@ -6342,10 +6366,16 @@
         "packages/rafa-effort/src/effort/report-args.ts",
         "packages/rafa-effort/src/effort/report-budgets.test.ts",
         "packages/rafa-effort/src/effort/report-budgets.ts",
+        "packages/rafa-effort/src/effort/report-devices-read.test.ts",
+        "packages/rafa-effort/src/effort/report-devices-read.ts",
+        "packages/rafa-effort/src/effort/report-devices.test.ts",
+        "packages/rafa-effort/src/effort/report-devices.ts",
         "packages/rafa-effort/src/effort/report-doc-bugs.test.ts",
         "packages/rafa-effort/src/effort/report-doc-bugs.ts",
         "packages/rafa-effort/src/effort/report-format.test.ts",
         "packages/rafa-effort/src/effort/report-format.ts",
+        "packages/rafa-effort/src/effort/report-group-devices.test.ts",
+        "packages/rafa-effort/src/effort/report-group-devices.ts",
         "packages/rafa-effort/src/effort/report-kinds.test.ts",
         "packages/rafa-effort/src/effort/report-kinds.ts",
         "packages/rafa-effort/src/effort/report-skills-format.test.ts",
@@ -6392,7 +6422,7 @@
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 78
+        "packages/rafa-effort/": 84
       },
       "folders": [
         "packages/rafa-effort/"
@@ -6407,7 +6437,7 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 11,
+        "source": 12,
         "test": 71,
         "testSupport": 9
       },
@@ -6474,6 +6504,7 @@
         "packages/rafa-hub/src/stand-in-adapters.integration.test.ts",
         "packages/rafa-hub/src/store/connectors.test.ts",
         "packages/rafa-hub/src/store/connectors.ts",
+        "packages/rafa-hub/src/store/contract-devices.ts",
         "packages/rafa-hub/src/store/contract.test.ts",
         "packages/rafa-hub/src/store/contract.ts",
         "packages/rafa-hub/src/store/port.ts",
@@ -6526,7 +6557,7 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 72,
+        "packages/rafa-hub/": 73,
         "packages/rafa-hub-port/": 1,
         "packages/rafa-index/": 13
       },
@@ -6586,8 +6617,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 190,
-        "test": 696,
+        "source": 191,
+        "test": 703,
         "testSupport": 27
       },
       "files": [
@@ -6739,6 +6770,8 @@
         "src/commands/doctor-deep.test.ts",
         "src/commands/doctor-deep.ts",
         "src/commands/doctor-description.ts",
+        "src/commands/doctor-device.test.ts",
+        "src/commands/doctor-device.ts",
         "src/commands/doctor-effort-schema.test.ts",
         "src/commands/doctor-effort-schema.ts",
         "src/commands/doctor-effort-sync.test.ts",
@@ -6811,6 +6844,7 @@
         "src/commands/init-board-project.ts",
         "src/commands/init-board.test.ts",
         "src/commands/init-board.ts",
+        "src/commands/init-device.test.ts",
         "src/commands/init-release.test.ts",
         "src/commands/init-release.ts",
         "src/commands/init-scratch.test.ts",
@@ -7182,6 +7216,8 @@
         "src/tests/demotion-pass.test.ts",
         "src/tests/dependabot-config.test.ts",
         "src/tests/detached-head-start-integration.test.ts",
+        "src/tests/device-recording-spawned.test.ts",
+        "src/tests/device-reports-spawned.test.ts",
         "src/tests/dispatch-records.test.ts",
         "src/tests/dispatcher-start.test.ts",
         "src/tests/docs-plan-spawned.test.ts",
@@ -7192,8 +7228,10 @@
         "src/tests/effort-checkout-roots-spawned.test.ts",
         "src/tests/effort-collect-worktrees-integration.test.ts",
         "src/tests/effort-coupled/effort/classify.test.ts",
+        "src/tests/effort-coupled/effort/collect-device.test.ts",
         "src/tests/effort-coupled/effort/collect.test.ts",
         "src/tests/effort-coupled/effort/dashboard-status.test.ts",
+        "src/tests/effort-coupled/effort/report-devices-build.test.ts",
         "src/tests/effort-coupled/effort/report-skills.test.ts",
         "src/tests/effort-coupled/effort/report-trend-read.test.ts",
         "src/tests/effort-coupled/effort/report.test.ts",
@@ -7274,6 +7312,7 @@
         "src/tests/loop-sessions.test.ts",
         "src/tests/loop-start-adoption-spawned.test.ts",
         "src/tests/loop-start-claim-spawned.test.ts",
+        "src/tests/loop-start-device-spawned.test.ts",
         "src/tests/loop-start-effort-store.test.ts",
         "src/tests/loop-suite-sigint-spawned.test.ts",
         "src/tests/loop-sync-pull-spawned.test.ts",

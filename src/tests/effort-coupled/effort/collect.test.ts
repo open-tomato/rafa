@@ -1500,7 +1500,9 @@ describe('the collect command', () => {
 
     expectExit(run, 0, { root });
     expect(run.stdout).toContain('+1 rows');
-    expect(readdirSync(storeDir(root))).toEqual(['commits.ndjson']);
+    // The device rows go to the SQLite file whatever `store` selects, and no commit does.
+    expect(readdirSync(storeDir(root)).sort()).toEqual(['commits.ndjson', 'effort.sqlite', 'effort.sqlite.generation']);
+    expect(openSqliteStore(root).read('commits')).toEqual([]);
   });
 
   it('prints a config it cannot run on as a refusal', () => {
@@ -1657,13 +1659,14 @@ describe('the refs the collect command records', () => {
     expectExit(run, 0, { root: project.root });
     const lines = run.stdout.trimEnd().split('\n');
     expect(lines[0]).toBe(`effort collect: ${project.root}`);
-    // Straight after the summary's six lines, then its one warning, then
-    // the contact naming the module it lacks.
-    expect(lines.indexOf('provider asked')).toBe(6);
-    expect(lines.lastIndexOf('provider asked')).toBe(6);
-    expect(lines[7]).toContain('the pull requests\' heads could not be read (no network)');
+    // Straight after the summary's six lines and the new device's notice,
+    // then its one warning, then the contact naming the module it lacks.
+    expect(lines[6]).toStartWith('device name: ');
+    expect(lines.indexOf('provider asked')).toBe(7);
+    expect(lines.lastIndexOf('provider asked')).toBe(7);
+    expect(lines[8]).toContain('the pull requests\' heads could not be read (no network)');
     expect(lines.filter((line) => line.includes('could not be read'))).toHaveLength(1);
-    expect(lines[8]).toContain('effort.sync');
+    expect(lines[9]).toContain('effort.sync');
     expect(publicRefs(project.root)).toEqual(['main origin']);
   });
 
@@ -1687,7 +1690,7 @@ describe('the refs the collect command records', () => {
     expect(publicRefs(project.root)).toEqual(['main origin']);
   });
 
-  it('records the branches of origin under local, asking nobody and adding no line to the summary', () => {
+  it('records the branches of origin under local, asking nobody and adding no line but the new device\'s notice', () => {
     const project = plantPushed('store: sqlite\n');
 
     const run = runEntry(project, 'answers');
@@ -1696,7 +1699,7 @@ describe('the refs the collect command records', () => {
     expect(run.stderr).toBe('');
     expect(run.stdout.trimEnd().split('\n')
       .slice(1)
-      .map((line) => line.trim().split(' ')[0])).toEqual(['sessions', 'sessions', 'sessions', 'commits', 'skills']);
+      .map((line) => line.trim().split(' ')[0])).toEqual(['sessions', 'sessions', 'sessions', 'commits', 'skills', 'device']);
     expect(publicRefs(project.root)).toEqual(['main origin']);
   });
 });

@@ -204,6 +204,10 @@ describe('the scenarios, read back', () => {
     expect([...byIdentity(a, 'calibrations').keys()]).toEqual(['["calibration-a1"]']);
     expect(hasTable(old, 'consultations')).toBe(false);
     expect([...byIdentity(a, 'consultations').keys()]).toEqual(['["door","session-a1","2026-09-29T08:20:00.000Z","hash-a1","store-a"]']);
+    expect(hasTable(old, 'devices')).toBe(false);
+    expect([...byIdentity(a, 'devices').keys()]).toEqual(['["device-a1","laptop-a1","store-a"]']);
+    expect(hasTable(old, 'store_devices')).toBe(false);
+    expect([...byIdentity(a, 'store_devices').keys()]).toEqual(['["store-of-a1","device-a1","store-a"]']);
   });
 
   it('7: the two stores name different projects', () => {

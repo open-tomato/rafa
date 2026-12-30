@@ -361,9 +361,11 @@ describe('a device behind its hub, and a hub behind its device, over the service
     ].join('\n'), 'utf8');
   };
 
-  /** Spawns the real `rafa effort collect --no-sessions` in `root`, on the full catalogue when `full`. */
+  /** Spawns the real `rafa effort collect --no-sessions` in `root`, under the device's one home, on the full catalogue when `full`. */
   const runCollect = async (root: string, full: boolean): Promise<CollectRun> => {
-    const home = realpathSync(mkdtempSync(join(scope, 'home-')));
+    // One home per device: its record there is what makes every run of it the same device.
+    const home = `${root}-home`;
+    mkdirSync(home, { recursive: true });
     const flags = full
       ? ['--preload', preload]
       : [];

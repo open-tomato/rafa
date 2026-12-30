@@ -16,11 +16,14 @@
  * | {@link CommitsScope} | `calibrations` | every sha the row names is; so is a row naming none |
  * | {@link SessionScope} | the eleven whose rows name a session | their session's row is; held when the store has no such row |
  * | {@link ReadingScope} | `reading_supersedes` | the superseded reading is; held when it is not found |
- * | {@link FixedScope} | `plan_ci`, `preflight` | `always` or `never`, whatever the row holds |
+ * | {@link FixedScope} | `plan_ci`, `devices`, `store_devices`, `preflight` | `always` or `never`, whatever the row holds |
  *
  * `plan_ci` is always public: a row is a reading of a pull request's
  * checks, which the provider already shows. `preflight` never is: a row
- * names a run, and no table ties a run to a ref.
+ * names a run, and no table ties a run to a ref. `devices` and
+ * `store_devices` are always public: a row names a device or a store and
+ * no session, branch or commit, so nothing in it can point at a private
+ * one, and a report on another machine needs it to name the device.
  *
  * A `calibrations` row names the commits its method got wrong, in the
  * JSON of `worst_mismatches`. One with no mismatch names no commit, so
@@ -117,4 +120,6 @@ export const ROW_SCOPE: Readonly<Record<string, RowScope>> = {
   reading_supersedes: { by: 'reading', tableColumn: 'table_name', keyColumn: 'superseded_key' },
   calibrations: { by: 'commits', column: 'worst_mismatches', field: 'sha' },
   consultations: OF_SESSION,
+  devices: { by: 'always' },
+  store_devices: { by: 'always' },
 };

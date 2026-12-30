@@ -19,11 +19,13 @@ between stores and their rows combine; local tables stay on their
 machine and are not combined. The `sessions`, `commits`, `findings`,
 `blockers`, `out_of_scope_bugs`, `changes`, `skill_invocations`,
 `preflight`, `dispatches`, `plan_ci`, `report_absences`, `task_reports`,
-`stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations` and
-`consultations` tables are merged.
+`stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
+`consultations`, `devices` and `store_devices` tables are merged.
 The `schema_migrations`, `store_meta`, `store_replaced`, `merges`,
 `merge_conflicts`, `held_rows`, `public_refs`, `push_held` and
-`hub_adoption` tables are local.
+`hub_adoption` tables are local. That is 19 merged and 9 local, 28 in
+`MERGE_RULES`; `ORIGIN_TABLES` (`store/origins.ts`) names the same 19, and
+each of them takes an origin pair on insert.
 
 **A merged table's rule holds:** its identity columns (which match rows
 with NULL origin), the columns that can change after insert (each with
@@ -87,6 +89,26 @@ is rolled back, and the row stays listed. `rowsRefilled` counts the rows
 taken, and the `held_rows` count check holds the table to the rows a merge
 listed (`rowsHeld`) less those it took (`merge-store.ts`).
 
+### Device tables in a merge
+
+**The two device tables merge by their identities and nothing is settled.**
+`devices` and `store_devices` are append-only, so no column of either is
+edited after insert: no set-once field is filled and no recomputed field is
+compared. A row the local store holds by its origin pair is skipped, and any
+other row of the incoming store is added under a new local `seq`. The merged
+store then holds every name and every link of both stores, and a merge
+repeated adds nothing.
+
+| Table | Identity in a merge | Edited after insert | Row scope | Hub's unique key |
+| --- | --- | --- | --- | --- |
+| `devices` | `device_id`, `name`, `origin_store` | none | `always` | `devices_by_name` |
+| `store_devices` | `store_id`, `device_id`, `origin_store` | none | `always` | `store_devices_by_device` |
+
+**Two devices may share a name, and each stays a row.** Grouping is on the
+device id, so a merge never joins two devices because their names match. The
+device a merged store is on is the newest of its `store_devices` links, as
+`context/effort-store.md` ("Device rows") says.
+
 ### Rafa effort merge
 
 **`rafa effort merge <file> [--dry-run]` joins another device's store into the
@@ -112,17 +134,13 @@ refusal is exit code 1. Each exit code 1 leaves both files
 byte-identical, so the command is safe to run again
 (`merge.test.ts` verifies this).
 
-**Copy detection and minting.** The merge detects when the incoming
-store is a copy of a store already merged here. It does this by
-examining the `store_meta` row of the incoming store: the row's
-filesystem identity (device, inode, path) is looked up in the local
-store's `merges` table (a log of every completed merge) and in the
-incoming store's `origin_store` UUID. If a copy is detected, the merge
-records the copy's origin and what copied it in the merge log, and
-continues. After the merge completes, if a copy was detected, the local
-store is asked to mint a new `origin_store` on the next write, so the
-incoming store's rows are brought in under the old origin and the new
-device's future writes go under a new one.
+**The merge records no copy, and the local store keeps its id.** The
+merge does not read the incoming store's filesystem identity (device,
+inode, path) and detects no copy of a store already merged here. Its
+`merges` row names the other store (`other_store`) and counts the rows
+it brought in. The incoming rows keep their own origin pair, and the
+local store keeps its `origin_store` through the swap, as the identity
+paragraph below says.
 
 **Held copies are taken whole first.** The held-copy step, `takeHeldCopies`
 (`store/merge-conflicts.ts`), runs before the comparison below. Its rule is
@@ -169,7 +187,7 @@ the store keeps its origin even though its inode may change during the
 rename. The backup, left behind when the new file takes the live
 store's place, becomes a different file: if restored later, it will have
 a new device or inode and will mint a new origin on its first write.
-This is the complement to copy detection: a backup is like a photo of
+This is the complement to the identity check: a backup is like a photo of
 the house before renovation; moving back into the photo is moving into
 a different house. The decision to carry identity is the same as a write
 open's decision to keep an origin: `decideLiveWrite` reads the live file

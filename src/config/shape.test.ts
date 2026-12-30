@@ -53,6 +53,7 @@ const SAMPLES: Readonly<Record<string, unknown>> = {
   'board.project.number': 6,
   'roadmap.issue': 1,
   'collaborate.rafa': 'open-tomato/rafa',
+  'device.name': 'laptop',
 };
 
 /** The value at a dotted key of a nested object, or undefined. */

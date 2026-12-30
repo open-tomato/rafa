@@ -39,8 +39,8 @@
  * name; a commit is one `commits` row whose `minutesSincePrevious` is
  * measured against the commit before it in time in that store, as a
  * collection measures it. A store left at the legacy history holds no
- * `stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations` or
- * `consultations` table, so a task written there has no row in any:
+ * `stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
+ * `consultations`, `devices` or `store_devices` table, so a task written there has no row in any:
  * {@link PAST_LEGACY_TABLES}. So every merged table is exercised, and
  * each builder knows the rows the union of its devices holds from the
  * names it wrote: {@link Scenario.union}.
@@ -160,7 +160,9 @@ const TASK_TABLES = ORIGIN_TABLES.filter((table) => table !== 'commits');
  * left at `plan-ci` holds none of them, so a task written there has no
  * row in any.
  */
-const PAST_LEGACY_TABLES: ReadonlySet<OriginTable> = new Set<OriginTable>(['stale_docs', 'bug_routes', 'reading_supersedes', 'calibrations', 'consultations']);
+const PAST_LEGACY_TABLES: ReadonlySet<OriginTable> = new Set<OriginTable>([
+  'stale_docs', 'bug_routes', 'reading_supersedes', 'calibrations', 'consultations', 'devices', 'store_devices',
+]);
 
 /** A task or commit a device writes: its name, and when, in minutes past {@link EPOCH_MS}. */
 interface Written {
@@ -231,6 +233,8 @@ function taskRows({ key, minute }: Written): readonly PlantedRow[] {
       hits: JSON.stringify([{ table: 'findings', originStore: 'store-a', originSeq: 1, matched: ['lexical'] }]),
       withheld: 0, flagged: 0, outcome: 'answered', refusal: null,
     },
+    devices: { device_id: `device-${key}`, name: `laptop-${key}`, first_seen_at: time },
+    store_devices: { store_id: `store-of-${key}`, device_id: `device-${key}`, first_seen_at: time },
   };
   return TASK_TABLES.map((table) => ({ table, values: rows[table] }));
 }
@@ -490,8 +494,8 @@ export function buildRestoredBak(scope: string): Scenario {
  * `store-meta` and minted, the second left at `plan-ci`, both written.
  * The shared rows carry no origin on either side, and only the task the
  * first device wrote after it was brought forward has a `stale_docs` row,
- * a `bug_routes` row, a `reading_supersedes` row, a `calibrations` row
- * and a `consultations` row.
+ * a `bug_routes` row, a `reading_supersedes` row, a `calibrations` row,
+ * a `consultations` row, a `devices` row and a `store_devices` row.
  */
 export function buildPlanCiSide(scope: string): Scenario {
   const dir = scenarioDir(scope, 'plan-ci-side');

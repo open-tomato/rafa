@@ -93,6 +93,8 @@ export const QUOTABLE_ROWS: Readonly<Record<string, QuotableEntry>> = {
   reading_supersedes: unquotable('It is a correction of a reading, not a statement.'),
   calibrations: unquotable('A record holds counts and commit names, and no statement.'),
   consultations: unquotable('A receipt records a reading of the ledger; quoting it would hand the door its own past answers.'),
+  devices: unquotable('A row holds a machine\'s id and name, and a name answers no search.'),
+  store_devices: unquotable('It holds a store\'s id and a machine\'s id, and no prose.'),
 };
 
 /** True when the column holds nothing: SQL's NULL, or a column the record lacks. */

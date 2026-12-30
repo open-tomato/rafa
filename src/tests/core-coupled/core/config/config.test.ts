@@ -22,8 +22,8 @@
  * skipped the file would answer the defaults, never the file's values.
  * {@link FULL} names every setting at a value other than its default,
  * and a case holds it to that. A project's layer takes
- * {@link PROJECT_FULL}, FULL without `trust.linkHosts.private`, which a
- * project's file is refused for; a user layer takes FULL whole. The one case where a layer spells the
+ * {@link PROJECT_FULL}, FULL without `trust.linkHosts.private` and
+ * `device.name`, which a project's file is refused for; a user layer takes FULL whole. The one case where a layer spells the
  * default is there to pin the source record, which is the only thing
  * that can tell a file that was read from one that was skipped.
  *
@@ -130,7 +130,7 @@ const USER_MODULE_PATH = '/home/someone/.rafa/rafa.config.ts';
 /** The known-keys tail of a warning about a top-level unknown key. */
 const KNOWN = '(known keys: version, store, effort, hub, plan, specs, tracker, learning, '
   + 'output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, '
-  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)';
+  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci, device)';
 
 /** Every setting, in the order `CONFIG_DEFAULTS` holds them. */
 const SETTINGS: readonly ConfigSetting[] = [
@@ -265,6 +265,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'stretchChecksWait',
   'stretchChecksCeiling',
   'ciWaitTimeout',
+  'deviceName',
 ];
 
 /** The block under "Config schema" in the phase 1 spec, as defaults. */
@@ -406,6 +407,7 @@ const DEFAULTS: RafaConfig = {
   stretchChecksWait: '20m',
   stretchChecksCeiling: '90m',
   ciWaitTimeout: '20m',
+  deviceName: null,
 };
 
 /**
@@ -413,6 +415,15 @@ const DEFAULTS: RafaConfig = {
  * project's file is refused for; {@link PROJECT_FULL} is FULL without it.
  */
 const PRIVATE_LINE = '    private: [nas.home.arpa]';
+
+/** The line of {@link FULL} giving `device.name`, which a project's file is refused for as well. */
+const DEVICE_LINE = '  name: laptop';
+
+/** What answers those two settings where only a project's file is read. */
+const UNTRACKED_DEFAULTS: Partial<Record<ConfigSetting, ConfigSource>> = {
+  trustLinkHostsPrivate: 'default',
+  deviceName: 'default',
+};
 
 /**
  * A file naming every setting, each at a value other than its default
@@ -613,6 +624,8 @@ const FULL = [
   '  checksCeiling: 2h',
   'ci:',
   '  waitTimeout: 45m',
+  'device:',
+  DEVICE_LINE,
   '',
 ].join('\n');
 
@@ -767,6 +780,7 @@ const FULL_VALUES: RafaConfig = {
   stretchChecksWait: '40m',
   stretchChecksCeiling: '2h',
   ciWaitTimeout: '45m',
+  deviceName: 'laptop',
 };
 
 /**
@@ -784,14 +798,15 @@ const FULL_RESOLVED: RafaConfig = {
 
 /**
  * {@link FULL} as a project's file may give it: every setting but
- * `trust.linkHosts.private`, read from the untracked files alone.
+ * `trust.linkHosts.private` and `device.name`, read from the untracked
+ * files alone.
  */
 const PROJECT_FULL = FULL.split('\n')
-  .filter((line) => line !== PRIVATE_LINE)
+  .filter((line) => line !== PRIVATE_LINE && line !== DEVICE_LINE)
   .join('\n');
 
-/** What {@link PROJECT_FULL} resolves to: {@link FULL_RESOLVED} with the private hosts at their default. */
-const PROJECT_FULL_RESOLVED: RafaConfig = { ...FULL_RESOLVED, trustLinkHostsPrivate: [] };
+/** What {@link PROJECT_FULL} resolves to: {@link FULL_RESOLVED} with those two at their default. */
+const PROJECT_FULL_RESOLVED: RafaConfig = { ...FULL_RESOLVED, trustLinkHostsPrivate: [], deviceName: null };
 
 /** Parses `text` as a file labelled `path`, {@link PATH} unless named. */
 function fileOf(text: string, path = PATH) {
@@ -1677,6 +1692,11 @@ describe('parseConfigText', () => {
         'ci.waitTimeout is "1h30m", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
         'ci:\n  waitTimeout: 1h', 'ciWaitTimeout', '1h',
       ],
+      [
+        'device.name', 'device:\n  name: [laptop]',
+        'device.name is a list, expected a device name, such as laptop',
+        'device:\n  name: laptop', 'deviceName', 'laptop',
+      ],
     ];
 
     it('covers every setting once', () => {
@@ -1816,7 +1836,7 @@ describe('resolveConfig', () => {
     const resolved = resolveConfig({ file: fileOf(PROJECT_FULL) });
 
     expect(resolved.config).toEqual(PROJECT_FULL_RESOLVED);
-    expect(resolved.sources).toEqual(sourcesWith({ trustLinkHostsPrivate: 'default' }, 'file'));
+    expect(resolved.sources).toEqual(sourcesWith(UNTRACKED_DEFAULTS, 'file'));
     expect(resolved.path).toBe(PATH);
   });
 
@@ -1897,7 +1917,7 @@ describe('resolveConfig', () => {
       outputMode: 'cli',
       settingSources: 'cli',
       taskSkills: 'cli',
-      trustLinkHostsPrivate: 'default',
+      ...UNTRACKED_DEFAULTS,
     }, 'file'));
   });
 
@@ -2070,7 +2090,7 @@ describe('resolveConfig over four files, two per scope', () => {
     const resolved = resolveConfig({ local: fileOf(PROJECT_FULL) });
 
     expect(resolved.config).toEqual(PROJECT_FULL_RESOLVED);
-    expect(resolved.sources).toEqual(sourcesWith({ trustLinkHostsPrivate: 'default' }, 'local'));
+    expect(resolved.sources).toEqual(sourcesWith(UNTRACKED_DEFAULTS, 'local'));
     expect([resolved.path, resolved.localPath, resolved.userPath, resolved.userLocalPath]).toEqual([null, PATH, null, null]);
   });
 

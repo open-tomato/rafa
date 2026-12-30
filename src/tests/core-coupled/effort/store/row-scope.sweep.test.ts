@@ -176,9 +176,9 @@ describe('what ROW_SCOPE declares', () => {
     .map(([name]) => name)
     .sort();
 
-  it('never shares a row of preflight alone, and always shares one of plan_ci alone', () => {
+  it('never shares a row of preflight alone, and always shares one of devices, plan_ci and store_devices', () => {
     expect(tablesBy('never')).toEqual(['preflight']);
-    expect(tablesBy('always')).toEqual(['plan_ci']);
+    expect(tablesBy('always')).toEqual(['devices', 'plan_ci', 'store_devices']);
   });
 
   it('ties eleven tables to the session they name', () => {

@@ -19,12 +19,14 @@
  * A column the device holds NOT NULL is NOT NULL here, and one the device
  * leaves nullable stays nullable, so a row a device writes lands here as
  * written. The device's CHECK constraints are not repeated, and neither
- * are its natural-key UNIQUE constraints but one: a row reaches the hub
- * through the device's own store, which held it to them, and the hub's
- * merge matches rows by origin pair, which the one index below keeps
- * unique. The one is `consultations_by_question`, over the five columns
- * that make two receipts one ({@link consultations}). It names
- * `origin_store`, so it refuses no receipt another device wrote, and it
+ * are its natural-key UNIQUE constraints but three: a row reaches the
+ * hub through the device's own store, which held it to them, and the
+ * hub's merge matches rows by origin pair, which the one index below
+ * keeps unique. The three are those of the tables whose identity names
+ * `origin_store`: `consultations_by_question`, over the five columns that
+ * make two receipts one ({@link consultations}), `devices_by_name`
+ * ({@link devices}) and `store_devices_by_device` ({@link storeDevices}).
+ * Naming `origin_store`, each refuses no row another store wrote, and it
  * counts two NULL origins as equal, as the device's index does through
  * `ifnull`; the origin pair's index leaves those rows out.
  *
@@ -61,7 +63,9 @@
  * {@link hubDevices}, one row per device that has pushed to the project:
  * its store origin and when its latest push was taken. The hub's own, as
  * the metadata is, and no wire table, so the Drizzle migration that adds
- * it covers no wire id in `wire-migrations.ts`.
+ * it covers no wire id in `wire-migrations.ts`. The wire tables
+ * {@link devices} and {@link storeDevices} are another thing: rows the
+ * stores wrote, naming the machine each store is on.
  *
  * ## The serving build
  *
@@ -400,6 +404,26 @@ export const consultations: WireTable = wireTable('consultations', {
   columns: ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'],
 });
 
+/** The names of the devices, one row per name a store recorded for a device, unique by the three columns that make two of them one. */
+export const devices: WireTable = wireTable('devices', {
+  device_id: text('device_id').notNull(),
+  name: text('name').notNull(),
+  first_seen_at: text('first_seen_at').notNull(),
+}, {
+  name: 'devices_by_name',
+  columns: ['device_id', 'name', 'origin_store'],
+});
+
+/** Which device holds which store, one row per link a store recorded, unique by the three columns that make two of them one. */
+export const storeDevices: WireTable = wireTable('store_devices', {
+  store_id: text('store_id').notNull(),
+  device_id: text('device_id').notNull(),
+  first_seen_at: text('first_seen_at').notNull(),
+}, {
+  name: 'store_devices_by_device',
+  columns: ['store_id', 'device_id', 'origin_store'],
+});
+
 /** A `text` column of the metadata, by its name. */
 type MetaText<TName extends string> = PgTextBuilderInitial<TName, [string, ...string[]]>;
 
@@ -602,4 +626,6 @@ export const WIRE_TABLES: Readonly<Record<string, WireTable>> = {
   reading_supersedes: readingSupersedes,
   calibrations,
   consultations,
+  devices,
+  store_devices: storeDevices,
 } as const;

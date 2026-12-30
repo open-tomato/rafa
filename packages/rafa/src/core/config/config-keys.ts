@@ -27,16 +27,18 @@
  * A setting whose spec sets `userScopeOnly` is read from the files no
  * repository tracks: the project's PRIVATE file,
  * `.rafa/config.local.yaml`, and the user scope's two files,
- * `~/.rafa/config.yaml` and `~/.rafa/rafa.config.ts`. It is
+ * `~/.rafa/config.yaml` and `~/.rafa/rafa.config.ts`. Two are:
  * `trust.linkHosts.private`, whose hosts must never sit in a tracked
- * file. The private file is kept gitignored under every `tracking` flag
+ * file, and `device.name`, which names one machine and would name every
+ * clone's from a tracked one. The private file is kept gitignored under every `tracking` flag
  * (`src/project/gitignore.ts`), `tracking.all` included. The project's
  * two other files, its `.rafa/config.yaml` and its `rafa.config.ts`, are
  * both refused for the setting, since either may be committed:
  * `tracking.all` leaves the first unignored, and nothing ignores the
  * second. The refusal names the key and the file, and says where the
  * key is read from. It is a refusal and not a value left unread, so a
- * host the person meant to trust is never dropped in silence.
+ * host the person meant to trust, or a name they gave, is never dropped
+ * in silence.
  * {@link userScopeOnlyProblems} answers it for one file;
  * `resolveConfig` (`config.ts`) asks it of each of those two files,
  * since a file is read with no word of the scope it sits in. A key

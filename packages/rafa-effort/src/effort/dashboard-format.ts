@@ -4,18 +4,25 @@
  * in the order `dashboard.ts` lists them. The trend and loops blocks are
  * `report-trend-format.ts`'s own, so they read as `--trend` prints them.
  *
+ * This device is written by the same labels as the loops block's devices:
+ * a name another device of the dashboard shares carries the id prefix in
+ * both blocks.
+ *
  * Pure over a {@link Dashboard}. Durations are written as `rafa loop
  * status` writes them (`12m`, `1h 5m`), token counts compact, and
  * instants as UTC minutes.
  */
 import type { Estimate, StatusLoop, StatusWidget } from './dashboard-status.js';
 import type { Dashboard, SkillsPlanSummary, TotalsWidget } from './dashboard.js';
+import type { ReportDevice } from './report-devices.js';
 import type { SkillsMetric } from './report-skills.js';
 
 import { formatDuration } from '@open-tomato/rafa/core/loop/readings';
 import { formatCounts } from '@open-tomato/rafa/core/plan';
 
+import { labelsOf } from './report-devices.js';
 import { alignRows } from './report-format.js';
+import { distinctDevices } from './report-group-devices.js';
 import { formatLoopsSegment, formatTokens, formatTrendSegment } from './report-trend-format.js';
 
 /** Minutes in one hour. */
@@ -54,14 +61,31 @@ function statusCells(loop: StatusLoop): string[] {
   ];
 }
 
-/** The status block. */
-export function formatStatus(status: StatusWidget): string[] {
-  const head = `STATUS  ${status.running} running, ${status.paused} paused`;
-  if (status.loops.length === 0) return [head, '  no loop is running'];
+/** The line naming this device, and the one saying why its record could not be read. */
+function deviceLines(status: StatusWidget, others: readonly ReportDevice[]): string[] {
+  const label = labelsOf(distinctDevices([[status], others])).get(status.deviceId);
+  const problem = status.deviceProblem === null
+    ? []
+    : [`  note: ${status.deviceProblem}`];
+  return [`  device ${label}; ${status.deviceNote}`, ...problem];
+}
+
+/**
+ * The status block.
+ *
+ * @param others - The devices the rest of the dashboard draws, which a
+ *   shared name is judged over.
+ */
+export function formatStatus(status: StatusWidget, others: readonly ReportDevice[] = []): string[] {
+  const head = [
+    `STATUS  ${status.running} running, ${status.paused} paused`,
+    ...deviceLines(status, others),
+  ];
+  if (status.loops.length === 0) return [...head, '  no loop is running'];
 
   const columns = ['loop', 'state', 'done', 'left by task', 'left by progress', 'left this session', 'task now'];
   return [
-    head,
+    ...head,
     `  tasks  ${formatCounts(status.tasks)}`,
     `  left   longest by task ${duration(status.longest.byTask)},`
     + ` by progress ${duration(status.longest.byProgress)}, this session ${duration(status.longest.bySession)}`,
@@ -133,10 +157,10 @@ export function formatDashboard(dashboard: Dashboard): string[] {
   return [
     `effort dashboard: ${stamp} UTC`,
     '',
-    ...formatStatus(dashboard.status),
+    ...formatStatus(dashboard.status, dashboard.loops.rows.flatMap((row) => row.devices)),
     '',
     ...formatTrendSegment(dashboard.trend),
-    ...formatLoopsSegment(dashboard.loops),
+    ...formatLoopsSegment(dashboard.loops, [dashboard.status]),
     ...formatSkills(dashboard),
     ...formatTotals(dashboard.totals),
   ];

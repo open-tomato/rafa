@@ -191,7 +191,7 @@ describe('the row tables', () => {
     expect(faults).toEqual([]);
   });
 
-  it('repeat one natural key of the device, the receipts\' five columns, two NULL origins counted as equal', () => {
+  it('repeat the three natural keys that name `origin_store`, two NULL origins counted as equal', () => {
     const constraints = Object.entries(WIRE_TABLES).flatMap(([name, table]) => getTableConfig(table).uniqueConstraints
       .map((constraint) => ({
         table: name,
@@ -199,12 +199,26 @@ describe('the row tables', () => {
         columns: constraint.columns.map((column) => column.name),
         nullsNotDistinct: constraint.nullsNotDistinct,
       })));
-    expect(constraints).toEqual([{
-      table: 'consultations',
-      name: 'consultations_by_question',
-      columns: ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'],
-      nullsNotDistinct: true,
-    }]);
+    expect(constraints).toEqual([
+      {
+        table: 'consultations',
+        name: 'consultations_by_question',
+        columns: ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'],
+        nullsNotDistinct: true,
+      },
+      {
+        table: 'devices',
+        name: 'devices_by_name',
+        columns: ['device_id', 'name', 'origin_store'],
+        nullsNotDistinct: true,
+      },
+      {
+        table: 'store_devices',
+        name: 'store_devices_by_device',
+        columns: ['store_id', 'device_id', 'origin_store'],
+        nullsNotDistinct: true,
+      },
+    ]);
   });
 
   it('name no Postgres schema, so a project\'s search_path places them', () => {

@@ -58,7 +58,10 @@
  * `default`, and moved nothing else; the core keys `output.renderer`,
  * `output.motion`, `output.timestamps` and `output.language` added four
  * `load-config.json` entries, each at its default from source `default`,
- * and moved nothing else.
+ * and moved nothing else; the `device` section added one entry,
+ * `deviceName` at its null default from source `default`, and `device`
+ * after `ci` at the end of the known keys in all three fixtures, and
+ * moved nothing else.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

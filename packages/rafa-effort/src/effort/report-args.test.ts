@@ -137,7 +137,7 @@ describe('parseReportArgs for the trend report', () => {
   });
 
   it('reads each grouping', () => {
-    for (const by of ['effort', 'model', 'agent']) {
+    for (const by of ['effort', 'model', 'agent', 'device'] as const) {
       expect(parseReportArgs(['--trend', `--by=${by}`]).trend?.by).toBe(by);
     }
   });
@@ -204,10 +204,10 @@ describe('parseReportArgs for the trend report', () => {
 
   it('refuses a --by value that is not a grouping, listing the groupings', () => {
     expect(parseReportArgs(['--trend', '--by=foo']).errors).toEqual([
-      '--by value is not a grouping: foo (one of effort, model, agent)',
+      '--by value is not a grouping: foo (one of effort, model, agent, device)',
     ]);
     expect(parseReportArgs(['--trend', '--by=']).errors).toEqual([
-      '--by value is not a grouping:  (one of effort, model, agent)',
+      '--by value is not a grouping:  (one of effort, model, agent, device)',
     ]);
     expect(parseReportArgs(['--trend', '--by=foo']).trend?.by).toBeNull();
   });

@@ -9,7 +9,9 @@
  * claim, adds the worktree, makes the tracker and calls the stand-in
  * `claude`. That is what an adopted clone and a clone with no lock are
  * each held to, and it is the control of the refused runs, which are held
- * to leaving none of it. The lock's own reading is tested beside its
+ * to leaving none of it. The same goes for the device record under the
+ * clone's HOME: a run that went through left one, linked to the store of
+ * the main checkout and not to one in its worktree. The lock's own reading is tested beside its
  * module, `packages/rafa-run/src/start/adoption-refusal.ts`.
  */
 import type { CapturedRun, ScratchRepo } from './cli-capture.js';
@@ -22,8 +24,10 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import { branchName, planStub } from '@open-tomato/rafa/board/naming';
 import { formatClaimMessage } from '@open-tomato/rafa/claims/record';
+import { deviceRecordPath, readDeviceRecord } from '@open-tomato/rafa/device/record';
 import { writeLockSection } from '@open-tomato/rafa/project/lock';
 import { recordHubAdoption } from '@open-tomato/rafa/store';
+import { readStoreDevices } from '@open-tomato/rafa/store/devices';
 import { sqliteStorePath, withSqliteStore } from '@open-tomato/rafa/store/sqlite';
 import { createGitRunner } from '@open-tomato/rafa-pr/pr/index';
 
@@ -184,9 +188,10 @@ function expectRefused(run: CapturedRun, clone: Clone, before: Readonly<Record<s
   ]);
   expect(stateOf(clone)).toEqual(before);
   expect(existsSync(clone.callLog)).toBe(false);
+  expect(existsSync(deviceRecordPath(clone.home))).toBe(false);
 }
 
-/** Holds `run` to a run that went all the way: claim, worktree, tracker and session. */
+/** Holds `run` to a run that went all the way: claim, worktree, tracker, session and device. */
 function expectRan(run: CapturedRun, clone: Clone): void {
   const { stdout, stderr } = run;
   expectExit(run, 0, clone);
@@ -196,6 +201,9 @@ function expectRan(run: CapturedRun, clone: Clone): void {
   expect(existsSync(join(clone.repo, '.rafa', 'worktrees', STUB))).toBe(true);
   expect(readFileSync(join(clone.repo, TRACKER), 'utf8')).toContain('- [x] Do the thing');
   expect(existsSync(clone.callLog)).toBe(true);
+  const deviceId = readDeviceRecord(clone.home)?.deviceId ?? 'none';
+  expect([...readStoreDevices(clone.repo).values()]).toEqual([expect.objectContaining({ deviceId })]);
+  expect(existsSync(join(clone.repo, '.rafa', 'worktrees', STUB, '.rafa', 'effort'))).toBe(false);
 }
 
 /** `HH:MM` two hours from now, so a run that waits for it outlives the spawn's own limit. */

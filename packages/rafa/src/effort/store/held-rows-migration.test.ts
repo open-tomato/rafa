@@ -216,7 +216,7 @@ describe('held-rows over a store an older runtime left', () => {
     expect(before.sessions).toHaveLength(1);
     expect(before.out_of_scope_bugs).toHaveLength(1);
     expect(rowsOf(path, tables)).toEqual(before);
-    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['calibrations', 'consultations', 'held_rows', 'hub_adoption', 'public_refs', 'push_held', 'schema_migrations']);
+    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['calibrations', 'consultations', 'devices', 'held_rows', 'hub_adoption', 'public_refs', 'push_held', 'schema_migrations', 'store_devices']);
     expect(sessions).toEqual([JSON.parse(OLD_ROW_JSON) as SessionEffortRow]);
   });
 

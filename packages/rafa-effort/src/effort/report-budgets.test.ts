@@ -50,6 +50,9 @@ const ROWS: readonly ReportSessionRow[] = [
   row('s-b', 1, { inputTokens: 5 }),
 ];
 
+/** The device fields of a session whose device is not known. */
+const UNKNOWN = { deviceId: null, deviceName: null, deviceNames: [] };
+
 describe('budgetedSessions', () => {
   it('sets each budget beside the usage of the row holding its session id, in budget order', () => {
     const joined = budgetedSessions(ROWS, [budget('s-b', 2), budget('s-a', 0.5)]);
@@ -57,10 +60,12 @@ describe('budgetedSessions', () => {
     expect(joined).toEqual([
       {
         ...budget('s-b', 2),
+        ...UNKNOWN,
         usage: { assistantTurns: 1, inputTokens: 5, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 5 },
       },
       {
         ...budget('s-a', 0.5),
+        ...UNKNOWN,
         usage: { assistantTurns: 4, inputTokens: 10, outputTokens: 20, cacheReadTokens: 300, cacheWriteTokens: 4000, totalTokens: 4330 },
       },
     ]);
@@ -74,6 +79,20 @@ describe('budgetedSessions', () => {
     expect(joined.map(({ sessionId, usage }) => [sessionId, usage])).toEqual([
       ['s-uncollected', null],
       ['s-zero', { assistantTurns: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, totalTokens: 0 }],
+    ]);
+  });
+
+  it('gives each session the device it ran on, one with no known device a null id', () => {
+    const joined = budgetedSessions(ROWS, [budget('s-a', 1), budget('s-uncollected', 1)], {
+      own: null,
+      recorded: new Map([['device-1', ['studio', 'laptop']]]),
+      sessions: new Map([['s-a', 'device-1'], ['s-b', 'device-2']]),
+      problem: null,
+    });
+
+    expect(joined).toMatchObject([
+      { sessionId: 's-a', deviceId: 'device-1', deviceName: 'studio', deviceNames: ['studio', 'laptop'] },
+      { sessionId: 's-uncollected', ...UNKNOWN },
     ]);
   });
 

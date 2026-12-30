@@ -103,5 +103,15 @@
     "sessionId",
     "taskLine",
     "withheld"
+  ],
+  "devices": [
+    "deviceId",
+    "firstSeenAt",
+    "name"
+  ],
+  "storeDevices": [
+    "deviceId",
+    "firstSeenAt",
+    "storeId"
   ]
 }

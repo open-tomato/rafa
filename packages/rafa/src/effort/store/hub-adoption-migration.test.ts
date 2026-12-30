@@ -222,7 +222,7 @@ describe('hub-adoption over a store an older runtime left', () => {
     expect(before.sessions).toHaveLength(1);
     expect(before.store_replaced).toHaveLength(1);
     expect(rowsOf(path, tables)).toEqual(before);
-    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual([TABLE, 'schema_migrations']);
+    expect(tablesOf(path).filter((table) => !tables.includes(table))).toEqual(['devices', TABLE, 'schema_migrations', 'store_devices']);
     expect(read(path, 'PRAGMA user_version')).toEqual([{ user_version: LEGACY_GATE_OPEN }]);
   });
 

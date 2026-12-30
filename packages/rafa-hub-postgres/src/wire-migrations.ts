@@ -66,6 +66,7 @@ export const DRIZZLE_WIRE_MIGRATIONS: readonly DrizzleWireCoverage[] = [
   { tag: '0006_consultations', wire: ['consultations'] },
   { tag: '0007_hub_index_builds', wire: [] },
   { tag: '0008_hub_adoption', wire: ['hub-adoption'] },
+  { tag: '0009_devices', wire: ['devices'] },
 ];
 
 /** A journal entry, as the migrator reads it: its tag and the `when` Drizzle logs it under. */

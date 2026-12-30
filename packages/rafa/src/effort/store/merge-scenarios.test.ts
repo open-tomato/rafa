@@ -473,6 +473,65 @@ describe('two stores holding receipts merge by the five identity columns, and ag
   }, MERGE_CASE_TIMEOUT_MS);
 });
 
+/** The device ids and the one name the device cases plant. */
+const DEVICE_ONE = 'device-one';
+const DEVICE_TWO = 'device-two';
+const DEVICE_NAME = 'laptop';
+
+/** The two times the two stores first saw what they record. */
+const SEEN_EARLIER = '2026-12-01T08:00:00.000Z';
+const SEEN_LATER = '2026-12-02T08:00:00.000Z';
+
+/** Plants the rows one recording writes on the store `storeId`, stamped with its origin pair. */
+function plantDevice(db: Database, storeId: string, deviceId: string, seenAt: string): void {
+  db.query('INSERT INTO devices (seq, device_id, name, first_seen_at, origin_store, origin_seq) VALUES (1, ?, ?, ?, ?, 1)')
+    .run(deviceId, DEVICE_NAME, seenAt, storeId);
+  db.query('INSERT INTO store_devices (seq, store_id, device_id, first_seen_at, origin_store, origin_seq) VALUES (1, ?, ?, ?, ?, 1)')
+    .run(storeId, deviceId, seenAt, storeId);
+}
+
+/** Every column but `seq` of both device tables of the store at `path`; the origin is part of their identity. */
+function deviceRowsAt(path: string): { readonly devices: Row[]; readonly storeDevices: Row[] } {
+  return {
+    devices: readRows(path, 'SELECT device_id, name, first_seen_at, origin_store, origin_seq FROM devices ORDER BY origin_store'),
+    storeDevices: readRows(path, 'SELECT store_id, device_id, first_seen_at, origin_store, origin_seq FROM store_devices ORDER BY origin_store'),
+  };
+}
+
+describe('two stores holding device rows merge with every row kept, from either side, and again add nothing', () => {
+  it.each<[string, string]>([
+    ['one device under one name, recorded by two stores at two times', DEVICE_ONE],
+    ['two devices sharing a name, which stay two', DEVICE_TWO],
+  ])('%s', (_, otherDevice) => {
+    const here = heldStore('device-here', HELD_LOCAL, (db) => plantDevice(db, HELD_LOCAL, DEVICE_ONE, SEEN_EARLIER));
+    const there = heldStore('device-there', HELD_REMOTE, (db) => plantDevice(db, HELD_REMOTE, otherDevice, SEEN_LATER));
+    const hereIntoThere = copyFileTo(scope, 'device-here-into-there', there);
+    const thereIntoHere = copyFileTo(scope, 'device-there-into-here', here);
+    const recorded = [
+      { device_id: DEVICE_ONE, first_seen_at: SEEN_EARLIER, origin_store: HELD_LOCAL, origin_seq: 1 },
+      { device_id: otherDevice, first_seen_at: SEEN_LATER, origin_store: HELD_REMOTE, origin_seq: 1 },
+    ];
+    const union = {
+      devices: recorded.map((row) => ({ ...row, name: DEVICE_NAME })),
+      storeDevices: recorded.map((row) => ({ ...row, store_id: row.origin_store })),
+    };
+
+    const merges = [mergeStore(options(hereIntoThere, here)), mergeStore(options(thereIntoHere, there))];
+
+    for (const merge of merges) expect(merge).toMatchObject({ status: 'merged', rowsAdded: 2, rowsInConflict: 0 });
+    for (const path of [hereIntoThere, thereIntoHere]) {
+      expect(deviceRowsAt(path)).toEqual(union);
+      expect(readRows(path, 'SELECT count(*) AS n FROM merge_conflicts')).toEqual([{ n: 0 }]);
+    }
+
+    const again = mergeStore(options(hereIntoThere, here));
+
+    expect(again).toMatchObject({ status: 'merged', rowsAdded: 0, rowsInConflict: 0 });
+    expect(deviceRowsAt(hereIntoThere)).toEqual(union);
+    expect(readRows(hereIntoThere, 'SELECT count(*) AS n FROM merge_conflicts')).toEqual([{ n: 0 }]);
+  }, MERGE_CASE_TIMEOUT_MS);
+});
+
 /** Where the real scenario-4 extract, made with `scripts/extract-merge-fixture.ts`, is committed. */
 const REAL_SCENARIO_4_DIR = join(import.meta.dir, 'testdata', 'merge', 'scenario-4');
 

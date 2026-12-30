@@ -74,6 +74,8 @@ const FIXTURES: Readonly<Record<OriginTable, (key: string) => FixtureRow>> = {
     reader: 'door', session_id: `session-${key}`, task_line: `task ${key}`, asked_at: COLLECTED_AT, question_hash: `hash-${key}`,
     scope: 'all', mode_asked: 'hybrid', hits: '[]', withheld: 0, flagged: 0, outcome: 'refused', refusal: 'hub.url is not set',
   }),
+  devices: (key) => ({ device_id: `device-${key}`, name: `laptop-${key}`, first_seen_at: COLLECTED_AT }),
+  store_devices: (key) => ({ store_id: `store-of-${key}`, device_id: `device-${key}`, first_seen_at: COLLECTED_AT }),
 };
 
 const opened: Database[] = [];

@@ -17,7 +17,8 @@
  * sits in a scratch secrets file named by `testdata/test-secrets.ts`,
  * never the system secret store.
  *
- * A device collects its rows, one per commit, under the default
+ * A device collects its rows, one per commit and the {@link DEVICE_ROWS}
+ * that say which device its store is on, under the default
  * `effort.sync`, which contacts no hub, and only then names the hub. So
  * the first device holds exactly {@link CAP} plus one rows, all waiting,
  * which the case reads off its own export before relying on it. How many
@@ -54,6 +55,12 @@ const CAP = 3;
 
 /** The rows the first device holds: one more than a payload may carry. */
 const OVER_CAP = CAP + 1;
+
+/** The rows a first collect records of its device: its name in `devices` and its link in `store_devices`. */
+const DEVICE_ROWS = 2;
+
+/** The commits that bring the first device to {@link OVER_CAP} rows. */
+const FIRST_COMMITS = OVER_CAP - DEVICE_ROWS;
 
 /** The origin of a device that pushes nothing, which the raw pull asks as. */
 const ONLOOKER = 'cccccccc-0000-4000-8000-00000000000c';
@@ -177,7 +184,7 @@ async function runRafa(device: Device, ...words: string[]): Promise<Run> {
   return { exitCode, output: `${stdout}${stderr}` };
 }
 
-/** Collects `device`'s commits into its store, one row each. */
+/** Collects `device`'s commits into its store, one row each, beside its device rows. */
 async function collect(device: Device): Promise<void> {
   const run = await runRafa(device, 'effort', 'collect', '--no-sessions');
   expect(run.exitCode, run.output).toBe(0);
@@ -270,7 +277,7 @@ describe('a hub capped by dangerous.hub.maxPayloadRows, and a device holding the
   };
 
   it('refuses a raw push one row over the cap, takes the contact\'s push in two payloads and answers a second device every row across pages', async () => {
-    const first = plantDevice(scope, 'device-a', OVER_CAP);
+    const first = plantDevice(scope, 'device-a', FIRST_COMMITS);
     const second = plantDevice(scope, 'device-b', 1);
     await collect(first);
     await collect(second);
@@ -317,7 +324,7 @@ describe('a hub capped by dangerous.hub.maxPayloadRows, and a device holding the
     const secondPath = openSqliteStore(second.root).path('commits');
     const hubPath = join(scope, HUB_STORE);
     expect(shasIn(secondPath)).toEqual(expect.arrayContaining(shasIn(firstPath)));
-    expect(shasIn(secondPath)).toHaveLength(OVER_CAP + 1);
+    expect(shasIn(secondPath)).toHaveLength(FIRST_COMMITS + 1);
     expectSameMergedTables([secondPath, hubPath]);
   }, CASE_TIMEOUT_MS);
 

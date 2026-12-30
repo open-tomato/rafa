@@ -424,14 +424,14 @@ coupling is gone, or into the module it really tests.
 **The config sections are handed in, never imported.** Core declares the
 section contract in `packages/rafa/src/core/config/section.ts`: a
 `ConfigSection` carries its `package` name, its `settings`, its `defaults` and
-its cross-key `checks`. Core names no section. The nineteen are listed in
+its cross-key `checks`. Core names no section. The twenty are listed in
 `src/config-registry.ts`, which sits outside `packages/rafa/src/core/`: core's
-own (`core-section.ts`) and eighteen `config-schema-*.ts` files, all under
+own (`core-section.ts`) and nineteen `config-schema-*.ts` files, all under
 `packages/rafa/src/` since rafa-1325 moved the ten feature sections in from
 `src/`: four for `bugs`, `errors`, `features` and `logger`, ten for the
-registered feature sections, `collaborate`'s, `hints`, `stretch` and `ci`,
-written there. That module registers nothing as it is imported: its
-`registerCoreConfigSections()` registers the nineteen with core and sets
+registered feature sections, `collaborate`'s, `hints`, `stretch`, `ci` and
+`device`, written there. That module registers nothing as it is imported: its
+`registerCoreConfigSections()` registers the twenty with core and sets
 core's load hook, and `src/rafa.ts`, `src/index.ts` and
 `src/tests/preload.ts` call it ahead of `registerCoreAdapters()`, before
 anything loads a config. A second call registers nothing. A file outside `packages/rafa/src/core/` takes
@@ -1390,7 +1390,7 @@ names come from, and the facade entry is no node.
   `packages/rafa/tsconfig.types.json` writes core's declarations for the
   root's `./config` subpath into the root `dist/`, and
   `tsconfig.config-types.json` then writes the `./config` declarations after
-  them. The root `exports` also keeps twenty-seven `types`-only entries for
+  them. The root `exports` also keeps twenty-eight `types`-only entries for
   core's files (`./core/config`, `./core/config/config-schema`,
   `./core/config/sections`, `./errors/codes`, `./errors/rafa-codes`,
   `./ports/log-level`, `./report/parse`, `./store/check-rows`, and, since pass
@@ -1398,7 +1398,8 @@ names come from, and the facade entry is no node.
   `./bugs/record` and the fourteen `./config-schema-*` files, and since
   rafa-751 a fifteenth, `./config-schema-collaborate`, the `hints`
   section's `./config-schema-hints`, the `stretch` section's
-  `./config-schema-stretch` and the `ci` section's `./config-schema-ci`),
+  `./config-schema-stretch`, the `ci` section's `./config-schema-ci` and the
+  `device` section's `./config-schema-device`),
   which #808
   retires. The first pass's `include` names each moved file the root's config
   files import.
@@ -1470,27 +1471,31 @@ a thing to split.
 ### Adding a setting
 
 **A new key in `SETTINGS` reaches the files below beyond the schema, sections
-and `init` scaffold.** `packages/rafa/src/core/config/config.ts` is not one: it
-builds a layer by a loop over the names registered with
+and `init` scaffold.** `packages/rafa/src/core/config/config.ts` is not one:
+it builds a layer by a loop over the names registered with
 `packages/rafa/src/core/config/section.ts`, so it names no setting.
 `src/config-registry.test.ts` pins the key set as closed lists (`KEYS`, `TOP`,
 `SECTIONS`, `knownKeysAbove`), and a core key is also spelled in
-`packages/rafa/src/core/config/core-section.test.ts` and takes its place in one
-of the runs of core's names that `src/config-registry.ts` spells. Both config
-suites also check that every setting appears exactly once:
+`packages/rafa/src/core/config/core-section.test.ts` and takes its place in
+one of the runs of core's names that `src/config-registry.ts` spells. Both
+config suites also check that every setting appears exactly once:
 `src/tests/core-coupled/core/config/config.test.ts` (`SETTINGS`, `DEFAULTS`,
 `FULL`, `FULL_VALUES`, its cases and `KNOWN`) and
 `src/tests/config-layers.test.ts` (the PROJECT and USER text and values, and
 `SECTION_CASES`). `check-types` never reads the two suites, so only `bun run
-test` shows what is missing. A section appended after the last one in the
+test` shows what is missing. A null default is absent from `defaults`, so
+`src/config/shape.test.ts` gives that setting a sample in `SAMPLES`: its case
+holds the null-default settings and `SAMPLES` to one key set, and each sample
+to a reader that accepts it. A section appended after the last one in the
 scaffold has to bound any scaffold case that slices from an earlier header to
 the end of the template. This section replaces nothing.
 
 **A new top-level section reaches the config-parity fixtures, and a new
 `config-schema-*.ts` file reaches the manifests.** A section added under a new
-name, such as `hints`, moves `src/tests/fixtures/config-parity/load-config.json`
-(one entry per setting, with its default and its source) and the known-keys
-list the unknown-key warning prints in `doctor.txt` and `module-list.txt`;
+name, such as `hints`, moves
+`src/tests/fixtures/config-parity/load-config.json` (one entry per setting,
+with its default and its source) and the known-keys list the unknown-key
+warning prints in `doctor.txt` and `module-list.txt`;
 `src/tests/config-parity.test.ts` pins those three fixtures. A new
 `packages/rafa/src/config-schema-<section>.ts` file also goes in the
 `./config-schema-<section>` `exports` of `packages/rafa/package.json`, in the
@@ -1498,6 +1503,9 @@ list the unknown-key warning prints in `doctor.txt` and `module-list.txt`;
 entry of the root `package.json` naming `dist/config-schema-<section>.d.ts`,
 and in `src/tests/fixtures/dist-files-c920603.txt`. `check-types` reads none
 of them, so `bun run test` is what shows one that is missing.
+`src/tests/package-build.test.ts` holds the same `exports` map as `EXPORTS`,
+which its case compares with the manifest's `exports` whole, so the entry goes
+there too.
 
 **A setting marked `hubReads: true` reaches the hub through the lock.** The mark
 is an optional key of `SettingSpec` (`packages/rafa/src/core/config/config-schema.ts`).

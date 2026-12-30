@@ -142,7 +142,8 @@
  * routes a still-to-run task to an `agent=` no loaded tier serves under
  * `loop.settingSources`, `tiers.rafa` and the pins: one no tier holds,
  * one switched off, or one two tiers hold with different contents. That
- * dispatch would exit 1 before any model call.
+ * dispatch would exit 1 before any model call. A run past it records
+ * its device (core's `device/recording.ts`).
  *
  * Each task session is spawned under an id the loop picks, with its stdout
  * captured (`start/dispatch.ts`). The exit code alone decides `failed`; a
@@ -455,6 +456,7 @@ import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { interruptClaudeSessions } from '@open-tomato/rafa/core/loop';
 import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { parseTaskDeclaration , planStubFromPath , trackerPathFor } from '@open-tomato/rafa/core/plan';
+import { recordDevice } from '@open-tomato/rafa/device/recording';
 import { findNextTask, updateTrackerLine } from '@open-tomato/rafa/utils/tracker';
 
 import { runBugFixPass } from './learning/bug-fix-pass.js';
@@ -593,14 +595,9 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
   await requireNoticesAnswered(settingSources);
   setActivePlanStub(planStub);
 
-  // Refuses a second run of the plan before anything else is printed or
-  // checked; every way out of the `try` writes the run's end. Under
-  // `--roadmap` the record carries the away hop, when there is one, and
-  // a run in a worktree carries the worktree's path. The run's events
-  // file, `<session-id>.events.ndjson` beside the record, is bound
-  // straight after and unbound in the `finally`; anything the run throws
-  // is written to it as an `error` event before it is rethrown
-  // (`start/loop-events.ts`).
+  // Refuses a second run of the plan, ahead of every other check; every
+  // way out of the `try` writes the run's end. A run in a worktree carries
+  // its path. The hop and the events file are in the module note.
   const session = openRunSession({ repoRoot: stateRoot, planPath, planStub, branch, roadmap, checkout });
   bindEventsFile(stateRoot, session.id);
   // The clock of the run's milestones, which `startAndSettle` clears.
@@ -639,6 +636,8 @@ async function start(args: string[], repoRoot: string, stateRoot: string): Promi
       claim: createStartPreflightClaim(repoRoot, runConfig.config, stateRoot),
       drift: createStartPreflightDrift(stateRoot, runConfig.config),
     });
+    // Past every refusal, so a refused run leaves no device record.
+    recordDevice({ home: homedir(), stateRoot, configuredName: runConfig.config.deviceName, output: activeOutput() });
 
     // What each session, task and wrap-up alike, is served against: the
     // run's `.rafa/runs/<id>/served/`, refilled before every session

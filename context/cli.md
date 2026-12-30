@@ -188,7 +188,7 @@ module's note is the long form.
 | `packages/rafa/src/runtime/live-loops.ts` | `liveLoopsOf(stateRoot, isAlive)`: the loops recorded under `<stateRoot>/.rafa/runs/` that read `running` or `paused` with their pid alive, oldest first. Read by `rafa self-update`, by the install's `liveLoops` seam (over `InstallSeams.stateRoot`, else the repo root, when left out, so both callers share the rule), and by the follow-ups of `rafa pr merge`; it lives in core, under `packages/rafa/src/runtime/`, so that module never imports from `src/commands/`. It reads only the records under the state root handed in: a loop running in a linked worktree records itself under the main checkout |
 | `src/commands/update/current.ts` | `rafa update current [--dry-run] [--yes]` (#714): the project brought to the installed rafa when `rafa.lock` at the root records the same major and minor, or any older minor while both are below 1.0.0, or adopted when there is no lock; the missing `.rafa/` folders, the missing board labels on a `gh` board, the deprecations step (#718, empty) and the lock, read by `src/project/update-current.ts`, printed, then applied after one question or `--yes`; refusing with exit code 1 with no terminal and no `--yes`, for a newer minor or major or an older installed rafa (semver precedence, so a release candidate over its release is older), and for a label `gh` would not create once the rest is applied; exit code 2 for a `.rafa/` path holding something else, checked before asking, and for a folder or lock write that fails, naming the step and what stays written. The lock is the checkout's the command runs in (`checkoutLockRoot`), so in a linked worktree it lands on that branch, while `.rafa/` stays the main checkout's |
 | `src/commands/update/stub.ts` | `createUpdateStub`, the other `update` actions until their specs land (#713): `self`, `project`, `board`, `next` and `latest`, with `rafa` and `port` hidden spellings of `project`, each refusing with exit code 1 in one line naming its issue |
-| `src/commands/config/set.ts` | `rafa config set <key>=<value>`: the one word split at its first `=`, and the project's `.rafa/config.yaml`, the local layer read over `rafa.config.ts` or `rafa.config.mjs` key by key, edited whether or not a module file sits beside it, the module file never written; the YAML file edited through `withConfigSetting` (`src/config-set.ts`) with every comment kept and read back before it is written, and the key's old and new values printed, `(not set)` for a key the file did not set; a file already reading the value left byte-identical; exit code 1 with nothing written for a malformed argument and each `ConfigSetRefusal`, and, before the file is read, for the key `dangerous` and every `dangerous.*` key where `isAgentShell(context.env)` (`src/utils/agent-shell.ts`, `CLAUDECODE` non-empty) holds, the refusal naming the variable and the line to run in a terminal. Starts no session and declares no `spends` |
+| `src/commands/config/set.ts` | `rafa config set <key>=<value>`: the one word split at its first `=`, and the project's `.rafa/config.yaml`, the local layer read over `rafa.config.ts` or `rafa.config.mjs` key by key, edited whether or not a module file sits beside it, the module file never written; the YAML file edited through `withConfigSetting` (`src/config-set.ts`) with every comment kept and read back before it is written, and the key's old and new values printed, `(not set)` for a key the file did not set; a file already reading the value left byte-identical; exit code 1 with nothing written for a malformed argument and each `ConfigSetRefusal`, a `userScopeOnly` key such as `device.name` among them, and, before the file is read, for the key `dangerous` and every `dangerous.*` key where `isAgentShell(context.env)` (`src/utils/agent-shell.ts`, `CLAUDECODE` non-empty) holds, the refusal naming the variable and the line to run in a terminal. Starts no session and declares no `spends` |
 | `src/commands/config/show.ts` | `rafa config show [--resolved \| --sources]`: every setting the registry holds (`SETTING_NAMES`, `src/config-registry.ts`), read through `loadConfig` as every command reads it. With no flag or `--resolved`, every setting's merged value nested as a config file spells it, printed as YAML with each leaf written as JSON, a map setting one leaf; the merged value is not always the file's spelling (`loop.settingSources` resolves to a list a file spells as a comma-separated string), so the text is not always a file the reader accepts back. With `--sources`, one line per setting by its dotted key with its value, its layer (`local` for the project's `.rafa/config.yaml`, `project` for its module file, `user` for either of `~/.rafa/`'s, `default`, `template:<name>` for a config template a file's `templates` key named, `cli` for a command-line value) and, for a file, the file and the zero-based entry `provenance` records (`packages/rafa/src/core/config/config-origins.ts`), for a template the file that named it and the entry that set `templates`; a default names no file. Json mode gives `{ view: 'resolved', config }` or `{ view: 'sources', settings }`, each row its `key`, `value`, `layer`, `file` and `entry`, as the terminal result's data. Exit code 1 for an argument, both flags at once, a flag given a value and a config `loadConfig` refuses. Starts no session and declares no `spends` |
 | `src/commands/ci/status.ts` | `rafa ci status --branch=<branch> [--workflow=<name>] [--wait [--timeout=<duration>]]`: every run of the branch's head commit read by `readHeadRuns` (`src/ci/runs.ts`), the head being the branch's head on `origin` read by `readOriginHead` through one `git ls-remote origin refs/heads/<b>` per reading (the `headSha` of the branch's newest run only for a branch `origin` no longer holds, so a merged and deleted branch still reads by name), one line per workflow holding that workflow's newest run on the commit, or with `--workflow` that workflow's newest run on the head commit read by `readNewestRun`; a head with no run yet prints `no run of <sha> yet` and exits 3, never the verdict of the commit before the last push (#1759); for each `startup_failure` line its `gh run view <id> --json event,jobs` read by `readUncountedRuns` (`src/ci/status-reading.ts`), once per reading and per poll, so a `startup_failure` that started no job, of a `pull_request_target` workflow (every `Release bot fragment` run of stretches 119 and 120), is left out of the verdict and named `<workflow>: startup_failure, not counted (run <id>)`, while one whose job started or one on any other event, a broken `verify` file on a push among them, stays red (#1760); for each counted red line (a finished run whose conclusion is not `success`, `skipped` or `neutral`) its `gh run view <id> --log-failed` read by `readFailedCases` (`src/ci/failed-cases.ts`), all through one `GhRunner` and one `GitRunner` made at the project root, the seams its tests replace with the fakes in `src/ci/runs-fake.ts`; prints a headline with the verdict, the worst of the counted lines (`red`, `running`, `green`, `none`; `running` for a head with no counted run yet), and the 7-character commit, then each workflow's run and state and the failed cases by file and case, a dropped log (`log not found`) still red with its cases null. With `--wait` it reads the runs again through `pollCi` (`packages/rafa/src/pr/ci-poll.ts`) every `CI_POLL_INTERVAL_MS`, the head on `origin` read again each poll, until a counted run of the head is there and the newest run of every workflow has completed, each poll line saying `no run of <sha> yet` until then, for up to `--timeout` or else the `ci.waitTimeout` config key (`packages/rafa/src/config-schema-ci.ts`, `20m` when no layer names it), both a wait duration such as `90s`, `20m` or `1h`, then makes the one-shot reading of the last poll's runs and prints it with its exit code; a wait that reached its bound adds a line naming the bound, what set it and each workflow still going, or that no run of the head had started, and keeps the reading's exit code, 3 or 1 when an ended workflow is red. `--timeout` without `--wait` is refused. Exit code 0 green, 1 red, 2 no run, 3 not finished or no run of the head yet, and 4 for a line it refuses, a config the wait cannot read, every `gh` failure, a workflow `gh` does not know included, and a `git ls-remote` that fails, so no failure to read passes for red. Json mode writes the reading as a `ci-status` event on every verdict, with the wait as `wait` under `--wait`, and as the terminal result's data when green. Starts no session and declares no `spends` |
 | `src/commands/ci/rerun.ts` | `rafa ci rerun --branch=<branch> [--workflow=<name>] [--dry-run]`: the head commit's runs read as `ci status` reads them, by `readHeadRuns` (`src/ci/runs.ts`) and each workflow's newest run on the commit (`newestPerWorkflow`), or with `--workflow` that workflow's newest run on the head commit read by `readNewestRun` with `--commit` and `--workflow` together, so a run of an older commit is never rerun; each run `verdictOf` reads red (its newest attempt finished with a conclusion other than `success`, `skipped` or `neutral`) has its failed jobs rerun by `gh run rerun <id> --failed`, one after another, and a running or green run, an earlier rerun still going included, is left alone, since `gh run list` answers a run's newest attempt. A run `ci status` does not count, read by the same `readUncountedRuns` (`src/ci/status-reading.ts`), is left alone too, on a line `<workflow>: startup_failure, not counted (run <id>): left alone.`, so a head whose failed runs are `verify` and a no-job `Release bot fragment` reruns `verify` alone, and one whose `verify` is green says nothing is left to rerun (#1760). `--dry-run` reads the same runs, prints them under a headline saying nothing was started and sends no `gh run rerun`. All `gh` calls go through one `GhRunner` made at the project root, the seam its tests replace. Exit code 0 once every rerun it needed is started, none needed and no run included, and 4 for a line it refuses and for every `gh` failure, naming the reruns started before a refused one. Json mode writes the reading, with the ids rerun, as the terminal result's data. Starts no session and declares no `spends` |
@@ -239,9 +239,11 @@ of the user scope's two files, `default` for a setting no file names, and
 
 Over the four sits the project's private file, `.rafa/config.local.yaml`,
 which rafa's `.gitignore` tracking block (`src/project/gitignore.ts`) keeps
-ignored under every `tracking` flag. It holds `trust.linkHosts.private` alone, the hosts no tracked file
-may name: that key is refused in the project's `.rafa/config.yaml` and its
-module file, and any other key in the private file is refused naming it.
+ignored under every `tracking` flag. It holds the settings marked
+`userScopeOnly` alone: `trust.linkHosts.private`, the hosts no tracked file
+may name, and `device.name`, this machine's name. Each is refused in the
+project's `.rafa/config.yaml` and its module file, and any other key in the
+private file is refused naming it.
 Its value outranks the user scope's and reports `local`, with the private
 file named (`config-keys.ts`, `config-load.ts`).
 
@@ -1063,8 +1065,8 @@ here only as the later reader of the calibration row.
   code 1, its message ending with `DELIVERY_BLOCKED_TAIL`.
 - **What json mode gives for the others**: `effort report` gives the
   report as the terminal result's `data`, the document phase 0's `--json`
-  printed with the task report tallies, the preflight halts and the
-  budgeted sessions added, or under `--skills` the `SkillsReport`
+  printed with the task report tallies, the preflight halts, the
+  budgeted sessions and the devices added, or under `--skills` the `SkillsReport`
   (`packages/rafa-effort/src/effort/report-skills.ts`), or under `--trend` the
   `TrendReport` (`packages/rafa-effort/src/effort/report-trend.ts`), and
   writes no table line. `effort dashboard` gives the `Dashboard`
@@ -1072,6 +1074,30 @@ here only as the later reader of the calibration row.
   `status`, `trend`, `loops`, `skills` and `totals`, beside `generatedAt`. `plan
   create` and `effort collect` write each line as a `log` event of its level and
   give no result.
+- **The device columns, the drift note and the device fields.**
+  `effort report` puts a `devices` column on every group and on the total
+  row, each written `N (label, label)` (`2 (laptop, studio)`), or `-` for a
+  group no session ran in. A label is the device's name when it has one
+  recorded name, the newest with `*` when it has several (`studio*`),
+  `laptop·<8 characters>` when another device of the report has the same
+  name, the first 8 characters of the id when it has no name, and `unknown`
+  for a session whose device is not known. Devices are told apart by their
+  id alone, so two sharing a name stay two. The json gives each group and the
+  totals a `devices` list of `deviceId`, `deviceName`, `deviceNames` and
+  `sessions`, and each budgeted session `deviceId`, `deviceName` and
+  `deviceNames`. An unreadable device record adds one `note` line, and
+  `deviceProblem` in json. `--by=device` belongs to `--trend`, refused
+  without it: `effort report --trend --by=device` splits each loop row into
+  one sub-row per device, labelled as above. When the listed loops ran on more
+  than one device, the drift table gets the note `note: the listed loops ran
+  on <n> devices, and a faster machine lowers minutes per task`, and json's
+  `loops.deviceNote` holds that text, or null when they ran on one device.
+  `effort dashboard` names this device on its status block, `device <label>;
+  only the loops running on this device are listed`, its json the status
+  widget's `deviceId`, `deviceName`, `deviceNames`, `deviceNote` and
+  `deviceProblem`; each live loop carries the first three. It takes the same
+  `--by=device`. With no device record the label is `unknown`, and nothing is
+  minted.
 - **The plan readers start no session, and read the configured
   directory.** `plan list` and `plan show` read the directory
   `resolvePlansDir` (`packages/rafa/src/commands/plan/plan-files.ts`) answers:
@@ -1433,6 +1459,14 @@ here only as the later reader of the calibration row.
   digest (`applyTracking`); then `~/.rafa/`,
   its `config.yaml` and `instincts/`. Each is written only when missing,
   so a rerun changes no byte and ends with the line `Nothing changed.`
+  Its summary out, it mints `~/.rafa/device.json` on a machine with none
+  (`packages/rafa/src/device/recording.ts`): a random device id (a UUID),
+  the name the hostname gives with its domain suffix removed, and the host
+  id `readHostId` answers. It then says one line, `device name: <name>
+  (used for effort synchronization; change it by setting device.name in your
+  user config)`, the first 8 characters of the id standing in where the
+  hostname gives no name. A rerun mints nothing, since the record is there.
+  A record it cannot read or write is a warning.
   It warns when `~/.rafa/bin` is not ahead of `~/.bun/bin` on its
   context's `PATH` (`packages/rafa/src/project/bin-path.ts`). It also warns, and never
   copies, when a plan under `plan.dir` routes to an agent that resolves
@@ -1754,6 +1788,20 @@ here only as the later reader of the calibration row.
   `release` (`{ enabled: false }` where the release is off), the `--deep`
   sections as its `deep`, null without the flag, and a halt gives the
   `command_exit` error and no `data`.
+- **The device row of `rafa doctor`** (`src/commands/doctor-device.ts`)
+  reads `~/.rafa/device.json` before its preflight and writes its warning
+  after, and never mints a record. Its states are `none`, which prints
+  nothing; `ok`; `other-host`, when the record's host id is not the one
+  `readHostId` answers; and `unreadable`, when the file cannot be read as a
+  record. `other-host` warns `rafa doctor: <path> names another host than
+  this one`, and says the repair: delete the file, and the next `rafa effort
+  collect` mints another, with a new device id. The cause is either a copied
+  `~/.rafa/` or a host renamed on a machine whose host id comes from its
+  hostname, and the warning cannot tell them apart. `unreadable` warns with
+  the problem and that no device is recorded until the file is repaired or
+  deleted. Neither changes the exit code. Json mode gives the reading as
+  `device`, with `state`, `deviceId` (null when there is no readable record)
+  and `warning`.
 - **`status` reads where the project stands in six sections**
   (`src/commands/status.ts`, `src/status/sections.ts`, `src/status/render.ts`).
   First it pulls through a hub contact's `status()` kind and, when the pull

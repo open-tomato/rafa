@@ -3,6 +3,7 @@
  * figure formatters at their edges, and the lines `formatTrendReport`
  * writes over reports summarised from planted session rows.
  */
+import type { ReportDevices } from './report-devices-read.js';
 import type { TrendOptions, TrendReport, TrendSessionRow } from './report-trend.js';
 
 import { emptyUsageTotals } from '@open-tomato/rafa/effort/session-log';
@@ -42,8 +43,22 @@ function report(
   rows: readonly TrendSessionRow[],
   outcomes: ReadonlyMap<string, string> = new Map(),
   options: Partial<TrendOptions> = {},
+  devices?: ReportDevices,
 ): TrendReport {
-  return summariseTrend(rows, outcomes, new Map(), { ...WINDOWS, ...options });
+  return summariseTrend(rows, outcomes, new Map(), { ...WINDOWS, ...options }, devices);
+}
+
+const LAPTOP = '1a2b3c4d-0000-4000-8000-000000000001';
+const STUDIO = '5e6f7a8b-0000-4000-8000-000000000002';
+
+/** {@link smallStore}'s devices: `plan-a` ran three sessions on the laptop and one on the studio, `plan-b` on the studio. */
+function twoDevices(recorded: Readonly<Record<string, readonly string[]>>): ReportDevices {
+  return {
+    own: null,
+    recorded: new Map(Object.entries(recorded)),
+    sessions: new Map([['b1', LAPTOP], ['b2', LAPTOP], ['b3', LAPTOP], ['b4', STUDIO], ['r1', STUDIO]]),
+    problem: null,
+  };
 }
 
 /** A baseline of four ten-minute sessions on the 17th and one ninety-minute one on the 20th. */
@@ -156,8 +171,8 @@ describe('formatTrendReport', () => {
     const lines = formatTrendReport(report(smallStore()));
 
     expect(lines.some((line) => /^2026-09-17\s+4\s+10\.0\s+12\.0\s+12\.0\s+10k\s+0\.7\s+1$/.test(line))).toBe(true);
-    expect(lines.find((line) => line.startsWith('plan-b'))).toMatch(/2026-09-20 10:00\s+1\.5\s+1\.5\s+1\s.*low=1$/);
-    expect(lines.find((line) => line.startsWith('plan-a'))).toMatch(/2026-09-17 10:00\s+3\.2\s+0\.7\s+4\s.*high=4$/);
+    expect(lines.find((line) => line.startsWith('plan-b'))).toMatch(/2026-09-20 10:00\s+1\.5\s+1\.5\s+1\s.*low=1\s+1 \(unknown\)$/);
+    expect(lines.find((line) => line.startsWith('plan-a'))).toMatch(/2026-09-17 10:00\s+3\.2\s+0\.7\s+4\s.*high=4\s+1 \(unknown\)$/);
   });
 
   it('lists the outliers over the line, collapsing the task text to one line', () => {
@@ -222,6 +237,56 @@ describe('formatTrendReport', () => {
     expect(lines.join('\n')).toContain('newest first, split by effort;');
     expect(lines.some((line) => /^ {2}low\s+1\.5\s+1\s/.test(line))).toBe(true);
     expect(lines.some((line) => /^ {2}high\s+0\.7\s+4\s/.test(line))).toBe(true);
+  });
+
+  it('names each loop\'s devices in its devices column, a renamed one with a *', () => {
+    const lines = formatTrendReport(report(smallStore(), new Map(), {}, twoDevices({ [LAPTOP]: ['laptop'], [STUDIO]: ['studio', 'attic'] })));
+
+    expect(lines.find((line) => line.startsWith('loop '))).toMatch(/effort\s+devices$/);
+    expect(lines.find((line) => line.startsWith('plan-a'))).toEndWith('2 (laptop, studio*)');
+    expect(lines.find((line) => line.startsWith('plan-b'))).toEndWith('1 (studio*)');
+  });
+
+  it('writes two devices of one name as two sub-rows, each with the start of its id', () => {
+    const devices = twoDevices({ [LAPTOP]: ['laptop'], [STUDIO]: ['laptop'] });
+
+    const lines = formatTrendReport(report(smallStore(), new Map(), { by: 'device' }, devices));
+
+    expect(lines.join('\n')).toContain('newest first, split by device;');
+    expect(lines.filter((line) => line.startsWith('  laptop')).map((line) => line.trim().split(/\s+/)
+      .slice(0, 3))).toEqual([
+      ['laptop·5e6f7a8b', '1.5', '1'],
+      ['laptop·1a2b3c4d', '0.5', '3'],
+      ['laptop·5e6f7a8b', '0.2', '1'],
+    ]);
+    // plan-b ran on one of the two alone, and its label still tells it from the other loop's.
+    expect(lines.find((line) => line.startsWith('plan-b'))).toEndWith('1 (laptop·5e6f7a8b)');
+    expect(lines.join('\n')).not.toContain(STUDIO);
+  });
+
+  it('writes the sub-row of no known device as unknown', () => {
+    const lines = formatTrendReport(report(smallStore(), new Map(), { by: 'device' }));
+
+    expect(lines.filter((line) => /^ {2}unknown\s/.test(line))).toHaveLength(2);
+    expect(lines.join('\n')).not.toContain('(none)');
+  });
+
+  it('writes the device note under the drift lines, and none for one device', () => {
+    const recorded = { [LAPTOP]: ['laptop'], [STUDIO]: ['studio'] };
+    const two = formatTrendReport(report(smallStore(), new Map(), {}, twoDevices(recorded)));
+    const one = formatTrendReport(report(smallStore(), new Map(), { loops: 1 }, twoDevices(recorded)));
+
+    expect(two.at(-1)).toBe('  note: the listed loops ran on 2 devices, and a faster machine lowers minutes per task');
+    expect(two.at(-2)).toContain('turns per task (p50)');
+    expect(one.at(-1)).toContain('turns per task (p50)');
+    expect(one.join('\n')).not.toContain('note:');
+  });
+
+  it('says under the header why the device record could not be read', () => {
+    const lines = formatTrendReport(report(smallStore(), new Map(), {}, { ...twoDevices({}), problem: 'no record' }));
+
+    expect(lines[1]).toBe('  note: no record');
+    expect(lines[2]).toBe('');
   });
 
   it('writes the drift line and one reading per metric, with tau and z to two decimals', () => {

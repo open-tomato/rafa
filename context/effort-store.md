@@ -737,7 +737,7 @@ no merged table, or one naming a column its table lacks. The six ways:
 | `commits` | `calibrations` | every sha in its `worst_mismatches` is a public tip or reachable from one; so is a row naming none |
 | `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes`, `consultations` | the `sessions` row the session id names is public; held when the store has no such row, and a row naming no session (`none`, for `consultations`) is held too, since no `sessions` row has that id |
 | `reading` | `reading_supersedes` | the superseded reading is public; held when it is not found |
-| `always`, `never` | `plan_ci`, `preflight` | `plan_ci` always; `preflight` never |
+| `always`, `never` | `plan_ci`, `devices`, `store_devices`, `preflight` | `plan_ci`, `devices` and `store_devices` always; `preflight` never |
 
 **The check reads the ref and never a row's content.** Each entry names only
 the column that leads to the ref: `row_json` for `sessions`, `sha` for
@@ -745,6 +745,8 @@ the column that leads to the ref: `row_json` for `sessions`, `sha` for
 tables, and `table_name` with `superseded_key` for `reading_supersedes`. A table with no entry is held
 whole, and so is a row whose declared column leads to nothing. `preflight`
 rows carry a `run_id` and no session, plan or branch, so none is ever public.
+A `devices` or `store_devices` row names a device or a store and no session,
+branch or commit, so nothing in it can point at a private one.
 A `calibrations` row is held when one commit its mismatches name is not public,
 when that JSON does not parse, and whenever git fails, one naming no commit
 included.
@@ -953,7 +955,7 @@ today and in the future.
 
 **`QUOTABLE_ROWS` names the rows a search index may quote.**
 `packages/rafa/src/effort/store/quotable-rows.ts` has one entry per merged
-table of `MERGE_RULES`, seventeen in all. A quotable entry names the columns
+table of `MERGE_RULES`, nineteen in all. A quotable entry names the columns
 whose text is quoted, in the order they join, the kind a reader labels a quote
 with, the date column it is shown with, and at most one skip rule. An
 unquotable entry says why in words. A `local` table has no entry. Four tables
@@ -966,8 +968,8 @@ are quotable, all dated by `collected_at`:
 | `out_of_scope_bugs` | `what` | `bug` | `security` is `1` |
 | `changes` | `summary` | `change` | none |
 
-The other thirteen are unquotable, `consultations` among them, each with its
-reason in the file.
+The other fifteen are unquotable, `consultations`, `devices` and
+`store_devices` among them, each with its reason in the file.
 
 **`quoteOf` is the one place the row rules are written.** It answers `null` for
 a row of an unquotable table, for a row the skip rule names, and for text that
@@ -1116,8 +1118,10 @@ copied wholesale to another computer — has the same host id and the same path
 under the new hostname, and its store file has a new inode, so its first write
 mints with the reason `file` and records the original's id as replaced. Its
 next `loop start` then holds the original's claims until its own claims are
-made under its own id; give the clone its own machine id with `rafa device`
-before running rafa on it to keep the stores separate.
+made under its own id. To give the clone its own device id, delete its
+`~/.rafa/device.json` before running rafa on it, as the copy repair in
+README.md says: the next recording mints another. Claims keep the store id,
+so that repair leaves them where they are.
 
 ### Identity through rebuilds
 
@@ -1303,9 +1307,10 @@ busy timeout.
 `findings`, `blockers`, `out_of_scope_bugs`, `changes`, `report_absences`,
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
 `stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
-`consultations`, `schema_migrations`, `store_meta`, `merges`,
-`merge_conflicts`, `held_rows`, `public_refs`, `push_held`, `store_replaced`
-and `hub_adoption` are SQLite-only and stay out of the port's row map. The
+`consultations`, `devices`, `store_devices`, `schema_migrations`,
+`store_meta`, `merges`, `merge_conflicts`, `held_rows`, `public_refs`,
+`push_held`, `store_replaced` and `hub_adoption` are SQLite-only and stay out
+of the port's row map. The
 nine tables `MERGE_RULES` declares `local` are `schema_migrations`,
 `store_meta`, `store_replaced`, `merges`, `merge_conflicts`, `held_rows`,
 `public_refs`, `push_held` and `hub_adoption`; `effort-merge.md` lists the same
@@ -1406,14 +1411,14 @@ hash and a store travels. The path is the real path, so a symlinked spelling
 does not mint; the device and inode are bigints. A `.bak` renamed over the store
 has a new inode and mints, but one restored with `cp` over the existing file
 keeps the old inode and does not (measured on tmpfs); the merge's collision
-check is what catches it. Every production insert into the seventeen tables a
+check is what catches it. Every production insert into the nineteen tables a
 merge unions stamps `origin_store` from that row and `origin_seq` as the row's
 own `seq`, which the insert names itself as `COALESCE(MAX(seq), 0) + 1` so the
 two cannot differ: `STAMPED_COLUMNS` and `stampedValues` (`store/origins.ts`)
 spell both for every writer, in the insert's own column list, with no trigger
 and no `UPDATE`. A store with no row stamps NULL in both. A copy's new origin
-counts on from the `seq` it copied, and no reader names either column, so a row
-an older runtime inserted is read as any other. `origins.test.ts` reads every
+counts on from the `seq` it copied, and no reader filters rows by either column,
+so a row an older runtime inserted is read as any other. `origins.test.ts` reads every
 `INSERT INTO` in the modules directly under `store/` from source, not the
 scenario builders in `store/testdata/merge-scenarios.ts`, which plant a
 `plan-ci` store's rows with no origin columns, and fails on an unstamped one
@@ -1435,7 +1440,8 @@ the schema check. `writeReportAbsence` always has its one row and opens
 `withSqliteStore` directly, as `writeTrackerRef` does. `writeTaskReport` always
 has its one row too, and passes `writeSqliteStore` a count of one, which opens
 the store as that direct call does; so do `writeDispatch`
-(`store/dispatches.ts`) and `writeConsultation` (`store/consultations.ts`). `readTaskReportTallies` reads that table back for `rafa
+(`store/dispatches.ts`), `writeConsultation` (`store/consultations.ts`) and
+`writeDevice` (`store/devices.ts`). `readTaskReportTallies` reads that table back for `rafa
 effort report`, under the repo root whatever `store` selects, and opens nothing
 when the file is absent; `readPreflightHalts` reads `preflight` back the same
 way, `readSessionBudgets` the `dispatches` rows carrying a budget, and
@@ -1513,8 +1519,9 @@ A new table moves every full table-list expectation with it: two in
 the tables an open adds to an older store in
 `stale-docs-migration.test.ts`, `bug-routes-migration.test.ts`,
 `reading-supersedes-migration.test.ts`, `held-rows-migration.test.ts`,
-`push-scope-migration.test.ts`, `calibrations-migration.test.ts` and
-`consultations-migration.test.ts`,
+`push-scope-migration.test.ts`, `calibrations-migration.test.ts`,
+`consultations-migration.test.ts`, `hub-adoption-migration.test.ts` and
+`devices-migration.test.ts`,
 and the filter the version-5 case of `preflight.test.ts` takes the later
 tables out with, beside the version-6 filter of `dispatches.test.ts`, the
 two version-7 filters of `changes.test.ts`, the two version-10 filters of
@@ -1573,16 +1580,134 @@ origin_store)`, and the device is part of it.** A session's log copied to
 another device resumes under the same session id, so two devices can write
 under one. Without `origin_store`, a receipt from the second device would
 count as a repeat of the first and be skipped. Two NULL origins count as
-equal, as `consultations_by_question` counts them through `ifnull`. That same
-key is the one Postgres constraint: `consultations` is the one table whose
-natural key the Postgres schema repeats as a unique constraint
-(`consultations_by_question` in `packages/rafa-hub-postgres/src/schema.ts`),
-and the hub keeps no other natural-key constraint.
+equal, as `consultations_by_question` counts them through `ifnull`. The
+Postgres schema repeats that key as a unique constraint of the same name
+(`packages/rafa-hub-postgres/src/schema.ts`), as it does for the two other
+tables whose identity names `origin_store`: `devices_by_name` and
+`store_devices_by_device`. The hub keeps no other natural-key constraint, and
+its push skips a row of the three that is held by that key, landing the rest.
+
+**`devices` holds each name a store recorded for a device, and `store_devices`
+which device holds which store.** Migration `devices` creates both, and
+`writeDevice` (`store/devices.ts`) writes them, and `recordDevice`
+(`packages/rafa/src/device/recording.ts`) is its one caller; the section
+"Device rows" below has the rest. A `devices` row is `device_id` (the id in
+`~/.rafa/device.json`), `name` and `first_seen_at`, unique by `(device_id,
+name, origin_store)`. A `store_devices` row is `store_id`, `device_id` and
+`first_seen_at`, unique by `(store_id, device_id, origin_store)`. Both are
+`merged` and append-only by those keys. The recording store is part of each,
+because two clones on one machine record one name at two times: without it a
+merge would match the two rows and file a `merge_conflicts` row on every run.
+
+**`writeDevice` adds only the rows a store lacks.** In one transaction it links
+the device to the store's id and to each id in `store_replaced`, where no row
+links the two yet, and records the name when this store has not recorded it for
+that device, under its present id or an earlier one. A repeat adds nothing, and
+neither does a name taken up again. A store with no id gets no row in either
+table.
+
+**Three readers answer the devices, each on a read-only connection.**
+`readStoreDevices` answers each store's device, the newest link winning.
+`readDeviceNames` answers each device's names newest first, each at its earliest
+`first_seen_at`. `readSessionDevices` answers each session's device by its
+`origin_store`: a NULL reads as the holding store's device, and an origin no row
+links reads as null. A missing store file or table answers nothing, and nothing
+is created or migrated.
+
+`hub_devices` on Postgres is another table: the hub's own record of each
+store's last push.
 
 **Nothing prunes a receipt, and no key turns them off.** A receipt is never
 edited and never deleted: no statement `UPDATE`s or `DELETE`s the table, and
 there is no retention setting and no `recall.*` config key. A repeated receipt
 is skipped, and the first one stands.
+
+### Device rows
+
+**Two merged tables hold the devices, and only a recording writes them.**
+`devices` holds each name a store recorded for a device, and `store_devices`
+holds each link between a store and the device it is on. Both are merged and
+append-only, and both are written by one function, `writeDevice`. Neither is a
+port kind.
+
+| Table | Columns, in order | Identity | Unique index |
+| --- | --- | --- | --- |
+| `devices` | `seq`, `device_id`, `name`, `first_seen_at`, `origin_store`, `origin_seq` | `device_id`, `name`, `origin_store` | `devices_by_name`, `devices_by_origin` |
+| `store_devices` | `seq`, `store_id`, `device_id`, `first_seen_at`, `origin_store`, `origin_seq` | `store_id`, `device_id`, `origin_store` | `store_devices_by_device`, `store_devices_by_origin` |
+
+`first_seen_at` is ISO 8601 in UTC with a `Z`, checked for shape and for a
+time that exists. Two NULL origins count as equal in the identity, as the
+`consultations` key does.
+
+**The origin is part of both identities because two clones on one machine
+record one name at two times.** Without `origin_store` in the key, a merge
+would match those two rows, find their `first_seen_at` differing and file a
+`merge_conflicts` row on every run. The hub's keys are the same ones (below).
+No column is edited after insert: a rename is a second `devices` row, and a
+store another device takes over is a second `store_devices` row.
+
+**Three things are kept apart, and none of them is another.**
+
+| Thing | Where it is | Set by | Used for |
+| --- | --- | --- | --- |
+| store id | `store_meta.store_id`, the `origin_store` of merged rows, `store_devices.store_id` | minted once per store file by a write open | the origin of a row, and the claims a store holds (`holdsClaim`) |
+| device id | `deviceId` in `~/.rafa/device.json`, `devices.device_id`, `store_devices.device_id` | minted once per machine: `rafa init`, or the first recording | grouping, splitting and matching devices, in reports and in merges |
+| device name | `deviceNameInEffect` (`device/name.ts`): `device.name` when a config layer sets it, else the record's `name`; stored as `devices.name` | a person's `device.name`, or else the hostname with its domain suffix removed | display only. Two devices may share one. |
+
+**Who writes the rows, and when.** `recordDevice`
+(`packages/rafa/src/device/recording.ts`) is the one caller of `writeDevice`.
+`rafa effort collect` calls it once its rows are stored and before its hub
+contact, and `rafa loop start` calls it once its preflight has let the run
+through and before its first session. A recording opens the store for a write,
+mints the device record when this machine has none, and adds the rows the store
+lacks. `rafa init` mints the record through `mintDevice` and writes no row.
+`withSqliteStore`, the reports and `rafa doctor` mint nothing and write no row.
+
+**What one write adds.** In one transaction it adds a `store_devices` row for
+the store's id, and one for each id in `store_replaced` the device is not yet
+linked to, and a `devices` row when this store has not recorded that name for
+that device under its present id or an earlier one. A repeat adds nothing. A
+device with no name is written as its links alone, and a store with no id gets
+no row in either table.
+
+**A rename writes nothing by itself.** Editing `device.name` changes no row and
+starts no sync. The new name becomes a `devices` row at the next recording,
+since that recording adds the name the store lacks. The old name's rows stay.
+
+**A store that changes device is corrected by a new link, never an edit.** A
+store reads as the device of its newest `store_devices` row, by `first_seen_at`,
+then its origin pair, then `seq`. When a store is on another device, the next
+recording links it to that device, and the old link stays. A store linked back
+to an old device reads as the newer one, since the old link is there already and
+adds no row. The case the doctor names is a copied `~/.rafa/`, whose
+`device.json` names another host. Deleting that file is the repair: the next
+recording (`rafa effort collect`, or a loop's start) mints another device id.
+
+**The readers' rules.** A reader opens the file read-only. A missing file, or a
+store without these tables, answers nothing: no file is created, migrated or
+minted.
+
+- Group, split and match devices on `device_id`, never on a name.
+- A session's device is the device of the store its `origin_store` names. A
+  NULL origin reads as the holding store's device, since the row predates the
+  origin. An origin no link names reads as null.
+- A device's names come newest first. Each name sits at its earliest
+  `first_seen_at`, and a name taken up again keeps its first place.
+- Names are read as they are stored and cleaned where they are drawn.
+
+**The push sends them under every ref rule.** `ROW_SCOPE`
+(`store/row-scope.ts`) gives both tables `always`. A row names a device or a
+store and no session, branch or commit, so nothing in it can point at a private
+one, and a push sends them under `effort.syncRefs: tracked` and `all` alike.
+
+**The hub's natural keys are the same as the store's.** The Postgres schema
+(`packages/rafa-hub-postgres/src/schema.ts`) holds `devices_by_name` over
+`device_id`, `name` and `origin_store`, and `store_devices_by_device` over
+`store_id`, `device_id` and `origin_store`. A pushed row the hub already holds
+under one of these keys, with another origin pair, is skipped and the held row
+stands, while the rest of the push lands
+(`packages/rafa-hub/src/store/contract-devices.ts`). `hub_devices` is the hub's
+own record of each device's last push, not a wire table.
 
 ### Repository facts
 
@@ -2064,7 +2189,7 @@ a public tip or reachable from one, and a row naming none is public too. It is
 held when git fails or the JSON does not parse.
 
 **It is a merged table.** `MERGE_RULES` (`store/merge-rules.ts`) holds it
-`merged` and append-only by `id`, and it is one of the seventeen `ORIGIN_TABLES`
+`merged` and append-only by `id`, and it is one of the nineteen `ORIGIN_TABLES`
 (`store/origins.ts`), so each insert stamps `origin_store` and `origin_seq`.
 `effort-merge.md` names it among the merged tables.
 

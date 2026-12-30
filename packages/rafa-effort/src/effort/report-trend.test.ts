@@ -22,6 +22,7 @@
  * Each session's output tokens are its minutes times 100, its cache-read
  * tokens its minutes times 1000, and its turns its minutes over 10.
  */
+import type { ReportDevices } from './report-devices-read.js';
 import type { TrendOptions, TrendSessionRow } from './report-trend.js';
 
 import { emptyUsageTotals } from '@open-tomato/rafa/effort/session-log';
@@ -71,6 +72,17 @@ function fixedStore(): TrendSessionRow[] {
 
 const NO_OUTCOMES = new Map<string, string>();
 const NO_AGENTS = new Map<string, string>();
+
+const LAPTOP = '1a2b3c4d-0000-4000-8000-000000000001';
+const STUDIO = '5e6f7a8b-0000-4000-8000-000000000002';
+
+/** What a store read as `sessions` answers, each session's device, and `recorded`, each device's names. */
+function devicesOf(
+  sessions: Readonly<Record<string, string>>,
+  recorded: Readonly<Record<string, readonly string[]>> = { [LAPTOP]: ['laptop'], [STUDIO]: ['studio', 'attic'] },
+): ReportDevices {
+  return { own: null, recorded: new Map(Object.entries(recorded)), sessions: new Map(Object.entries(sessions)), problem: null };
+}
 
 describe('dominantKey', () => {
   it('answers the key with the largest count', () => {
@@ -310,8 +322,23 @@ describe('summariseTrend, the outliers', () => {
       outputTokens: 6000,
       outcome: 'blocked',
       taskText: 'the long one',
+      deviceId: null,
+      deviceName: null,
+      deviceNames: [],
     });
     expect(outliers.sessions[1]).toMatchObject({ loop: 'feat/y', outcome: null, taskText: null });
+  });
+
+  it('gives each outlier the device it ran on, one not known a null id', () => {
+    const devices = devicesOf({ 'r-60': STUDIO, 'r-30': LAPTOP });
+
+    const { outliers } = summariseTrend(outlierStore(), NO_OUTCOMES, NO_AGENTS, { ...WINDOWS, days: 5 }, devices).trend;
+
+    expect(outliers.sessions.map(({ sessionId, deviceId, deviceName, deviceNames }) => [sessionId, deviceId, deviceName, deviceNames])).toEqual([
+      ['r-60', STUDIO, 'studio', ['studio', 'attic']],
+      ['r-30', LAPTOP, 'laptop', ['laptop']],
+      ['r-11', null, null, []],
+    ]);
   });
 
   it('answers a null limit and no sessions when the baseline is under ten sessions, however long the recent ones ran', () => {
@@ -537,6 +564,101 @@ describe('summariseTrend, the --by sub-rows', () => {
     const groups = summariseTrend(rows, NO_OUTCOMES, NO_AGENTS, { ...WINDOWS, by: 'model' }).loops.rows[0]?.groups;
 
     expect(groups?.map((group) => [group.key, group.tasks])).toEqual([['haiku', 2], ['opus', 1]]);
+  });
+});
+
+describe('summariseTrend, the devices', () => {
+  /** Loop `p` of three sessions, and the older loop `q` of one. */
+  function deviceStore(): TrendSessionRow[] {
+    return [
+      task('q1', at(19, '08:00'), 10, { planStub: 'q' }),
+      task('s1', at(20, '08:00'), 10, { planStub: 'p' }),
+      task('s2', at(20, '09:00'), 20, { planStub: 'p' }),
+      task('s3', at(20, '10:00'), 60, { planStub: 'p' }),
+    ];
+  }
+
+  /** The loops segment of {@link deviceStore} over `devices`. */
+  function loopsOver(devices: ReportDevices, options: Partial<TrendOptions> = {}): ReturnType<typeof summariseTrend>['loops'] {
+    return summariseTrend(deviceStore(), NO_OUTCOMES, NO_AGENTS, { ...WINDOWS, ...options }, devices).loops;
+  }
+
+  it('lists the devices of each loop, each with its sessions, the most first', () => {
+    const { rows } = loopsOver(devicesOf({ s1: STUDIO, s2: LAPTOP, s3: LAPTOP, q1: STUDIO }));
+
+    expect(rows.map(({ key, devices }) => [key, devices.map(({ deviceId, sessions }) => [deviceId, sessions])])).toEqual([
+      ['p', [[LAPTOP, 2], [STUDIO, 1]]],
+      ['q', [[STUDIO, 1]]],
+    ]);
+    expect(rows[1]?.devices).toEqual([{ deviceId: STUDIO, deviceName: 'studio', deviceNames: ['studio', 'attic'], sessions: 1 }]);
+  });
+
+  it('splits a loop run on two devices of one name into two sub-rows with --by=device, each with its own spread', () => {
+    const devices = devicesOf({ s1: STUDIO, s2: LAPTOP, s3: LAPTOP }, { [LAPTOP]: ['laptop'], [STUDIO]: ['laptop'] });
+
+    const groups = loopsOver(devices, { by: 'device' }).rows[0]?.groups;
+
+    expect(groups).toHaveLength(2);
+    expect(groups?.[0]).toMatchObject({ key: LAPTOP, tasks: 2, workMinutes: 80, deviceId: LAPTOP, deviceName: 'laptop', deviceNames: ['laptop'] });
+    expect(groups?.[1]).toMatchObject({ key: STUDIO, tasks: 1, workMinutes: 10, deviceId: STUDIO, deviceName: 'laptop', deviceNames: ['laptop'] });
+    expect(groups?.map((group) => group.perTask.minutes)).toEqual([
+      { min: 20, max: 60, avg: 40, p50: 60 },
+      { min: 10, max: 10, avg: 10, p50: 10 },
+    ]);
+    expect(groups?.[0]).not.toHaveProperty('sessions');
+  });
+
+  it('keeps one sub-row for a device that has had two names', () => {
+    const groups = loopsOver(devicesOf({ s1: STUDIO, s2: STUDIO, s3: STUDIO }), { by: 'device' }).rows[0]?.groups;
+
+    expect(groups?.map(({ key, tasks, deviceNames }) => [key, tasks, deviceNames])).toEqual([[STUDIO, 3, ['studio', 'attic']]]);
+  });
+
+  it('puts the sessions of no known device in one sub-row with a null id', () => {
+    const groups = loopsOver(devicesOf({ s1: LAPTOP }), { by: 'device' }).rows[0]?.groups;
+
+    expect(groups?.map(({ key, tasks, deviceId, deviceName, deviceNames }) => [key, tasks, deviceId, deviceName, deviceNames])).toEqual([
+      ['(none)', 2, null, null, []],
+      [LAPTOP, 1, LAPTOP, 'laptop', ['laptop']],
+    ]);
+  });
+
+  it('gives the sub-rows of another split no device field', () => {
+    const group = loopsOver(devicesOf({ s1: LAPTOP }), { by: 'model' }).rows[0]?.groups?.[0];
+
+    expect(Object.keys(group ?? {}).sort()).toEqual(['key', 'perTask', 'tasks', 'workMinutes']);
+  });
+
+  it('notes the devices beside the drift when the listed loops ran on more than one', () => {
+    const note = 'the listed loops ran on 2 devices, and a faster machine lowers minutes per task';
+
+    // One loop on each device, then both devices in one loop, then a known one beside an unknown one.
+    expect(loopsOver(devicesOf({ s1: LAPTOP, s2: LAPTOP, s3: LAPTOP, q1: STUDIO })).deviceNote).toBe(note);
+    expect(loopsOver(devicesOf({ s1: LAPTOP, s2: STUDIO, s3: LAPTOP, q1: LAPTOP })).deviceNote).toBe(note);
+    expect(loopsOver(devicesOf({ s1: LAPTOP, s2: LAPTOP, s3: LAPTOP })).deviceNote).toBe(note);
+  });
+
+  it('counts two devices of one name as two in the note', () => {
+    const devices = devicesOf({ s1: LAPTOP, s2: LAPTOP, s3: LAPTOP, q1: STUDIO }, { [LAPTOP]: ['laptop'], [STUDIO]: ['laptop'] });
+
+    expect(loopsOver(devices).deviceNote).toContain('ran on 2 devices');
+  });
+
+  it('writes no note for one device, for a second one in a loop that is not listed, or for none known', () => {
+    const elsewhere = devicesOf({ s1: LAPTOP, s2: LAPTOP, s3: LAPTOP, q1: STUDIO });
+
+    expect(loopsOver(devicesOf({ s1: LAPTOP, s2: LAPTOP, s3: LAPTOP, q1: LAPTOP })).deviceNote).toBeNull();
+    expect(loopsOver(elsewhere, { loops: 1 }).deviceNote).toBeNull();
+    expect(loopsOver(elsewhere, { loops: 2 }).deviceNote).not.toBeNull();
+    expect(summariseTrend(deviceStore(), NO_OUTCOMES, NO_AGENTS, WINDOWS).loops.deviceNote).toBeNull();
+    expect(summariseTrend([], NO_OUTCOMES, NO_AGENTS, WINDOWS).loops.deviceNote).toBeNull();
+  });
+
+  it('carries why the device record could not be read', () => {
+    const report = summariseTrend(deviceStore(), NO_OUTCOMES, NO_AGENTS, WINDOWS, { ...devicesOf({}), problem: 'no record' });
+
+    expect(report.deviceProblem).toBe('no record');
+    expect(summariseTrend(deviceStore(), NO_OUTCOMES, NO_AGENTS, WINDOWS).deviceProblem).toBeNull();
   });
 });
 

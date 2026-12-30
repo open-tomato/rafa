@@ -74,6 +74,11 @@
  *     holds adds nothing, so a repeated or overlapping push, or one
  *     relaying a row another device pushed first, leaves the hub as it
  *     was and answers `added: 0` for those rows.
+ *   - **Push skips a row held by its natural key.** A row of
+ *     `consultations`, `devices` or `store_devices` that agrees with a
+ *     held one in the columns its table is unique by, `origin_store`
+ *     among them, adds nothing under another origin pair either. The held
+ *     row stays as it is, and the rest of the push lands.
  *   - **Pull answers what others created.** The rows past the cursor
  *     whose `origin_store` is not the caller's, in hub `seq` order per
  *     table. The exclusion is by origin, not by who pushed: a row of the
@@ -158,7 +163,7 @@ export interface HubPushRequest {
 export interface HubPushResult {
   /** The rows the payload carried, across every table. */
   readonly received: number;
-  /** The rows new to the hub; a row whose origin pair it held adds nothing. */
+  /** The rows new to the hub; a row it held, by origin pair or by natural key, adds nothing. */
   readonly added: number;
   /** When the hub took the push, ISO 8601: the device's last push from now on. */
   readonly at: string;

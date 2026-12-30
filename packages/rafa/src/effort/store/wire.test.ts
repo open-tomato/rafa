@@ -762,6 +762,37 @@ describe('a consultation receipt over the wire', () => {
   });
 });
 
+/**
+ * Two rows of each device table: one as the sender wrote it, one merged in
+ * from the receiver, whose `seq` and `origin_seq` differ.
+ */
+function plantDevices(db: Database): void {
+  const names = db.query('INSERT INTO devices (seq, device_id, name, first_seen_at, origin_store, origin_seq) VALUES (?, ?, ?, ?, ?, ?)');
+  names.run(1, 'device-one', 'laptop', COLLECTED_AT, SENDER, 1);
+  names.run(2, 'device-two', 'studio \u00e9', NOW.toISOString(), RECEIVER, 7);
+  const links = db.query('INSERT INTO store_devices (seq, store_id, device_id, first_seen_at, origin_store, origin_seq) VALUES (?, ?, ?, ?, ?, ?)');
+  links.run(1, SENDER, 'device-one', COLLECTED_AT, SENDER, 1);
+  links.run(2, RECEIVER, 'device-two', NOW.toISOString(), RECEIVER, 7);
+}
+
+describe('device rows over the wire', () => {
+  it.each(['devices', 'store_devices'])('are exported and materialised with every column unchanged: %s', (table) => {
+    const select = `SELECT * FROM ${table} ORDER BY seq`;
+    const sender = plantStore('devices', plantDevices);
+    const sent = readRows<Record<string, unknown>>(sender, select);
+
+    const payload = exportWirePayload({ path: sender });
+    const built = materialiseWirePayload(decodeWirePayload(encodeWirePayload(payload)), scratchOptions('devices-build'));
+    try {
+      expect(sent).toHaveLength(2);
+      expect(rowsOf(payload, table)).toStrictEqual(sent as unknown as WireRow[]);
+      expect(readRows<Record<string, unknown>>(built.path, select)).toStrictEqual(sent);
+    } finally {
+      built.release();
+    }
+  });
+});
+
 /** The sending store's rows of `table`, exported once for the refusal table above. */
 function rowsOfSender(table: string): readonly WireRow[] {
   return rowsOf(exportWirePayload({ path: plantStore('sender-rows', plantSender) }), table);

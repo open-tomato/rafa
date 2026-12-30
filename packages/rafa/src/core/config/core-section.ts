@@ -13,7 +13,7 @@
  * `config-readers.ts` holds `mapOf` and the named readers the settings
  * below are read through: `directory`, `trackerKind`, `tierPins` and
  * `routeTable`. `learning-hypothesis.ts` holds the two
- * `learning.hypothesis` readers. The eighteen section files
+ * `learning.hypothesis` readers. The nineteen section files
  * `config-schema-*.ts`, all under `packages/rafa/src/`, hold the other
  * packages' settings; core names none of them here.
  *
@@ -197,7 +197,7 @@ export const SCOPE_DIR: string = dirname(CONFIG_FILE);
 /**
  * The project's PRIVATE file, relative to the project root:
  * `.rafa/config.local.yaml`. It holds the settings no tracked file may
- * name, `trust.linkHosts.private` alone, and is kept gitignored under
+ * give, those marked `userScopeOnly`, alone, and is kept gitignored under
  * every `tracking` flag (`src/project/gitignore.ts`); `config-load.ts`
  * reads it and `config-keys.ts` says what it may hold.
  */

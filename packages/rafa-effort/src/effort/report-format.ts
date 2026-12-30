@@ -16,6 +16,10 @@
  * the indented text `--json` writes outside the dispatcher, does not pass
  * through here; the command hands on the report as it stands.
  *
+ * The last column names the devices each group's sessions ran on
+ * (`report-group-devices.ts`), each written by the rule of
+ * `report-devices.ts` over the devices of the whole table.
+ *
  * The import back into `report.ts` is type-only, so the command module
  * importing {@link formatReport} forms no runtime cycle.
  *
@@ -31,6 +35,9 @@ import type { HaltedCheck, PreflightHalt } from '@open-tomato/rafa/store/preflig
 import type { TaskReportTally } from '@open-tomato/rafa/store/reports';
 
 import { BUG_KINDS } from '@open-tomato/rafa/report/parse';
+
+import { labelsOf } from './report-devices.js';
+import { formatGroupDevices } from './report-group-devices.js';
 
 /** Decimal places a formatted minute figure carries in the table. */
 const TABLE_MINUTE_DECIMALS = 1;
@@ -80,6 +87,7 @@ const TABLE_COLUMNS = [
   'span-min',
   'models',
   'effort',
+  'devices',
 ] as const;
 
 /** Columns rendered right-aligned; the rest are left-aligned. */
@@ -112,8 +120,8 @@ const PREFLIGHT_HALT_COLUMNS = ['run', 'at', 'item', 'outcome', 'ms', 'failure']
 /** The preflight halt columns rendered right-aligned. */
 const PREFLIGHT_HALT_RIGHT_ALIGNED: ReadonlySet<string> = new Set(['ms']);
 
-/** One group as its table cells, in {@link TABLE_COLUMNS} order. */
-function groupCells(group: EffortGroup): string[] {
+/** One group as its table cells, in {@link TABLE_COLUMNS} order, its devices written by `labels`. */
+function groupCells(group: EffortGroup, labels: ReturnType<typeof labelsOf>): string[] {
   return [
     group.key,
     group.kind,
@@ -127,6 +135,7 @@ function groupCells(group: EffortGroup): string[] {
     formatMinutes(group.spanMinutes),
     formatHistogram(group.models),
     formatHistogram(group.efforts),
+    formatGroupDevices(group.devices, labels),
   ];
 }
 
@@ -186,7 +195,8 @@ export function alignRows(
  * column cannot leave a ragged right edge in a captured diff.
  */
 export function formatReportTable(report: EffortReport): string[] {
-  const rows = [...report.groups.map(groupCells), groupCells(report.totals)];
+  const labels = labelsOf(report.totals.devices);
+  const rows = [...report.groups, report.totals].map((group) => groupCells(group, labels));
   return alignRows(TABLE_COLUMNS, rows, RIGHT_ALIGNED);
 }
 
@@ -216,6 +226,7 @@ export function formatReportHeader(report: EffortReport): string[] {
       + ' the effort field',
     );
   }
+  if (report.deviceProblem !== null) lines.push(`  note        ${report.deviceProblem}`);
   return lines;
 }
 
