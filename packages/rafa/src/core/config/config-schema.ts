@@ -8,9 +8,10 @@
  *
  * {@link RafaConfig} declares core's own fields here, and nothing else.
  * Their file keys, readers and defaults are `core-section.ts`'s, which
- * hands them in as `CORE_SECTION`. The other fields are the eleven
- * section files' (`src/config-schema-*.ts`), each declaring its own
- * interface and adding it to {@link RafaConfig} by declaration merging,
+ * hands them in as `CORE_SECTION`. The other fields are the nineteen
+ * section files' (`packages/rafa/src/config-schema-*.ts`, not the readings
+ * file), each declaring its own interface and adding it to
+ * {@link RafaConfig} by declaration merging,
  * a `declare module` on this file, so this module names no section file
  * and {@link ConfigSetting} still names every setting. Nothing merged —
  * the settings record, the defaults, the key indexes — is exported

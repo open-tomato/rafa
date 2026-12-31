@@ -18,7 +18,8 @@ so a reader of an old letter can tell which name was in use on the day.
 ### The entry
 
 An entry holds these fields. `old` and `new` are the two names, `kind` is what
-they name, and the four versions say when the old name was in use.
+they name, and the three versions say when the old name was in use and from
+when it is refused.
 
 | Field | Meaning |
 |---|---|
@@ -177,7 +178,10 @@ For rafa's record that is the installed rafa, unless the pin keeps the name
 valid. A project whose pin sits at or past `validTo` meets the refusal from
 `expires` on, and a project with `dangerous.movesWarnOnly` meets a warning.
 An expiry that fails the build is what is meant to keep the record from
-growing unread; that build check is one of #999 to #1002.
+growing unread. The build check that already does this is
+`src/tests/moves-record.test.ts`: it fails once `package.json` reaches the
+`expires` of an old name `PRE_INIT_DIRS` still reads. The other checks that
+read the record are #999 to #1002.
 
 ### Why majors only
 

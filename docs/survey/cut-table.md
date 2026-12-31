@@ -85,10 +85,12 @@ None.
 
 ## Files left to place
 
-No rule holds these 764 files. By folder, with the upward edges that end on its files:
+No rule holds these 869 files. By folder, with the upward edges that end on its files:
 
 | Folder | Files | Not tests | Upward edges in |
 | --- | --- | --- | --- |
+| `packages/terminal/src/` | 10 | 0 | 0 |
+| `packages/terminal/src/ink/` | 9 | 0 | 0 |
 | `src/` | 16 | 8 | 0 |
 | `src/adapters/output/` | 2 | 1 | 0 |
 | `src/adapters/planner/` | 2 | 1 | 0 |
@@ -97,13 +99,14 @@ No rule holds these 764 files. By folder, with the upward edges that end on its 
 | `src/commands/` | 94 | 40 | 0 |
 | `src/commands/agent/` | 7 | 4 | 0 |
 | `src/commands/bug/` | 9 | 4 | 0 |
-| `src/commands/ci/` | 2 | 1 | 0 |
+| `src/commands/ci/` | 4 | 1 | 0 |
 | `src/commands/config/` | 6 | 2 | 0 |
 | `src/commands/docs/` | 2 | 1 | 0 |
-| `src/commands/effort/` | 20 | 10 | 0 |
+| `src/commands/effort/` | 24 | 10 | 0 |
 | `src/commands/instinct/` | 11 | 6 | 0 |
 | `src/commands/loop/` | 15 | 8 | 0 |
 | `src/commands/module/` | 4 | 2 | 0 |
+| `src/commands/moves/` | 3 | 2 | 0 |
 | `src/commands/plan/` | 29 | 15 | 0 |
 | `src/commands/skill/` | 11 | 6 | 0 |
 | `src/commands/update/` | 10 | 9 | 0 |
@@ -113,19 +116,21 @@ No rule holds these 764 files. By folder, with the upward edges that end on its 
 | `src/loop/` | 6 | 3 | 0 |
 | `src/modules/` | 1 | 0 | 0 |
 | `src/modules/testdata/pull-merge-sync/` | 1 | 1 | 0 |
+| `src/moves/` | 19 | 10 | 0 |
 | `src/next/` | 9 | 3 | 0 |
 | `src/notices/` | 3 | 2 | 0 |
+| `src/output/` | 3 | 2 | 0 |
 | `src/plan/` | 2 | 1 | 0 |
 | `src/ports/` | 1 | 1 | 0 |
 | `src/project/` | 11 | 6 | 0 |
-| `src/status/` | 19 | 9 | 0 |
-| `src/tests/` | 233 | 19 | 0 |
+| `src/status/` | 20 | 9 | 0 |
+| `src/tests/` | 258 | 21 | 0 |
 | `src/tests/board-coupled/adapters/tracker/` | 2 | 0 | 0 |
 | `src/tests/board-coupled/board/` | 8 | 0 | 0 |
 | `src/tests/board-coupled/board/project/` | 1 | 0 | 0 |
 | `src/tests/board-coupled/commands/` | 2 | 0 | 0 |
 | `src/tests/board-coupled/commands/board/` | 2 | 0 | 0 |
-| `src/tests/board-coupled/commands/epic/` | 13 | 0 | 0 |
+| `src/tests/board-coupled/commands/epic/` | 14 | 0 | 0 |
 | `src/tests/board-coupled/commands/issue/` | 16 | 0 | 0 |
 | `src/tests/board-coupled/commands/plan/` | 1 | 0 | 0 |
 | `src/tests/board-coupled/refs/` | 2 | 0 | 0 |
@@ -135,10 +140,10 @@ No rule holds these 764 files. By folder, with the upward edges that end on its 
 | `src/tests/core-coupled/commands/plan/` | 1 | 0 | 0 |
 | `src/tests/core-coupled/core/command/` | 1 | 0 | 0 |
 | `src/tests/core-coupled/core/config/` | 6 | 0 | 0 |
-| `src/tests/core-coupled/core/loop/` | 1 | 0 | 0 |
+| `src/tests/core-coupled/core/loop/` | 2 | 0 | 0 |
 | `src/tests/core-coupled/core/output/` | 2 | 0 | 0 |
 | `src/tests/core-coupled/core/runtime/` | 1 | 0 | 0 |
-| `src/tests/core-coupled/effort/store/` | 15 | 0 | 0 |
+| `src/tests/core-coupled/effort/store/` | 17 | 0 | 0 |
 | `src/tests/core-coupled/errors/` | 1 | 0 | 0 |
 | `src/tests/core-coupled/modules/` | 3 | 0 | 0 |
 | `src/tests/core-coupled/next/` | 1 | 0 | 0 |
@@ -157,11 +162,11 @@ No rule holds these 764 files. By folder, with the upward edges that end on its 
 | `src/tests/inventory-coupled/inventory/search/` | 1 | 0 | 0 |
 | `src/tests/inventory-coupled/plan/risk/` | 1 | 0 | 0 |
 | `src/tests/inventory-coupled/tiers/` | 2 | 0 | 0 |
-| `src/tests/pr-coupled/commands/pr/` | 27 | 0 | 0 |
+| `src/tests/pr-coupled/commands/pr/` | 32 | 0 | 0 |
 | `src/tests/pr-coupled/pr/` | 2 | 0 | 0 |
 | `src/tests/pr-coupled/triage/` | 1 | 0 | 0 |
 | `src/tests/release-coupled/commands/` | 1 | 0 | 0 |
-| `src/tests/release-coupled/commands/release/` | 15 | 0 | 0 |
+| `src/tests/release-coupled/commands/release/` | 16 | 0 | 0 |
 | `src/tests/release-coupled/docs/` | 1 | 0 | 0 |
 | `src/tests/release-coupled/next/` | 1 | 0 | 0 |
 | `src/tests/release-coupled/release/` | 4 | 0 | 0 |
@@ -172,6 +177,7 @@ No rule holds these 764 files. By folder, with the upward edges that end on its 
 | `src/tests/run-coupled/next/` | 4 | 0 | 0 |
 | `src/tests/run-coupled/start/` | 19 | 0 | 0 |
 | `src/tests/run-coupled/suite/` | 1 | 0 | 0 |
+| `src/tests/testdata/` | 4 | 3 | 0 |
 | `src/tools/ts-symbols/` | 2 | 1 | 0 |
 | `src/tools/ts-symbols/fixtures/proj/src/` | 2 | 2 | 0 |
 | `src/utils/` | 3 | 2 | 0 |
