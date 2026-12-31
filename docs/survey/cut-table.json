@@ -2909,6 +2909,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/help-terminal.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/hint-tool-names.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6750,7 +6755,7 @@
       "edges": [],
       "fileCounts": {
         "source": 205,
-        "test": 731,
+        "test": 732,
         "testSupport": 27
       },
       "files": [
@@ -7421,6 +7426,7 @@
         "src/tests/findNextTask.test.ts",
         "src/tests/finished-task.test.ts",
         "src/tests/git-identity.sweep.test.ts",
+        "src/tests/help-terminal.test.ts",
         "src/tests/hint-tool-names.test.ts",
         "src/tests/hub-address-sync-spawned.test.ts",
         "src/tests/hub-adoption-files-integration.test.ts",
