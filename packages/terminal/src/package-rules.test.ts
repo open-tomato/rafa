@@ -1,7 +1,7 @@
 /**
  * The rules the package holds as a whole, read off its files: it imports
- * nothing from rafa, React and Ink stay inside `src/ink/`, every type of
- * `types.ts` is exported by the entry, and the manifest installs nothing on
+ * nothing from rafa, React and Ink stay inside `src/ink/` and the `/ink`
+ * entry, every type of `types.ts` is exported by the main entry, and the manifest installs nothing on
  * whoever uses it. Each reading of the imports has a control planted beside
  * it, so an empty answer cannot come from a reader that sees nothing. The one
  * rule only the type checker holds, the `leaves` of a screen, is asked of it.
@@ -19,6 +19,9 @@ const CODE_FOLDERS = ['src', 'test', 'scripts'];
 
 /** The one folder that may name the drawing libraries. */
 const INK_FOLDER = 'src/ink/';
+
+/** The one file outside it that may: the entry that hands them out. */
+const INK_ENTRY = 'src/ink-entry.ts';
 
 /** One import: the file that holds it, relative to the package, and the specifier it names. */
 interface NamedImport {
@@ -48,10 +51,11 @@ function rafaImports(imports: readonly NamedImport[]): NamedImport[] {
     : specifier.startsWith('@open-tomato/rafa'));
 }
 
-/** The imports of React or Ink in a file of `src/` outside `src/ink/`. */
+/** The imports of React or Ink in a file of `src/` that is neither under `src/ink/` nor the `/ink` entry. */
 function strayDrawingImports(imports: readonly NamedImport[]): NamedImport[] {
   return imports.filter(({ file, specifier }) => file.startsWith('src/')
     && !file.startsWith(INK_FOLDER)
+    && file !== INK_ENTRY
     && /^(?:react|ink)(?:\/|$)/.test(specifier));
 }
 
@@ -83,15 +87,17 @@ describe('the imports of @open-tomato/terminal', () => {
     ]);
   });
 
-  it('name React and Ink under src/ink/ alone', () => {
+  it('name React and Ink under src/ink/ and in src/ink-entry.ts alone', () => {
     expect(strayDrawingImports(liveImports)).toEqual([]);
   });
 
-  it('control: the same planted imports read as stray in src/ and as at home in src/ink/', () => {
+  it('control: the same planted imports read as stray in src/, and as at home in src/ink/ and src/ink-entry.ts', () => {
     const source = 'import { render } from \'ink\';\nimport type { ReactNode } from \'react\';\n';
 
     expect(strayDrawingImports(importsOf('src/rich.ts', source))).toHaveLength(2);
+    expect(strayDrawingImports(importsOf('src/ink-entry-types.ts', source))).toHaveLength(2);
     expect(strayDrawingImports(importsOf('src/ink/app.tsx', source))).toEqual([]);
+    expect(strayDrawingImports(importsOf('src/ink-entry.ts', source))).toEqual([]);
   });
 });
 

@@ -137,7 +137,8 @@ stdout is no terminal, when `CI` is set to anything but an empty value, `0` or
   a `dumb` terminal, where live lines are drawn all the same.
 
 Ink is loaded at the first `live`, `ask` or `screen` on a real terminal, and
-never for a program that only prints. A program that saves a log, such as
+never for a program that only prints. Only an import of
+`@open-tomato/terminal/ink` loads it at once. A program that saves a log, such as
 `bun app.ts > run.log` under `kind: 'auto'`, gets plain lines in the file, and
 Ink is never loaded.
 

@@ -1,7 +1,7 @@
 /**
  * The folder `bun run build` publishes: it is built into a scratch folder and
  * copied to one with no `node_modules` in reach, and a program that draws a
- * live line runs from that copy.
+ * live line runs from that copy, as does one that loads both entries.
  */
 import type { PtyRun } from './pty.js';
 
@@ -10,8 +10,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
+import * as ink from 'ink';
 
-import { BUNDLE_COMMAND, NOTICES_FILE, noticesText, packageDirsOf, reachedDeclarations, readNotice } from '../scripts/build.js';
+import { BUNDLE_COMMAND, INK_ENTRY, MAIN_DECLARATIONS, NOTICES_FILE, noticesText, packageDirsOf, reachedDeclarations, readNotice } from '../scripts/build.js';
 
 import { STILL, expectLeft, expectStill } from './live-program.js';
 import { runInPty } from './pty.js';
@@ -23,6 +24,10 @@ const SIZE_LIMIT_BYTES = 600_000;
 
 /** What React's own code says and nobody else's does. */
 const REACT_MARK = 'Symbol.for("react.';
+/** The line in which each copy of React says its version. No other package of the bundle has one like it. */
+const REACT_VERSION_LINE = /\.version\s*=\s*"(\d+\.\d+\.[^"]+)"/g;
+/** Ink and React by their names. A bare `'ink'` is none: `kind: 'ink'` is a word of the interface. */
+const DRAWING_LIBRARY = /\bReact|\bInk\b|\bJSX\b|['"]react|from ['"]ink['"]/;
 
 const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-build-test-')));
 /** Where the package is built. */
@@ -49,6 +54,25 @@ function builtFiles(): string[] {
 
 function readBuilt(file: string): string {
   return readFileSync(join(copy, file), 'utf8');
+}
+
+/** Bundles the package's two entries and `more` into the folder `name` of the scratch one. */
+function bundle(name: string, ...more: readonly string[]): { readonly dir: string; readonly inputs: readonly string[] } {
+  const dir = join(scratch, name);
+  const metafile = `${dir}.json`;
+  // Named by the file alone: bun writes an entry from outside the package outside of `--outdir`.
+  const into = [`--outdir=${dir}`, '--entry-naming=[name].[ext]', `--metafile=${metafile}`];
+  const run = Bun.spawnSync([process.execPath, ...BUNDLE_COMMAND, INK_ENTRY, ...more, ...into], { cwd: PACKAGE_DIR });
+  if (run.exitCode !== 0) throw new Error(`the bundle ${name} exited ${run.exitCode}: ${run.stderr.toString()}`);
+  const { inputs } = JSON.parse(readFileSync(metafile, 'utf8')) as { readonly inputs: Readonly<Record<string, unknown>> };
+  return { dir, inputs: Object.keys(inputs) };
+}
+
+/** The version of each copy of React in the code under `dir`. */
+function reactCopies(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.js'))
+    .flatMap((file) => Array.from(readFileSync(join(dir, file), 'utf8').matchAll(REACT_VERSION_LINE), ([, version = '']) => version));
 }
 
 /** A new folder in the scratch one, holding `files` by their names. */
@@ -103,6 +127,24 @@ describe('a copy of the built folder', () => {
 
     await expectLeft(run, 0, ['Building first', 'Building second']);
   });
+
+  it('loads both entries, and draws a view with the Ink and the React of /ink', async () => {
+    // The hook is what fails when the React handed out is not the one Ink draws with.
+    writeFileSync(join(elsewhere, 'both-entries.ts'), [
+      'import { createRenderer } from \'./src/index.js\';',
+      'import * as ink from \'./src/ink-entry.js\';',
+      'const { React, Text, renderToString } = ink;',
+      'const View = () => React.createElement(Text, null, React.useState(\'drawn\')[0]);',
+      'console.log(`${typeof createRenderer}, ${renderToString(React.createElement(View))}`);',
+      'console.log(`names: ${Object.keys(ink).sort().join(\' \')};`);',
+    ].join('\n'));
+
+    await using run = runElsewhere('both-entries.ts');
+
+    expect(await run.exited).toBe(0);
+    expect(run.output()).toContain('function, drawn');
+    expect(run.output()).toContain(`names: ${[...Object.keys(ink), 'React'].sort().join(' ')};`);
+  });
 });
 
 describe('the built folder', () => {
@@ -125,41 +167,52 @@ describe('the built folder', () => {
     expect(withReact.filter((file) => loaded.has(file))).toEqual([]);
   });
 
+  it('holds one copy of React for both entries', () => {
+    const { version } = JSON.parse(readFileSync(join(PACKAGE_DIR, 'node_modules/react/package.json'), 'utf8')) as { readonly version: string };
+
+    expect(reactCopies(copy)).toEqual([version]);
+  });
+
+  it('control: a planted second copy of React is counted', () => {
+    const dir = planted('second-react', { 'entry.ts': 'import React from \'./react/index.js\';\nconsole.log(React);\n' });
+    cpSync(realpathSync(join(PACKAGE_DIR, 'node_modules/react')), join(dir, 'react'), { recursive: true });
+
+    expect(reactCopies(bundle('two-reacts', join(dir, 'entry.ts')).dir)).toHaveLength(2);
+  });
+
   it('names no folder of the machine it was built on', () => {
     const checkout = resolve(PACKAGE_DIR, '../..');
 
     expect(builtFiles().filter((file) => [checkout, scratch].some((dir) => readBuilt(file).includes(dir)))).toEqual([]);
   });
 
-  it('declares the interface with neither React nor Ink', () => {
+  it('declares the interface with neither React nor Ink, which /ink alone names', () => {
     const declarations = builtFiles().filter((file) => file.endsWith('.d.ts'));
 
     expect(declarations.sort()).toEqual(reachedDeclarations(copy).sort());
     expect(readBuilt('types.d.ts')).toContain('export interface Renderer {');
-    // Ink as a name: `kind: 'ink'` is a word of the interface.
-    expect(declarations.filter((file) => /\bReact|\bInk\b|\bJSX\b|['"]react/.test(readBuilt(file)))).toEqual([]);
+    expect(reachedDeclarations(copy, [MAIN_DECLARATIONS]).filter((file) => DRAWING_LIBRARY.test(readBuilt(file)))).toEqual([]);
+    expect(readBuilt('ink-entry.d.ts')).toMatch(DRAWING_LIBRARY);
   });
 
   it('holds what the manifest exports, and the manifest publishes it with the notices', () => {
     const { exports, files } = JSON.parse(readFileSync(join(PACKAGE_DIR, 'package.json'), 'utf8')) as {
-      readonly exports: { readonly '.': { readonly types: string; readonly import: string } };
+      readonly exports: Readonly<Record<'.' | './ink', { readonly source: string; readonly types: string; readonly import: string }>>;
       readonly files: readonly string[];
     };
     const { types, import: entry } = exports['.'];
 
     expect([types, entry]).toEqual(['./dist/index.d.ts', './dist/index.js']);
     expect([types, entry].map((path) => existsSync(join(copy, path.replace('./dist/', ''))))).toEqual([true, true]);
+    expect(exports['./ink']).toEqual({ source: `./${INK_ENTRY}`, types: './dist/ink-entry.d.ts', import: './dist/ink-entry.js' });
+    expect(['ink-entry.d.ts', 'ink-entry.js'].map((file) => existsSync(join(copy, file)))).toEqual([true, true]);
     expect(files).toEqual(expect.arrayContaining(['dist', NOTICES_FILE]));
   });
 });
 
 describe('the notices', () => {
   it('name every package in the bundle', () => {
-    const metafile = join(scratch, 'metafile.json');
-    const run = Bun.spawnSync([process.execPath, ...BUNDLE_COMMAND, `--outdir=${join(scratch, 'again')}`, `--metafile=${metafile}`], { cwd: PACKAGE_DIR });
-    expect(run.exitCode).toBe(0);
-    const { inputs } = JSON.parse(readFileSync(metafile, 'utf8')) as { readonly inputs: Readonly<Record<string, unknown>> };
-    const bundled = Object.keys(inputs).flatMap((input) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(input)?.[1] ?? []);
+    const bundled = bundle('again').inputs.flatMap((input) => /.*node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(input)?.[1] ?? []);
 
     const named = Array.from(readBuilt(NOTICES_FILE).matchAll(/^## (\S+) \d/gm), ([, name = '']) => name);
 
@@ -216,6 +269,30 @@ describe('the build refuses', () => {
     const dir = planted('declared', {
       'index.d.ts': 'export type { View } from \'./view.js\';\n',
       'view.d.ts': 'import type { ReactNode } from \'react\';\nexport type View = ReactNode;\n',
+    });
+
+    expect(() => reachedDeclarations(dir)).toThrow('the declarations of view.d.ts import react');
+  });
+
+  it('declarations under /ink that import anything but React and Ink', () => {
+    const underInk = (name: string, specifier: string): string => planted(name, {
+      'index.d.ts': 'export {};\n',
+      'ink-entry.d.ts': 'export * from \'ink\';\nexport type { View } from \'./view.js\';\n',
+      'view.d.ts': `import type { ReactElement } from 'react';\nexport type View = ReactElement | import('${specifier}').Planted;\n`,
+    });
+
+    // The first is the control: the same declarations with nothing planted.
+    expect(reachedDeclarations(underInk('ink-alone', 'ink'))).toEqual(['index.d.ts', 'ink-entry.d.ts', 'view.d.ts']);
+    for (const [index, specifier] of ['yoga-layout', 'react-reconciler', 'react/jsx-runtime', 'node:stream'].entries()) {
+      expect(() => reachedDeclarations(underInk(`ink-and-${index}`, specifier))).toThrow(`the declarations of view.d.ts import ${specifier}`);
+    }
+  });
+
+  it('declarations that import React and that both entries reach', () => {
+    const dir = planted('shared', {
+      'index.d.ts': 'export type { View } from \'./view.js\';\n',
+      'ink-entry.d.ts': 'export type { View } from \'./view.js\';\n',
+      'view.d.ts': 'export type { ReactNode as View } from \'react\';\n',
     });
 
     expect(() => reachedDeclarations(dir)).toThrow('the declarations of view.d.ts import react');
