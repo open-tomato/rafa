@@ -6749,8 +6749,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 203,
-        "test": 729,
+        "source": 204,
+        "test": 730,
         "testSupport": 27
       },
       "files": [
@@ -6808,6 +6808,8 @@
         "src/cli/ending.ts",
         "src/cli/feature-load-cli.test.ts",
         "src/cli/feature-load-probe.ts",
+        "src/cli/help-layout.ts",
+        "src/cli/help-lines.test.ts",
         "src/cli/help-words.test.ts",
         "src/cli/help.test.ts",
         "src/cli/help.ts",
@@ -7715,7 +7717,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 52
+        "src/cli/": 54
       },
       "folders": [
         "src/cli/"
