@@ -481,6 +481,7 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'DEFAULT_ROUTING',
   'EMPTY_CONFIG_REGISTRY',
   'MODULE_SOURCE_KEYS',
+  'MOVE_KEYS',
   'MOVE_KINDS',
   'MOVE_STAGES',
   'OPTIONAL_ITEM_KEYS',
@@ -518,6 +519,7 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'setConfigTemplateHook',
   'setDangerousPhrases',
   'writeDangerousPassLines',
+  'writtenForVersion',
 ];
 
 /** The config barrel's runtime names less {@link CONFIG_BARREL_ONLY}. */

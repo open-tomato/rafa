@@ -123,7 +123,7 @@
  * section, the routing defaults, the item readers, `config.ts`'s two
  * document readers the loader reads a scope through, and the section
  * registry with its key indexes (`CORE_SECTION`, `moduleSource`, `registerConfigSections`,
- * `activeSettingByKey` and thirty-nine more), which `src/index.test.ts`
+ * `activeSettingByKey` and forty-one more), which `src/index.test.ts`
  * spells under `CONFIG_BARREL_ONLY`. Its `CONFIG_DEFAULTS` is
  * `src/config-registry.ts`'s.
  *
@@ -180,7 +180,7 @@ export {
   REQUIRED_ITEM_KEYS,
   requiredPrerequisite,
 } from './config-items.js';
-export { MOVE_KINDS, MOVE_STAGES, moveEntries } from './config-moves.js';
+export { MOVE_KEYS, MOVE_KINDS, MOVE_STAGES, moveEntries, writtenForVersion } from './config-moves.js';
 export { CONFIG_FILE, CORE_SECTION, PRIVATE_CONFIG_FILE, SCOPE_DIR } from './core-section.js';
 export {
   activeChecks,

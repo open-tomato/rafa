@@ -26,6 +26,7 @@ import type {
   OptionalPrerequisiteItem,
   PrerequisiteItem,
 } from './config-items.js';
+import type { MoveEntry } from './config-moves.js';
 import type {
   BoardRelationshipMode,
   ClaimsAhead,
@@ -230,6 +231,11 @@ export interface RafaConfig {
    */
   dangerousSelfUpdateDuringLoop: boolean;
   /**
+   * Whether an old name whose move has expired is warned about where it
+   * is otherwise refused. `dangerous.movesWarnOnly`.
+   */
+  dangerousMovesWarnOnly: boolean;
+  /**
    * Whether a command that runs inside a project prints the one-line
    * since-last-command notice on stderr. `status.notice`.
    */
@@ -270,6 +276,16 @@ export interface RafaConfig {
    * string, in the order written. `templates`.
    */
   templates: readonly string[];
+  /**
+   * The project's record of moves: each rename it made of a file, a
+   * folder or a config key, in the format of rafa's own record. `moves`.
+   */
+  moves: readonly MoveEntry[];
+  /**
+   * The rafa version the project was written for, as written, or null
+   * for a project that pins none. `writtenFor`.
+   */
+  writtenFor: string | null;
 }
 
 /** The name of one setting, as a field of {@link RafaConfig}. */

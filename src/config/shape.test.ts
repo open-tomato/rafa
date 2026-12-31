@@ -54,6 +54,7 @@ const SAMPLES: Readonly<Record<string, unknown>> = {
   'roadmap.issue': 1,
   'collaborate.rafa': 'open-tomato/rafa',
   'device.name': 'laptop',
+  writtenFor: '0.60.0',
 };
 
 /** The value at a dotted key of a nested object, or undefined. */
@@ -121,6 +122,18 @@ const ACCEPTED: readonly Case[] = [
   entryCase('false-at-map-id', '{ logger: { modules: { board: false } }, tiers: { agents: { reviewer: false } } }'),
   entryCase('replace-on-map', '{ routing: { $replace: true, tests: \'tdd-guide\' } }'),
   entryCase('replace-on-namespace', '{ loop: { $replace: true, retries: 2 } }'),
+  {
+    name: 'moves-from-json',
+    source: [
+      'import type { Config } from \'./index.js\';',
+      '',
+      '// What TypeScript reads an imported JSON file as: every text a string.',
+      'declare const moves: { old: string; new: string; kind: string; validFrom: string; validTo: string; owner: string; expires: string }[];',
+      '',
+      'export default [{ moves }] satisfies Config;',
+      '',
+    ].join('\n'),
+  },
   entryCase('false-as-value', '{ loop: { retries: false }, routing: { tests: false } }'),
   {
     name: 'define-config',
@@ -154,6 +167,7 @@ const REFUSED: readonly Refusal[] = [
   refusedCase('unknown-key', '{ plan: { injec: \'stage\' } }', '\'injec\' does not exist'),
   refusedCase('undeclared-top-level-key', MODULE_ENTRY, `'${MODULE_KEY}' does not exist`),
   refusedCase('wrong-value', '{ store: \'mysql\' }', 'Type \'"mysql"\' is not assignable'),
+  refusedCase('moves-missing-key', '{ moves: [{ old: \'docs/setup\', new: \'docs/guides\' }] }', 'missing the following properties'),
   refusedCase('false-at-named-key', '{ plan: { inject: false } }', 'Type \'false\' is not assignable'),
   refusedCase('replace-on-scalar', '{ plan: { inject: { $replace: true } } }', 'Type \'{ $replace: true; }\' is not assignable'),
   refusedCase('replace-on-list', '{ tracker: { fallback: { $replace: true } } }', '\'$replace\' does not exist'),

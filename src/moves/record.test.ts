@@ -53,14 +53,14 @@ describe('readRafaMoves', () => {
     const planted = [...rafaMoves, { ...rafaMoves[0], old: 'docs/old', expires: '1.2.0' }];
 
     expect(() => readRafaMoves(planted)).toThrow(
-      `${RAFA_MOVES_FILE}, cannot be used:\nmoves[2] cannot be used: expires is "1.2.0"`,
+      `${RAFA_MOVES_FILE}, cannot be used:\nmoves[2] cannot be used: moves[2].expires is "1.2.0"`,
     );
   });
 
   it('names every bad entry', () => {
     const planted = rafaMoves.map((entry) => ({ ...entry, owner: '' }));
 
-    expect(() => readRafaMoves(planted)).toThrow(/moves\[0\] cannot be used: owner .*\nmoves\[1\] cannot be used: owner /);
+    expect(() => readRafaMoves(planted)).toThrow(/moves\[0\]\.owner .*\nmoves\[1\] cannot be used: moves\[1\]\.owner /);
   });
 
   it('throws on a record that is no list', () => {

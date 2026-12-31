@@ -312,6 +312,7 @@ const PROJECT_TEXT = [
   '  acceptStaleRefs: true',
   '  acceptVersionCollision: true',
   '  selfUpdateDuringLoop: true',
+  '  movesWarnOnly: true',
   'status:',
   '  notice: false',
   'tiers:',
@@ -332,6 +333,9 @@ const PROJECT_TEXT = [
   'naming:',
   '  branch: "project/{stub}"',
   'templates: [escalation]',
+  'moves:',
+  '  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.0.0 }',
+  'writtenFor: 0.60.0',
   'tests:',
   '  fullSuiteTriggers: ["project/*.toml"]',
   '  integration: ["project/**/*.e2e.ts"]',
@@ -479,6 +483,7 @@ const PROJECT_VALUES: RafaConfig = {
   dangerousAcceptStaleRefs: true,
   dangerousAcceptVersionCollision: true,
   dangerousSelfUpdateDuringLoop: true,
+  dangerousMovesWarnOnly: true,
   statusNotice: false,
   tiersRafa: 'off',
   tiersSkills: new Map<string, TierPin>([['documentation', 'project'], ['react-query', false]]),
@@ -493,6 +498,8 @@ const PROJECT_VALUES: RafaConfig = {
   mergeDuplicates: 'allow',
   namingBranch: 'project/{stub}',
   templates: ['escalation'],
+  moves: [{ old: 'docs/setup', new: 'docs/guides', kind: 'path', validFrom: '0.1.0', validTo: '0.2.0', owner: 'ada', expires: '1.0.0', stage: null }],
+  writtenFor: '0.60.0',
   testsFullSuiteTriggers: ['project/*.toml'],
   testsIntegration: ['project/**/*.e2e.ts'],
   testsContract: ['project/**/*.pact.ts'],
@@ -664,6 +671,7 @@ const USER_TEXT = [
   '  acceptStaleRefs: false',
   '  acceptVersionCollision: false',
   '  selfUpdateDuringLoop: false',
+  '  movesWarnOnly: false',
   'status:',
   '  notice: true',
   'tiers:',
@@ -679,6 +687,9 @@ const USER_TEXT = [
   'naming:',
   '  branch: "user/{stub}"',
   'templates: []',
+  'moves:',
+  '  - { old: user.key, new: user.newKey, kind: config-key, validFrom: 1.0.0, validTo: 1.1.0, owner: grace, expires: 2.0.0, stage: refuse }',
+  'writtenFor: 0.50.0',
   'tests:',
   '  fullSuiteTriggers: []',
   '  integration: ["user/**/*.e2e.ts"]',
@@ -818,6 +829,7 @@ const USER_VALUES: RafaConfig = {
   dangerousAcceptStaleRefs: false,
   dangerousAcceptVersionCollision: false,
   dangerousSelfUpdateDuringLoop: false,
+  dangerousMovesWarnOnly: false,
   statusNotice: true,
   tiersRafa: 'on',
   tiersSkills: new Map([['documentation', 'user']]),
@@ -828,6 +840,8 @@ const USER_VALUES: RafaConfig = {
   mergeDuplicates: 'error',
   namingBranch: 'user/{stub}',
   templates: [],
+  moves: [{ old: 'user.key', new: 'user.newKey', kind: 'config-key', validFrom: '1.0.0', validTo: '1.1.0', owner: 'grace', expires: '2.0.0', stage: 'refuse' }],
+  writtenFor: '0.50.0',
   testsFullSuiteTriggers: [],
   testsIntegration: ['user/**/*.e2e.ts'],
   testsContract: ['user/**/*.pact.ts'],
@@ -1437,6 +1451,11 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'dangerous:\n  selfUpdateDuringLoop: true', 'dangerousSelfUpdateDuringLoop', true,
   ],
   [
+    'dangerous.movesWarnOnly', 'dangerous:\n  movesWarnOnly: "true"',
+    'dangerous.movesWarnOnly is "true", expected true or false',
+    'dangerous:\n  movesWarnOnly: true', 'dangerousMovesWarnOnly', true,
+  ],
+  [
     'status.notice', 'status:\n  notice: "false"',
     'status.notice is "false", expected true or false',
     'status:\n  notice: false', 'statusNotice', false,
@@ -1485,6 +1504,17 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'templates', 'templates: [escalation, ""]',
     'templates[1] is "", expected a template name',
     'templates: [escalation]', 'templates', ['escalation'],
+  ],
+  [
+    'moves', 'moves:\n  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.2.0 }',
+    'moves[0] cannot be used: moves[0].expires is "1.2.0", expected a major version, X.0.0 with X of 1 or more',
+    'moves:\n  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.0.0 }', 'moves',
+    [{ old: 'docs/setup', new: 'docs/guides', kind: 'path', validFrom: '0.1.0', validTo: '0.2.0', owner: 'ada', expires: '1.0.0', stage: null }],
+  ],
+  [
+    'writtenFor', 'writtenFor: latest',
+    'writtenFor is "latest", expected a version such as 1.2.0',
+    'writtenFor: 0.60.0', 'writtenFor', '0.60.0',
   ],
   [
     'tests.fullSuiteTriggers', 'tests:\n  fullSuiteTriggers: [""]',
@@ -1931,6 +1961,82 @@ async function withCwd<T>(dir: string, run: () => Promise<T>): Promise<T> {
     process.chdir(before);
   }
 }
+
+/** A usable `moves` entry as a file writes it, with `change` laid over it. */
+function moveItem(change: Readonly<Record<string, string>> = {}): Record<string, string> {
+  return {
+    old: 'docs/setup',
+    new: 'docs/guides',
+    kind: 'path',
+    validFrom: '1.0.0',
+    validTo: '1.4.0',
+    owner: 'ada',
+    expires: '2.0.0',
+    ...change,
+  };
+}
+
+/** A project whose `rafa.config.ts` takes its `moves` from `moves.json` beside it, holding `items`. */
+function movesProject(items: readonly unknown[]): { roots: ConfigRoots; path: string } {
+  const roots = scopes(null, null);
+  writeAt(join(roots.root, 'moves.json'), JSON.stringify(items));
+  const path = writeAt(
+    join(roots.root, 'rafa.config.ts'),
+    'import type { Config } from \'@open-tomato/rafa/config\';\n\n'
+      + 'import moves from \'./moves.json\';\n\n'
+      + 'export default [{ moves }] satisfies Config;\n',
+  );
+  return { roots, path };
+}
+
+describe('a project\'s record of moves', () => {
+  it('is loaded from a JSON file rafa.config.ts imports', async () => {
+    const { roots, path } = movesProject([moveItem(), moveItem({ old: 'docs.dir', new: 'docs.folder', kind: 'config-key' })]);
+    const resolved = await withCwd(roots.root, () => loadConfig(roots, {}, quiet));
+
+    expect<unknown>(resolved.config.moves).toEqual([
+      { ...moveItem(), stage: null },
+      { ...moveItem({ old: 'docs.dir', new: 'docs.folder', kind: 'config-key' }), stage: null },
+    ]);
+    expect(resolved.provenance.moves).toEqual({ file: path, entry: 0 });
+  });
+
+  it('refuses the file naming the place of every bad entry, the usable ones not named', async () => {
+    const { roots, path } = movesProject([
+      moveItem(),
+      moveItem({ old: 'docs/a', expires: '1.5.0' }),
+      moveItem({ old: 'docs/b' }),
+      moveItem({ old: 'docs/c', owner: '' }),
+    ]);
+    const error = await withCwd(roots.root, () => refusal(() => loadConfig(roots, {}, quiet)));
+
+    expect(error.problems).toEqual([
+      `${path}: moves[1] cannot be used: moves[1].expires is "1.5.0", expected a major version, X.0.0 with X of 1 or more`,
+      `${path}: moves[3] cannot be used: moves[3].owner is "", expected a non-empty string`,
+    ]);
+  });
+
+  it('is the project\'s whole when both scopes give one, the user\'s entries not joined', async () => {
+    const roots = scopes(
+      `moves: ${JSON.stringify([moveItem()])}\n`,
+      `moves: ${JSON.stringify([moveItem({ old: 'docs/user' })])}\n`,
+    );
+    const resolved = await loadConfig(roots, {}, quiet);
+
+    expect(resolved.config.moves.map((move) => move.old)).toEqual(['docs/setup']);
+  });
+
+  it('warns about a key no entry reads, naming its place and the keys one does', async () => {
+    const roots = scopes(`moves: ${JSON.stringify([moveItem({ reason: 'clearer' })])}\n`, null);
+    const { lines, warn } = sink();
+    const resolved = await loadConfig(roots, {}, warn);
+
+    expect(resolved.config.moves).toHaveLength(1);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('"moves[0].reason"');
+    expect(lines[0]).toContain('known keys under moves[0]: old, new, kind, validFrom, validTo, owner, expires, stage');
+  });
+});
 
 describe('loadConfig over a project whose rafa.config.ts holds only types', () => {
   it('reads naming.branch from the TS file over pr.base from a user YAML file', async () => {

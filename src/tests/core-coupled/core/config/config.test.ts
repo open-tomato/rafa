@@ -130,7 +130,7 @@ const USER_MODULE_PATH = '/home/someone/.rafa/rafa.config.ts';
 /** The known-keys tail of a warning about a top-level unknown key. */
 const KNOWN = '(known keys: version, store, effort, hub, plan, specs, tracker, learning, '
   + 'output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, '
-  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci, device)';
+  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, moves, writtenFor, tests, checks, features, collaborate, hints, stretch, ci, device)';
 
 /** Every setting, in the order `CONFIG_DEFAULTS` holds them. */
 const SETTINGS: readonly ConfigSetting[] = [
@@ -234,6 +234,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'dangerousAcceptStaleRefs',
   'dangerousAcceptVersionCollision',
   'dangerousSelfUpdateDuringLoop',
+  'dangerousMovesWarnOnly',
   'statusNotice',
   'tiersRafa',
   'tiersSkills',
@@ -244,6 +245,8 @@ const SETTINGS: readonly ConfigSetting[] = [
   'mergeDuplicates',
   'namingBranch',
   'templates',
+  'moves',
+  'writtenFor',
   'testsFullSuiteTriggers',
   'testsIntegration',
   'testsContract',
@@ -370,6 +373,7 @@ const DEFAULTS: RafaConfig = {
   dangerousAcceptStaleRefs: false,
   dangerousAcceptVersionCollision: false,
   dangerousSelfUpdateDuringLoop: false,
+  dangerousMovesWarnOnly: false,
   statusNotice: true,
   tiersRafa: 'on',
   tiersSkills: new Map(),
@@ -386,6 +390,8 @@ const DEFAULTS: RafaConfig = {
   mergeDuplicates: 'warn',
   namingBranch: 'feat/{stub}',
   templates: [],
+  moves: [],
+  writtenFor: null,
   testsFullSuiteTriggers: [],
   testsIntegration: [],
   testsContract: [],
@@ -581,6 +587,7 @@ const FULL = [
   '  acceptStaleRefs: true',
   '  acceptVersionCollision: true',
   '  selfUpdateDuringLoop: true',
+  '  movesWarnOnly: true',
   'status:',
   '  notice: false',
   'tiers:',
@@ -596,6 +603,9 @@ const FULL = [
   'naming:',
   '  branch: "work/{stub}"',
   'templates: [escalation]',
+  'moves:',
+  '  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.0.0 }',
+  'writtenFor: 0.60.0',
   'tests:',
   '  fullSuiteTriggers: [package.json, "test/preload.ts"]',
   '  integration: [e2e/*.flow.test.ts]',
@@ -749,6 +759,7 @@ const FULL_VALUES: RafaConfig = {
   dangerousAcceptStaleRefs: true,
   dangerousAcceptVersionCollision: true,
   dangerousSelfUpdateDuringLoop: true,
+  dangerousMovesWarnOnly: true,
   statusNotice: false,
   tiersRafa: 'off',
   tiersSkills: new Map<string, TierPin>([['react-query', false], ['documentation', 'project']]),
@@ -759,6 +770,8 @@ const FULL_VALUES: RafaConfig = {
   mergeDuplicates: 'allow',
   namingBranch: 'work/{stub}',
   templates: ['escalation'],
+  moves: [{ old: 'docs/setup', new: 'docs/guides', kind: 'path', validFrom: '0.1.0', validTo: '0.2.0', owner: 'ada', expires: '1.0.0', stage: null }],
+  writtenFor: '0.60.0',
   testsFullSuiteTriggers: ['package.json', 'test/preload.ts'],
   testsIntegration: ['e2e/*.flow.test.ts'],
   testsContract: ['packages/*/src/*.contract.test.ts'],
@@ -861,7 +874,7 @@ describe('CONFIG_DEFAULTS', () => {
       .filter((value) => Array.isArray(value));
 
     expect(Object.isFrozen(CONFIG_DEFAULTS)).toBe(true);
-    expect(lists).toHaveLength(27);
+    expect(lists).toHaveLength(28);
     expect(lists.filter((list) => !Object.isFrozen(list))).toEqual([]);
   });
 });
@@ -1538,6 +1551,11 @@ describe('parseConfigText', () => {
         'dangerous:\n  selfUpdateDuringLoop: true', 'dangerousSelfUpdateDuringLoop', true,
       ],
       [
+        'dangerous.movesWarnOnly', 'dangerous:\n  movesWarnOnly: 1',
+        'dangerous.movesWarnOnly is 1, expected true or false',
+        'dangerous:\n  movesWarnOnly: true', 'dangerousMovesWarnOnly', true,
+      ],
+      [
         'status.notice', 'status:\n  notice: no',
         'status.notice is "no", expected true or false',
         'status:\n  notice: false', 'statusNotice', false,
@@ -1586,6 +1604,17 @@ describe('parseConfigText', () => {
         'templates', 'templates: escalation',
         'templates is "escalation", expected a list of template names',
         'templates: [escalation]', 'templates', ['escalation'],
+      ],
+      [
+        'moves', 'moves: docs/setup',
+        'moves is "docs/setup", expected a list of moves',
+        'moves:\n  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.0.0 }', 'moves',
+        [{ old: 'docs/setup', new: 'docs/guides', kind: 'path', validFrom: '0.1.0', validTo: '0.2.0', owner: 'ada', expires: '1.0.0', stage: null }],
+      ],
+      [
+        'writtenFor', 'writtenFor: 0.60',
+        'writtenFor is 0.6, expected a version such as 1.2.0',
+        'writtenFor: 0.60.0', 'writtenFor', '0.60.0',
       ],
       [
         'tests.fullSuiteTriggers', 'tests:\n  fullSuiteTriggers: package.json',

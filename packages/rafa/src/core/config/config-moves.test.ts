@@ -1,6 +1,7 @@
 /**
  * Tests for the reader of a record of moves (`config-moves.ts`): every
- * refusal, then what it accepts and keeps.
+ * refusal, then what it accepts and keeps; and for the reader of the
+ * version a project pins, `writtenFor`.
  *
  * The reader is driven directly, with no file, so a case names the raw
  * value it hands over. Each refusal case starts from {@link entry}, which
@@ -12,7 +13,7 @@ import type { Reading, ValueAt } from './config-sections.js';
 
 import { describe, expect, it } from 'bun:test';
 
-import { MOVE_KINDS, MOVE_STAGES, moveEntries } from './config-moves.js';
+import { MOVE_KEYS, MOVE_KINDS, MOVE_STAGES, moveEntries, writtenForVersion } from './config-moves.js';
 
 /** Where every case reads its value. */
 const AT: ValueAt = { label: 'F: moves', key: 'moves' };
@@ -53,7 +54,7 @@ describe('moveEntries, refusing an entry', () => {
   it.each(['old', 'new', 'kind', 'validFrom', 'validTo', 'owner', 'expires'])('refuses an entry with no %s', (field) => {
     const reading = read([entryWithout(field)]);
 
-    expect(reading.problems).toEqual([`F: moves[0] cannot be used: ${field} is missing`]);
+    expect(reading.problems).toEqual([`F: moves[0] cannot be used: moves[0].${field} is missing`]);
     expect(reading.value).toEqual([]);
   });
 
@@ -69,7 +70,7 @@ describe('moveEntries, refusing an entry', () => {
     for (const [value, found] of [['', '""'], ['  ', '"  "'], [null, 'null']] as const) {
       const reading = read([entry({ [field]: value })]);
 
-      expect(reading.problems).toEqual([`F: moves[0] cannot be used: ${field} is ${found}, expected ${expected}`]);
+      expect(reading.problems).toEqual([`F: moves[0] cannot be used: moves[0].${field} is ${found}, expected ${expected}`]);
       expect(reading.value).toEqual([]);
     }
   });
@@ -77,13 +78,13 @@ describe('moveEntries, refusing an entry', () => {
   it.each(['1.2.0', '1.0.1', '0.0.0', '1.0.0-rc.1', '1.0.0+build.1', '1.0', 'v1.0.0', 1])('refuses an expires of %p', (expires) => {
     const reading = read([entry({ expires })]);
 
-    expect(reading.problems).toEqual([`F: moves[0] cannot be used: expires is ${JSON.stringify(expires)}, expected ${MAJOR}`]);
+    expect(reading.problems).toEqual([`F: moves[0] cannot be used: moves[0].expires is ${JSON.stringify(expires)}, expected ${MAJOR}`]);
     expect(reading.value).toEqual([]);
   });
 
   it('refuses an expires lower than validTo, and takes one equal to it', () => {
     expect(read([entry({ validTo: '1.2.0' })]).problems).toEqual([
-      'F: moves[0] cannot be used: expires is "1.0.0", expected a version not lower than validTo, "1.2.0"',
+      'F: moves[0] cannot be used: moves[0].expires is "1.0.0", expected a version not lower than validTo, "1.2.0"',
     ]);
     expect(read([entry({ validTo: '1.0.0' })]).problems).toEqual([]);
   });
@@ -91,7 +92,7 @@ describe('moveEntries, refusing an entry', () => {
   it.each(['validFrom', 'validTo'])('refuses a %s that does not parse as a version', (field) => {
     for (const value of ['0.2', 'v0.2.0', 'latest', 0.2]) {
       expect(read([entry({ [field]: value })]).problems).toEqual([
-        `F: moves[0] cannot be used: ${field} is ${JSON.stringify(value)}, expected a version such as 1.2.0`,
+        `F: moves[0] cannot be used: moves[0].${field} is ${JSON.stringify(value)}, expected a version such as 1.2.0`,
       ]);
     }
   });
@@ -100,7 +101,7 @@ describe('moveEntries, refusing an entry', () => {
     const reading = read([entry({ validFrom })]);
 
     expect(reading.problems).toEqual([
-      `F: moves[0] cannot be used: validFrom is "${validFrom}", expected a version lower than validTo, "0.2.0"`,
+      `F: moves[0] cannot be used: moves[0].validFrom is "${validFrom}", expected a version lower than validTo, "0.2.0"`,
     ]);
     expect(reading.value).toEqual([]);
   });
@@ -111,19 +112,19 @@ describe('moveEntries, refusing an entry', () => {
 
   it.each(['folder', 'Path', 'toString'])('refuses the unknown kind %s', (kind) => {
     expect(read([entry({ kind })]).problems).toEqual([
-      `F: moves[0] cannot be used: kind is "${kind}", expected one of: path, config-key`,
+      `F: moves[0] cannot be used: moves[0].kind is "${kind}", expected one of: path, config-key`,
     ]);
   });
 
   it.each(['error', '', true])('refuses the unknown stage %p', (stage) => {
     expect(read([entry({ stage })]).problems).toEqual([
-      `F: moves[0] cannot be used: stage is ${JSON.stringify(stage)}, expected one of: warn, refuse`,
+      `F: moves[0] cannot be used: moves[0].stage is ${JSON.stringify(stage)}, expected one of: warn, refuse`,
     ]);
   });
 
   it('names every fault of one entry in one problem', () => {
     expect(read([entry({ owner: '', expires: '1.2.0', validFrom: '0.3.0' })]).problems).toEqual([
-      `F: moves[0] cannot be used: owner is "", expected a non-empty string; expires is "1.2.0", expected ${MAJOR}; validFrom is "0.3.0", expected a version lower than validTo, "0.2.0"`,
+      `F: moves[0] cannot be used: moves[0].owner is "", expected a non-empty string; moves[0].expires is "1.2.0", expected ${MAJOR}; moves[0].validFrom is "0.3.0", expected a version lower than validTo, "0.2.0"`,
     ]);
   });
 
@@ -155,7 +156,7 @@ describe('moveEntries, over two entries of one old name', () => {
     ]);
 
     expect(reading.problems).toEqual([
-      'F: moves[1] cannot be used: old is "docs/old", valid from 0.2.0 to 0.4.0, which overlaps moves[0], valid from 0.1.0 to 0.3.0',
+      'F: moves[1] cannot be used: moves[1].old is "docs/old", valid from 0.2.0 to 0.4.0, which overlaps moves[0], valid from 0.1.0 to 0.3.0',
     ]);
     expect(reading.value?.map((move) => move.new)).toEqual(['docs/new']);
   });
@@ -167,7 +168,7 @@ describe('moveEntries, over two entries of one old name', () => {
     for (const pair of [[wide, inside], [inside, wide], [wide, wide]]) {
       const reading = read(pair);
       expect(reading.problems).toHaveLength(1);
-      expect(reading.problems[0]).toStartWith('F: moves[1] cannot be used: old is "docs/old"');
+      expect(reading.problems[0]).toStartWith('F: moves[1] cannot be used: moves[1].old is "docs/old"');
     }
   });
 
@@ -175,7 +176,7 @@ describe('moveEntries, over two entries of one old name', () => {
     const reading = read([entry({ old: 'name' }), entry({ old })]);
 
     expect(reading.problems).toHaveLength(1);
-    expect(reading.problems[0]).toStartWith(`F: moves[1] cannot be used: old is "${old}"`);
+    expect(reading.problems[0]).toStartWith(`F: moves[1] cannot be used: moves[1].old is "${old}"`);
   });
 
   it('keeps the old name as written, and tells .name from name', () => {
@@ -211,7 +212,7 @@ describe('moveEntries, over two entries of one old name', () => {
   it('holds no overlap against an entry it refused', () => {
     const reading = read([entry({ owner: '' }), entry()]);
 
-    expect(reading.problems).toEqual(['F: moves[0] cannot be used: owner is "", expected a non-empty string']);
+    expect(reading.problems).toEqual(['F: moves[0] cannot be used: moves[0].owner is "", expected a non-empty string']);
     expect(reading.value).toHaveLength(1);
   });
 });
@@ -250,6 +251,13 @@ describe('moveEntries, reading a usable entry', () => {
     expect(read([entry({ stage: null })]).value?.[0]?.stage).toBeNull();
   });
 
+  it('names every key it reads in MOVE_KEYS, so a full entry leaves no extra', () => {
+    const full = entry({ stage: 'warn' });
+
+    expect(Object.keys(full)).toEqual([...MOVE_KEYS]);
+    expect(read([full]).extras).toEqual([]);
+  });
+
   it('keeps the good entries beside bad ones, with one problem per bad one', () => {
     const raw = [
       entry({ old: 'a' }),
@@ -272,5 +280,22 @@ describe('moveEntries, reading a usable entry', () => {
       { key: 'moves[0].reason', value: 'why' },
       { key: 'moves[1].Stage', value: 'warn' },
     ]);
+  });
+});
+
+describe('writtenForVersion', () => {
+  const PIN: ValueAt = { label: 'F: writtenFor', key: 'writtenFor' };
+
+  it.each(['0.62.1', '1.0.0-rc.1', '1.0.0+build.1'])('keeps the version %s as written', (version) => {
+    expect(writtenForVersion(version, PIN)).toEqual({ value: version, problems: [], extras: [] });
+  });
+
+  it.each(['latest', '', 'v0.62.1', '0.62', '^0.62.1', 0.62, { version: '0.62.1' }, null])('refuses %p', (raw) => {
+    const reading = writtenForVersion(raw, PIN);
+
+    expect(reading.value).toBeUndefined();
+    expect(reading.problems).toHaveLength(1);
+    expect(reading.problems[0]).toStartWith('F: writtenFor is ');
+    expect(reading.problems[0]).toEndWith(', expected a version such as 1.2.0');
   });
 });

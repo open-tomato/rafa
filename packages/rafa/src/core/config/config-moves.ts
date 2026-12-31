@@ -1,5 +1,7 @@
 /**
- * One entry of a record of moves, and the reader of a whole record.
+ * One entry of a record of moves, the reader of a whole record, and the
+ * reader of the version a project pins itself to: what the settings
+ * `moves` and `writtenFor` are read through.
  *
  * A move is a rename of a file, a folder or a config key, stated once as
  * one {@link MoveEntry}. rafa's own record and a project's `moves` list
@@ -30,7 +32,8 @@
  *
  * Unlike `listOf`, {@link moveEntries} answers its usable entries beside
  * the problems of the others, one problem per unusable entry, which names
- * the entry by its index and every fault it has. Whether a record with a
+ * the entry by its index and every fault it has, each with its place, such
+ * as `moves[1].expires`. Whether a record with a
  * problem is refused whole is the caller's rule: the config loader refuses
  * a file on any problem. An overlap is held against the entries kept so
  * far, never against a refused one.
@@ -40,6 +43,12 @@
  * keys are compared as written. The rest is as in every reader
  * (`config-sections.ts`): nothing is coerced, a null `stage` says nothing,
  * and a key an entry does not read is retained as a {@link ConfigExtra}.
+ *
+ * ## The pin
+ *
+ * `writtenFor` is one version, read by {@link writtenForVersion} and kept
+ * as written. A word such as `latest` is refused: it would name a newer
+ * rafa on each update, and the pin exists to stay where it was put.
  */
 import type {
   ConfigExtra,
@@ -58,6 +67,7 @@ import {
   below,
   describeValue,
   isMapping,
+  mapReading,
   oneOf,
   refused,
   refusedWith,
@@ -110,7 +120,7 @@ interface UsableMove {
 }
 
 /** The keys an entry reads. */
-const MOVE_KEYS: readonly string[] = ['old', 'new', 'kind', 'validFrom', 'validTo', 'owner', 'expires', 'stage'];
+export const MOVE_KEYS: readonly string[] = ['old', 'new', 'kind', 'validFrom', 'validTo', 'owner', 'expires', 'stage'];
 
 /** Reads a name or an owner. */
 const entryText = text('a non-empty string');
@@ -146,23 +156,34 @@ const majorVersion = versionThat(
   'a major version, X.0.0 with X of 1 or more',
 );
 
-/** Reads the key `name` of `raw`, which an entry must carry. */
-function required<T>(raw: Mapping, name: string, read: Reader<T>): Reading<T> {
-  const value = raw[name];
-  return value === undefined
-    ? refusedWith([`${name} is missing`])
-    : read(value, { label: name, key: name });
+/** Reads `writtenFor`, the rafa version a project was written for; see "The pin". */
+export const writtenForVersion: Reader<string> = (raw, at) => mapReading(anyVersion(raw, at), (version) => version.written);
+
+/** The place of the key `name` of the entry at `entryKey`, as a fault spells it. */
+function placeOf(entryKey: string, name: string): ValueAt {
+  const place = `${entryKey}.${name}`;
+  return { label: place, key: place };
 }
 
-/** Reads the optional `stage` of `raw`; null when it is absent or null. */
-function stageOf(raw: Mapping): Reading<MoveStage | null> {
+/** Reads the key `name` of `raw`, the entry at `entryKey`, which must carry it. */
+function required<T>(raw: Mapping, entryKey: string, name: string, read: Reader<T>): Reading<T> {
+  const value = raw[name];
+  const at = placeOf(entryKey, name);
+  return value === undefined
+    ? refusedWith([`${at.label} is missing`])
+    : read(value, at);
+}
+
+/** Reads the optional `stage` of `raw`, the entry at `entryKey`; null when it is absent or null. */
+function stageOf(raw: Mapping, entryKey: string): Reading<MoveStage | null> {
   return raw['stage'] === undefined || raw['stage'] === null
     ? { value: null, problems: [], extras: [] }
-    : moveStage(raw['stage'], { label: 'stage', key: 'stage' });
+    : moveStage(raw['stage'], placeOf(entryKey, 'stage'));
 }
 
-/** The faults of `validFrom` and `expires` against `validTo`, for those that were read. */
+/** The faults of `validFrom` and `expires` against `validTo` in the entry at `entryKey`, for those that were read. */
 function orderFaults(
+  entryKey: string,
   from: ReadVersion | undefined,
   to: ReadVersion | undefined,
   expires: ReadVersion | undefined,
@@ -171,30 +192,30 @@ function orderFaults(
   const limit = `validTo, ${describeValue(to.written)}`;
   const faults: string[] = [];
   if (from !== undefined && compareVersions(from.parsed, to.parsed) >= 0) {
-    faults.push(`validFrom is ${describeValue(from.written)}, expected a version lower than ${limit}`);
+    faults.push(`${entryKey}.validFrom is ${describeValue(from.written)}, expected a version lower than ${limit}`);
   }
   if (expires !== undefined && compareVersions(expires.parsed, to.parsed) < 0) {
-    faults.push(`expires is ${describeValue(expires.written)}, expected a version not lower than ${limit}`);
+    faults.push(`${entryKey}.expires is ${describeValue(expires.written)}, expected a version not lower than ${limit}`);
   }
   return faults;
 }
 
-/** Reads one entry on its own; a problem here is a fault, with no label. */
-function readMove(raw: unknown): Reading<UsableMove> {
+/** Reads the entry at `entryKey` on its own; a problem here is a fault, naming its place and no file. */
+function readMove(raw: unknown, entryKey: string): Reading<UsableMove> {
   if (!isMapping(raw)) return refusedWith([`it is ${describeValue(raw)}, expected a mapping`]);
 
-  const old = required(raw, 'old', entryText);
-  const renamed = required(raw, 'new', entryText);
-  const kind = required(raw, 'kind', moveKind);
-  const from = required(raw, 'validFrom', anyVersion);
-  const to = required(raw, 'validTo', anyVersion);
-  const owner = required(raw, 'owner', entryText);
-  const expires = required(raw, 'expires', majorVersion);
-  const stage = stageOf(raw);
+  const old = required(raw, entryKey, 'old', entryText);
+  const renamed = required(raw, entryKey, 'new', entryText);
+  const kind = required(raw, entryKey, 'kind', moveKind);
+  const from = required(raw, entryKey, 'validFrom', anyVersion);
+  const to = required(raw, entryKey, 'validTo', anyVersion);
+  const owner = required(raw, entryKey, 'owner', entryText);
+  const expires = required(raw, entryKey, 'expires', majorVersion);
+  const stage = stageOf(raw, entryKey);
 
   const faults = [
     ...[old, renamed, kind, from, to, owner, expires, stage].flatMap((reading) => reading.problems),
-    ...orderFaults(from.value, to.value, expires.value),
+    ...orderFaults(entryKey, from.value, to.value, expires.value),
   ];
   if (
     faults.length > 0
@@ -265,7 +286,7 @@ export const moveEntries: Reader<readonly MoveEntry[]> = (raw, at) => {
     const itemAt = below(at, `[${String(index)}]`);
     extras.push(...extrasOf(item, itemAt));
 
-    const reading = readMove(item);
+    const reading = readMove(item, itemAt.key);
     const move = reading.value;
     if (move === undefined) {
       problems.push(`${itemAt.label} cannot be used: ${reading.problems.join('; ')}`);
@@ -277,7 +298,7 @@ export const moveEntries: Reader<readonly MoveEntry[]> = (raw, at) => {
       continue;
     }
     const [earlierIndex, earlier] = clash;
-    problems.push(`${itemAt.label} cannot be used: old is ${describeValue(move.entry.old)}, ${intervalOf(move.entry)}, which overlaps ${at.key}[${String(earlierIndex)}], ${intervalOf(earlier.entry)}`);
+    problems.push(`${itemAt.label} cannot be used: ${itemAt.key}.old is ${describeValue(move.entry.old)}, ${intervalOf(move.entry)}, which overlaps ${at.key}[${String(earlierIndex)}], ${intervalOf(earlier.entry)}`);
   }
   return {
     value: Object.freeze([...kept.values()].map((move) => move.entry)),

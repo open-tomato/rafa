@@ -165,6 +165,27 @@
  * as written: `false` by default, read through `flag`, and not a
  * `CommandLineSetting`; `self-update --force` keeps its own
  * meaning and is not a layer over this key.
+ * `dangerous.movesWarnOnly` has an old name whose move has expired warned
+ * about, where it is otherwise refused. The three readings above hold for
+ * it as written too, and no flag does it for one run.
+ *
+ * ## The `moves` and `writtenFor` settings
+ *
+ * `moves` is the project's own record of moves, one entry per rename, and
+ * `writtenFor` the rafa version its files were written for. What an entry
+ * and a version may be is `config-moves.ts`'s to say. Four readings are
+ * this module's:
+ *
+ *   - Both sit at the top level and no section holds them: a move can
+ *     rename a file, a folder or a config key, so it belongs to none.
+ *   - `moves` defaults to the EMPTY list and is read as every list is: the
+ *     highest layer giving it answers it whole, so a user scope's record
+ *     never joins a project's.
+ *   - `writtenFor` defaults to NULL, and null means "nobody has said", as
+ *     it does for `pr.base`. The installed version as a default would move
+ *     on every update, which is what a pin prevents.
+ *   - Neither is a `CommandLineSetting`, for the reason the `pr` section
+ *     gives.
  *
  * ## The `status` section
  *

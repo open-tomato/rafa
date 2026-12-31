@@ -12,7 +12,8 @@
  * the two item shapes the `prerequisites` and `modules` lists read.
  * `config-readers.ts` holds `mapOf` and the named readers the settings
  * below are read through: `directory`, `trackerKind`, `tierPins` and
- * `routeTable`. `learning-hypothesis.ts` holds the two
+ * `routeTable`. `config-moves.ts` holds the readers of `moves` and
+ * `writtenFor`, and `learning-hypothesis.ts` the two
  * `learning.hypothesis` readers. The nineteen section files
  * `config-schema-*.ts`, all under `packages/rafa/src/`, hold the other
  * packages' settings; core names none of them here.
@@ -116,6 +117,7 @@ import type {
   OptionalPrerequisiteItem,
   PrerequisiteItem,
 } from './config-items.js';
+import type { MoveEntry } from './config-moves.js';
 import type { RafaConfig, SettingSpec } from './config-schema.js';
 import type { ClaudeSettingSource, Reader, TierPin } from './config-sections.js';
 import type { ConfigSection } from './section.js';
@@ -130,6 +132,7 @@ import {
   REQUIRED_ITEM_KEYS,
   requiredPrerequisite,
 } from './config-items.js';
+import { MOVE_KEYS, moveEntries, writtenForVersion } from './config-moves.js';
 import {
   branchTemplate,
   DEFAULT_BRANCH_TEMPLATE,
@@ -277,6 +280,7 @@ export type CoreSetting =
   | 'cleanupKeep'
   | 'dangerousAcceptStaleRefs'
   | 'dangerousSelfUpdateDuringLoop'
+  | 'dangerousMovesWarnOnly'
   | 'statusNotice'
   | 'tiersRafa'
   | 'tiersSkills'
@@ -286,7 +290,9 @@ export type CoreSetting =
   | 'taskLessons'
   | 'mergeDuplicates'
   | 'namingBranch'
-  | 'templates';
+  | 'templates'
+  | 'moves'
+  | 'writtenFor';
 
 /** Core's section: its package, the spec and the default of each of its settings, and no check. */
 export interface CoreSection extends ConfigSection {
@@ -407,6 +413,7 @@ const CORE_SPECS: CoreSection['settings'] = {
     read: flag,
     cli: false,
   },
+  dangerousMovesWarnOnly: { key: 'dangerous.movesWarnOnly', read: flag, cli: false },
   statusNotice: { key: 'status.notice', read: flag, cli: false },
   tiersRafa: { key: 'tiers.rafa', read: tierSwitch, cli: false },
   tiersSkills: { key: 'tiers.skills', read: tierPins, cli: false, map: true },
@@ -421,6 +428,8 @@ const CORE_SPECS: CoreSection['settings'] = {
     read: listOf(text('a template name'), 'template names'),
     cli: false,
   },
+  moves: { key: 'moves', read: moveEntries, cli: false, itemKeys: MOVE_KEYS },
+  writtenFor: { key: 'writtenFor', read: writtenForVersion, cli: false },
 };
 
 /** What each of core's settings resolves to when no layer names it; see "Defaults" above. */
@@ -480,6 +489,7 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   cleanupKeep: Object.freeze([]),
   dangerousAcceptStaleRefs: false,
   dangerousSelfUpdateDuringLoop: false,
+  dangerousMovesWarnOnly: false,
   statusNotice: true,
   tiersRafa: 'on',
   tiersSkills: new Map<string, TierPin>(),
@@ -490,6 +500,8 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   mergeDuplicates: 'warn',
   namingBranch: DEFAULT_BRANCH_TEMPLATE,
   templates: Object.freeze([]),
+  moves: Object.freeze<MoveEntry[]>([]),
+  writtenFor: null,
 });
 
 /**

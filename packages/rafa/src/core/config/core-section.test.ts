@@ -80,6 +80,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['cleanupKeep', 'cleanup.keep'],
   ['dangerousAcceptStaleRefs', 'dangerous.acceptStaleRefs'],
   ['dangerousSelfUpdateDuringLoop', 'dangerous.selfUpdateDuringLoop'],
+  ['dangerousMovesWarnOnly', 'dangerous.movesWarnOnly'],
   ['statusNotice', 'status.notice'],
   ['tiersRafa', 'tiers.rafa'],
   ['tiersSkills', 'tiers.skills'],
@@ -90,6 +91,8 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['mergeDuplicates', 'merge.duplicates'],
   ['namingBranch', 'naming.branch'],
   ['templates', 'templates'],
+  ['moves', 'moves'],
+  ['writtenFor', 'writtenFor'],
 ];
 
 /** The settings a flag may name, each of them core's. */
@@ -155,6 +158,7 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   cleanupKeep: [],
   dangerousAcceptStaleRefs: false,
   dangerousSelfUpdateDuringLoop: false,
+  dangerousMovesWarnOnly: false,
   statusNotice: true,
   tiersRafa: 'on',
   taskSkills: 'planner',
@@ -162,6 +166,8 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   mergeDuplicates: 'warn',
   namingBranch: 'feat/{stub}',
   templates: [],
+  moves: [],
+  writtenFor: null,
 };
 
 /** The three map settings, whose defaults are compared by identity or by entries. */
@@ -237,6 +243,7 @@ describe('CORE_SECTION', () => {
       ['prerequisitesRequired', ['tool', 'env', 'service', 'lsp', 'probe']],
       ['prerequisitesOptional', ['tool', 'env', 'service', 'lsp', 'probe', 'reason']],
       ['modules', ['npm', 'github', 'path', 'ref']],
+      ['moves', ['old', 'new', 'kind', 'validFrom', 'validTo', 'owner', 'expires', 'stage']],
     ]);
   });
 });
@@ -259,7 +266,7 @@ describe('the defaults of core', () => {
   it('is frozen, with the section, its settings record and every list default', () => {
     const lists = Object.values(CORE_SECTION.defaults).filter((value) => Array.isArray(value));
 
-    expect(lists.length).toBe(12);
+    expect(lists.length).toBe(13);
     expect(lists.every((list) => Object.isFrozen(list))).toBe(true);
     expect(Object.isFrozen(CORE_SECTION.defaults)).toBe(true);
     expect(Object.isFrozen(CORE_SECTION.settings)).toBe(true);

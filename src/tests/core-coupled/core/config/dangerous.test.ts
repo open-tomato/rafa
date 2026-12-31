@@ -5,7 +5,7 @@
  *
  * The registry is the one `src/config-registry.ts` registers on import.
  * The keys are held by name, so a listing that came back empty, or one
- * that agreed with itself, fails: core's two and the release section's
+ * that agreed with itself, fails: core's three and the release section's
  * one. A section registered here adds a fourth, the control that the
  * listing is read off the registry rather than spelled; the registry is
  * put back after it, as the module-level state every later test file
@@ -89,6 +89,7 @@ describe('dangerousKeys', () => {
     expect([...keys].sort()).toEqual([
       'dangerous.acceptStaleRefs',
       'dangerous.acceptVersionCollision',
+      'dangerous.movesWarnOnly',
       'dangerous.selfUpdateDuringLoop',
     ]);
     expect(new Set(keys).size).toBe(keys.length);
@@ -109,7 +110,7 @@ describe('dangerousKeys', () => {
     } finally {
       restoreConfigSections(empty);
     }
-    expect(dangerousKeys()).toHaveLength(3);
+    expect(dangerousKeys()).toHaveLength(4);
   });
 });
 
