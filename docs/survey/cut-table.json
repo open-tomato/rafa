@@ -3114,6 +3114,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/moves-record.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/moved-paths.sweep.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6665,7 +6670,7 @@
       "edges": [],
       "fileCounts": {
         "source": 195,
-        "test": 719,
+        "test": 720,
         "testSupport": 27
       },
       "files": [
@@ -7379,6 +7384,7 @@
         "src/tests/loop-wrap-up-phase.test.ts",
         "src/tests/merged-stores.ts",
         "src/tests/module-seams.test.ts",
+        "src/tests/moves-record.test.ts",
         "src/tests/moved-paths.sweep.test.ts",
         "src/tests/native-relations-spawn.test.ts",
         "src/tests/next-beside-loop-cli.test.ts",
