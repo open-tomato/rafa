@@ -1,6 +1,5 @@
 /**
- * Turns what a held keyboard sends into the keys a person pressed, and hands
- * them to whoever listens.
+ * Turns what a held keyboard sends into the keys a person pressed.
  */
 import type { ScreenKey } from '../types.js';
 
@@ -161,30 +160,4 @@ export function readKeys(pressed: (key: ScreenKey) => void): KeyReader {
       clearTimeout(waiting);
     },
   };
-}
-
-/** Who is to hear of the keys. */
-export class KeyListeners {
-  /** A handler added twice is here twice, so each stop ends its own. */
-  readonly #listeners = new Set<{ readonly handler: (key: ScreenKey) => void }>();
-
-  /**
-   * Calls `handler` with each key from the next one on.
-   *
-   * @returns What stops it.
-   */
-  add(handler: (key: ScreenKey) => void): () => void {
-    const listener = { handler };
-    this.#listeners.add(listener);
-    return () => {
-      this.#listeners.delete(listener);
-    };
-  }
-
-  /** Hands `key` to each handler there is, but to none that another one adds or stops because of it. */
-  tell(key: ScreenKey): void {
-    for (const listener of Array.from(this.#listeners)) {
-      if (this.#listeners.has(listener)) listener.handler(key);
-    }
-  }
 }

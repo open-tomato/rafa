@@ -3,6 +3,8 @@
  * scenario of `fixtures/live-lines.ts` in a pseudo-terminal and compares the
  * rows left on the screen, and what scrolled off it.
  */
+import type { PtyRun } from './pty.js';
+
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
 import { REST_MS } from '../src/ink/drag.js';
@@ -98,6 +100,64 @@ describe('a live line', () => {
     expect(allRowsOf(still)).toEqual(['Step 3']);
     expect(still.output()).not.toMatch(SPINNER);
     expect(moving.output()).toMatch(SPINNER);
+  });
+});
+
+describe('a quiet live line', () => {
+  /** What the quiet line reads as, at whichever turn of the others. */
+  const QUIET = '⠋ Waiting';
+
+  /** Every frame written in front of `words`, each once. */
+  function framesBefore(run: PtyRun, words: string): string[] {
+    const written = Bun.stripANSI(run.output()).matchAll(new RegExp(`(${SPINNER.source}) ${words}`, 'g'));
+    return [...new Set([...written].map(([, frame = '']) => frame))];
+  }
+
+  /** Waits for several turns of the line `Compiling`, and expects the rows above it to be `above` at each. */
+  async function expectAbove(run: PtyRun, above: readonly string[]): Promise<void> {
+    for (const frame of ['⠹', '⠼', '⠧', '⠙']) {
+      await run.until(`${frame} Compiling`);
+      expect(run.screen().rows.slice(0, above.length)).toEqual([...above]);
+    }
+  }
+
+  it('shows one frame over several turns of another line, and turns again after its update', async () => {
+    await using run = start('quiet');
+    // The control: it turns before it is marked.
+    await run.until('⠹ Working');
+
+    run.resize(90, 25);
+    await run.until('Waiting');
+    await expectAbove(run, [QUIET]);
+    expect(framesBefore(run, 'Waiting')).toEqual(['⠋']);
+
+    run.resize(90, 26);
+    await run.until('⠹ Working again');
+    await run.until('⠸ Working again');
+    expect(allRowsOf(run)).toEqual(['* Working again', '* Compiling']);
+  });
+
+  it('shows the same frame after a screen was open over it', async () => {
+    await using run = start('quietCovered');
+    await expectAbove(run, [QUIET]);
+
+    run.resize(90, 25);
+    await run.until('shown');
+    expect(run.screen()).toMatchObject({ alternate: true });
+    expect(run.screen().rows.join('\n')).not.toContain('Waiting');
+
+    run.resize(90, 26);
+    await expectAbove(run, ['left', QUIET]);
+    expect(framesBefore(run, 'Waiting')).toEqual(['⠋']);
+  });
+
+  it('is told by its words alone with motion none', async () => {
+    await using run = start('quiet', { env: STILL });
+    await expectStill(run, ['Working', 'Compiling']);
+
+    run.resize(90, 25);
+    await expectStill(run, ['Waiting', 'Compiling']);
+    expect(run.output()).not.toMatch(SPINNER);
   });
 });
 

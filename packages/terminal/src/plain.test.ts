@@ -44,6 +44,17 @@ describe('the lines of the plain renderer', () => {
     expect(output()).toBe('one\ntwo\none\n');
   });
 
+  it('are appended by live for a change of the words alone, whether or not the line is quiet', () => {
+    const { renderer, output } = start();
+
+    renderer.live('a', { line: line('task 4/7') });
+    renderer.live('a', { line: line('task 4/7'), quiet: true });
+    renderer.live('a', { line: line('quiet 4m · task 4/7'), quiet: true });
+    renderer.live('a', { line: line('quiet 4m · task 4/7') });
+
+    expect(output()).toBe('task 4/7\nquiet 4m · task 4/7\n');
+  });
+
   it('are kept apart for each live id', () => {
     const { renderer, output } = start();
 
@@ -196,6 +207,19 @@ describe('screen of the plain renderer', () => {
 
     await expect(renderer.screen({ fit: 'content' }, () => Promise.reject(new Error('view failed')))).rejects.toThrow('view failed');
     expect(output()).toBe('');
+  });
+});
+
+describe('onKey of the plain renderer', () => {
+  it('writes nothing, never calls its handler, and answers what can be called', () => {
+    const { renderer, output } = start();
+    const keys: string[] = [];
+    const stop = renderer.onKey(({ name }) => keys.push(name));
+    renderer.live('work', { line: line('Working') });
+    stop();
+
+    expect(keys).toEqual([]);
+    expect(output()).toBe('Working\n');
   });
 });
 

@@ -28,6 +28,28 @@ const scenarios: Scenarios = {
     await drawn('step', 'Step 3');
     await hold();
   },
+  // Each resize brings the next step. The line that turns is the lower one,
+  // so whoever sees a frame of it sees the row above as it is by then.
+  quiet: async () => {
+    renderer.live('agent', { line: line('Working') });
+    await drawn('build', 'Compiling');
+    await resized();
+    renderer.live('agent', { line: line('Waiting'), quiet: true });
+    await resized();
+    renderer.live('agent', { line: line('Working again') });
+    await hold();
+  },
+  quietCovered: async () => {
+    renderer.live('agent', { line: line('Waiting'), quiet: true });
+    await drawn('build', 'Compiling');
+    await resized();
+    await renderer.screen({ fit: 'content' }, async ({ show }) => {
+      show([line('shown')]);
+      await resized();
+      return { value: null, leaves: line('left') };
+    });
+    await hold();
+  },
   settle: async () => {
     renderer.live('first', { line: line('Building first') });
     await drawn('second', 'Building second');

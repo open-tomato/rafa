@@ -3,7 +3,7 @@
  * of them. One stands below the output, and goes when it is answered. Two or
  * more follow each other on a screen of their own.
  */
-import type { KeySignal, RaiseOptions } from './interrupt.js';
+import type { Handover, KeySignal } from './interrupt.js';
 import type { Panel } from './panel.js';
 import type { AskState } from '../questions.js';
 import type { AskOutcome, Line, RendererOptions, ScreenKey } from '../types.js';
@@ -17,10 +17,10 @@ import { createPanel } from './panel.js';
 /** What a shell reports for a program that was interrupted. */
 const INTERRUPTED = 130;
 
-/** What {@link openQuestions} draws, and where. `giveBack` and `takeBack` are those of a panel. */
+/** What {@link openQuestions} draws, and where. The {@link Handover} is that of a panel. */
 export interface OpenQuestionsOptions extends
   Pick<RendererOptions, 'stdout' | 'stdin' | 'stderr'>,
-  Pick<RaiseOptions, 'giveBack' | 'takeBack'> {
+  Handover {
   /** The heading over them. */
   readonly title?: Line | undefined;
   /** The questions, the first of which is open. */

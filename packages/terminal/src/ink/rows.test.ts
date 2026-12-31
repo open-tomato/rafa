@@ -43,6 +43,28 @@ describe('liveRows', () => {
     expect(frames[10]).toBe(frames[0] ?? '');
   });
 
+  it('keeps one frame in front of a quiet line, while the others go on turning', () => {
+    const quiet = { ...state('Waiting'), quiet: true };
+    const turns = Array.from({ length: 11 }, (_none, turn) => read([quiet, state('Compiling')], { turn }));
+
+    expect(new Set(turns.map(([row]) => row))).toEqual(new Set(['⠋ Waiting']));
+    expect(new Set(turns.map(([, row]) => row)).size).toBe(10);
+  });
+
+  it('turns the spinner of a line that is marked as not quiet', () => {
+    const states = [{ ...state('Waiting'), quiet: false }];
+
+    expect(read(states, { turn: 1 })).toEqual(['⠙ Waiting']);
+  });
+
+  it('shows a quiet line by its words alone when lines keep still', () => {
+    expect(read([{ ...state('Waiting'), quiet: true }])).toEqual(['Waiting']);
+  });
+
+  it('draws the bar of a quiet line', () => {
+    expect(read([{ ...state('Waiting', { done: 1, total: 4 }), quiet: true }], { turn: 3 })).toEqual([`⠋ Waiting ${bar(5)} 25%`]);
+  });
+
   const progress: readonly (readonly [string, number, number, number, number])[] = [
     ['nothing done', 0, 4, 0, 0],
     ['a part', 1, 4, 5, 25],

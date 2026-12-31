@@ -39,6 +39,13 @@ export interface LiveState {
   readonly line: Line;
   /** How far the work is, in any unit: `done` out of `total`. Left out, the end is not known. */
   readonly progress?: { readonly done: number; readonly total: number };
+  /**
+   * Whether nothing has been heard of the work for a while, which the caller
+   * decides and puts in words. The spinner of the line stands still on one
+   * frame, the same each time, until an update without the mark. Left out, it
+   * turns.
+   */
+  readonly quiet?: boolean;
 }
 
 /** One option of a `select` or `multi-select` question. */
@@ -135,7 +142,7 @@ export interface ScreenView {
   readonly title?: Line;
 }
 
-/** One key a person pressed while a screen was open. */
+/** One key a person pressed while a screen was open or a line was live. */
 export interface ScreenKey {
   /**
    * What was pressed: `up`, `down`, `left`, `right`, `home`, `end`, `pageup`,
@@ -223,6 +230,29 @@ export interface Renderer {
    * @returns The body's own answer. A body that throws gives the terminal back first, and the error goes on.
    */
   lend<T>(body: () => Promise<T>): Promise<T>;
+  /**
+   * Sets the title of the terminal's window or tab. The earlier one is back
+   * once the renderer is closed or the program has ended, and for as long as
+   * the terminal is lent or the program is suspended. Nothing is written
+   * where `stdout` is no terminal, in CI, or on a `dumb` terminal.
+   *
+   * @param text - The title, as one line: a line break becomes a blank, and any other control character is dropped.
+   *   `null` puts the earlier title back.
+   */
+  windowTitle(text: string | null): void;
+  /**
+   * Calls `handler` on each key typed while a line is live. The key still
+   * shows nowhere. Ctrl+C and Ctrl+Z stay signals and are never handed over.
+   *
+   * It is quiet while a question or a screen is open or the terminal is lent,
+   * which have the keys then, and hears again once the live lines are back.
+   * With no line live what is typed goes to the shell, and with no keyboard
+   * to hold (see {@link RendererOptions.stdin}) no key is heard.
+   *
+   * @param handler - Is called with each key. It may open a screen or a question, or lend the terminal.
+   * @returns What takes the handler off. {@link Renderer.close} takes off every one.
+   */
+  onKey(handler: (key: ScreenKey) => void): () => void;
   /** Settles what is still live and gives the terminal back. */
   close(): Promise<void>;
 }
@@ -237,8 +267,9 @@ export interface RendererOptions {
   readonly stdout: NodeJS.WriteStream;
   /**
    * Where keys are read. A renderer that draws holds the keyboard while a
-   * line is live, when what is typed is dropped, and while a question or a
-   * screen is open, which is told of it. Ctrl+C and Ctrl+Z still reach the
+   * line is live, when what is typed goes to {@link Renderer.onKey} alone, and
+   * while a question or a screen is open, which is told of it. It holds none
+   * when this is no terminal, or the program is in the background. Ctrl+C and Ctrl+Z still reach the
    * program and its children as signals, but for a Ctrl+C in a question,
    * which ends the program.
    */

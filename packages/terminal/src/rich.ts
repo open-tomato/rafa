@@ -1,30 +1,34 @@
 /**
  * The renderer that draws on a real terminal.
  *
- * Ink draws the live lines, the questions and the screens, and nothing else.
- * It is loaded at the first one, mounted while there is any, and taken down
+ * Ink draws the live lines, the questions, the screens and the views of the
+ * `/ink` entry, and nothing else. It is loaded at the first one, mounted while there is any, and taken down
  * after, so in between the terminal, its cursor and its keyboard are the
  * program's. A line that stays is written at once whenever Ink is not
  * mounted, also while it loads: none waits for it, and none is lost by a
  * program that ends before it has loaded.
  *
- * There is one tree at a time. The live lines make room for a question or a
- * screen, and whatever is drawn makes room for a child that is lent the
+ * There is one tree at a time. The live lines make room for a question, a
+ * screen or a view, and whatever is drawn makes room for a child that is lent the
  * terminal.
  */
 import type { LiveApp } from './ink/mount.js';
-import type { AskOutcome, EffectsOfChange, Line, LiveState, Questionnaire, Renderer, RendererOptions, Screen, ScreenView } from './types.js';
+import type { ViewElement } from './ink/view.js';
+import type { AskOutcome, EffectsOfChange, Line, LiveState, Questionnaire, Renderer, RendererOptions, Screen, ScreenKey, ScreenView } from './types.js';
 
 import { colourEnabled } from './colour.js';
 import { EchoedText } from './echo.js';
+import { KeyListeners } from './key-listeners.js';
 import { paintLine } from './paint.js';
 import { createPlainRenderer } from './plain.js';
 import { openAsk } from './questions.js';
+import { registerViews } from './views.js';
+import { WindowTitle } from './window-title.js';
 import { columnsNow, toOwnRow } from './window.js';
 
 type InkModule = typeof import('./ink/mount.js');
 
-/** What stands in the place of the live lines for a while: a screen, or questions. It comes back as it was when it is mounted again. */
+/** What stands in the place of the live lines for a while: a screen, a view, or questions. It comes back as it was when it is mounted again. */
 interface Cover {
   mount(): void;
   unmount(): void;
@@ -45,11 +49,18 @@ class RichRenderer implements Renderer {
   readonly #waiting = new Map<string, LiveState>();
   /** The mounted live lines, whose store holds them then. */
   #app: LiveApp | null = null;
-  /** The screens whose body still runs and the questions with no answer yet. The last one to open is the one to see. */
+  /** The screens whose body still runs, the views nobody has left and the questions with no answer yet. The last one to open is the one to see. */
   #covers: readonly Cover[] = [];
   /** The one that is mounted. While there is one nothing is written to the output. */
   #shown: Cover | null = null;
   readonly #echoed = new EchoedText();
+  readonly #title: WindowTitle;
+  /** Who hears the keys typed while the live lines are drawn. They are here and not in the tree, which comes and goes. */
+  readonly #keys = new KeyListeners();
+  /** How many screens, views and questions were asked for and are not open yet. */
+  #opening = 0;
+  /** How often it was closed. */
+  #closes = 0;
   /** Each `lend` whose body still runs. While there is any the terminal is the child's: nothing is drawn or written. */
   readonly #lent = new Set<symbol>();
   /** What was to be written meanwhile. */
@@ -60,6 +71,8 @@ class RichRenderer implements Renderer {
   constructor(options: RendererOptions) {
     this.#options = options;
     this.#colour = colourEnabled(options.env, true);
+    this.#title = new WindowTitle(options);
+    registerViews(this, (view, element) => this.#openView(view, element));
   }
 
   print(line: Line): void {
@@ -92,13 +105,13 @@ class RichRenderer implements Renderer {
     if (!state.open) return { outcome: 'answered', answers: {} };
     const { stdin, stderr } = this.#options;
     if (!stdin.isTTY || !stderr.isTTY) return { outcome: 'unanswered', question: state.open.question };
-    const { openQuestions } = await this.#load();
+    const { openQuestions } = await this.#loadToOpen();
     const asked = openQuestions({ ...this.#options, ...this.#drawing(), title: questionnaire.title, state });
     return this.#cover(asked, () => asked.outcome);
   }
 
   async screen<T>(view: ScreenView, body: (screen: Screen) => Promise<{ value: T; leaves: Line }>): Promise<T> {
-    const { openScreen } = await this.#load();
+    const { openScreen } = await this.#loadToOpen();
     const screen = openScreen({ ...this.#options, ...this.#drawing(), view });
     return this.#cover(screen, async () => {
       const { value, leaves } = await body(screen.handle);
@@ -117,7 +130,7 @@ class RichRenderer implements Renderer {
 
   async lend<T>(body: () => Promise<T>): Promise<T> {
     const lent = Symbol('lent');
-    this.#takeDown();
+    this.#giveBack();
     this.#lent.add(lent);
     try {
       await keyboardReturned();
@@ -126,12 +139,22 @@ class RichRenderer implements Renderer {
       // It is not there any more when `close` has taken the terminal back.
       if (this.#lent.delete(lent) && this.#lent.size === 0) {
         this.#writeAfterChild();
-        this.#draw();
+        this.#takeBack();
       }
     }
   }
 
+  windowTitle(text: string | null): void {
+    this.#title.set(text);
+  }
+
+  onKey(handler: (key: ScreenKey) => void): () => void {
+    return this.#keys.add(handler);
+  }
+
   async close(): Promise<void> {
+    this.#closes += 1;
+    this.#keys.clear();
     const covers = this.#covers;
     this.#covers = [];
     this.#takeDown();
@@ -144,6 +167,7 @@ class RichRenderer implements Renderer {
     this.#writeText(this.#echoed.end());
     this.#waiting.forEach(({ line }) => this.#write(line));
     this.#waiting.clear();
+    this.#title.close();
     await keyboardReturned();
   }
 
@@ -185,13 +209,50 @@ class RichRenderer implements Renderer {
     return this.#loading;
   }
 
+  /** Does so for a screen, a view or questions, which the keys are for from the call on. */
+  async #loadToOpen(): Promise<InkModule> {
+    this.#opening += 1;
+    try {
+      return await this.#load();
+    } finally {
+      this.#opening -= 1;
+    }
+  }
+
+  /**
+   * Hands a key typed at the live lines on. One that came in one piece with
+   * the key that opens a screen is dropped: it was meant for the screen, and
+   * must not open a second.
+   */
+  readonly #pressed = (key: ScreenKey): void => {
+    if (this.#opening === 0) this.#keys.tell(key);
+  };
+
   /** What every tree needs of the renderer. */
-  #drawing(): Pick<Parameters<InkModule['mountLive']>[0], 'paint' | 'giveBack' | 'takeBack'> {
+  #drawing(): Pick<Parameters<InkModule['mountLive']>[0], 'paint' | 'giveBack' | 'takeBack' | 'onLost'> {
     return {
       paint: (line) => this.#paint(line),
-      giveBack: () => this.#takeDown(),
-      takeBack: () => this.#draw(),
+      giveBack: () => this.#giveBack(),
+      takeBack: () => this.#takeBack(),
+      onLost: () => this.#title.giveBack(),
     };
+  }
+
+  /**
+   * Leaves the terminal to others: a child, or whoever a signal lets on to
+   * it. The title goes here and not in `#takeDown`, which
+   * also makes room for a question or a screen.
+   */
+  #giveBack(): void {
+    this.#title.giveBack();
+    this.#takeDown();
+  }
+
+  /** Has the terminal again, unless a child has it by now. */
+  #takeBack(): void {
+    if (this.#lent.size > 0) return;
+    this.#title.takeBack();
+    this.#draw();
   }
 
   /**
@@ -206,7 +267,7 @@ class RichRenderer implements Renderer {
       this.#shown = cover;
       cover.mount();
     } else if (this.#waiting.size > 0) {
-      this.#app = this.#ink.mountLive({ ...this.#options, ...this.#drawing(), live: this.#waiting });
+      this.#app = this.#ink.mountLive({ ...this.#options, ...this.#drawing(), live: this.#waiting, pressed: this.#pressed });
       this.#waiting.clear();
     }
   }
@@ -228,6 +289,23 @@ class RichRenderer implements Renderer {
     this.#app = null;
     app.unmount();
     app.store.read().live.forEach((state, id) => this.#waiting.set(id, state));
+  }
+
+  /** Opens a view, for `viewScreen` alone. It answers what the view leaves with, and prints its line. */
+  async #openView<T>(view: ScreenView, element: ViewElement<T>): Promise<T> {
+    const closes = this.#closes;
+    const { openView } = await this.#loadToOpen();
+    const opened = openView({ ...this.#options, ...this.#drawing(), view, element });
+    const body = async (): Promise<T> => {
+      const { value, leaves } = await opened.left;
+      // Held, as the line of a screen is.
+      this.print(leaves);
+      return value;
+    };
+    if (this.#closes === closes) return this.#cover(opened, body);
+    // `close` came while Ink loaded and found no view to end.
+    opened.abandon();
+    return body();
   }
 
   /** Opens a cover for as long as `body` runs. */
@@ -263,6 +341,8 @@ function createSplitRenderer(options: RendererOptions): Renderer {
     screen: (view, body) => plain.screen(view, body),
     echo: (text) => plain.echo(text),
     lend: (body) => asking.lend(() => plain.lend(body)),
+    windowTitle: (text) => plain.windowTitle(text),
+    onKey: (handler) => plain.onKey(handler),
     close: async () => {
       await asking.close();
       await plain.close();
@@ -275,6 +355,7 @@ function createSplitRenderer(options: RendererOptions): Renderer {
  *
  * - `live` draws its line on one row, cut to the window, with a spinner in
  *   front unless `motion` is `none`, and a bar behind when it has `progress`.
+ *   The spinner of a `quiet` line stands still until an update without the mark.
  *   When more lines are live than the window has rows, the last row counts
  *   the ones it leaves out.
  * - `settle` and `print` leave their line above every line still live, in
@@ -286,13 +367,26 @@ function createSplitRenderer(options: RendererOptions): Renderer {
  *   and draws them again below what the child wrote. What is printed, echoed
  *   or settled meanwhile is written after the child's text, in the order of
  *   the calls. With nothing live it only runs its body, and loads no Ink.
+ * - `windowTitle` sets the title at once, also while a question or a screen is
+ *   open, which leaves it alone. The earlier title is back while the terminal
+ *   is lent, before the signal of a Ctrl+C or a Ctrl+Z is raised, at `close`
+ *   and at the end of the program. If the program goes on, its own is set
+ *   again. With nothing drawn no key is held, so a Ctrl+C that no handler
+ *   takes ends the program with its title left there. In CI and on a `dumb`
+ *   terminal nothing is written.
  * - `close` keeps the last words of each line still live, with no spinner
  *   and no bar. It takes a lent terminal back at once.
- * - While a line is live the keyboard is held: what is typed shows nowhere
- *   and is dropped. Ctrl+C and Ctrl+Z take what is drawn away and then reach
- *   the program and its children as signals. It is drawn again if the
- *   program goes on, and when it is resumed. A program in the background, or
- *   with `stdin` no terminal, draws without the keyboard.
+ * - While a line is live the keyboard is held: what is typed shows nowhere,
+ *   and is dropped but for the listeners of `onKey`. Ctrl+C and Ctrl+Z take
+ *   what is drawn away and then reach the program and its children as signals.
+ *   It is drawn again if the program goes on, and when it is resumed. A
+ *   program in the background, or with `stdin` no terminal, draws without the
+ *   keyboard.
+ * - `onKey` hears those keys, by name as a screen does, and never a Ctrl+C or
+ *   a Ctrl+Z. A listener can be added at any time, and loads no Ink. It hears
+ *   nothing with no line live, nor while a question or a screen is open or the
+ *   terminal is lent, and hears again once the live lines are back. It may
+ *   open any of these from inside its call. `close` ends every listener.
  * - `screen` opens over the output, and brings it back as it was with the
  *   line the body leaves below. The body's lines start at the first row of
  *   the window, under the title. On a `content` screen a long one wraps, so

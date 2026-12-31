@@ -181,7 +181,7 @@ describe('ScreenModel: sequences', () => {
   });
 
   it('reads a sequence split between two writes, wherever it is split', () => {
-    const text = `ab${CSI}1;32mcd${CSI}2D${LINK}${TO_ALTERNATE}${TO_MAIN}`;
+    const text = `ab${CSI}1;32mcd${CSI}2D${LINK}${TO_ALTERNATE}${TO_MAIN}${CSI}22;0t${ESC}]0;title${BELL}`;
     const whole = modelOf(20, 2, text).read();
     expect(whole.rows).toEqual(['abwords', '']);
 
@@ -206,7 +206,11 @@ describe('ScreenModel: sequences', () => {
     ['a move with a marked number', `${CSI}>1A`],
     ['a colour with a marker', `${CSI}>4;1m`],
     ['a cursor shape', `${CSI}2 q`],
-    ['a window title', `${ESC}]0;title${BELL}`],
+    ['a title of the window alone', `${ESC}]2;title${BELL}`],
+    ['a title broken off by a new line', `${ESC}]0;title\n`],
+    ['a save of the icon\'s title alone', `${CSI}22;1t`],
+    ['a restore that names no title', `${CSI}23t`],
+    ['a window size that is asked for', `${CSI}18t`],
     ['a link broken off by a new line', `${ESC}]8;;https://exa\n`],
     ['a sequence broken off by a letter outside it', `${CSI}1é`],
     ['a control character', '\u000b'],
@@ -217,6 +221,48 @@ describe('ScreenModel: sequences', () => {
 
   it('names the sequence it does not know, readably', () => {
     expect(() => modelOf(20, 2, `ab${CSI}?2004hcd`)).toThrow('does not know "\\u001b[?2004h"');
+  });
+});
+
+describe('ScreenModel: the title of the window', () => {
+  const SAVE = `${CSI}22;0t`;
+  const RESTORE = `${CSI}23;0t`;
+
+  function titled(title: string): string {
+    return `${ESC}]0;${title}${BELL}`;
+  }
+
+  it('is empty at first, then the one set last, whichever way that ends, and takes no place on the screen', () => {
+    const model = modelOf(20, 1, 'ab');
+    expect(model.title()).toBe('');
+
+    model.write(`${titled('one')}c`);
+    expect(model.title()).toBe('one');
+
+    model.write(`${ESC}]0;two; and more${ESC}\\d`);
+    expect(model.title()).toBe('two; and more');
+    expect(model.read()).toEqual({ alternate: false, cursorShown: true, rows: ['abcd'], scrollback: [] });
+  });
+
+  it('is brought back by a restore, the one saved last first', () => {
+    const model = modelOf(20, 1, titled('one'), SAVE, titled('two'), SAVE, titled('three'));
+
+    model.write(RESTORE);
+    expect(model.title()).toBe('two');
+    model.write(RESTORE);
+    expect(model.title()).toBe('one');
+  });
+
+  it('stays as it is at a restore with nothing saved', () => {
+    expect(modelOf(20, 1, titled('one'), RESTORE).title()).toBe('one');
+  });
+
+  it('control: is not brought back by a terminal that keeps no saved titles', () => {
+    const model = new ScreenModel(20, 1, { titleStack: false });
+
+    model.write(`${titled('one')}${SAVE}${titled('two')}${titled('')}${RESTORE}`);
+
+    expect(model.title()).toBe('');
   });
 });
 

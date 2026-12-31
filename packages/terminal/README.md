@@ -4,7 +4,7 @@ Draws lines, live lines, questions and full screens on a real terminal, and
 prints plainly anywhere else. It has nothing from rafa in it, so any project
 that runs on bun can use it.
 
-The first release, 0.0.1, is published to npm by the person, not by the loop.
+The first release, 1.0.0, is published to npm by the person, not by the loop.
 Until it is out, use the package from this repository.
 
 ## The lightest example
@@ -35,24 +35,20 @@ also under `CI` or `TERM=dumb` (see [Plain output](#plain-output)).
 A live line is redrawn in place under its id. `settle` keeps it as one line:
 
 ```ts
-const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-let frame = 0;
-const timer = setInterval(() => {
-  const mark = frames[frame++ % frames.length];
-  renderer.live('build', { line: { parts: [{ text: `${mark} Building` }] } });
-}, 80);
+renderer.live('build', { line: { parts: [{ text: 'Building' }] } });
 
 await work(); // any async work
 
-clearInterval(timer);
 renderer.settle('build', {
   parts: [{ text: 'Built', mark: 'status', tone: 'ok' }],
 });
 await renderer.close();
 ```
 
-Waiting looks like the dot spinner used by `npm`. Progress redraws the way
-`apt install` and `docker build` do, and a finished step stays where it was.
+The renderer turns the spinner itself, so the example sets the line once and
+lets the work run. Waiting looks like the dot spinner used by `npm`. Progress
+redraws the way `apt install` and `docker build` do, and a finished step stays
+where it was.
 
 ## The interface by task
 
@@ -60,11 +56,14 @@ Waiting looks like the dot spinner used by `npm`. Progress redraws the way
 |---|---|
 | show a line that stays | `print(line)` |
 | show a line that is redrawn in place | `live(id, state)` |
+| stop the spinner of a live line that has gone quiet | `live(id, { line, quiet: true })` |
 | end a live line as a kept one | `settle(id, line)` |
 | ask questions, in order, and say what a changed answer does | `ask(questionnaire, effects?)` |
 | open a screen of its own, and leave one line | `screen(view, body)` |
 | write a child's own text above the live lines | `echo(text)` |
 | hand the terminal to a child, and take it back | `lend(body)` |
+| set the title of the window or tab, or put the earlier one back | `windowTitle(text)`, `windowTitle(null)` |
+| hear the keys typed while a line is live | `onKey(handler)`, which answers what takes it off |
 | settle what is still live, and give the terminal back | `close()` |
 
 A `Line` is a list of `parts`, joined with nothing between them. Each part
@@ -79,8 +78,15 @@ passed to the main thread.
 ## Contract rules
 
 - While a line is live, a question is open or a screen is shown, the renderer
-  holds the keyboard, provided stdin is a terminal. Typed keys are dropped, so
+  holds the keyboard, provided stdin is a terminal. Typed keys show nowhere, so
   an Enter leaves no stray copy of a live line.
+- While a line is live, each key goes to the handlers of `onKey`, as the
+  `ScreenKey` a screen hands over. With no handler it is dropped. Ctrl+C and
+  Ctrl+Z are never handed over.
+- An open question, an open screen and a lent terminal take the keys. The
+  handlers of `onKey` hear nothing until the live lines are back, and need not
+  be added again. With no line live, what is typed goes to the shell.
+- A handler of `onKey` hears nothing once it is taken off, or after `close()`.
 - Ctrl+C is an interrupt. The renderer unmounts, restores the terminal, then
   raises `SIGINT` for the whole foreground group, so the program's own handler
   and any child still get it. Inside a question it exits 130. Ctrl+Z does the
@@ -94,7 +100,16 @@ passed to the main thread.
   before Enter. Escape keeps every answer as it was. When all are kept, the
   change is made with no list. Without `effects` there is no list, and the
   later questions are shown again one by one, each on its old answer.
+- The spinner of a live line marked `quiet` stands still, while those of the
+  others go on turning. The next update without the mark turns it again. The
+  program decides when a line is quiet, and says so in its words.
 - Every live line ends settled. `close()` settles any that remain.
+- The title a program sets with `windowTitle` stays while a question or a
+  screen is open. The earlier title is back after `close()`, at the end of the
+  program, at Ctrl+C and Ctrl+Z, and for as long as the terminal is lent. A
+  program that goes on after one of the last three gets its own title again.
+- A title is one line. A line break in it becomes a blank, and every other
+  control character is dropped, so no text can act on the terminal through it.
 - A screen starts at the top and leaves exactly the line its body returns as
   `leaves`.
 - A screen's fit is either `content`, which hugs its content at the top, as
@@ -108,15 +123,172 @@ stdout is no terminal, when `CI` is set to anything but an empty value, `0` or
 
 - `print`, `settle` and `live` append lines. A `live` line is appended once
   for each text that changed, so no redraw is ever written.
+  `quiet` changes nothing there: only the words of the line tell.
 - `echo` writes the text untouched.
 - `ask` answers `unanswered` with the first question, and never waits. It never
   calls `effects`.
 - `screen` prints the `leaves` line only.
+- `onKey` takes its handler and never calls it.
+- `windowTitle` writes nothing. That also holds for `kind: 'ink'` in CI and on
+  a `dumb` terminal, where live lines are drawn all the same.
 
 Ink is loaded at the first `live`, `ask` or `screen` on a real terminal, and
-never for a program that only prints. A program that saves a log, such as
+never for a program that only prints. Only an import of
+`@open-tomato/terminal/ink` loads it at once. A program that saves a log, such as
 `bun app.ts > run.log` under `kind: 'auto'`, gets plain lines in the file, and
 Ink is never loaded.
+
+## Views through `/ink`
+
+A view is a full screen that an Ink element draws. `viewScreen` opens one. It
+comes from `@open-tomato/terminal/ink`, the entry that holds the Ink and the
+React the package was built with, and it takes the renderer that
+`createRenderer` made. The lightest view draws one row and ends at Enter:
+
+```ts
+import type { Line } from '@open-tomato/terminal';
+
+import { createRenderer } from '@open-tomato/terminal';
+import { React, Text, useInput, viewScreen } from '@open-tomato/terminal/ink';
+
+const { createElement } = React;
+
+const renderer = createRenderer({
+  kind: 'auto',
+  stdout: process.stdout,
+  stdin: process.stdin,
+  stderr: process.stderr,
+  env: process.env,
+});
+
+function Hello({ leave }: { readonly leave: (value: null, line: Line) => void }) {
+  useInput((_input, key) => {
+    if (key.return) leave(null, { parts: [{ text: 'Left the hello view' }] });
+  });
+  return createElement(Text, null, 'Hello. Press Enter to leave.');
+}
+
+await viewScreen<null>(renderer, { fit: 'content' }, (leave) => createElement(Hello, { leave }));
+await renderer.close();
+```
+
+`leave(value, line)` closes the screen, leaves `line` behind and makes
+`viewScreen` return `value`. `leave` counts once: a later call does nothing.
+
+A view that takes the whole window sets `fit: 'window'`, and its root `Box`
+with `flexGrow: 1` takes every row. This one counts the presses of `+`:
+
+```ts
+import type { Line } from '@open-tomato/terminal';
+
+import { createRenderer } from '@open-tomato/terminal';
+import { Box, React, Text, useInput, viewScreen } from '@open-tomato/terminal/ink';
+
+const { createElement, useState } = React;
+
+const renderer = createRenderer({
+  kind: 'auto',
+  stdout: process.stdout,
+  stdin: process.stdin,
+  stderr: process.stderr,
+  env: process.env,
+});
+
+// Outside the tree: the element is made again after a lend, so what it holds in useState is gone.
+let presses = 0;
+
+function Window({ leave }: { readonly leave: (value: number, line: Line) => void }) {
+  const [, setTick] = useState(0);
+  useInput((input, key) => {
+    if (key.return) leave(presses, { parts: [{ text: `Pressed ${presses} times` }] });
+    else if (input === '+') {
+      presses += 1;
+      setTick((tick) => tick + 1);
+    }
+  });
+  return createElement(
+    Box,
+    { flexDirection: 'column', flexGrow: 1, justifyContent: 'space-between' },
+    createElement(Text, null, `Presses: ${presses}. + adds one, Enter leaves.`),
+    createElement(Text, null, 'the last row'),
+  );
+}
+
+const pressed = await viewScreen<number>(renderer, { fit: 'window', title: { parts: [{ text: 'Counter' }] } },
+  (leave) => createElement(Window, { leave }));
+renderer.print({ parts: [{ text: `Left after ${pressed} presses` }] });
+await renderer.close();
+```
+
+State that has to survive `lend` lives outside the tree, in a variable of the
+program, as `focused` does in the sample. `element` is called again after a
+`lend`, after a Ctrl+Z, after a Ctrl+C the program handles, and after a screen
+or a question has covered the view. What a component keeps in `useState` or
+`useRef` is gone by then. `useState` here only makes Ink draw the count again.
+
+JSX outside the package compiles to the user's own `react/jsx-runtime`, so a
+view there uses `React.createElement`, as above, or the classic JSX setting
+with the `React` of the `/ink` entry in scope:
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "react",
+    "jsxFactory": "React.createElement",
+    "jsxFragmentFactory": "React.Fragment"
+  }
+}
+```
+
+```tsx
+function Hello({ leave }: { readonly leave: (value: null, line: Line) => void }) {
+  useInput((_input, key) => {
+    if (key.return) leave(null, { parts: [{ text: 'Left the hello view' }] });
+  });
+  return <Text>Hello. Press Enter to leave.</Text>;
+}
+
+await viewScreen<null>(renderer, { fit: 'content' }, (leave) => <Hello leave={leave} />);
+```
+
+The imports and the `renderer` are those of the hello example.
+
+A TypeScript user adds `@types/react` and `ink` as development dependencies,
+for their types alone. Neither is imported at run time: a view takes what it
+draws from `@open-tomato/terminal/ink`, and a type from `react` or `ink` with
+`import type`. Checked under `strict`, the examples above need those two beside
+the package, and `@types/node` for `process`.
+
+Importing `ink` or `react` directly beside the package gives a second copy of
+React, and the tree breaks: a hook from the copy beside the package throws at
+once with `resolveDispatcher().use`, and `viewScreen` rejects with it. The
+`/ink` entry is the way in.
+
+On a renderer that prints plainly, `viewScreen` rejects at once with nothing
+drawn. A program that can print plainly catches that rejection, or opens no
+view.
+
+## Running the sample
+
+`sample/main.ts` is a program with a title, a live line and a window drawn with
+Ink, and nothing else. From this folder, in a terminal, it runs from its source
+with nothing built:
+
+```sh
+bun --conditions=source sample/main.ts
+```
+
+`--conditions=source` makes the package's own `exports` resolve to their
+`source` entries, which are the files under `src/`.
+
+On the live line `+` opens the window and `q` ends the program. In the window,
+Tab moves the focus, `s` starts `sh` (with `exit` the window comes back), and
+`q` leaves the window. The title reads `Terminal sample` while it runs. With no
+key for 5 seconds, the live line goes quiet: its spinner stands still, and its
+words count the seconds.
+
+Run it in a terminal. With its output piped, or with `CI` set, it prints plainly
+and hears no key, so `+` and `q` do nothing there, and it only ends with Ctrl+C.
 
 ## Edge cases
 
@@ -130,11 +302,26 @@ Ink is never loaded.
 - In a very tall window, a question's frame still fits its content, at the
   top.
 - With stdin piped (`echo x | prog`), live lines still draw, and nothing holds
-  the keyboard.
+  the keyboard. A handler of `onKey` then hears no key, also of what is piped.
+  The same goes for a program in the background.
+- A handler of `onKey` can open a screen or a question, or lend the terminal,
+  from inside its call. A key typed so fast after it that both came in one piece
+  is dropped then, so `++` opens one screen and not two.
 - A child that prints half a line and stops leaves that line on a row of its
   own, above the live line.
 - A program that throws while a line is live has its cursor, echo and main
   screen restored.
+- A quiet line always shows the same frame of the spinner, also after a
+  question, a screen or a lent terminal has covered it. With `motion: 'none'`
+  there is no spinner, so only its words tell.
+- No terminal says whether it can bring a title back. So the renderer saves the
+  earlier title before it sets the first one, and clears its own before it
+  restores that. A terminal that keeps no saved titles is left with none.
+- With nothing drawn, no key is held. A Ctrl+C that no handler takes then ends
+  the program with its title left behind, as any signal does that nobody
+  handles. A Ctrl+Z leaves the title there while the program is suspended. A
+  program that wants its title put back there handles `SIGINT` and calls
+  `close()`.
 - In a terminal 20 columns wide, a live line is cut to the width.
 - In a window that gets narrower, one copy of a live line is left. One that no
   longer fits is taken away while the window is dragged, and is back 0.4 s after
@@ -319,3 +506,110 @@ closed: echo on
 - After `close` the cursor and the echo were back, and the shell took the next
   command.
 - A second run, left with Ctrl+D twice, ended the same, with exit code 0.
+
+### The sample in tmux, with a shell and a resize
+
+Passed, after a repair. Run by an agent on 2026-12-31: Ubuntu 26.04.1,
+Linux 7.0.0-48 x86_64, `tmux` 3.6, bun 1.3.14, bash 5.3.9, zsh 5.9.
+
+A `tmux` server with no settings and without the `CI` variable, in a pane of 80
+columns and 16 rows. The last two lines were typed in the pane, as were all the
+keys, with `send-keys`. The first of them gives the pane a title of its own:
+
+```sh
+env -u TMUX -u CI PS1='$ ' tmux -L rafa-1798 -f /dev/null \
+  new-session -d -s c -x 80 -y 16 'bash --norc'
+printf '\033]2;my own tab\007'
+bun --conditions=source sample/main.ts
+```
+
+From outside, the title at any moment:
+
+```sh
+tmux -L rafa-1798 display-message -p -t c '#{pane_title}'
+```
+
+| When | The title |
+|---|---|
+| before the start | `my own tab` |
+| on the live line, turning or quiet, and in the window | `Terminal sample` |
+| in the shell of `s` | `my own tab` |
+| in the window after that shell, and on the live line after it | `Terminal sample` |
+| after the end | `my own tab` |
+
+The live line at first, after 6 seconds with no key, and after an `x`:
+
+```text
+⠋ Listening: + opens the window, q ends
+```
+
+```text
+⠋ No key for 6 s: + opens the window, q ends
+```
+
+```text
+⠹ Listening: + opens the window, q ends
+```
+
+Twenty readings of the pane, 60 ms apart, held all ten frames of the spinner the
+first and the third time, and `⠋` alone while the line was quiet.
+
+`+` opened the window with the focus on `Keys`, and Tab moved it to `Window`.
+`s` then gave the main screen to `sh`, with the cursor shown. The panes here
+leave out the row of the `printf`:
+
+```text
+$ bun --conditions=source sample/main.ts
+$ echo "typed in $0, $(stty size)"
+typed in sh, 16 80
+$
+```
+
+`exit` brought the window back with the focus still on `Window`. Then, from
+outside, with the window open:
+
+```sh
+tmux -L rafa-1798 resize-window -t c -x 50 -y 10
+tmux -L rafa-1798 resize-window -t c -x 100 -y 20
+tmux -L rafa-1798 resize-window -t c -x 80 -y 16
+```
+
+The whole pane after the first. After the others both panels filled the pane in
+the same way, and named its new size:
+
+```text
+Sample
+╭───────────────────────╮╭───────────────────────╮
+│  Keys                 ││› Window               │
+│  Tab moves the focus  ││  50 columns           │
+│  s starts a shell     ││  10 rows              │
+│  q leaves             ││                       │
+│                       ││                       │
+│                       ││                       │
+│                       ││                       │
+╰───────────────────────╯╰───────────────────────╯
+```
+
+The first `q` left the window, with its one line and the live line turning
+again. After the second `q` the shell took a command:
+
+```text
+$ bun --conditions=source sample/main.ts
+$ echo "typed in $0, $(stty size)"
+typed in sh, 16 80
+$ exit
+Left the window
+Done
+$ echo "exit=$?"; stty -a | grep -o -- "-\?\b\(echo\|icanon\|isig\)\b"
+exit=0
+isig
+icanon
+echo
+$
+```
+
+- The echo was on and the cursor shown at the end.
+- 11 of 11 runs after the repair showed the same: 10 in bash and 1 in zsh.
+- The repair is in the sample. In a pane of 30 columns and 8 rows its rows
+  wrapped, and pushed `› Keys` out of the panel. They are now cut to the width,
+  and [`test/sample.test.ts`](test/sample.test.ts) holds that size.

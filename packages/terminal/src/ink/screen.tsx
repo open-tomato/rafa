@@ -3,19 +3,19 @@
  * is out of sight meanwhile, and stands there as it was when the screen
  * goes. This is the terminal's alternate screen.
  */
-import type { RaiseOptions } from './interrupt.js';
+import type { Handover } from './interrupt.js';
 import type { Panel } from './panel.js';
 import type { Line, RendererOptions, Screen, ScreenView } from '../types.js';
 
+import { KeyListeners } from '../key-listeners.js';
 import { windowSize } from '../window.js';
 
-import { KeyListeners } from './keys.js';
 import { createPanel } from './panel.js';
 
-/** What {@link openScreen} draws, and where. `giveBack` and `takeBack` are those of a panel. */
+/** What {@link openScreen} draws, and where. The {@link Handover} is that of a panel. */
 export interface OpenScreenOptions extends
   Pick<RendererOptions, 'stdout' | 'stdin' | 'stderr'>,
-  Pick<RaiseOptions, 'giveBack' | 'takeBack'> {
+  Handover {
   readonly view: ScreenView;
   /** Turns a line into the text the terminal shows. */
   readonly paint: (line: Line) => string;

@@ -25,8 +25,11 @@ Two workspace members under `packages/*` may publish: `packages/terminal`,
 `@open-tomato/terminal`, the terminal renderer, and
 `packages/rafa-sync-service`, `@open-tomato/rafa-sync-service`, the module
 holding the `service` sync strategy. Each sits at `0.0.0` with no changelog
-and no tag, the state `rafa release tag` passes over, so nothing of either is
-released until its first version is set. The other eleven are
+and no tag, the state `rafa release tag` passes over. `packages/terminal` has
+a `major` fragment waiting, `.changes/rafa-1798-terminal.md`, so the release
+that settles it makes its first version `1.0.0`, as `nextVersion` takes a major
+from `0.0.0`. `packages/rafa-sync-service` has no fragment yet, so nothing of
+it is released until one sets its first version. The other eleven are
 `"private": true`, so none of them publishes:
 
 - `packages/rafa`, `@open-tomato/rafa-core`

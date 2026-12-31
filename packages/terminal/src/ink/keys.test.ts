@@ -1,12 +1,12 @@
 /**
- * Tests for reading keys out of typed text and for handing them on, over
- * the text a terminal sends for each key.
+ * Tests for reading keys out of typed text, over the text a terminal sends
+ * for each key.
  */
 import type { ScreenKey } from '../types.js';
 
 import { describe, expect, it } from 'bun:test';
 
-import { KeyListeners, readKeys } from './keys.js';
+import { readKeys } from './keys.js';
 
 const ESCAPE = '\u001b';
 
@@ -110,55 +110,5 @@ describe('readKeys', () => {
     await Bun.sleep(PAST_THE_WAIT_MS);
 
     expect(keys).toEqual(chars('a', 'b'));
-  });
-});
-
-describe('KeyListeners', () => {
-  const [KEY] = chars('a') as [ScreenKey];
-
-  it('tells each handler until it is stopped, one that was added twice by each of its stops', () => {
-    const listeners = new KeyListeners();
-    const heard: string[] = [];
-    const handler = ({ input }: ScreenKey): void => {
-      heard.push(input);
-    };
-    const stops = [listeners.add(handler), listeners.add(handler)];
-    listeners.tell(KEY);
-    expect(heard).toHaveLength(2);
-
-    stops[0]?.();
-    stops[0]?.();
-    listeners.tell(KEY);
-    expect(heard).toHaveLength(3);
-
-    stops[1]?.();
-    listeners.tell(KEY);
-    expect(heard).toHaveLength(3);
-  });
-
-  it('keeps a key from a handler that was added because of it', () => {
-    const listeners = new KeyListeners();
-    const heard: string[] = [];
-    const stop = listeners.add(() => {
-      stop();
-      heard.push('first');
-      listeners.add(() => heard.push('second'));
-    });
-    listeners.tell(KEY);
-    expect(heard).toEqual(['first']);
-
-    listeners.tell(KEY);
-    expect(heard).toEqual(['first', 'second']);
-  });
-
-  it('keeps a key from a handler that another one stopped because of it', () => {
-    const listeners = new KeyListeners();
-    const heard: string[] = [];
-    const stops: (() => void)[] = [];
-    listeners.add(() => stops.forEach((stop) => stop()));
-    stops.push(listeners.add(() => heard.push('stopped')));
-    listeners.tell(KEY);
-
-    expect(heard).toEqual([]);
   });
 });

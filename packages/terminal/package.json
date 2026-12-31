@@ -18,6 +18,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./ink": {
+      "source": "./src/ink-entry.ts",
+      "types": "./dist/ink-entry.d.ts",
+      "import": "./dist/ink-entry.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -1,21 +1,8 @@
 /** Chooses the renderer a program draws with. */
 import type { Renderer, RendererOptions } from './types.js';
 
-import { createPlainRenderer } from './plain.js';
+import { canOnlyAppend, createPlainRenderer } from './plain.js';
 import { createRichRenderer } from './rich.js';
-
-/** The values of `CI` that say the run is not one. */
-const CI_OFF: readonly string[] = ['', '0', 'false'];
-
-/** The `TERM` of a terminal that can only append text. */
-const DUMB_TERMINAL = 'dumb';
-
-/** Whether `auto` prints plainly: `stdout` is no terminal, the run is in CI, or the terminal can only append. */
-function autoIsPlain({ stdout, env }: RendererOptions): boolean {
-  return !stdout.isTTY
-    || !CI_OFF.includes((env.CI ?? '').trim().toLowerCase())
-    || env.TERM === DUMB_TERMINAL;
-}
 
 /**
  * Makes the renderer a program draws with.
@@ -28,7 +15,7 @@ function autoIsPlain({ stdout, env }: RendererOptions): boolean {
  * @returns The renderer.
  */
 export function createRenderer(options: RendererOptions): Renderer {
-  return options.kind === 'plain' || (options.kind === 'auto' && autoIsPlain(options))
+  return options.kind === 'plain' || (options.kind === 'auto' && canOnlyAppend(options))
     ? createPlainRenderer(options)
     : createRichRenderer(options);
 }

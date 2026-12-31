@@ -1,6 +1,7 @@
 /**
- * Builds what the package publishes: the bundle with Ink and React in it,
- * the declarations, and the notices of the packages the bundle holds.
+ * Builds what the package publishes: the bundle of its two entries with one
+ * Ink and one React in it, the declarations, and the notices of the packages
+ * the bundle holds.
  *
  * Usage:
  *
@@ -41,6 +42,15 @@ export const BUNDLE_COMMAND: readonly string[] = [
   '--external',
   'react-devtools-core',
 ];
+
+/**
+ * The second entry, `@open-tomato/terminal/ink`, which goes behind
+ * {@link BUNDLE_COMMAND}: built in one run, the two share one React.
+ *
+ * It is not in the command, since rafa's own build repeats that for the
+ * renderer it carries, and has no use for this entry.
+ */
+export const INK_ENTRY = 'src/ink-entry.ts';
 
 const LICENCE_FILE = /^(?:licen[cs]e|copying)(?:-\w+)?(?:\.(?:md|txt))?$/i;
 const NOTICE_FILE = /^notice(?:\.(?:md|txt))?$/i;
@@ -187,33 +197,58 @@ export function noticesText(notices: readonly PackageNotice[]): string {
   ].join('\n\n')}\n`;
 }
 
-/**
- * The declarations a program that imports the entry reads: the entry's, and
- * those they import from each other.
- *
- * `tsc` also writes those of `src/ink/`, which name Ink and React. Nothing
- * the entry exports reaches them, so they are left out.
- *
- * @param dir - The folder `tsc` wrote to.
- * @returns The files, relative to `dir`.
- * @throws When one of them imports a package, which nobody who installs this one would have.
- */
-export function reachedDeclarations(dir: string): string[] {
-  const reached = new Set(['index.d.ts']);
+/** The declarations of one entry, and what those they reach may import. */
+export interface DeclaredEntry {
+  /** The entry's own file, relative to the folder of the declarations. */
+  readonly file: string;
+  /** The packages that may be imported, by the exact name an import gives. */
+  readonly mayImport: readonly string[];
+}
+
+/** The main entry, whose declarations import no package: nobody who installs this one would have it. */
+export const MAIN_DECLARATIONS: DeclaredEntry = { file: 'index.d.ts', mayImport: [] };
+
+/** The `/ink` entry. Whoever writes a view in TypeScript installs `@types/react` and `ink` for their types. */
+export const INK_DECLARATIONS: DeclaredEntry = { file: 'ink-entry.d.ts', mayImport: ['react', 'ink'] };
+
+/** The declarations `entry` reaches, its own first. */
+function declarationsFrom(dir: string, entry: DeclaredEntry): Set<string> {
+  const reached = new Set([entry.file]);
   // The loop also visits what is added while it runs.
   for (const file of reached) {
     const { importedFiles } = ts.preProcessFile(readFileSync(join(dir, file), 'utf8'), true, true);
     for (const { fileName } of importedFiles) {
+      if (entry.mayImport.includes(fileName)) continue;
       if (!fileName.startsWith('.')) throw new Error(`the declarations of ${file} import ${fileName}`);
       reached.add(join(dirname(file), fileName.replace(/\.js$/, '.d.ts')));
     }
   }
-  return [...reached];
+  return reached;
+}
+
+/**
+ * The declarations a program that imports one of `entries` reads: the
+ * entry's, and those they import from each other.
+ *
+ * `tsc` also writes those of `src/ink/`, which name Ink and React. One that
+ * no entry reaches is left out. One that both reach is held to the rule of
+ * each, so it imports no package.
+ *
+ * @param dir - The folder `tsc` wrote to.
+ * @param entries - The entries to follow; both of the package's when not given.
+ * @returns The files, relative to `dir`, each once.
+ * @throws When one of them imports a package that its entry may not.
+ */
+export function reachedDeclarations(
+  dir: string,
+  entries: readonly DeclaredEntry[] = [MAIN_DECLARATIONS, INK_DECLARATIONS],
+): string[] {
+  return [...new Set(entries.flatMap((entry) => [...declarationsFrom(dir, entry)]))];
 }
 
 /** Writes the bundle into `out`, and answers its inputs. */
 function buildBundle(out: string, metafilePath: string): string[] {
-  runBun([...BUNDLE_COMMAND, `--outdir=${out}`, `--metafile=${metafilePath}`]);
+  runBun([...BUNDLE_COMMAND, INK_ENTRY, `--outdir=${out}`, `--metafile=${metafilePath}`]);
   const { inputs } = JSON.parse(readFileSync(metafilePath, 'utf8')) as { readonly inputs: Readonly<Record<string, unknown>> };
   return Object.keys(inputs);
 }
