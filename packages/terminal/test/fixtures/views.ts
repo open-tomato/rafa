@@ -8,10 +8,13 @@
  */
 import type { Scenarios } from './program.js';
 
-import { Box, React, Text, useApp, useInput, viewScreen } from '../../src/ink-entry.js';
+import * as inkEntry from '../../src/ink-entry.js';
 
 import { hold, line, programRenderer, runScenario } from './program.js';
 
+// A namespace, not named imports: bundled with packages external, as the import cycle
+// sweep does, bun cannot tell which names the entry's `export * from 'ink'` holds.
+const { Box, React, Text, useApp, useInput, viewScreen } = inkEntry;
 const { createElement, useState } = React;
 
 const renderer = programRenderer();

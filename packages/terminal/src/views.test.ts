@@ -9,8 +9,12 @@ import type { ViewOpener } from './views.js';
 import { describe, expect, it } from 'bun:test';
 
 import { createRenderer } from './create.js';
-import { React, Text, viewScreen } from './ink-entry.js';
+import * as inkEntry from './ink-entry.js';
 import { registerViews, viewOpenerOf } from './views.js';
+
+// A namespace, not named imports: bundled with packages external, as the import cycle
+// sweep does, bun cannot tell which names the entry's `export * from 'ink'` holds.
+const { React, Text, viewScreen } = inkEntry;
 
 interface Setup {
   readonly kind?: RendererOptions['kind'];
