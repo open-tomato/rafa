@@ -1484,6 +1484,16 @@
     },
     {
       "kind": "test",
+      "path": "src/moves/pin.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/pin.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/moves/project-version.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6654,8 +6664,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 194,
-        "test": 718,
+        "source": 195,
+        "test": 719,
         "testSupport": 27
       },
       "files": [
@@ -7026,6 +7036,8 @@
         "src/loop/wait-reasons.ts",
         "src/modules/activate-integration.test.ts",
         "src/modules/testdata/pull-merge-sync/sync.ts",
+        "src/moves/pin.test.ts",
+        "src/moves/pin.ts",
         "src/moves/project-version.test.ts",
         "src/moves/project-version.ts",
         "src/moves/record.test.ts",
