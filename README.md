@@ -867,6 +867,45 @@ naming the file and entry that set it, such as:
 dangerous.selfUpdateDuringLoop: true (/repo/rafa.config.ts, entry 0)
 ```
 
+`dangerous.movesWarnOnly` is for a project that cannot rename yet: it turns
+each refusal of an old name into a warning and leaves the rest of the stage
+table as it reads.
+
+```yaml
+dangerous:
+  movesWarnOnly: true
+```
+
+### `writtenFor`
+
+`writtenFor` is the rafa version the project was written for. rafa reads
+old names against it, and `rafa doctor` warns when it is a major behind the
+installed rafa.
+
+```yaml
+writtenFor: "1.0.0"
+```
+
+### `moves`
+
+`moves` is the project's record of renames, one entry for each renamed file,
+folder or config key. `rafa moves propose` prints the entries to add from the
+renames git sees; it writes nothing.
+
+```yaml
+moves:
+  - old: notes
+    new: journal
+    kind: path
+    validFrom: "1.0.0"
+    validTo: "1.1.0"
+    owner: "docs"
+    expires: "2.0.0"
+```
+
+The fields, the stages and the refusals are in
+[context/moves.md](context/moves.md).
+
 ### `device`
 
 One setting names this machine in the effort reports. It is refused in a
