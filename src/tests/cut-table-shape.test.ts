@@ -3,8 +3,18 @@ import { join } from 'node:path';
 
 import { describe, expect, test } from 'bun:test';
 
+import { classifyFile } from '../../scripts/survey/files';
+
+interface FileCounts {
+  readonly source: number;
+  readonly test: number;
+  readonly testSupport: number;
+}
+
 interface CutPackage {
   readonly name: string;
+  readonly fileCounts: FileCounts;
+  readonly files: readonly string[];
   readonly folders: readonly string[];
   readonly upwardEdges: number;
 }
@@ -34,6 +44,23 @@ const PACKAGES_DIR = join(ROOT, 'packages');
 const RETIRED_FOLDERS: ReadonlySet<string> = new Set(['packages/eslint-config/', 'packages/typescript-config/']);
 
 /**
+ * The rows whose `fileCounts` do not count their own `files` list: a file
+ * was added to the list by hand and the count was left alone. A row that is
+ * repaired leaves this set, and no row joins it.
+ */
+const MISCOUNTED_ROWS: ReadonlySet<string> = new Set(['@open-tomato/rafa-core', 'rafa-hub']);
+
+/** The files of a list by kind, as the survey counts a row's `fileCounts`. */
+function countByKind(files: readonly string[]): FileCounts {
+  const kinds = files.map(classifyFile);
+  return {
+    source: kinds.filter((kind) => kind === 'source').length,
+    test: kinds.filter((kind) => kind === 'test').length,
+    testSupport: kinds.filter((kind) => kind === 'test-support').length,
+  };
+}
+
+/**
  * A folder moved into a workspace package (pass 4a on) is present when it
  * sits below `packages/<name>/` at the same path.
  */
@@ -60,6 +87,21 @@ describe('docs/survey/cut-table.json', () => {
   test('names each package once', () => {
     const names = table.packages.map((pkg) => pkg.name);
     expect(new Set(names).size).toBe(PACKAGE_COUNT);
+  });
+
+  test('counts the files each row lists, by kind', () => {
+    const rows = table.packages.filter((pkg) => !MISCOUNTED_ROWS.has(pkg.name));
+    const counted = rows.map((pkg) => ({ name: pkg.name, ...pkg.fileCounts }));
+    const listed = rows.map((pkg) => ({ name: pkg.name, ...countByKind(pkg.files) }));
+    expect(counted).toEqual(listed);
+  });
+
+  test('excuses only rows whose counts are still off', () => {
+    const off = table.packages
+      .filter((pkg) => MISCOUNTED_ROWS.has(pkg.name))
+      .filter((pkg) => !Bun.deepEquals(pkg.fileCounts, countByKind(pkg.files)))
+      .map((pkg) => pkg.name);
+    expect(off).toEqual([...MISCOUNTED_ROWS]);
   });
 
   test('every assigned folder is present in the tree, or retired since', () => {
