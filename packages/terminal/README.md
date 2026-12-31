@@ -4,7 +4,7 @@ Draws lines, live lines, questions and full screens on a real terminal, and
 prints plainly anywhere else. It has nothing from rafa in it, so any project
 that runs on bun can use it.
 
-The first release, 0.0.1, is published to npm by the person, not by the loop.
+The first release, 1.0.0, is published to npm by the person, not by the loop.
 Until it is out, use the package from this repository.
 
 ## The lightest example
@@ -141,6 +141,158 @@ never for a program that only prints. Only an import of
 `@open-tomato/terminal/ink` loads it at once. A program that saves a log, such as
 `bun app.ts > run.log` under `kind: 'auto'`, gets plain lines in the file, and
 Ink is never loaded.
+
+## Views through `/ink`
+
+A view is a full screen that an Ink element draws. `viewScreen` opens one. It
+comes from `@open-tomato/terminal/ink`, the entry that holds the Ink and the
+React the package was built with, and it takes the renderer that
+`createRenderer` made. The lightest view draws one row and ends at Enter:
+
+```ts
+import type { Line } from '@open-tomato/terminal';
+
+import { createRenderer } from '@open-tomato/terminal';
+import { React, Text, useInput, viewScreen } from '@open-tomato/terminal/ink';
+
+const { createElement } = React;
+
+const renderer = createRenderer({
+  kind: 'auto',
+  stdout: process.stdout,
+  stdin: process.stdin,
+  stderr: process.stderr,
+  env: process.env,
+});
+
+function Hello({ leave }: { readonly leave: (value: null, line: Line) => void }) {
+  useInput((_input, key) => {
+    if (key.return) leave(null, { parts: [{ text: 'Left the hello view' }] });
+  });
+  return createElement(Text, null, 'Hello. Press Enter to leave.');
+}
+
+await viewScreen<null>(renderer, { fit: 'content' }, (leave) => createElement(Hello, { leave }));
+await renderer.close();
+```
+
+`leave(value, line)` closes the screen, leaves `line` behind and makes
+`viewScreen` return `value`. `leave` counts once: a later call does nothing.
+
+A view that takes the whole window sets `fit: 'window'`, and its root `Box`
+with `flexGrow: 1` takes every row. This one counts the presses of `+`:
+
+```ts
+import type { Line } from '@open-tomato/terminal';
+
+import { createRenderer } from '@open-tomato/terminal';
+import { Box, React, Text, useInput, viewScreen } from '@open-tomato/terminal/ink';
+
+const { createElement, useState } = React;
+
+const renderer = createRenderer({
+  kind: 'auto',
+  stdout: process.stdout,
+  stdin: process.stdin,
+  stderr: process.stderr,
+  env: process.env,
+});
+
+// Outside the tree: the element is made again after a lend, so what it holds in useState is gone.
+let presses = 0;
+
+function Window({ leave }: { readonly leave: (value: number, line: Line) => void }) {
+  const [, setTick] = useState(0);
+  useInput((input, key) => {
+    if (key.return) leave(presses, { parts: [{ text: `Pressed ${presses} times` }] });
+    else if (input === '+') {
+      presses += 1;
+      setTick((tick) => tick + 1);
+    }
+  });
+  return createElement(
+    Box,
+    { flexDirection: 'column', flexGrow: 1, justifyContent: 'space-between' },
+    createElement(Text, null, `Presses: ${presses}. + adds one, Enter leaves.`),
+    createElement(Text, null, 'the last row'),
+  );
+}
+
+const pressed = await viewScreen<number>(renderer, { fit: 'window', title: { parts: [{ text: 'Counter' }] } },
+  (leave) => createElement(Window, { leave }));
+renderer.print({ parts: [{ text: `Left after ${pressed} presses` }] });
+await renderer.close();
+```
+
+State that has to survive `lend` lives outside the tree, in a variable of the
+program, as `focused` does in the sample. `element` is called again after a
+`lend`, after a Ctrl+Z, after a Ctrl+C the program handles, and after a screen
+or a question has covered the view. What a component keeps in `useState` or
+`useRef` is gone by then. `useState` here only makes Ink draw the count again.
+
+JSX outside the package compiles to the user's own `react/jsx-runtime`, so a
+view there uses `React.createElement`, as above, or the classic JSX setting
+with the `React` of the `/ink` entry in scope:
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "react",
+    "jsxFactory": "React.createElement",
+    "jsxFragmentFactory": "React.Fragment"
+  }
+}
+```
+
+```tsx
+function Hello({ leave }: { readonly leave: (value: null, line: Line) => void }) {
+  useInput((_input, key) => {
+    if (key.return) leave(null, { parts: [{ text: 'Left the hello view' }] });
+  });
+  return <Text>Hello. Press Enter to leave.</Text>;
+}
+
+await viewScreen<null>(renderer, { fit: 'content' }, (leave) => <Hello leave={leave} />);
+```
+
+The imports and the `renderer` are those of the hello example.
+
+A TypeScript user adds `@types/react` and `ink` as development dependencies,
+for their types alone. Neither is imported at run time: a view takes what it
+draws from `@open-tomato/terminal/ink`, and a type from `react` or `ink` with
+`import type`. Checked under `strict`, the examples above need those two beside
+the package, and `@types/node` for `process`.
+
+Importing `ink` or `react` directly beside the package gives a second copy of
+React, and the tree breaks: a hook from the copy beside the package throws at
+once with `resolveDispatcher().use`, and `viewScreen` rejects with it. The
+`/ink` entry is the way in.
+
+On a renderer that prints plainly, `viewScreen` rejects at once with nothing
+drawn. A program that can print plainly catches that rejection, or opens no
+view.
+
+## Running the sample
+
+`sample/main.ts` is a program with a title, a live line and a window drawn with
+Ink, and nothing else. From this folder, in a terminal, it runs from its source
+with nothing built:
+
+```sh
+bun --conditions=source sample/main.ts
+```
+
+`--conditions=source` makes the package's own `exports` resolve to their
+`source` entries, which are the files under `src/`.
+
+On the live line `+` opens the window and `q` ends the program. In the window,
+Tab moves the focus, `s` starts `sh` (with `exit` the window comes back), and
+`q` leaves the window. The title reads `Terminal sample` while it runs. With no
+key for 5 seconds, the live line goes quiet: its spinner stands still, and its
+words count the seconds.
+
+Run it in a terminal. With its output piped, or with `CI` set, it prints plainly
+and hears no key, so `+` and `q` do nothing there, and it only ends with Ctrl+C.
 
 ## Edge cases
 
