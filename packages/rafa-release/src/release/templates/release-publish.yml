@@ -52,7 +52,10 @@ jobs:
   publish:
     if: vars.RAFA_RELEASE_PUBLISH == 'ci'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The limit covers the gate steps and the build and publish after
+    # them. A job cut off in a gate publishes nothing, so the limit stands
+    # well above the gates' own time.
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v7

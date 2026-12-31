@@ -34,6 +34,15 @@
  * 0.52.0), and `rafa release settle` there would have read
  * `release.settle: push` against `main`.
  *
+ * `release.publish: 'ci'` has a pushed release tag publish from
+ * `.github/workflows/release-publish.yml` through npm trusted
+ * publishing, with no token stored anywhere. `rafa release tag` then
+ * leaves the publish line out of its follow-ups and names the workflow.
+ * The publish job runs only while the repository variable
+ * `RAFA_RELEASE_PUBLISH` reads `ci`, and each public package needs a
+ * trusted publisher on npmjs.com naming this repository and that file.
+ * `rafa release publish` still runs by hand for a package with none.
+ *
  * `hints.skills` follows each handed-over step whose case has a file in
  * `.claude/skills/rafa-release/` with a `skill: rafa-release › <case>`
  * line (#1565): this repository ships those skills, so the pointer
@@ -84,6 +93,7 @@ export default [
       packageFragments: 'refuse',
       enabled: true,
       settle: 'pr',
+      publish: 'ci',
     },
     pr: { base: 'integration' },
     board: { project: { number: 7 } },
