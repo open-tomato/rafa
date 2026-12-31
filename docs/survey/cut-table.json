@@ -1539,6 +1539,16 @@
     },
     {
       "kind": "test",
+      "path": "src/moves/propose.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/propose.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/moves/record.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6714,8 +6724,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 200,
-        "test": 724,
+        "source": 201,
+        "test": 725,
         "testSupport": 27
       },
       "files": [
@@ -7097,6 +7107,8 @@
         "src/moves/pin.ts",
         "src/moves/project-version.test.ts",
         "src/moves/project-version.ts",
+        "src/moves/propose.test.ts",
+        "src/moves/propose.ts",
         "src/moves/record.test.ts",
         "src/moves/record.ts",
         "src/moves/rewriter.test.ts",
