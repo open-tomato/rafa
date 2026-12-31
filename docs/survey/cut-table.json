@@ -1484,12 +1484,32 @@
     },
     {
       "kind": "test",
+      "path": "src/moves/project-version.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/project-version.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/moves/record.test.ts",
       "upwardEdgesIn": 0
     },
     {
       "kind": "source",
       "path": "src/moves/record.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/stage.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/stage.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -6634,8 +6654,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 192,
-        "test": 716,
+        "source": 194,
+        "test": 718,
         "testSupport": 27
       },
       "files": [
@@ -7006,8 +7026,12 @@
         "src/loop/wait-reasons.ts",
         "src/modules/activate-integration.test.ts",
         "src/modules/testdata/pull-merge-sync/sync.ts",
+        "src/moves/project-version.test.ts",
+        "src/moves/project-version.ts",
         "src/moves/record.test.ts",
         "src/moves/record.ts",
+        "src/moves/stage.test.ts",
+        "src/moves/stage.ts",
         "src/next/ceiling.test.ts",
         "src/next/ceiling.ts",
         "src/next/hop-after-loop.test.ts",
