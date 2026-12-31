@@ -2929,6 +2929,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/i18n-report.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/import-cycle.sweep.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6745,7 +6750,7 @@
       "edges": [],
       "fileCounts": {
         "source": 203,
-        "test": 727,
+        "test": 728,
         "testSupport": 27
       },
       "files": [
@@ -7419,6 +7424,7 @@
         "src/tests/hub-project-keys.test.ts",
         "src/tests/hub-reads.sweep.test.ts",
         "src/tests/hub-requirements-page.test.ts",
+        "src/tests/i18n-report.sweep.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
         "src/tests/info-lines.sweep.test.ts",
         "src/tests/init-board-project-spawned.test.ts",
