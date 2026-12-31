@@ -66,7 +66,7 @@ function literal(text: string): string {
 }
 
 /** `path` as it is compared and written: normalised, with no closing `/`. */
-function plainPath(path: string): string {
+export function plainPath(path: string): string {
   return posix.normalize(path).replace(/(?<=.)\/$/, '');
 }
 

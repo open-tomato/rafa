@@ -1484,6 +1484,31 @@
     },
     {
       "kind": "test",
+      "path": "src/moves/failure.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/failure.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/messages.en.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/move-commit.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/move-commit.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/moves/path-rewriter.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6689,8 +6714,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 197,
-        "test": 722,
+        "source": 200,
+        "test": 724,
         "testSupport": 27
       },
       "files": [
@@ -7061,6 +7086,11 @@
         "src/loop/wait-reasons.ts",
         "src/modules/activate-integration.test.ts",
         "src/modules/testdata/pull-merge-sync/sync.ts",
+        "src/moves/failure.test.ts",
+        "src/moves/failure.ts",
+        "src/moves/messages.en.ts",
+        "src/moves/move-commit.test.ts",
+        "src/moves/move-commit.ts",
         "src/moves/path-rewriter.test.ts",
         "src/moves/path-rewriter.ts",
         "src/moves/pin.test.ts",
