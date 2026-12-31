@@ -2814,6 +2814,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/hub-project-keys.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/hub-reads.sweep.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6630,7 +6635,7 @@
       "edges": [],
       "fileCounts": {
         "source": 192,
-        "test": 704,
+        "test": 705,
         "testSupport": 27
       },
       "files": [
@@ -7281,6 +7286,7 @@
         "src/tests/hub-adoption-files-integration.test.ts",
         "src/tests/hub-adoption-lock-spawned.test.ts",
         "src/tests/hub-commands-spawned.test.ts",
+        "src/tests/hub-project-keys.test.ts",
         "src/tests/hub-reads.sweep.test.ts",
         "src/tests/hub-requirements-page.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
