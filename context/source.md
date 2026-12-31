@@ -98,7 +98,7 @@ spells out, and the shapes the lint config forces.
 and `erasableSyntaxOnly`**. Every tsconfig reaches it by one chain: the
 root `tsconfig.json` and each composite member's `tsconfig.json` extend
 `tsconfig.packages.json`, which extends `@open-tomato/typescript-config/base`,
-the name the root's `^0.1.0` line installs into `node_modules`. So the root
+the name the root's `^0.1.1` line installs into `node_modules`. So the root
 config and the thirteen composite members are held to both flags by
 `bun run check-types`, with no flag on the command line. The base also sets
 `declaration`, because `tsc` refuses `isolatedDeclarations` without it; under
@@ -1182,7 +1182,7 @@ names come from, and the facade entry is no node.
   so the guard's failure has a planted-tree control.
 - **The shared configs are installed, not kept under `packages/`.**
   `@open-tomato/typescript-config` is the strict tsconfig base, reached as
-  `@open-tomato/typescript-config/base`; the root declares it at `^0.1.0` so
+  `@open-tomato/typescript-config/base`; the root declares it at `^0.1.1` so
   the chain resolves from the root, as "Explicit types on exports" above sets
   out. `@open-tomato/eslint-config` is the flat ESLint config, with flavors
   `/react`, `/cva`, `/files` and `/shared-rules`; a member's
@@ -1297,9 +1297,9 @@ names come from, and the facade entry is no node.
   `packages/rafa/src/` to remove; list them with
   `git ls-files --others --exclude-standard`.
 - **The solution file builds the members in dependency order.** The root
-  `tsconfig.references.json` holds `"files": []` and one reference per
-  composite member, so `tsc --build tsconfig.references.json` builds all ten
-  and refuses a reference cycle with `TS6202`, exit 4. Ring 1 runs it. The root
+  `tsconfig.references.json` holds `"files": []` and one reference per composite
+  member, so `tsc --build tsconfig.references.json` builds all nineteen and
+  refuses a reference cycle with `TS6202`, exit 4. Ring 1 runs it. The root
   umbrella `tsconfig.json` keeps `tsc --noEmit` and no `references`, so ring 0
   reads core's source through `paths` as before.
 - **The graph check refuses four things, and three more of a publishable

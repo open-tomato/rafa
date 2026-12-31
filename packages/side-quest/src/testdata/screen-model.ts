@@ -4,7 +4,9 @@
  *
  * It reads the sequences the terminal surface and `screen-breaking-quest.sh`
  * write, and throws on any other, since a sequence it skipped could have
- * moved the cursor. Text is one column a character.
+ * moved the cursor. That includes the modes-off sequences `leaveQuest` writes
+ * (the `?1;1000…l` list, `ESC >` and `ESC ( B`). Text is one column a
+ * character.
  */
 
 const ESC = '\x1b';
