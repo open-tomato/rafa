@@ -14,7 +14,7 @@ import * as ink from 'ink';
 
 import { BUNDLE_COMMAND, INK_ENTRY, MAIN_DECLARATIONS, NOTICES_FILE, noticesText, packageDirsOf, reachedDeclarations, readNotice } from '../scripts/build.js';
 
-import { STILL, expectLeft, expectStill } from './live-program.js';
+import { STILL, expectLeft, expectStill, printed } from './live-program.js';
 import { runInPty } from './pty.js';
 
 setDefaultTimeout(60_000);
@@ -89,7 +89,7 @@ beforeAll(() => {
   const { code, said } = runBuild(built);
   if (code !== 0) throw new Error(`the build exited ${code}: ${said}`);
   cpSync(built, copy, { recursive: true });
-  for (const fixture of ['live-lines.ts', 'program.ts']) {
+  for (const fixture of ['live-lines.ts', 'program.ts', 'views.ts']) {
     cpSync(join(PACKAGE_DIR, 'test/fixtures', fixture), join(elsewhere, 'test/fixtures', fixture));
   }
 });
@@ -128,6 +128,16 @@ describe('a copy of the built folder', () => {
     await expectLeft(run, 0, ['Building first', 'Building second']);
   });
 
+  it('opens a view of /ink on a renderer of the main entry, so the two share the map between them', async () => {
+    await using run = runElsewhere('test/fixtures/views.ts', 'leaves');
+    await run.until('last row');
+    run.write('k');
+    await run.until('last key: k');
+    run.write('\r');
+
+    await expectLeft(run, 0, [...printed(15), 'left with k', 'answered k']);
+  });
+
   it('loads both entries, and draws a view with the Ink and the React of /ink', async () => {
     // The hook is what fails when the React handed out is not the one Ink draws with.
     writeFileSync(join(elsewhere, 'both-entries.ts'), [
@@ -143,7 +153,7 @@ describe('a copy of the built folder', () => {
 
     expect(await run.exited).toBe(0);
     expect(run.output()).toContain('function, drawn');
-    expect(run.output()).toContain(`names: ${[...Object.keys(ink), 'React'].sort().join(' ')};`);
+    expect(run.output()).toContain(`names: ${[...Object.keys(ink), 'React', 'viewScreen'].sort().join(' ')};`);
   });
 });
 

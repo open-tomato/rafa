@@ -1,7 +1,8 @@
 /**
  * Mounts the Ink tree of the live lines, and takes it down again. This is
- * the module the renderer loads at the first live line, question or screen,
- * and with it Ink, React, {@link openQuestions} and {@link openScreen}.
+ * the module the renderer loads at the first live line, question, screen or
+ * view, and with it Ink, React, {@link openQuestions}, {@link openScreen} and
+ * {@link openView}.
  */
 import type { TerminalAccess } from './app.js';
 import type { Drag } from './drag.js';
@@ -26,6 +27,7 @@ import { LiveStore } from './store.js';
 
 export { openQuestions } from './ask.js';
 export { openScreen } from './screen.js';
+export { openView } from './view.js';
 
 /** How long the spinner shows each of its frames. */
 const TURN_MS = 80;

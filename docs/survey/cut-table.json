@@ -59,6 +59,11 @@
     },
     {
       "kind": "test",
+      "path": "packages/terminal/src/ink/stand-in.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/ink/store.test.ts",
       "upwardEdgesIn": 0
     },
@@ -95,6 +100,11 @@
     {
       "kind": "test",
       "path": "packages/terminal/src/rich.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/views.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -6765,7 +6775,7 @@
       "edges": [],
       "fileCounts": {
         "source": 205,
-        "test": 734,
+        "test": 736,
         "testSupport": 27
       },
       "files": [
@@ -6780,6 +6790,7 @@
         "packages/terminal/src/ink/keys.test.ts",
         "packages/terminal/src/ink/reflow.test.ts",
         "packages/terminal/src/ink/rows.test.ts",
+        "packages/terminal/src/ink/stand-in.test.ts",
         "packages/terminal/src/ink/store.test.ts",
         "packages/terminal/src/key-listeners.test.ts",
         "packages/terminal/src/package-rules.test.ts",
@@ -6788,6 +6799,7 @@
         "packages/terminal/src/question-effects.test.ts",
         "packages/terminal/src/questions.test.ts",
         "packages/terminal/src/rich.test.ts",
+        "packages/terminal/src/views.test.ts",
         "packages/terminal/src/window-title.test.ts",
         "packages/terminal/src/window.test.ts",
         "src/adapter-registry.test.ts",

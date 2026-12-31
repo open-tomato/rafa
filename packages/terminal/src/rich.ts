@@ -1,18 +1,19 @@
 /**
  * The renderer that draws on a real terminal.
  *
- * Ink draws the live lines, the questions and the screens, and nothing else.
- * It is loaded at the first one, mounted while there is any, and taken down
+ * Ink draws the live lines, the questions, the screens and the views of the
+ * `/ink` entry, and nothing else. It is loaded at the first one, mounted while there is any, and taken down
  * after, so in between the terminal, its cursor and its keyboard are the
  * program's. A line that stays is written at once whenever Ink is not
  * mounted, also while it loads: none waits for it, and none is lost by a
  * program that ends before it has loaded.
  *
- * There is one tree at a time. The live lines make room for a question or a
- * screen, and whatever is drawn makes room for a child that is lent the
+ * There is one tree at a time. The live lines make room for a question, a
+ * screen or a view, and whatever is drawn makes room for a child that is lent the
  * terminal.
  */
 import type { LiveApp } from './ink/mount.js';
+import type { ViewElement } from './ink/view.js';
 import type { AskOutcome, EffectsOfChange, Line, LiveState, Questionnaire, Renderer, RendererOptions, Screen, ScreenKey, ScreenView } from './types.js';
 
 import { colourEnabled } from './colour.js';
@@ -21,12 +22,13 @@ import { KeyListeners } from './key-listeners.js';
 import { paintLine } from './paint.js';
 import { createPlainRenderer } from './plain.js';
 import { openAsk } from './questions.js';
+import { registerViews } from './views.js';
 import { WindowTitle } from './window-title.js';
 import { columnsNow, toOwnRow } from './window.js';
 
 type InkModule = typeof import('./ink/mount.js');
 
-/** What stands in the place of the live lines for a while: a screen, or questions. It comes back as it was when it is mounted again. */
+/** What stands in the place of the live lines for a while: a screen, a view, or questions. It comes back as it was when it is mounted again. */
 interface Cover {
   mount(): void;
   unmount(): void;
@@ -47,7 +49,7 @@ class RichRenderer implements Renderer {
   readonly #waiting = new Map<string, LiveState>();
   /** The mounted live lines, whose store holds them then. */
   #app: LiveApp | null = null;
-  /** The screens whose body still runs and the questions with no answer yet. The last one to open is the one to see. */
+  /** The screens whose body still runs, the views nobody has left and the questions with no answer yet. The last one to open is the one to see. */
   #covers: readonly Cover[] = [];
   /** The one that is mounted. While there is one nothing is written to the output. */
   #shown: Cover | null = null;
@@ -55,8 +57,10 @@ class RichRenderer implements Renderer {
   readonly #title: WindowTitle;
   /** Who hears the keys typed while the live lines are drawn. They are here and not in the tree, which comes and goes. */
   readonly #keys = new KeyListeners();
-  /** How many screens and questions were asked for and are not open yet. */
+  /** How many screens, views and questions were asked for and are not open yet. */
   #opening = 0;
+  /** How often it was closed. */
+  #closes = 0;
   /** Each `lend` whose body still runs. While there is any the terminal is the child's: nothing is drawn or written. */
   readonly #lent = new Set<symbol>();
   /** What was to be written meanwhile. */
@@ -68,6 +72,7 @@ class RichRenderer implements Renderer {
     this.#options = options;
     this.#colour = colourEnabled(options.env, true);
     this.#title = new WindowTitle(options);
+    registerViews(this, (view, element) => this.#openView(view, element));
   }
 
   print(line: Line): void {
@@ -148,6 +153,7 @@ class RichRenderer implements Renderer {
   }
 
   async close(): Promise<void> {
+    this.#closes += 1;
     this.#keys.clear();
     const covers = this.#covers;
     this.#covers = [];
@@ -203,7 +209,7 @@ class RichRenderer implements Renderer {
     return this.#loading;
   }
 
-  /** Does so for a screen or questions, which the keys are for from the call on. */
+  /** Does so for a screen, a view or questions, which the keys are for from the call on. */
   async #loadToOpen(): Promise<InkModule> {
     this.#opening += 1;
     try {
@@ -283,6 +289,23 @@ class RichRenderer implements Renderer {
     this.#app = null;
     app.unmount();
     app.store.read().live.forEach((state, id) => this.#waiting.set(id, state));
+  }
+
+  /** Opens a view, for `viewScreen` alone. It answers what the view leaves with, and prints its line. */
+  async #openView<T>(view: ScreenView, element: ViewElement<T>): Promise<T> {
+    const closes = this.#closes;
+    const { openView } = await this.#loadToOpen();
+    const opened = openView({ ...this.#options, ...this.#drawing(), view, element });
+    const body = async (): Promise<T> => {
+      const { value, leaves } = await opened.left;
+      // Held, as the line of a screen is.
+      this.print(leaves);
+      return value;
+    };
+    if (this.#closes === closes) return this.#cover(opened, body);
+    // `close` came while Ink loaded and found no view to end.
+    opened.abandon();
+    return body();
   }
 
   /** Opens a cover for as long as `body` runs. */
