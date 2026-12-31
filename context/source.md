@@ -1182,9 +1182,11 @@ names come from, and the facade entry is no node.
   library entries under `src/` together, with `--splitting --root=src`, into
   `dist/`, the learning entry alone to `dist/learning/index.js`, and
   `packages/terminal/src/index.ts`, with Ink and React in it, into
-  `dist/terminal/`. An installed rafa is its `dist/` alone, so the renderer
-  has to be there; it is a build of its own, so `dist/cli.js` holds none of
-  it. That build `carries` its package: the guard passes over the package's
+  `dist/terminal/`. That build holds the package's first entry alone: the
+  second, `packages/terminal/src/ink-entry.ts` (`@open-tomato/terminal/ink`),
+  stays out, since rafa has no use for it. An installed rafa is its `dist/`
+  alone, so the renderer has to be there; it is a build of its own, so
+  `dist/cli.js` holds none of it. That build `carries` its package: the guard passes over the package's
   files there and nowhere else, `NODE_ENV` is taken out of its environment
   (bun bundles React's development build under `NODE_ENV=test`), and the
   package's `THIRD-PARTY-NOTICES.md` is copied beside the bundle. Each build
@@ -1310,7 +1312,8 @@ names come from, and the facade entry is no node.
   `packages/rafa-hub` and `packages/rafa-sync-service`, or `"."` in the six
   feature packages, `packages/rafa-hub-port`, `packages/rafa-hub-postgres` and
   `packages/rafa-index`, whose `index.ts` sits beside `src/`, and in
-  `packages/terminal`, whose `test/` tools are type-checked with its `src/`),
+  `packages/terminal`, whose `test/`, `scripts/` and `sample/` are
+  type-checked with its `src/`),
   `outDir: ".tsbuild"` and `tsBuildInfoFile: ".tsbuild/tsconfig.tsbuildinfo"`, the last so two packages
   never share one (TS6377). It leaves its test files out, and its `references`
   name what it imports: core, `packages/rafa-index` and `packages/terminal` none,

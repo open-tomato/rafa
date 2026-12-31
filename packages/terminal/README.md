@@ -35,24 +35,20 @@ also under `CI` or `TERM=dumb` (see [Plain output](#plain-output)).
 A live line is redrawn in place under its id. `settle` keeps it as one line:
 
 ```ts
-const frames = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
-let frame = 0;
-const timer = setInterval(() => {
-  const mark = frames[frame++ % frames.length];
-  renderer.live('build', { line: { parts: [{ text: `${mark} Building` }] } });
-}, 80);
+renderer.live('build', { line: { parts: [{ text: 'Building' }] } });
 
 await work(); // any async work
 
-clearInterval(timer);
 renderer.settle('build', {
   parts: [{ text: 'Built', mark: 'status', tone: 'ok' }],
 });
 await renderer.close();
 ```
 
-Waiting looks like the dot spinner used by `npm`. Progress redraws the way
-`apt install` and `docker build` do, and a finished step stays where it was.
+The renderer turns the spinner itself, so the example sets the line once and
+lets the work run. Waiting looks like the dot spinner used by `npm`. Progress
+redraws the way `apt install` and `docker build` do, and a finished step stays
+where it was.
 
 ## The interface by task
 
