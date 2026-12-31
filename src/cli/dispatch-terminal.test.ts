@@ -3,8 +3,9 @@
  * (`src/cli/dispatch.ts`, "The terminal", over
  * `src/cli/render/run-in-terminal.ts`): which invocations open one, what
  * the command runs with while it is open, when it is closed, and that one
- * that fails is a `debug` line and nothing more. The rest of the
- * dispatcher is `dispatch.test.ts`'s, which hands no opener in.
+ * that fails is a `debug` line and nothing more. The terminal help is drawn
+ * on is `draw-help.test.ts`'s. The rest of the dispatcher is
+ * `dispatch.test.ts`'s, which hands no opener in.
  *
  * Every case appends to one log: the opener, the command, the close and
  * each write to a stream, so the order they came in is read from one
@@ -239,8 +240,8 @@ describe('which invocations open a terminal', () => {
   });
 
   it.each([
-    ['help', '--help', 0, {}],
-    ['the help of a command', 'loop start --help', 0, {}],
+    ['help with no renderer of rows', '--help', 0, {}],
+    ['the help of a command with none', 'loop start --help', 0, {}],
     ['--version', '--version', 0, {}],
     ['a line that names no command', 'loop nosuch', 1, {}],
     ['a flag the command does not declare', 'loop start --nosuch', 2, {}],

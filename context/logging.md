@@ -52,7 +52,11 @@ barrels").
   groups. The caller never asks which mode is on, as
   `packages/rafa-run/src/start/pause.ts` shows:
   `sayTo(activeOutput(), loopPaused({ session }))`. A value printed in a
-  slot prints as it is, so an issue title holding `{x}` stays so.
+  slot prints as it is, so an issue title holding `{x}` stays so. A new
+  key or a new catalogue needs the translation reports written again: stage
+  the new file with `git add`, run `bun scripts/output/i18n-report.ts
+  --write`, and hold them with `bun test src/tests/i18n-report.sweep.test.ts`;
+  `context/cli.md`'s "The translation reports" says what each count holds.
 - **The ratchet.** `src/tests/info-lines.sweep.test.ts` holds the count of
   `info(` calls in each source file to `src/tests/testdata/info-lines.json`.
   A count may only go down: after a line is converted, run

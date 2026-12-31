@@ -1,8 +1,11 @@
 /**
  * What the loop itself says while it works (`src/start.ts`), and what
  * `rafa stretch item --resume` says of the pull request it read
- * (`src/commands/stretch/item-resume.ts`): one function per message, each taking the message's data and answering the typed
- * message to hand to `sayTo`. The words are in `messages.en.ts`.
+ * (`src/commands/stretch/item-resume.ts`): one function per message, each
+ * taking the message's data and answering the typed message to hand to
+ * `sayTo`. The words are in `messages.en.ts`, which also holds the words of
+ * the help under `help.` keys: those are no messages, have no function here
+ * and are read by `src/cli/help.ts` itself.
  *
  * A message's `summary` is the string the json output writes as a `log`
  * record's `message`, which a reader outside this repository matches on.

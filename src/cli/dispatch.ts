@@ -20,7 +20,8 @@
  *      runs; a help request beside one is routed as help and never read.
  *   4. The start event is written, then each warning the caller handed
  *      in and each module command warning, at warn level.
- *   5. The route is settled. A help request writes the help text and a
+ *   5. The route is settled. A help request writes the help text, drawn
+ *      on a terminal when there is one (see "The terminal"), and a
  *      version request the one `rafa <version>` line; a
  *      refusal writes nothing yet. A command needing a project has it
  *      resolved first, and outside one ends as the `no_project` refusal
@@ -208,10 +209,11 @@
  * start that does not resolve or a git that cannot name the main
  * checkout, ends the same way with the walk's message.
  *
- * A help request, a version request, a routing refusal, `invalid_spec`,
- * `unknown_flag` and a command declaring `needsProject: false` read neither the working
+ * A version request, a routing refusal, `invalid_spec`, `unknown_flag` and
+ * a command declaring `needsProject: false` read neither the working
  * directory nor the home, so each answers outside a project as it does inside one, and
- * such a command runs with `project` null.
+ * such a command runs with `project` null. A help request reads the two only
+ * to draw on a terminal, for the project's `output.*` keys, and never fails by them.
  *
  * ## A module's config key
  *
@@ -261,13 +263,18 @@
  *
  * ## The terminal
  *
- * {@link DispatchOptions.openTerminal} is called for a command that runs
- * in text mode, in a project or outside any, once the hook's line and the
- * deprecation lines are written. When it opens one, the command writes
- * through it, and it is closed before the hook's `after` and the failure's
- * line. `render/run-in-terminal.ts` says how, and what a failure of it does,
+ * {@link DispatchOptions.openTerminal} is called in text mode, in a project
+ * or outside any, for a command that runs and for a help request. For a
+ * command it is called once the hook's line and the deprecation lines are
+ * written. When it opens one, the command writes through it, and it is
+ * closed before the hook's `after` and the failure's line.
+ * `render/run-in-terminal.ts` says how, and what a failure of it does,
  * and which asker every command runs with. {@link DispatchOptions.openQuestions}
  * is called at a question, for one that text mode asks with no terminal open.
+ *
+ * For a help request it is called only when stdout is a terminal and
+ * {@link DispatchOptions.renderHelpLines} is handed in. `draw-help.ts` draws
+ * those rows, and writes {@link DispatchOptions.renderHelp}'s text otherwise.
  *
  * ## Deprecation lines
  *
@@ -275,11 +282,12 @@
  * deprecated flag is read as its `use`, is `deprecation.ts`'s. Its names
  * are exported again from here, for the importers that read them so.
  */
+import type { DrawHelpInput, HelpLinesRenderer, HelpRenderer } from './draw-help.js';
 import type { Ending } from './ending.js';
 import type { ModuleCommandEntry, ModuleImporter } from './modules.js';
 import type { OpenQuestions, OpenTerminal } from './render/open-terminal.js';
 import type { RunInTerminalInput } from './render/run-in-terminal.js';
-import type { CommandRoute, HelpRequest, Route, RouteRefusalCode } from './route.js';
+import type { CommandRoute, Route, RouteRefusalCode } from './route.js';
 import type { Failure, FailureBoundary } from '../errors/handler.js';
 import type { LoggerResolver } from '@open-tomato/rafa/adapters/logger/active';
 import type { CommandRegistry } from '@open-tomato/rafa/cli/registry';
@@ -304,6 +312,7 @@ import { causeOfDispatchCode, failureOf } from '../errors/handler.js';
 
 import { assembleContext } from './core/assembleContext.js';
 import { deprecatedFlagLine, deprecationLine, readDeprecatedFlags } from './deprecation.js';
+import { drawHelp, renderUsage } from './draw-help.js';
 import { endingError, failure, finish, messageOf, streamIsTerminal, success } from './ending.js';
 import { undeclaredFlags, unknownFlagHint, unknownFlagMessage } from './flag-refusal.js';
 import { loadModuleCommands } from './modules.js';
@@ -312,6 +321,8 @@ import { ROUTE_REFUSALS, routeLine } from './route.js';
 
 export type { DeprecatedFlagReading, DeprecatedFlagTyped } from './deprecation.js';
 export { deprecatedFlagLine, deprecationLine, readDeprecatedFlags } from './deprecation.js';
+export type { HelpLinesRenderer, HelpRenderer } from './draw-help.js';
+export { renderUsage } from './draw-help.js';
 
 /** What every refusal the dispatcher throws opens with. */
 const REFUSAL = 'dispatcher';
@@ -352,9 +363,6 @@ export interface CommandHook {
   readonly after: (route: CommandRoute, project: ProjectFound) => Promise<void>;
 }
 
-/** Renders the text a help request writes. */
-export type HelpRenderer = (request: HelpRequest, registry: CommandRegistry) => string;
-
 /** What {@link dispatch} runs an invocation with. */
 export interface DispatchOptions {
   /** The core subjects and commands. Modules are mounted on it for this invocation. */
@@ -381,15 +389,17 @@ export interface DispatchOptions {
   readonly now?: () => Date;
   /** Renders help. Defaults to {@link renderUsage}. */
   readonly renderHelp?: HelpRenderer;
+  /** Renders help drawn on a terminal. Defaults to none, which writes {@link DispatchOptions.renderHelp}'s text there too. */
+  readonly renderHelpLines?: HelpLinesRenderer;
   /**
    * The directory a command's project is resolved from, absolute.
    * Defaults to `process.cwd()`, read only for a command running inside
-   * a project; see the module note.
+   * a project and to draw help; see the module note.
    */
   readonly cwd?: string;
   /**
    * The home the walk passes over, absolute. Defaults to `homedir()`,
-   * read only for a command running inside a project.
+   * read only where {@link DispatchOptions.cwd} is.
    */
   readonly home?: string;
   /**
@@ -398,7 +408,7 @@ export interface DispatchOptions {
    */
   readonly commandHook?: CommandHook;
   /**
-   * Opens the terminal a command is drawn on, in text mode. Defaults to
+   * Opens the terminal a command or help is drawn on, in text mode. Defaults to
    * none, which writes plain text; see the module note.
    */
   readonly openTerminal?: OpenTerminal;
@@ -413,15 +423,10 @@ export interface DispatchOutcome {
 }
 
 /** The options with their defaults filled. */
-interface Settings extends Pick<RunInTerminalInput, 'open' | 'openQuestions' | 'stdout' | 'stderr'> {
+interface Settings extends Pick<RunInTerminalInput, 'openQuestions'>, Omit<DrawHelpInput, 'base'> {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly signal: AbortSignal | undefined;
   readonly now: () => Date;
-  readonly renderHelp: HelpRenderer;
-  /** The working directory, read only when a command needs a project. */
-  readonly cwd: () => string;
-  /** The home, read only when a command needs a project. */
-  readonly home: () => string;
   /** The command hook, or null when none was handed in. */
   readonly commandHook: CommandHook | null;
   /** The config key each module command entry declares, by module name. */
@@ -432,22 +437,6 @@ interface Settings extends Pick<RunInTerminalInput, 'open' | 'openQuestions' | '
 interface GuardedOutput {
   readonly output: Output;
   readonly payload: () => { readonly value: unknown } | null;
-}
-
-/**
- * The help the dispatcher writes when its caller names no renderer: one
- * usage line for the level asked. The three-level renderer is
- * `src/cli/help.ts`'s, and a caller hands it in.
- */
-export function renderUsage(request: HelpRequest): string {
-  switch (request.level) {
-    case 'root':
-      return 'usage: rafa <subject> <action> [args] [flags]\n';
-    case 'subject':
-      return `usage: rafa ${request.subject.name} <action> [args] [flags]\n`;
-    case 'action':
-      return `usage: rafa ${request.spelling} [args] [flags]\n`;
-  }
 }
 
 /**
@@ -743,7 +732,7 @@ async function settle(
 ): Promise<Ending> {
   switch (route.kind) {
     case 'help':
-      if (base.outputMode === 'text') settings.stdout.write(settings.renderHelp(route.request, registry));
+      await drawHelp(route.request, registry, { ...settings, base });
       return success(null);
     case 'version':
       if (base.outputMode === 'text') settings.stdout.write(`${versionLine()}\n`);
@@ -769,6 +758,7 @@ export async function dispatch(argv: readonly string[], options: DispatchOptions
     signal: options.signal,
     now: options.now ?? (() => new Date()),
     renderHelp: options.renderHelp ?? renderUsage,
+    renderHelpLines: options.renderHelpLines ?? null,
     cwd: () => options.cwd ?? process.cwd(),
     home: () => options.home ?? homedir(),
     commandHook: options.commandHook ?? null,

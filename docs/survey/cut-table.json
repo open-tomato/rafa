@@ -2909,6 +2909,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/help-terminal.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/hint-tool-names.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2925,6 +2930,11 @@
     {
       "kind": "test",
       "path": "src/tests/hub-requirements-page.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/i18n-report.sweep.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -6744,8 +6754,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 203,
-        "test": 727,
+        "source": 205,
+        "test": 732,
         "testSupport": 27
       },
       "files": [
@@ -6799,10 +6809,15 @@
         "src/cli/dispatch-terminal.test.ts",
         "src/cli/dispatch.test.ts",
         "src/cli/dispatch.ts",
+        "src/cli/draw-help.test.ts",
+        "src/cli/draw-help.ts",
         "src/cli/ending.test.ts",
         "src/cli/ending.ts",
         "src/cli/feature-load-cli.test.ts",
         "src/cli/feature-load-probe.ts",
+        "src/cli/help-layout.ts",
+        "src/cli/help-lines.test.ts",
+        "src/cli/help-words.test.ts",
         "src/cli/help.test.ts",
         "src/cli/help.ts",
         "src/cli/modules.test.ts",
@@ -7411,6 +7426,7 @@
         "src/tests/findNextTask.test.ts",
         "src/tests/finished-task.test.ts",
         "src/tests/git-identity.sweep.test.ts",
+        "src/tests/help-terminal.test.ts",
         "src/tests/hint-tool-names.test.ts",
         "src/tests/hub-address-sync-spawned.test.ts",
         "src/tests/hub-adoption-files-integration.test.ts",
@@ -7419,6 +7435,7 @@
         "src/tests/hub-project-keys.test.ts",
         "src/tests/hub-reads.sweep.test.ts",
         "src/tests/hub-requirements-page.test.ts",
+        "src/tests/i18n-report.sweep.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
         "src/tests/info-lines.sweep.test.ts",
         "src/tests/init-board-project-spawned.test.ts",
@@ -7708,7 +7725,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 51
+        "src/cli/": 56
       },
       "folders": [
         "src/cli/"
