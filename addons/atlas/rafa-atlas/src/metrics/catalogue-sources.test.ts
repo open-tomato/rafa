@@ -135,6 +135,9 @@ function writeRoot(name: string): string {
   return root;
 }
 
+/** The two replica builds the hook makes run close to Bun's 5 s default, past it on a loaded machine. */
+const BUILD_TIMEOUT_MS = 30_000;
+
 beforeAll(async () => {
   const offline = writeRoot('offline');
   const github = writeRoot('github');
@@ -150,7 +153,7 @@ beforeAll(async () => {
   });
   registries.offline = await openAtlasRegistry({ projectRoot: offline, sourceOptions: { now: () => BUILT_AT } });
   registries.github = await openAtlasRegistry({ projectRoot: github, sourceOptions: { now: () => BUILT_AT } });
-});
+}, BUILD_TIMEOUT_MS);
 
 afterAll(() => {
   registries.offline?.close();
