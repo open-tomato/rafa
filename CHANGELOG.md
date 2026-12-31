@@ -9,6 +9,12 @@ a phase is a minor, a fix between phases is a patch. Each released
 version is tagged `v<version>` (`v0.1.0` was never tagged;
 `f9954e2..da0a76c` is its range).
 
+## 0.62.2 — 2026-12-31, rafa's own releases publish from CI, and the publish job's limit is 45 minutes
+<!-- rafa:fragments release-publish-ci -->
+
+- release: the publish job of release-publish.yml, and of the template rafa writes for a project, has a 45 minute limit where it had 30, so the gate steps of a large suite no longer end the job before the publish
+- release: this repository sets release.publish to ci, so a pushed release tag publishes through npm trusted publishing once the repository variable RAFA_RELEASE_PUBLISH reads ci
+
 ## 0.62.1 — 2026-12-30, A repository-wide privacy sweep, and neutral sample values
 <!-- rafa:fragments privacy-sweep -->
 
