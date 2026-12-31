@@ -230,6 +230,16 @@ export interface Renderer {
    * @returns The body's own answer. A body that throws gives the terminal back first, and the error goes on.
    */
   lend<T>(body: () => Promise<T>): Promise<T>;
+  /**
+   * Sets the title of the terminal's window or tab. The earlier one is back
+   * once the renderer is closed or the program has ended, and for as long as
+   * the terminal is lent or the program is suspended. Nothing is written
+   * where `stdout` is no terminal, in CI, or on a `dumb` terminal.
+   *
+   * @param text - The title, as one line: a line break becomes a blank, and any other control character is dropped.
+   *   `null` puts the earlier title back.
+   */
+  windowTitle(text: string | null): void;
   /** Settles what is still live and gives the terminal back. */
   close(): Promise<void>;
 }

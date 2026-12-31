@@ -5,7 +5,7 @@
  */
 import type { TerminalAccess } from './app.js';
 import type { Drag } from './drag.js';
-import type { RaiseOptions } from './interrupt.js';
+import type { Handover } from './interrupt.js';
 import type { Line, LiveState, RendererOptions } from '../types.js';
 import type { Instance } from 'ink';
 
@@ -36,11 +36,12 @@ const HIDE_CURSOR = '\u001b[?25l';
  *
  * `giveBack` and `takeBack` are called around the signal of a Ctrl+C or a
  * Ctrl+Z. The first unmounts the tree. The second mounts another, if there
- * is still something to draw.
+ * is still something to draw. `onLost` is called when Ink took the tree down
+ * by itself, and not at {@link LiveApp.unmount}.
  */
 export interface MountOptions extends
   Pick<RendererOptions, 'stdout' | 'stdin' | 'stderr' | 'motion'>,
-  Pick<RaiseOptions, 'giveBack' | 'takeBack'> {
+  Handover {
   /** The lines that are live from the start, under their ids. */
   readonly live: Iterable<readonly [string, LiveState]>;
   /** Turns a line into the text the terminal shows. */
@@ -71,6 +72,8 @@ class MountedLines implements LiveApp {
   readonly #drag: Drag;
   readonly #stops: readonly (() => void)[];
   readonly #letGo: () => void;
+  /** Whether the renderer is taking the tree down, and not Ink by itself. */
+  #leaving = false;
   /** How many times the spinner has turned, or `null` for lines that keep still. */
   #turn: number | null;
   /** The live rows of the tree as it was made last. */
@@ -111,6 +114,7 @@ class MountedLines implements LiveApp {
   }
 
   unmount(): void {
+    this.#leaving = true;
     this.#stops.forEach((stop) => stop());
     this.#options.stdout.off('resize', this.#onResize);
     this.#drag.stop();
@@ -135,7 +139,7 @@ class MountedLines implements LiveApp {
       rows: this.#rows,
       paint,
       onAccess: this.#onAccess,
-      onGone: this.#letGo,
+      onGone: this.#onGone,
     });
   }
 
@@ -153,6 +157,11 @@ class MountedLines implements LiveApp {
 
   readonly #onAccess = (access: TerminalAccess): void => {
     this.#access = access;
+  };
+
+  readonly #onGone = (): void => {
+    this.#letGo();
+    if (!this.#leaving) this.#options.onLost();
   };
 
   readonly #echo = (lines: string): void => this.#access.write(lines);

@@ -20,6 +20,7 @@ import { EchoedText } from './echo.js';
 import { paintLine } from './paint.js';
 import { createPlainRenderer } from './plain.js';
 import { openAsk } from './questions.js';
+import { WindowTitle } from './window-title.js';
 import { columnsNow, toOwnRow } from './window.js';
 
 type InkModule = typeof import('./ink/mount.js');
@@ -50,6 +51,7 @@ class RichRenderer implements Renderer {
   /** The one that is mounted. While there is one nothing is written to the output. */
   #shown: Cover | null = null;
   readonly #echoed = new EchoedText();
+  readonly #title: WindowTitle;
   /** Each `lend` whose body still runs. While there is any the terminal is the child's: nothing is drawn or written. */
   readonly #lent = new Set<symbol>();
   /** What was to be written meanwhile. */
@@ -60,6 +62,7 @@ class RichRenderer implements Renderer {
   constructor(options: RendererOptions) {
     this.#options = options;
     this.#colour = colourEnabled(options.env, true);
+    this.#title = new WindowTitle(options);
   }
 
   print(line: Line): void {
@@ -117,7 +120,7 @@ class RichRenderer implements Renderer {
 
   async lend<T>(body: () => Promise<T>): Promise<T> {
     const lent = Symbol('lent');
-    this.#takeDown();
+    this.#giveBack();
     this.#lent.add(lent);
     try {
       await keyboardReturned();
@@ -126,9 +129,13 @@ class RichRenderer implements Renderer {
       // It is not there any more when `close` has taken the terminal back.
       if (this.#lent.delete(lent) && this.#lent.size === 0) {
         this.#writeAfterChild();
-        this.#draw();
+        this.#takeBack();
       }
     }
+  }
+
+  windowTitle(text: string | null): void {
+    this.#title.set(text);
   }
 
   async close(): Promise<void> {
@@ -144,6 +151,7 @@ class RichRenderer implements Renderer {
     this.#writeText(this.#echoed.end());
     this.#waiting.forEach(({ line }) => this.#write(line));
     this.#waiting.clear();
+    this.#title.close();
     await keyboardReturned();
   }
 
@@ -186,12 +194,30 @@ class RichRenderer implements Renderer {
   }
 
   /** What every tree needs of the renderer. */
-  #drawing(): Pick<Parameters<InkModule['mountLive']>[0], 'paint' | 'giveBack' | 'takeBack'> {
+  #drawing(): Pick<Parameters<InkModule['mountLive']>[0], 'paint' | 'giveBack' | 'takeBack' | 'onLost'> {
     return {
       paint: (line) => this.#paint(line),
-      giveBack: () => this.#takeDown(),
-      takeBack: () => this.#draw(),
+      giveBack: () => this.#giveBack(),
+      takeBack: () => this.#takeBack(),
+      onLost: () => this.#title.giveBack(),
     };
+  }
+
+  /**
+   * Leaves the terminal to others: a child, or whoever a signal lets on to
+   * it. The title goes here and not in `#takeDown`, which
+   * also makes room for a question or a screen.
+   */
+  #giveBack(): void {
+    this.#title.giveBack();
+    this.#takeDown();
+  }
+
+  /** Has the terminal again, unless a child has it by now. */
+  #takeBack(): void {
+    if (this.#lent.size > 0) return;
+    this.#title.takeBack();
+    this.#draw();
   }
 
   /**
@@ -263,6 +289,7 @@ function createSplitRenderer(options: RendererOptions): Renderer {
     screen: (view, body) => plain.screen(view, body),
     echo: (text) => plain.echo(text),
     lend: (body) => asking.lend(() => plain.lend(body)),
+    windowTitle: (text) => plain.windowTitle(text),
     close: async () => {
       await asking.close();
       await plain.close();
@@ -287,6 +314,13 @@ function createSplitRenderer(options: RendererOptions): Renderer {
  *   and draws them again below what the child wrote. What is printed, echoed
  *   or settled meanwhile is written after the child's text, in the order of
  *   the calls. With nothing live it only runs its body, and loads no Ink.
+ * - `windowTitle` sets the title at once, also while a question or a screen is
+ *   open, which leaves it alone. The earlier title is back while the terminal
+ *   is lent, before the signal of a Ctrl+C or a Ctrl+Z is raised, at `close`
+ *   and at the end of the program. If the program goes on, its own is set
+ *   again. With nothing drawn no key is held, so a Ctrl+C that no handler
+ *   takes ends the program with its title left there. In CI and on a `dumb`
+ *   terminal nothing is written.
  * - `close` keeps the last words of each line still live, with no spinner
  *   and no bar. It takes a lent terminal back at once.
  * - While a line is live the keyboard is held: what is typed shows nowhere

@@ -66,6 +66,7 @@ Waiting looks like the dot spinner used by `npm`. Progress redraws the way
 | open a screen of its own, and leave one line | `screen(view, body)` |
 | write a child's own text above the live lines | `echo(text)` |
 | hand the terminal to a child, and take it back | `lend(body)` |
+| set the title of the window or tab, or put the earlier one back | `windowTitle(text)`, `windowTitle(null)` |
 | settle what is still live, and give the terminal back | `close()` |
 
 A `Line` is a list of `parts`, joined with nothing between them. Each part
@@ -99,6 +100,12 @@ passed to the main thread.
   others go on turning. The next update without the mark turns it again. The
   program decides when a line is quiet, and says so in its words.
 - Every live line ends settled. `close()` settles any that remain.
+- The title a program sets with `windowTitle` stays while a question or a
+  screen is open. The earlier title is back after `close()`, at the end of the
+  program, at Ctrl+C and Ctrl+Z, and for as long as the terminal is lent. A
+  program that goes on after one of the last three gets its own title again.
+- A title is one line. A line break in it becomes a blank, and every other
+  control character is dropped, so no text can act on the terminal through it.
 - A screen starts at the top and leaves exactly the line its body returns as
   `leaves`.
 - A screen's fit is either `content`, which hugs its content at the top, as
@@ -117,6 +124,8 @@ stdout is no terminal, when `CI` is set to anything but an empty value, `0` or
 - `ask` answers `unanswered` with the first question, and never waits. It never
   calls `effects`.
 - `screen` prints the `leaves` line only.
+- `windowTitle` writes nothing. That also holds for `kind: 'ink'` in CI and on
+  a `dumb` terminal, where live lines are drawn all the same.
 
 Ink is loaded at the first `live`, `ask` or `screen` on a real terminal, and
 never for a program that only prints. A program that saves a log, such as
@@ -143,6 +152,14 @@ Ink is never loaded.
 - A quiet line always shows the same frame of the spinner, also after a
   question, a screen or a lent terminal has covered it. With `motion: 'none'`
   there is no spinner, so only its words tell.
+- No terminal says whether it can bring a title back. So the renderer saves the
+  earlier title before it sets the first one, and clears its own before it
+  restores that. A terminal that keeps no saved titles is left with none.
+- With nothing drawn, no key is held. A Ctrl+C that no handler takes then ends
+  the program with its title left behind, as any signal does that nobody
+  handles. A Ctrl+Z leaves the title there while the program is suspended. A
+  program that wants its title put back there handles `SIGINT` and calls
+  `close()`.
 - In a terminal 20 columns wide, a live line is cut to the width.
 - In a window that gets narrower, one copy of a live line is left. One that no
   longer fits is taken away while the window is dragged, and is back 0.4 s after

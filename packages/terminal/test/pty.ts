@@ -53,6 +53,8 @@ export interface PtyRun extends AsyncDisposable {
   readonly untilWritten: (text: string, from?: number) => Promise<void>;
   /** What the terminal shows now, also after the program has ended. */
   readonly screen: () => ScreenReading;
+  /** The title of the terminal's window now, also after the program has ended. It is `''` until something sets one. */
+  readonly title: () => string;
   /**
    * Everything the terminal has received so far, escape sequences included,
    * for a test that asks what was written and not what shows. A newline the
@@ -141,6 +143,11 @@ export function runInPty(command: readonly string[], options: PtyOptions = {}): 
     return model.read();
   };
 
+  const title = (): string => {
+    if (failure !== null) throw failure;
+    return model.title();
+  };
+
   /** Waits until `isThere`, which asks for `text`, answers true. `missing` says in the error what it was not. */
   const waitFor = async (text: string, missing: string, timeoutMs: number, isThere: () => boolean): Promise<void> => {
     const found = Promise.withResolvers<void>();
@@ -182,6 +189,7 @@ export function runInPty(command: readonly string[], options: PtyOptions = {}): 
       () => received.includes(text, from),
     ),
     screen,
+    title,
     output: () => received,
     exited,
     endedBy: () => child.signalCode,

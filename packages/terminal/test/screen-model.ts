@@ -12,7 +12,9 @@
  * - the private modes 7 (wrapping at the last column), 25 (cursor), 1049
  *   (alternate screen) and 2026 (synchronized output, which changes nothing
  *   here);
- * - colours (`CSI m`) and links (`OSC 8`), which are dropped.
+ * - colours (`CSI m`) and links (`OSC 8`), which are dropped;
+ * - the title of the window (`OSC 0`), its save (`CSI 22;0 t`) and its
+ *   restore (`CSI 23;0 t`).
  *
  * A line feed moves down and does not return the carriage, as on a real
  * terminal: a pseudo-terminal adds the carriage return itself.
@@ -28,6 +30,15 @@ export interface ScreenReading {
   readonly rows: readonly string[];
   /** The rows that left the main screen at its top, oldest first. */
   readonly scrollback: readonly string[];
+}
+
+/** What kind of terminal a {@link ScreenModel} is. */
+export interface TerminalKind {
+  /**
+   * Whether it keeps saved titles. One that does not passes over the save and
+   * the restore, as such terminals do. Left out, it does.
+   */
+  readonly titleStack?: boolean;
 }
 
 /** One row. A cell past the end of `cells` is blank. */
@@ -81,6 +92,12 @@ const CURSOR_MODE = '25';
 const ALTERNATE_MODE = '1049';
 /** The mode that changes nothing {@link ScreenReading} holds. */
 const SILENT_MODE = '2026';
+/** What `CSI t` is given to save the title, and to bring back the one saved last. */
+const SAVE_TITLE = '22;0';
+const RESTORE_TITLE = '23;0';
+/** What an operating system command starts with that is a link, and one that sets the title. */
+const LINK = '8;';
+const TITLE = '0;';
 
 /** Matches `pattern`, a sticky one, at `at`. */
 function matchAt(pattern: RegExp, text: string, at: number): RegExpExecArray | null {
@@ -184,11 +201,17 @@ export class ScreenModel {
   private scrollback: Row[] = [];
   /** The start of a sequence whose end has not been written yet. */
   private held = '';
+  private windowTitle = '';
+  /** The titles that were saved, the last one at the end, or `null` for a terminal that keeps none. */
+  private readonly savedTitles: string[] | null;
 
-  constructor(columns: number, rows: number) {
+  constructor(columns: number, rows: number, { titleStack = true }: TerminalKind = {}) {
     this.columns = columns;
     this.height = rows;
     this.main = { rows: emptyRows(rows), row: 0, column: 0, full: false };
+    this.savedTitles = titleStack
+      ? []
+      : null;
   }
 
   /**
@@ -225,6 +248,11 @@ export class ScreenModel {
       rows: this.page.rows.map(textOf),
       scrollback: this.scrollback.map(textOf),
     };
+  }
+
+  /** The title of the terminal's window now, which is no part of the screen. It is `''` for one that was never given any. */
+  title(): string {
+    return this.windowTitle;
   }
 
   /**
@@ -330,7 +358,7 @@ export class ScreenModel {
   private sequenceAt(input: string, at: number): Sequence | null {
     const kind = input.charAt(at + 1);
     if (kind === '') return null;
-    if (kind === ']') return this.linkAt(input, at);
+    if (kind === ']') return this.commandAt(input, at);
     const control = matchAt(CONTROL, input, at + 1);
     if (control !== null) {
       const [whole, params = '', between = '', final = ''] = control;
@@ -344,8 +372,8 @@ export class ScreenModel {
     throw unknown(input.slice(at, at + 2));
   }
 
-  /** An `OSC 8` link, ended by the bell or by `ESC \`. Its address is dropped and its words stay. */
-  private linkAt(input: string, at: number): Sequence | null {
+  /** A link or a title, ended by the bell or by `ESC \`. The address of a link is dropped and its words stay. */
+  private commandAt(input: string, at: number): Sequence | null {
     let end = at + 2;
     while (end < input.length && !isControl(input.charAt(end))) end += 1;
     const closing = input.slice(end, end + 2);
@@ -354,8 +382,14 @@ export class ScreenModel {
       ? 1
       : 2;
     const ended = length === 1 || closing === `${ESCAPE}\\`;
-    if (!ended || !input.startsWith('8;', at + 2)) throw unknown(input.slice(at, end + length));
-    return { end: end + length, run: () => undefined };
+    const command = input.slice(at + 2, end);
+    if (!ended || !(command.startsWith(LINK) || command.startsWith(TITLE))) throw unknown(input.slice(at, end + length));
+    return {
+      end: end + length,
+      run: () => {
+        if (command.startsWith(TITLE)) this.windowTitle = command.slice(TITLE.length);
+      },
+    };
   }
 
   /** What `CSI params final` does, or `null` when the model does not know it. */
@@ -366,6 +400,7 @@ export class ScreenModel {
         ? () => undefined
         : null;
     }
+    if (final === 't') return this.titleOf(params);
     if (!NUMBERS.test(params)) return null;
     const numbers = params.split(';').map(Number);
     if (final === 'H') return numbers.length <= 2
@@ -376,6 +411,17 @@ export class ScreenModel {
     return final === 'J' || final === 'K'
       ? this.eraseOf(number, final)
       : this.moveOf(number || 1, final);
+  }
+
+  /** A restore with nothing saved leaves the title as it is, as xterm and tmux do. */
+  private titleOf(params: string): (() => void) | null {
+    switch (params) {
+      case SAVE_TITLE: return () => void this.savedTitles?.push(this.windowTitle);
+      case RESTORE_TITLE: return () => {
+        this.windowTitle = this.savedTitles?.pop() ?? this.windowTitle;
+      };
+      default: return null;
+    }
   }
 
   private moveOf(count: number, final: string): (() => void) | null {

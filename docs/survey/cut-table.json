@@ -94,6 +94,11 @@
     },
     {
       "kind": "test",
+      "path": "packages/terminal/src/window-title.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/window.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6755,7 +6760,7 @@
       "edges": [],
       "fileCounts": {
         "source": 205,
-        "test": 732,
+        "test": 733,
         "testSupport": 27
       },
       "files": [
@@ -6777,6 +6782,7 @@
         "packages/terminal/src/question-effects.test.ts",
         "packages/terminal/src/questions.test.ts",
         "packages/terminal/src/rich.test.ts",
+        "packages/terminal/src/window-title.test.ts",
         "packages/terminal/src/window.test.ts",
         "src/adapter-registry.test.ts",
         "src/adapter-registry.ts",

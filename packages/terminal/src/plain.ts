@@ -13,6 +13,24 @@ import { colourEnabled } from './colour.js';
 import { paintLine } from './paint.js';
 import { windowSize } from './window.js';
 
+/** The values of `CI` that say the run is not one. */
+const CI_OFF: readonly string[] = ['', '0', 'false'];
+
+/** The `TERM` of a terminal that can only append text. */
+const DUMB_TERMINAL = 'dumb';
+
+/**
+ * Says whether what is written there can only be appended.
+ *
+ * @param options - Where lines are written, and the environment, read for `CI` and `TERM`.
+ * @returns `true` when `stdout` is no terminal, the run is in CI, or the terminal is a dumb one.
+ */
+export function canOnlyAppend({ stdout, env }: Pick<RendererOptions, 'stdout' | 'env'>): boolean {
+  return !stdout.isTTY
+    || !CI_OFF.includes((env.CI ?? '').trim().toLowerCase())
+    || env.TERM === DUMB_TERMINAL;
+}
+
 /** Appends lines to `stdout`, one row each. */
 class PlainRenderer implements Renderer {
   readonly #stdout: NodeJS.WriteStream;
@@ -73,6 +91,10 @@ class PlainRenderer implements Renderer {
     return body();
   }
 
+  windowTitle(): void {
+    // A file has no title, and a log of CI would keep the code for one.
+  }
+
   async close(): Promise<void> {
     this.#shown.clear();
   }
@@ -98,6 +120,7 @@ class PlainRenderer implements Renderer {
  *   key, then prints the line in `leaves` alone.
  * - `echo` writes its text untouched. When it stops in the middle of a row,
  *   the next line or lent terminal starts on a new one.
+ * - `windowTitle` writes nothing.
  *
  * @param options - Where lines are written, and the environment, read for `FORCE_COLOR`.
  * @returns The renderer.

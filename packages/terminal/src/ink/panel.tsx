@@ -3,7 +3,7 @@
  * screen, or questions. This is what the two have in common, which is
  * everything but the rows and what the keys do.
  */
-import type { RaiseOptions } from './interrupt.js';
+import type { Handover, RaiseOptions } from './interrupt.js';
 import type { KeyReader } from './keys.js';
 import type { RendererOptions, ScreenKey } from '../types.js';
 import type { Instance } from 'ink';
@@ -54,9 +54,10 @@ function PanelRows({ height, wrap, texts, onAccess, onGone }: PanelRowsProps): R
  * `giveBack` and `takeBack` are called around whatever may end the program:
  * the signal of a Ctrl+C or a Ctrl+Z, an error nobody caught, and the end
  * itself. The first unmounts the panel. The second mounts it again, if the
- * program goes on and still wants it.
+ * program goes on and still wants it. `onLost` is called when Ink took the
+ * panel down by itself, and not at {@link Panel.unmount}.
  */
-export interface PanelOptions extends Pick<RendererOptions, 'stdout' | 'stdin' | 'stderr'>, RaiseOptions {
+export interface PanelOptions extends Pick<RendererOptions, 'stdout' | 'stdin' | 'stderr'>, RaiseOptions, Handover {
   /** The one of the streams that it is drawn on, a terminal. */
   readonly terminal: NodeJS.WriteStream;
   /**
@@ -93,7 +94,8 @@ export interface Panel {
 interface Mounted {
   readonly ink: Instance;
   readonly reader: KeyReader;
-  readonly letGo: () => void;
+  /** Is called once the tree is gone. It is one function for as long as the tree is there. */
+  readonly onGone: () => void;
 }
 
 class TerminalPanel implements Panel {
@@ -110,11 +112,16 @@ class TerminalPanel implements Panel {
     const { terminal, place, stdout, stdin, stderr, pressed, giveBack } = this.#options;
     const reader = readKeys(pressed);
     const letGo = holdKeyboard(stdin, this.#onTyped, { keepsRunning: true });
+    const onGone = (): void => {
+      letGo();
+      // `unmount` forgets the tree before it takes it down.
+      if (this.#mounted) this.#options.onLost();
+    };
     // Before Ink's own listener, which draws the rows it finds.
     terminal.on('resize', this.#draw);
     process.once('exit', giveBack);
     process.on('uncaughtExceptionMonitor', this.#onUncaught);
-    const ink = render(this.#tree(letGo), {
+    const ink = render(this.#tree(onGone), {
       // A terminal cuts the rows of its alternate screen and wraps none.
       stdout: place === 'inline'
         ? followReflow(terminal)
@@ -128,11 +135,11 @@ class TerminalPanel implements Panel {
       exitOnCtrlC: false,
       interactive: true,
     });
-    this.#mounted = { ink, reader, letGo };
+    this.#mounted = { ink, reader, onGone };
   }
 
   draw(): void {
-    if (this.#mounted) this.#mounted.ink.rerender(this.#tree(this.#mounted.letGo));
+    if (this.#mounted) this.#mounted.ink.rerender(this.#tree(this.#mounted.onGone));
   }
 
   unmount(): void {
@@ -156,7 +163,7 @@ class TerminalPanel implements Panel {
    * pushes its own first row up to the top. Below the rows of an inline
    * panel, the cursor has a row of its own.
    */
-  #tree(letGo: () => void): ReactElement {
+  #tree(onGone: () => void): ReactElement {
     const { terminal, place, wrap, texts } = this.#options;
     const { columns, rows } = windowSize(terminal);
     const isScreen = place === 'screen';
@@ -172,7 +179,7 @@ class TerminalPanel implements Panel {
         wrap={wrap}
         texts={this.#texts}
         onAccess={this.#onAccess}
-        onGone={letGo}
+        onGone={onGone}
       />
     );
   }

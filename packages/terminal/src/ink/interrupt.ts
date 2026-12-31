@@ -30,6 +30,12 @@ export interface RaiseOptions {
   readonly takeBack: () => void;
 }
 
+/** How whatever is drawn leaves the terminal to others, and has it again. */
+export interface Handover extends Pick<RaiseOptions, 'giveBack' | 'takeBack'> {
+  /** Is called when Ink has taken the drawing down by itself, which it does right before it ends the program. */
+  readonly onLost: () => void;
+}
+
 /**
  * Finds the signal in what was typed.
  *
