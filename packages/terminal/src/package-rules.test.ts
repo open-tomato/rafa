@@ -1,8 +1,9 @@
 /**
  * The rules the package holds as a whole, read off its files: it imports
  * nothing from rafa, React and Ink stay inside `src/ink/` and the `/ink`
- * entry, every type of `types.ts` is exported by the main entry, and the manifest installs nothing on
- * whoever uses it. Each reading of the imports has a control planted beside
+ * entry, the sample imports the package's two entries by name and nothing
+ * else, every type of `types.ts` is exported by the main entry, and the
+ * manifest installs nothing on whoever uses it. Each reading of the imports has a control planted beside
  * it, so an empty answer cannot come from a reader that sees nothing. The one
  * rule only the type checker holds, the `leaves` of a screen, is asked of it.
  */
@@ -15,13 +16,19 @@ import ts from 'typescript';
 const PACKAGE_DIR = resolve(import.meta.dir, '..');
 
 /** The folders the package's own code sits in. */
-const CODE_FOLDERS = ['src', 'test', 'scripts'];
+const CODE_FOLDERS = ['src', 'test', 'scripts', 'sample'];
 
 /** The one folder that may name the drawing libraries. */
 const INK_FOLDER = 'src/ink/';
 
 /** The one file outside it that may: the entry that hands them out. */
 const INK_ENTRY = 'src/ink-entry.ts';
+
+/** The folder of the program written as somebody outside the package would. */
+const SAMPLE_FOLDER = 'sample/';
+
+/** All that such a program may import. */
+const PUBLIC_ENTRIES = ['@open-tomato/terminal', '@open-tomato/terminal/ink'];
 
 /** One import: the file that holds it, relative to the package, and the specifier it names. */
 interface NamedImport {
@@ -57,6 +64,11 @@ function strayDrawingImports(imports: readonly NamedImport[]): NamedImport[] {
     && !file.startsWith(INK_FOLDER)
     && file !== INK_ENTRY
     && /^(?:react|ink)(?:\/|$)/.test(specifier));
+}
+
+/** The imports of the sample that are no entry of the package by its name. */
+function straySampleImports(imports: readonly NamedImport[]): NamedImport[] {
+  return imports.filter(({ file, specifier }) => file.startsWith(SAMPLE_FOLDER) && !PUBLIC_ENTRIES.includes(specifier));
 }
 
 const liveImports = codeFiles().flatMap((file) => importsOf(file, readFileSync(join(PACKAGE_DIR, file), 'utf8')));
@@ -98,6 +110,29 @@ describe('the imports of @open-tomato/terminal', () => {
     expect(strayDrawingImports(importsOf('src/ink-entry-types.ts', source))).toHaveLength(2);
     expect(strayDrawingImports(importsOf('src/ink/app.tsx', source))).toEqual([]);
     expect(strayDrawingImports(importsOf('src/ink-entry.ts', source))).toEqual([]);
+  });
+
+  it('are the two entries by their names in the sample, and nothing else', () => {
+    const inSample = liveImports.filter(({ file }) => file === 'sample/main.ts').map(({ specifier }) => specifier);
+
+    expect([...new Set(inSample)].sort()).toEqual(PUBLIC_ENTRIES);
+    expect(straySampleImports(liveImports)).toEqual([]);
+  });
+
+  it('control: a planted path into src/, a library, a builtin and another subpath read as stray in the sample', () => {
+    const source = [
+      'import type { Line } from \'@open-tomato/terminal\';',
+      'import { viewScreen } from \'@open-tomato/terminal/ink\';',
+      'import type { Renderer } from \'../src/index.js\';',
+      'import { Box } from \'ink\';',
+      'export { join } from \'node:path\';',
+      'export const late = () => import(\'@open-tomato/terminal/package.json\');',
+    ].join('\n');
+
+    const named = straySampleImports(importsOf('sample/planted.ts', source)).map(({ specifier }) => specifier);
+
+    expect(named.sort()).toEqual(['../src/index.js', '@open-tomato/terminal/package.json', 'ink', 'node:path']);
+    expect(straySampleImports(importsOf('test/planted.ts', source))).toEqual([]);
   });
 });
 
