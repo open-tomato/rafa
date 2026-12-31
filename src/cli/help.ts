@@ -128,7 +128,9 @@
  *
  * `src/cli/testdata/help/` holds what `rafa --help`, `rafa loop --help`,
  * `rafa loop start --help`, `rafa loop wait --help`, `rafa next --help`,
- * `rafa issue ready --help` and `rafa release tag --help` print over the
+ * `rafa issue ready --help`, `rafa issue edit --help`,
+ * `rafa issue unblock --help`, `rafa release tag --help`,
+ * `rafa stretch base --help` and `rafa stretch item --help` print over the
  * core registry, and `help.test.ts` holds this renderer to them. They are
  * written afresh only when `RAFA_UPDATE_HELP_SNAPSHOTS=1` is set, so a
  * change to a core command's declaration, or to a default it reads from
