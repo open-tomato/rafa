@@ -25,12 +25,16 @@ module's note is the long form.
 | `src/cli/dispatch.ts` | one invocation: the context, the async scope a command runs in with its active output, its logger, the running command recorded while it runs (`packages/rafa/src/core/command/running.ts`) and its `dangerous` phrases, the events, the deprecation line and the exit code |
 | `src/cli/deprecation.ts` | the deprecation line of a command, an alias or a flag, and the line with each deprecated flag read as its `use`; `dispatch.ts` writes the lines and exports the names again |
 | `src/cli/render/run-in-terminal.ts` | `runInTerminal`, which opens the terminal a command or help is drawn on, runs the command with its output, language and host, and closes it however the command ends; it also chooses the asker every command runs with (`runWithAsker`): the opened terminal's renderer, else in text mode a renderer for questions alone that `openQuestions` opens at the first question, else the prompts; one that fails to open or close is one debug line |
-| `src/cli/render/open-terminal.ts` | `openTerminal`, which answers the terminal a text command is drawn on or null for the plain output: null unless stdout is a terminal and `output.renderer` is not `plain`, reading the project's `output.*` keys first (the defaults outside a project); it loads the renderer and makes it with the kind, motion, streams, stdin and environment, and a renderer that does not load or does not open writes one debug line from verbosity 2; `openQuestions` answers the renderer for questions alone, drawn on stderr, or null for the prompts: null unless stdout is no terminal while stdin and stderr are, and it reads the same keys |
+| `src/cli/render/open-terminal.ts` | `openTerminal`, which answers the terminal a text command, or help, is drawn on or null for the plain output: null unless stdout is a terminal and `output.renderer` is not `plain`, reading the project's `output.*` keys first (the defaults outside a project); it loads the renderer and makes it with the kind, motion, streams, stdin and environment, and a renderer that does not load or does not open writes one debug line from verbosity 2; `openQuestions` answers the renderer for questions alone, drawn on stderr, or null for the prompts: null unless stdout is no terminal while stdin and stderr are, and it reads the same keys |
 | `src/cli/render/renderer-asker.ts` | `rendererAsker`, the `Asker` that draws a questionnaire through the renderer, handing it core's `effectsOfChange`; it prints one line once asking ended (the question with its answer, a chain's title with its answers, or `cancelled`), and leaves the questions to the prompts when the renderer has nobody to ask and stdin is a terminal |
 | `src/cli/render/load-terminal.ts` | `loadTerminal`, the renderer's module: the file beside the running one at `./terminal/index.js` when it exists, else `@open-tomato/terminal` by its name; a module that throws as it loads, or holds no `createRenderer` function, answers null, and it never throws |
 | `src/cli/render/terminal-output.ts` | `createTerminalOutput`, the `Output` that draws each call through the renderer: a message's rows as `print`, `live` or `settle`, and `info`, `warn`, `error`, `debug`, `emit` and `result` as the text output words them |
 | `src/cli/render/compat.ts` | the type test that holds core's `Line`, `Question`, `Questionnaire` and `AskOutcome` and the renderer's assignable in both directions, and the key sets of the two `Question` and the two `Dependency` types equal, so `bun run check-types` stops when one side gains a required field the other lacks, or a `Question` or `Dependency` gains any field; it holds types alone and nothing imports it |
-| `src/cli/help.ts` | `renderHelpLines`, the three help levels rendered from the registry as `Line`s, a heading marked `title` and a command `command`, and `renderHelp`, their plain text; it reads `GLOBAL_FLAGS` from core's `core/command/global-flags.ts` through the command barrel |
+| `src/cli/help.ts` | `renderHelpLines`, the three help levels rendered from the registry as `Line`s, a heading marked `title` and a command `command`, and `renderHelp`, their plain text; its words (the headings, tagline, spend legend, usage notes, deprecation sentence, `required` and `default`) are the `help.` keys of `src/output/messages.en.ts`, read through a translator, while the placeholders, type names and colons stay here and a command's own summary and description print as declared; it reads `GLOBAL_FLAGS` from core's `core/command/global-flags.ts` through the command barrel |
+| `src/output/messages.en.ts` | the English words of the output catalogue, one `MESSAGES_EN` object keyed by name, its `help.` keys the words of help that `src/cli/help.ts` reads; counted by the translation report of `src/` (see "The translation reports") |
+| `src/output/messages.ts` | the loop's and `rafa stretch item --resume`'s messages, one function per message, each answering the typed message `sayTo` takes; it has no `help.` key |
+| `scripts/output/i18n-count.ts` | what a translation report counts in one file: the calls that speak (`said`), the summaries and descriptions of declarations (`declared`), the keys of a catalogue and the language and package a path belongs to; it reads the parsed syntax, never the text |
+| `scripts/output/i18n-report.ts` | `bun scripts/output/i18n-report.ts --write`, which writes each `I18N.md` the tree gives that is missing or stale, and removes one a package with no catalogue left behind; the sweep `src/tests/i18n-report.sweep.test.ts` holds them to the tree |
 | `src/cli/draw-help.ts` | `drawHelp`, the dispatcher's help branch: the rows of `renderHelpLines` drawn through `runInTerminal` when stdout is a terminal and an opener is handed in, else `renderHelp`'s string as it is, and nothing outside text mode; it holds `renderUsage` and the type `HelpRenderer`, which `dispatch.ts` exports again |
 | `src/cli/help-layout.ts` | the wrap at `HELP_WIDTH`, 80 columns, and the two-column rows and tables of help; widths are counted on plain text, and a marked spelling that wraps keeps its mark on both rows |
 | `packages/rafa/src/core/command/global-flags.ts` | `GLOBAL_FLAGS`, the four flags every command reads as the root help lists them, and `GlobalFlag`, the shape of one; core's because `packages/rafa-board/src/refs/verify.ts`, a board file, reads them beside the help |
@@ -3554,10 +3558,12 @@ for help drawn on a terminal; see `src/cli/render/run-in-terminal.ts` and
   `{ id, flag }` of the question nobody answered, `flag` null when none answers
   it, and text and events mode write nothing of it
   (`CliEventResult`, `packages/rafa/src/ports/index.ts`).
-- **A text command draws on a terminal, when there is one.** `runInTerminal`
-  (`src/cli/render/run-in-terminal.ts`) runs after the deprecation lines are
-  written and the project is resolved, and before the command runs. It opens
-  the terminal in text mode only, through the opener `src/rafa.ts` hands in
+- **A text command, or help, draws on a terminal, when there is one.**
+  `runInTerminal` (`src/cli/render/run-in-terminal.ts`) runs after the
+  deprecation lines are written and the project is resolved, and before the
+  command runs; help is drawn through it too, as "Drawn or plain" under Help
+  says. It opens the terminal in text mode only, through the opener
+  `src/rafa.ts` hands in
   (`openTerminal`, `src/cli/render/open-terminal.ts`). The opener answers null
   before it reads any config when stdout is no terminal, so a pipe or a file
   loads no renderer, and it answers null for `output.renderer: plain`. A
@@ -3571,7 +3577,8 @@ for help drawn on a terminal; see `src/cli/render/run-in-terminal.ts` and
   however the command ends, before the ending is written, so a failure's line
   lands below the last drawn row. A close that throws leaves the ending as it
   was, with one debug line, `terminal close: <message>`, on the plain output.
-- **Help is text only.** `renderUsage`, one usage line per level, renders
+- **Help is text mode only, and drawn on a terminal when there is one.**
+  `renderUsage`, one usage line per level, renders
   it for a caller naming no renderer; `src/rafa.ts` hands in `renderHelp`,
   and `renderHelpLines` for a terminal. `drawHelp` (`src/cli/draw-help.ts`)
   opens the terminal the way a command's is opened, outside a project too,
@@ -3859,6 +3866,31 @@ the same process (#863).
   `rafa <subject> <action> --help` gives the usage line, the description,
   a `Spends:` block when it declares `spends`, the argument and flag
   tables, the examples, the outputs and `See also`.
+- **Help's fixed words are in the catalogue.**
+  The headings, the tagline, the spend legend, the notes beside the usage
+  lines, the deprecation sentence, `required` and `default` are the `help.`
+  keys of `src/output/messages.en.ts`. `renderHelpLines` reads them through
+  a translator, so they follow `output.language`; `HELP_TAGLINE` and
+  `SPENDS_LEGEND` stay English in every scope. A placeholder such as
+  `<subject>`, a type's name and the colon after a heading are syntax and
+  stay in `src/cli/help.ts`. A command's own summary and description are
+  declared with the command and print as declared, English in every
+  language, and the report counts them as declared, not as translatable
+  output (see "The translation reports").
+- **Two marks on the rows.** A heading is marked `title`, and a spelling
+  that names a command (a title line, a usage line, an example's command
+  whole, a roster entry, a `See also` entry) is marked `command`. The mark
+  is what a terminal draws, so a spelling that wraps keeps its mark on both
+  rows, and the plain text has none.
+- **Drawn or plain.** `drawHelp` (`src/cli/draw-help.ts`) draws the rows on
+  a terminal when stdout is a terminal and the caller hands in an opener.
+  `runInTerminal` opens the terminal, the rows are said through it in
+  `output.language`, and the terminal closes before `drawHelp` answers.
+  In every other case the `renderHelp` string goes to stdout as it is: a
+  pipe, a caller with no opener or no `renderHelpLines`, an opener that
+  answers null or throws, and every mode but text, where help writes
+  nothing. The plain string is English in every language, so piped help
+  keeps the bytes it had before the catalogue existed.
 - **Derived where the spec draws by hand.** The quick start is the first
   example of each subject's first visible action, then of each top-level
   command, so it reads `rafa effort collect` where the spec draws
@@ -3936,6 +3968,51 @@ the same process (#863).
   sync` with `board`'s summary lengthened reddened the same three and
   moved `rafa.txt` alone, by the one wrapped Subjects line (measured on
   2026-10-07).
+
+### The translation reports
+
+`I18N.md` says how much of a package's output can be translated. The
+root's covers `src/`, and `packages/<name>/I18N.md` covers that package.
+A package gets one when it holds a catalogue, a tracked file named
+`messages*.<language>.ts`, whether or not it has an `output` folder; a
+path under `addons/` belongs to none. The packages with a report now are
+`rafa`, `rafa-board`, `rafa-pr`, `rafa-release` and `rafa-run`, and a
+report whose package holds no catalogue is removed by `--write`. The
+list comes from the tree, never written down, and the text names no date
+and no commit.
+
+- **Two shares.** The Languages table gives each language's keys over
+  English's, a key being one per folder: the catalogues of one folder
+  count as one key whatever the language splits them into, and a key
+  English does not hold is left out. The package's share is
+  `said / (said + info lines + declared)`, rounded down, so 100% is all of
+  it. With nothing to count it reads `nothing to count yet`.
+- **Three counts.** `said` is the calls that speak through the translator,
+  by name: a call whose callee's last name is `defineCommand`, `say`,
+  `saying`, or `say` followed by a capital letter. A call inside the body
+  of a function with such a name is not counted, since that function's
+  callers are. `info lines` is the ratchet's stored count for the
+  package's files (`src/tests/testdata/info-lines.json`, see
+  `context/logging.md`, "The ratchet"). `declared` is the `summary` and
+  `description` properties of command, subject, argument and flag
+  declarations: one under a `defineCommand` call, in a variable typed as
+  one, or returned by a function typed as one. A message's `summary` is
+  not declared, and neither is an object a command builds in its `run`.
+- **The limit of the name rule.** The name decides alone. A `saying` that
+  only joins two strings counts, and a speaker named `tell` does not. The
+  words of help are read through `createTranslator`, which is not a
+  speaking name, so the `help.` keys sit in the Languages table and not in
+  `said`. The source is parsed as TypeScript, so a comment or a string that
+  spells a call counts for nothing.
+- **Writing them.** `bun scripts/output/i18n-report.ts --write` writes each
+  report that is missing or stale and removes one left behind. The info
+  lines are the ratchet's stored counts, so run
+  `bun scripts/output/info-lines.ts --write` first when an `info(` count
+  moved. The file lists come from `git ls-files`, so a new catalogue or
+  source is staged with `git add` before the command runs, or the report
+  does not see it. Then `bun test src/tests/i18n-report.sweep.test.ts`
+  holds each report to the tree. The runner's scoped step does not pick
+  that sweep by import, so it is run by hand.
 
 ### Describe
 
