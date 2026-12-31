@@ -983,6 +983,21 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "source",
+      "path": "src/commands/moves/messages.en.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/moves/propose.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/commands/moves/propose.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test",
       "path": "src/commands/next-handed-over.test.ts",
       "upwardEdgesIn": 0
@@ -6724,8 +6739,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 201,
-        "test": 725,
+        "source": 203,
+        "test": 726,
         "testSupport": 27
       },
       "files": [
@@ -6988,6 +7003,9 @@
         "src/commands/module/exec.ts",
         "src/commands/module/list.test.ts",
         "src/commands/module/list.ts",
+        "src/commands/moves/messages.en.ts",
+        "src/commands/moves/propose.test.ts",
+        "src/commands/moves/propose.ts",
         "src/commands/next-handed-over.test.ts",
         "src/commands/next-roadmap.test.ts",
         "src/commands/next-settle.test.ts",

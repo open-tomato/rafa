@@ -561,6 +561,20 @@ id, the project's id and a digest of the settings the hub reads, and no address
 and no key. A clone whose `rafa.lock` names a hub refuses `rafa effort collect`
 and `rafa loop start` until `rafa hub adopt` has joined its store.
 
+### Recording a rename
+
+After you rename a file or a folder, `rafa moves propose` prints the entry to
+add to the `moves` list of the project's config, the project's record of what
+moved where:
+
+```bash
+rafa moves propose            # renames since the branch left pr.base
+rafa moves propose v1.2.0     # since v1.2.0; a branch or a commit works too
+```
+
+It reads commits, so commit the rename first. It writes nothing: fill in
+`owner`, check the suggested versions, and paste the entry in yourself.
+
 ### Which agents and skills are involved
 
 A task line may end with a declaration, for example

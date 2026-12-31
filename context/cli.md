@@ -645,12 +645,12 @@ here only as the later reader of the calibration row.
   `claim hand`, `claim accept`, `claim take`, `update current` with the
   stubs `update self`, `update project`, `update board`, `update next`,
   `update latest` and the hidden `update rafa` and `update port`,
-  `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `hub login`, `hub lock`, `hub adopt`, `roadmap`, `switch`, `next`, `init`,
+  `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `hub login`, `hub lock`, `hub adopt`, `moves propose`, `roadmap`, `switch`, `next`, `init`,
   `doctor`, `status`, `cleanup`, `self-update` and
   `describe`. The subjects are `plan`, `loop`, `issue`, `pr`, `effort`,
   `module`, `agent`, `skill`, `instinct`, `release`, `board`, `epic`,
-  `claim`, `update`, `config`, `ci`, `stretch`, `bug`, `docs` and `hub`: a
-  subject is declared with its first action, never ahead of it.
+  `claim`, `update`, `config`, `ci`, `stretch`, `bug`, `docs`, `hub` and
+  `moves`: a subject is declared with its first action, never ahead of it.
   `skill index` is in the command tree and is registered by none of it
   yet, so no roster names it.
   The module note of `src/commands/index.ts` says so in the words
