@@ -39,6 +39,13 @@ export interface LiveState {
   readonly line: Line;
   /** How far the work is, in any unit: `done` out of `total`. Left out, the end is not known. */
   readonly progress?: { readonly done: number; readonly total: number };
+  /**
+   * Whether nothing has been heard of the work for a while, which the caller
+   * decides and puts in words. The spinner of the line stands still on one
+   * frame, the same each time, until an update without the mark. Left out, it
+   * turns.
+   */
+  readonly quiet?: boolean;
 }
 
 /** One option of a `select` or `multi-select` question. */

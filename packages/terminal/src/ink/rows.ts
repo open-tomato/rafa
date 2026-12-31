@@ -1,12 +1,16 @@
 /**
  * What the rows of the live lines say. Each has a spinner, the line's own
  * words and, when the end of the work is known, a bar with its percentage.
+ * The spinner of a quiet line stands still.
  */
 import type { LiveView } from './store.js';
 import type { Line, LinePart, LiveState } from '../types.js';
 
 /** The dots of the spinner, one for each of its frames. */
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'] as const;
+
+/** The turn whose frame a quiet line keeps. It is one for all, so the frame is the same after the spinner began anew. */
+const QUIET_TURN = 0;
 
 const BAR_CELLS = 20;
 const DONE_CELL = '█';
@@ -40,17 +44,20 @@ function barOf(progress: NonNullable<LiveState['progress']>): LinePart[] {
   ];
 }
 
-function spinnerOf(turn: number): LinePart[] {
-  const frame = SPINNER_FRAMES[turn % SPINNER_FRAMES.length] ?? SPINNER_FRAMES[0];
+function spinnerOf(turn: number, quiet: boolean): LinePart[] {
+  const shown = quiet
+    ? QUIET_TURN
+    : turn;
+  const frame = SPINNER_FRAMES[shown % SPINNER_FRAMES.length] ?? SPINNER_FRAMES[0];
   return [{ text: frame, mark: 'status', tone: 'info' }, { text: ' ' }];
 }
 
-function rowOf({ line, progress }: LiveState, turn: number | null): Line {
+function rowOf({ line, progress, quiet = false }: LiveState, turn: number | null): Line {
   return {
     parts: [
       ...(turn === null
         ? []
-        : spinnerOf(turn)),
+        : spinnerOf(turn, quiet)),
       ...line.parts,
       ...(progress
         ? barOf(progress)

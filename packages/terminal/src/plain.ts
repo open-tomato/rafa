@@ -89,7 +89,7 @@ class PlainRenderer implements Renderer {
  * Makes the renderer that prints lines alone.
  *
  * - `live` appends its line once for each change of its words, and a change
- *   of `progress` alone prints nothing. `settle` always appends, and `close`
+ *   of `progress` or `quiet` alone prints nothing. `settle` always appends, and `close`
  *   prints nothing, since the last words of each live line are out already.
  * - `ask` answers `unanswered` at once, with the first question that needs
  *   an answer, and `answered` when no question does. No answer is ever

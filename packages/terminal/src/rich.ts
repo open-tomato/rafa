@@ -275,6 +275,7 @@ function createSplitRenderer(options: RendererOptions): Renderer {
  *
  * - `live` draws its line on one row, cut to the window, with a spinner in
  *   front unless `motion` is `none`, and a bar behind when it has `progress`.
+ *   The spinner of a `quiet` line stands still until an update without the mark.
  *   When more lines are live than the window has rows, the last row counts
  *   the ones it leaves out.
  * - `settle` and `print` leave their line above every line still live, in

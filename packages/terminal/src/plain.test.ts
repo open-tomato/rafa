@@ -44,6 +44,17 @@ describe('the lines of the plain renderer', () => {
     expect(output()).toBe('one\ntwo\none\n');
   });
 
+  it('are appended by live for a change of the words alone, whether or not the line is quiet', () => {
+    const { renderer, output } = start();
+
+    renderer.live('a', { line: line('task 4/7') });
+    renderer.live('a', { line: line('task 4/7'), quiet: true });
+    renderer.live('a', { line: line('quiet 4m · task 4/7'), quiet: true });
+    renderer.live('a', { line: line('quiet 4m · task 4/7') });
+
+    expect(output()).toBe('task 4/7\nquiet 4m · task 4/7\n');
+  });
+
   it('are kept apart for each live id', () => {
     const { renderer, output } = start();
 

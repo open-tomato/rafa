@@ -60,6 +60,7 @@ Waiting looks like the dot spinner used by `npm`. Progress redraws the way
 |---|---|
 | show a line that stays | `print(line)` |
 | show a line that is redrawn in place | `live(id, state)` |
+| stop the spinner of a live line that has gone quiet | `live(id, { line, quiet: true })` |
 | end a live line as a kept one | `settle(id, line)` |
 | ask questions, in order, and say what a changed answer does | `ask(questionnaire, effects?)` |
 | open a screen of its own, and leave one line | `screen(view, body)` |
@@ -94,6 +95,9 @@ passed to the main thread.
   before Enter. Escape keeps every answer as it was. When all are kept, the
   change is made with no list. Without `effects` there is no list, and the
   later questions are shown again one by one, each on its old answer.
+- The spinner of a live line marked `quiet` stands still, while those of the
+  others go on turning. The next update without the mark turns it again. The
+  program decides when a line is quiet, and says so in its words.
 - Every live line ends settled. `close()` settles any that remain.
 - A screen starts at the top and leaves exactly the line its body returns as
   `leaves`.
@@ -108,6 +112,7 @@ stdout is no terminal, when `CI` is set to anything but an empty value, `0` or
 
 - `print`, `settle` and `live` append lines. A `live` line is appended once
   for each text that changed, so no redraw is ever written.
+  `quiet` changes nothing there: only the words of the line tell.
 - `echo` writes the text untouched.
 - `ask` answers `unanswered` with the first question, and never waits. It never
   calls `effects`.
@@ -135,6 +140,9 @@ Ink is never loaded.
   own, above the live line.
 - A program that throws while a line is live has its cursor, echo and main
   screen restored.
+- A quiet line always shows the same frame of the spinner, also after a
+  question, a screen or a lent terminal has covered it. With `motion: 'none'`
+  there is no spinner, so only its words tell.
 - In a terminal 20 columns wide, a live line is cut to the width.
 - In a window that gets narrower, one copy of a live line is left. One that no
   longer fits is taken away while the window is dragged, and is back 0.4 s after
