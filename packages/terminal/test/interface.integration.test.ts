@@ -43,6 +43,8 @@ const LEFT = [
 const KEYBOARD = 'test/keyboard.integration.test.ts';
 const SCREEN = 'test/screen.integration.test.ts';
 const QUESTIONS = 'test/questions.integration.test.ts';
+const LIVE_KEYS = 'test/live-keys.integration.test.ts';
+const TITLE = 'test/window-title.integration.test.ts';
 
 /** Each contract rule of the spec, a claim to a row, with the case that holds it. */
 const CONTRACT = [
@@ -129,6 +131,108 @@ const CONTRACT = [
     file: SCREEN,
     suite: 'a window screen',
     name: 'is given every row, and the new size when the window grows and shrinks',
+  },
+  {
+    rule: 'each key typed while a line is live is handed over as a screen hands it over',
+    file: LIVE_KEYS,
+    suite: 'a key typed while a line is live',
+    name: 'is heard as a screen hears it, by a listener added before Ink has loaded, and is not on the screen',
+  },
+  {
+    rule: 'Ctrl+C and Ctrl+Z are never handed over',
+    file: LIVE_KEYS,
+    suite: 'Ctrl+C and Ctrl+Z with a listener',
+    name: '%s reaches the program\'s own handler and not the listener, which hears the next key',
+  },
+  {
+    rule: 'an open question takes the keys',
+    file: LIVE_KEYS,
+    suite: 'what a listener opens from inside its call',
+    name: 'is a question, which gets the keys until it is answered',
+  },
+  {
+    rule: 'an open screen takes the keys',
+    file: LIVE_KEYS,
+    suite: 'what a listener opens from inside its call',
+    name: 'is a screen, which gets the keys until it is left',
+  },
+  {
+    rule: 'a lent terminal takes the keys',
+    file: LIVE_KEYS,
+    suite: 'what a listener opens from inside its call',
+    name: 'is a lent terminal, whose child gets the keys until it ends',
+  },
+  {
+    rule: 'with no line live, what is typed goes to the shell',
+    file: LIVE_KEYS,
+    suite: 'a key that nobody holds the keyboard for',
+    name: 'goes to the shell with no line live, before the first one and after the last',
+  },
+  {
+    rule: 'a handler hears nothing once it is taken off',
+    file: LIVE_KEYS,
+    suite: 'a key typed while a line is live',
+    name: 'is heard until the listener is taken off, and by the others after that',
+  },
+  {
+    rule: 'a handler hears nothing after close',
+    file: LIVE_KEYS,
+    suite: 'a key typed while a line is live',
+    name: 'is not heard after close, with a line live again too',
+  },
+  {
+    rule: 'a quiet line stands still while the others turn, until an update without the mark',
+    file: 'test/live.integration.test.ts',
+    suite: 'a quiet live line',
+    name: 'shows one frame over several turns of another line, and turns again after its update',
+  },
+  {
+    rule: 'the title stays while a question or a screen is open',
+    file: TITLE,
+    suite: 'the title of the window',
+    name: 'is left alone by a screen and a question over a live line, and put back at an end without a close',
+  },
+  {
+    rule: 'the earlier title is back after close',
+    file: TITLE,
+    suite: 'the title of the window',
+    name: 'is set at once, put back for null and on close, and loads no module under src/ink/',
+  },
+  {
+    rule: 'the earlier title is back at the end of the program',
+    file: TITLE,
+    suite: 'the title at the end of a program that never closed',
+    name: 'is put back for one that %s',
+  },
+  {
+    rule: 'the earlier title is back at Ctrl+C',
+    file: TITLE,
+    suite: 'the title at Ctrl+C',
+    name: 'is put back for a program with no handler, which ends by the signal',
+  },
+  {
+    rule: 'the earlier title is back at Ctrl+Z, and the program\'s own is set again when it goes on',
+    file: TITLE,
+    suite: 'the title at Ctrl+Z',
+    name: 'is put back while the program is suspended, and set again when it is resumed',
+  },
+  {
+    rule: 'a program that goes on after a Ctrl+C gets its own title again',
+    file: TITLE,
+    suite: 'the title at Ctrl+C',
+    name: 'is set again when the program goes on, as its handler wants it',
+  },
+  {
+    rule: 'the earlier title is back while the terminal is lent, and the program\'s own after it',
+    file: TITLE,
+    suite: 'the title around lend',
+    name: 'is put back for the child, and is afterwards the one the program wants by then',
+  },
+  {
+    rule: 'a title is one line with no control character in it',
+    file: TITLE,
+    suite: 'the title of the window',
+    name: 'holds no escape sequence and no newline of the text it is given',
   },
 ];
 
