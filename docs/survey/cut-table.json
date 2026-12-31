@@ -6750,7 +6750,7 @@
       "edges": [],
       "fileCounts": {
         "source": 203,
-        "test": 728,
+        "test": 729,
         "testSupport": 27
       },
       "files": [
@@ -6808,6 +6808,7 @@
         "src/cli/ending.ts",
         "src/cli/feature-load-cli.test.ts",
         "src/cli/feature-load-probe.ts",
+        "src/cli/help-words.test.ts",
         "src/cli/help.test.ts",
         "src/cli/help.ts",
         "src/cli/modules.test.ts",
@@ -7714,7 +7715,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 51
+        "src/cli/": 52
       },
       "folders": [
         "src/cli/"

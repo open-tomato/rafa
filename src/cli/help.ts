@@ -76,6 +76,18 @@
  * is the bare glyph, `🪙 one planning session`. The mark is one word here
  * too. An action declaring nothing has no `Spends:` block.
  *
+ * ## Words
+ *
+ * The headings, the tagline, the spend legend, the notes beside the usage
+ * lines, the deprecation sentence, `required` and `default` are in
+ * `src/output/messages.en.ts` under `help.` keys. They are read through a
+ * translator while a level is rendered, so they follow the output language
+ * of the scope {@link renderHelp} is called in. {@link HELP_TAGLINE} and
+ * {@link SPENDS_LEGEND} are the English words in any scope. A placeholder
+ * such as `<subject>`, a type's name and the colon after a heading are
+ * syntax and stay here. What a command declares about itself, its summary
+ * and its notes among them, is printed as it is declared.
+ *
  * ## The usage line and the tables
  *
  * A required argument is `<name>` and an optional one `[name]`. A flag
@@ -113,18 +125,24 @@ import type { ArgSpec, FlagSpec , CommandExample, RafaCommand } from '@open-toma
 
 import { mountKey } from '@open-tomato/rafa/cli/registry';
 import { GLOBAL_FLAGS, isTopLevel , SPENDS_GLYPH, spendsCondition, spendsMark } from '@open-tomato/rafa/core/command';
+import { createTranslator, line as lineOf, plainLine } from '@open-tomato/rafa/core/output';
+
+import { MESSAGES_EN } from '../output/messages.en.js';
 
 /** The column help's prose is wrapped at. */
 export const HELP_WIDTH = 80;
 
-/** What rafa is: the root help's title line after `rafa — `. */
-export const HELP_TAGLINE = 'run a plan through the ralph loop, one task per session';
+/** What rafa is, in English: the root help's title line after `rafa — `. */
+export const HELP_TAGLINE: string = MESSAGES_EN['help.tagline'];
 
 /** How many examples a subject's help lists. */
 export const SUBJECT_EXAMPLES = 2;
 
-/** The root help's closing line, saying what the spend mark means. */
-export const SPENDS_LEGEND: string = `${SPENDS_GLYPH}  starts Claude Code sessions, which spend your Claude usage`;
+/** The root help's closing line in English, saying what the spend mark means. */
+export const SPENDS_LEGEND: string = `${SPENDS_GLYPH}  ${MESSAGES_EN['help.spends-legend']}`;
+
+/** Fills one pattern of the words, in the language of the scope it is called in. */
+const translate = createTranslator(MESSAGES_EN);
 
 /** The indent of a block's lines under its heading. */
 const INDENT = '  ';
@@ -152,6 +170,11 @@ type Row = readonly [left: string, right: string, mark?: string | null];
 
 /** A table row: the left column, the attributes beside it, and the description below. */
 type TableRow = readonly [left: string, attributes: string, description: string];
+
+/** The text of a pattern {@link translate} filled. */
+function textOf(parts: ReturnType<typeof translate>): string {
+  return plainLine(lineOf(parts));
+}
 
 /** The words of `text`, split on whitespace. */
 function wordsOf(text: string): string[] {
@@ -271,11 +294,18 @@ function table(entries: readonly TableRow[]): string[] {
   ]);
 }
 
+/** The part of a key of the words that names a block's heading. */
+type Heading = keyof typeof MESSAGES_EN extends infer K
+  ? K extends `help.heading.${infer N}`
+    ? N
+    : never
+  : never;
+
 /** A heading and its lines, or nothing when there are no lines. */
-function block(heading: string, lines: readonly string[]): string[] {
+function block(heading: Heading, lines: readonly string[]): string[] {
   return lines.length === 0
     ? []
-    : [`${heading}:`, ...lines];
+    : [`${textOf(translate(`help.heading.${heading}`))}:`, ...lines];
 }
 
 /** A level's title line: the spelling, and the summary after a dash. */
@@ -310,20 +340,20 @@ function renderRoot(registry: CommandRegistry): string {
     ...topLevel.map((command) => command.examples[0]),
   ].filter(isDefined);
   return joinBlocks([
-    title('rafa', HELP_TAGLINE),
-    block('Usage', rows([
+    title('rafa', textOf(translate('help.tagline'))),
+    block('usage', rows([
       ['rafa <subject> <action> [args] [flags]', ''],
-      ['rafa <subject> --help', 'actions for a subject'],
-      ['rafa <subject> <action> --help', 'arguments, flags, examples'],
+      ['rafa <subject> --help', textOf(translate('help.usage.subject'))],
+      ['rafa <subject> <action> --help', textOf(translate('help.usage.action'))],
     ])),
-    block('Quick start', quickStart.map((example) => `${INDENT}${example.cmd}`)),
-    block('Subjects', rows(subjects.map((subject) => [subject.name, subject.summary, subjectMark(subject, registry)]))),
-    block('Commands', hangWords(INDENT, topLevel.map((command, index) => (index === topLevel.length - 1
+    block('quick-start', quickStart.map((example) => `${INDENT}${example.cmd}`)),
+    block('subjects', rows(subjects.map((subject) => [subject.name, subject.summary, subjectMark(subject, registry)]))),
+    block('commands', hangWords(INDENT, topLevel.map((command, index) => (index === topLevel.length - 1
       ? commandWord(command)
       : `${commandWord(command)},`)))),
-    block('Global flags', rows(GLOBAL_FLAGS.map((flag) => [flag.spelling, flag.note]))),
+    block('global-flags', rows(GLOBAL_FLAGS.map((flag) => [flag.spelling, flag.note]))),
     registry.commands().some((command) => command.spends !== undefined)
-      ? [SPENDS_LEGEND]
+      ? [`${SPENDS_GLYPH}  ${textOf(translate('help.spends-legend'))}`]
       : [],
   ]);
 }
@@ -344,12 +374,12 @@ function renderSubject(subject: SubjectSpec, registry: CommandRegistry): string 
   const spelling = `rafa ${subject.name}`;
   return joinBlocks([
     title(spelling, subject.summary),
-    block('Usage', rows([
+    block('usage', rows([
       [`${spelling} <action> [args] [flags]`, ''],
-      [`${spelling} <action> --help`, 'arguments, flags, examples'],
+      [`${spelling} <action> --help`, textOf(translate('help.usage.action'))],
     ])),
-    block('Actions', rows(actions.map((action) => [action.action, action.summary, markOf(action)]))),
-    block('Examples', examplesAcross(actions, SUBJECT_EXAMPLES).flatMap(exampleLines)),
+    block('actions', rows(actions.map((action) => [action.action, action.summary, markOf(action)]))),
+    block('examples', examplesAcross(actions, SUBJECT_EXAMPLES).flatMap(exampleLines)),
   ]);
 }
 
@@ -392,11 +422,11 @@ function defaultText(value: string | boolean | number): string {
 /** A table row's attributes: the type, `required` when it is, and the default. */
 function attributesOf(spec: ArgSpec | FlagSpec): string {
   const required = spec.required === true
-    ? ['required']
+    ? [textOf(translate('help.required'))]
     : [];
   const fallback = spec.default === undefined
     ? []
-    : [`default ${defaultText(spec.default)}`];
+    : [textOf(translate('help.default', { value: defaultText(spec.default) }))];
   return [spec.type, ...required, ...fallback].join(', ');
 }
 
@@ -434,17 +464,17 @@ function renderAction(request: ActionRequest, registry: CommandRegistry): string
   const usage = [`rafa ${spelling}`, ...command.args.map(argUsage), ...command.flags.map(flagUsage)].join(' ');
   return joinBlocks([
     title(`rafa ${spelling}`, command.summary),
-    block('Deprecated', deprecated === undefined
+    block('deprecated', deprecated === undefined
       ? []
-      : hang(INDENT, `since ${deprecated.since}; use "rafa ${deprecated.use}"`)),
-    block('Usage', hang(INDENT, usage, USAGE_CONTINUATION)),
-    block('Description', hang(INDENT, command.description)),
-    block('Spends', spendsLines(command)),
-    block('Arguments', table(command.args.map(argRow))),
-    block('Flags', table(command.flags.map(flagRow))),
-    block('Examples', command.examples.flatMap(exampleLines)),
-    block('Outputs', hang(INDENT, command.outputs.join(', '))),
-    block('See also', hang(INDENT, seeAlso(request, registry).join(', '))),
+      : hang(INDENT, textOf(translate('help.deprecated', { since: deprecated.since, spelling: `rafa ${deprecated.use}` })))),
+    block('usage', hang(INDENT, usage, USAGE_CONTINUATION)),
+    block('description', hang(INDENT, command.description)),
+    block('spends', spendsLines(command)),
+    block('arguments', table(command.args.map(argRow))),
+    block('flags', table(command.flags.map(flagRow))),
+    block('examples', command.examples.flatMap(exampleLines)),
+    block('outputs', hang(INDENT, command.outputs.join(', '))),
+    block('see-also', hang(INDENT, seeAlso(request, registry).join(', '))),
   ]);
 }
 
