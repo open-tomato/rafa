@@ -71,10 +71,10 @@ back into every turn and the split would save nothing.
 - `context/operators.md` — the alpha operators under `bundled/operators/`:
   why no loop sees them, the stretch folder, and the events output.
 - `context/atlas.md` — Atlas add-ons; `context/d2c.md` — rafa-d2c baselines.
+- `context/side-quest.md` — the seat: parts, options, lifecycle, records.
 
 ## This file is capped
 
-**80 lines.** `CLAUDE.md` imports it into every turn of every session, so
-it carries the project context and the pointers above and nothing else.
-A finding promoted out of `progress.txt` therefore goes to the `context/`
-page that owns its subject, or to a new page listed above; never inline here.
+**80 lines.** `CLAUDE.md` imports it into every turn: the context and pointers
+above, and nothing else. A finding promoted out of `progress.txt` goes to the
+`context/` page that owns its subject, or a new listed page; never inline.
