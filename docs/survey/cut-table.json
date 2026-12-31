@@ -64,6 +64,11 @@
     },
     {
       "kind": "test",
+      "path": "packages/terminal/src/key-listeners.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "packages/terminal/src/package-rules.test.ts",
       "upwardEdgesIn": 0
     },
@@ -6760,7 +6765,7 @@
       "edges": [],
       "fileCounts": {
         "source": 205,
-        "test": 733,
+        "test": 734,
         "testSupport": 27
       },
       "files": [
@@ -6776,6 +6781,7 @@
         "packages/terminal/src/ink/reflow.test.ts",
         "packages/terminal/src/ink/rows.test.ts",
         "packages/terminal/src/ink/store.test.ts",
+        "packages/terminal/src/key-listeners.test.ts",
         "packages/terminal/src/package-rules.test.ts",
         "packages/terminal/src/paint.test.ts",
         "packages/terminal/src/plain.test.ts",

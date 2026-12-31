@@ -7,9 +7,9 @@ import type { Handover } from './interrupt.js';
 import type { Panel } from './panel.js';
 import type { Line, RendererOptions, Screen, ScreenView } from '../types.js';
 
+import { KeyListeners } from '../key-listeners.js';
 import { windowSize } from '../window.js';
 
-import { KeyListeners } from './keys.js';
 import { createPanel } from './panel.js';
 
 /** What {@link openScreen} draws, and where. The {@link Handover} is that of a panel. */

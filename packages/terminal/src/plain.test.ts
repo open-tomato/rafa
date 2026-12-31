@@ -210,6 +210,19 @@ describe('screen of the plain renderer', () => {
   });
 });
 
+describe('onKey of the plain renderer', () => {
+  it('writes nothing, never calls its handler, and answers what can be called', () => {
+    const { renderer, output } = start();
+    const keys: string[] = [];
+    const stop = renderer.onKey(({ name }) => keys.push(name));
+    renderer.live('work', { line: line('Working') });
+    stop();
+
+    expect(keys).toEqual([]);
+    expect(output()).toBe('Working\n');
+  });
+});
+
 describe('ask of the plain renderer with a function for a changed answer', () => {
   it('answers as it does without one, and never calls it', async () => {
     const { renderer, output } = start();

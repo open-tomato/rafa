@@ -142,7 +142,7 @@ export interface ScreenView {
   readonly title?: Line;
 }
 
-/** One key a person pressed while a screen was open. */
+/** One key a person pressed while a screen was open or a line was live. */
 export interface ScreenKey {
   /**
    * What was pressed: `up`, `down`, `left`, `right`, `home`, `end`, `pageup`,
@@ -240,6 +240,19 @@ export interface Renderer {
    *   `null` puts the earlier title back.
    */
   windowTitle(text: string | null): void;
+  /**
+   * Calls `handler` on each key typed while a line is live. The key still
+   * shows nowhere. Ctrl+C and Ctrl+Z stay signals and are never handed over.
+   *
+   * It is quiet while a question or a screen is open or the terminal is lent,
+   * which have the keys then, and hears again once the live lines are back.
+   * With no line live what is typed goes to the shell, and with no keyboard
+   * to hold (see {@link RendererOptions.stdin}) no key is heard.
+   *
+   * @param handler - Is called with each key. It may open a screen or a question, or lend the terminal.
+   * @returns What takes the handler off. {@link Renderer.close} takes off every one.
+   */
+  onKey(handler: (key: ScreenKey) => void): () => void;
   /** Settles what is still live and gives the terminal back. */
   close(): Promise<void>;
 }
@@ -254,8 +267,9 @@ export interface RendererOptions {
   readonly stdout: NodeJS.WriteStream;
   /**
    * Where keys are read. A renderer that draws holds the keyboard while a
-   * line is live, when what is typed is dropped, and while a question or a
-   * screen is open, which is told of it. Ctrl+C and Ctrl+Z still reach the
+   * line is live, when what is typed goes to {@link Renderer.onKey} alone, and
+   * while a question or a screen is open, which is told of it. It holds none
+   * when this is no terminal, or the program is in the background. Ctrl+C and Ctrl+Z still reach the
    * program and its children as signals, but for a Ctrl+C in a question,
    * which ends the program.
    */

@@ -67,6 +67,7 @@ Waiting looks like the dot spinner used by `npm`. Progress redraws the way
 | write a child's own text above the live lines | `echo(text)` |
 | hand the terminal to a child, and take it back | `lend(body)` |
 | set the title of the window or tab, or put the earlier one back | `windowTitle(text)`, `windowTitle(null)` |
+| hear the keys typed while a line is live | `onKey(handler)`, which answers what takes it off |
 | settle what is still live, and give the terminal back | `close()` |
 
 A `Line` is a list of `parts`, joined with nothing between them. Each part
@@ -81,8 +82,15 @@ passed to the main thread.
 ## Contract rules
 
 - While a line is live, a question is open or a screen is shown, the renderer
-  holds the keyboard, provided stdin is a terminal. Typed keys are dropped, so
+  holds the keyboard, provided stdin is a terminal. Typed keys show nowhere, so
   an Enter leaves no stray copy of a live line.
+- While a line is live, each key goes to the handlers of `onKey`, as the
+  `ScreenKey` a screen hands over. With no handler it is dropped. Ctrl+C and
+  Ctrl+Z are never handed over.
+- An open question, an open screen and a lent terminal take the keys. The
+  handlers of `onKey` hear nothing until the live lines are back, and need not
+  be added again. With no line live, what is typed goes to the shell.
+- A handler of `onKey` hears nothing once it is taken off, or after `close()`.
 - Ctrl+C is an interrupt. The renderer unmounts, restores the terminal, then
   raises `SIGINT` for the whole foreground group, so the program's own handler
   and any child still get it. Inside a question it exits 130. Ctrl+Z does the
@@ -124,6 +132,7 @@ stdout is no terminal, when `CI` is set to anything but an empty value, `0` or
 - `ask` answers `unanswered` with the first question, and never waits. It never
   calls `effects`.
 - `screen` prints the `leaves` line only.
+- `onKey` takes its handler and never calls it.
 - `windowTitle` writes nothing. That also holds for `kind: 'ink'` in CI and on
   a `dumb` terminal, where live lines are drawn all the same.
 
@@ -144,7 +153,11 @@ Ink is never loaded.
 - In a very tall window, a question's frame still fits its content, at the
   top.
 - With stdin piped (`echo x | prog`), live lines still draw, and nothing holds
-  the keyboard.
+  the keyboard. A handler of `onKey` then hears no key, also of what is piped.
+  The same goes for a program in the background.
+- A handler of `onKey` can open a screen or a question, or lend the terminal,
+  from inside its call. A key typed so fast after it that both came in one piece
+  is dropped then, so `++` opens one screen and not two.
 - A child that prints half a line and stops leaves that line on a row of its
   own, above the live line.
 - A program that throws while a line is live has its cursor, echo and main

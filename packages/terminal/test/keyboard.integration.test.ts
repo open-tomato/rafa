@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
-import { FIXTURE, STILL, allRowsOf, expectCooked, expectStill, rowsOf, start } from './live-program.js';
+import { FIXTURE, STILL, allRowsOf, expectCooked, expectStill, rowsOf, start, twoMoreFrames } from './live-program.js';
 import { runInPty } from './pty.js';
 
 setDefaultTimeout(30_000);
@@ -18,18 +18,10 @@ const CTRL_C = '\u0003';
 const CTRL_Z = '\u001a';
 const SHOW_CURSOR = '\u001b[?25h';
 const HIDE_CURSOR = '\u001b[?25l';
-/** What Ink writes behind each frame. */
-const FRAME_END = '\u001b[?2026l';
 
 /** Runs `script` in a shell, where `"$0" "$@"` is the fixture with `scenario`. */
 function startIn(script: string, scenario: string, env: Readonly<Record<string, string>> = STILL): PtyRun {
   return runInPty(['sh', '-c', script, ...FIXTURE, scenario], { env });
-}
-
-/** Waits for two more frames of a spinner, by when the program has read all that was typed before. */
-async function twoMoreFrames(run: PtyRun): Promise<void> {
-  await run.untilWritten(FRAME_END, run.output().length);
-  await run.untilWritten(FRAME_END, run.output().length);
 }
 
 /** Types Ctrl+C or Ctrl+Z and waits until the live line that says `text` was drawn again. Answers what was written until then. */

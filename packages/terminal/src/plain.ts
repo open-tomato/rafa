@@ -95,6 +95,10 @@ class PlainRenderer implements Renderer {
     // A file has no title, and a log of CI would keep the code for one.
   }
 
+  onKey(): () => void {
+    return () => undefined;
+  }
+
   async close(): Promise<void> {
     this.#shown.clear();
   }
@@ -120,7 +124,7 @@ class PlainRenderer implements Renderer {
  *   key, then prints the line in `leaves` alone.
  * - `echo` writes its text untouched. When it stops in the middle of a row,
  *   the next line or lent terminal starts on a new one.
- * - `windowTitle` writes nothing.
+ * - `windowTitle` writes nothing, and `onKey` hears nothing.
  *
  * @param options - Where lines are written, and the environment, read for `FORCE_COLOR`.
  * @returns The renderer.

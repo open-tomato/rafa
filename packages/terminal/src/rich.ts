@@ -13,10 +13,11 @@
  * terminal.
  */
 import type { LiveApp } from './ink/mount.js';
-import type { AskOutcome, EffectsOfChange, Line, LiveState, Questionnaire, Renderer, RendererOptions, Screen, ScreenView } from './types.js';
+import type { AskOutcome, EffectsOfChange, Line, LiveState, Questionnaire, Renderer, RendererOptions, Screen, ScreenKey, ScreenView } from './types.js';
 
 import { colourEnabled } from './colour.js';
 import { EchoedText } from './echo.js';
+import { KeyListeners } from './key-listeners.js';
 import { paintLine } from './paint.js';
 import { createPlainRenderer } from './plain.js';
 import { openAsk } from './questions.js';
@@ -52,6 +53,10 @@ class RichRenderer implements Renderer {
   #shown: Cover | null = null;
   readonly #echoed = new EchoedText();
   readonly #title: WindowTitle;
+  /** Who hears the keys typed while the live lines are drawn. They are here and not in the tree, which comes and goes. */
+  readonly #keys = new KeyListeners();
+  /** How many screens and questions were asked for and are not open yet. */
+  #opening = 0;
   /** Each `lend` whose body still runs. While there is any the terminal is the child's: nothing is drawn or written. */
   readonly #lent = new Set<symbol>();
   /** What was to be written meanwhile. */
@@ -95,13 +100,13 @@ class RichRenderer implements Renderer {
     if (!state.open) return { outcome: 'answered', answers: {} };
     const { stdin, stderr } = this.#options;
     if (!stdin.isTTY || !stderr.isTTY) return { outcome: 'unanswered', question: state.open.question };
-    const { openQuestions } = await this.#load();
+    const { openQuestions } = await this.#loadToOpen();
     const asked = openQuestions({ ...this.#options, ...this.#drawing(), title: questionnaire.title, state });
     return this.#cover(asked, () => asked.outcome);
   }
 
   async screen<T>(view: ScreenView, body: (screen: Screen) => Promise<{ value: T; leaves: Line }>): Promise<T> {
-    const { openScreen } = await this.#load();
+    const { openScreen } = await this.#loadToOpen();
     const screen = openScreen({ ...this.#options, ...this.#drawing(), view });
     return this.#cover(screen, async () => {
       const { value, leaves } = await body(screen.handle);
@@ -138,7 +143,12 @@ class RichRenderer implements Renderer {
     this.#title.set(text);
   }
 
+  onKey(handler: (key: ScreenKey) => void): () => void {
+    return this.#keys.add(handler);
+  }
+
   async close(): Promise<void> {
+    this.#keys.clear();
     const covers = this.#covers;
     this.#covers = [];
     this.#takeDown();
@@ -193,6 +203,25 @@ class RichRenderer implements Renderer {
     return this.#loading;
   }
 
+  /** Does so for a screen or questions, which the keys are for from the call on. */
+  async #loadToOpen(): Promise<InkModule> {
+    this.#opening += 1;
+    try {
+      return await this.#load();
+    } finally {
+      this.#opening -= 1;
+    }
+  }
+
+  /**
+   * Hands a key typed at the live lines on. One that came in one piece with
+   * the key that opens a screen is dropped: it was meant for the screen, and
+   * must not open a second.
+   */
+  readonly #pressed = (key: ScreenKey): void => {
+    if (this.#opening === 0) this.#keys.tell(key);
+  };
+
   /** What every tree needs of the renderer. */
   #drawing(): Pick<Parameters<InkModule['mountLive']>[0], 'paint' | 'giveBack' | 'takeBack' | 'onLost'> {
     return {
@@ -232,7 +261,7 @@ class RichRenderer implements Renderer {
       this.#shown = cover;
       cover.mount();
     } else if (this.#waiting.size > 0) {
-      this.#app = this.#ink.mountLive({ ...this.#options, ...this.#drawing(), live: this.#waiting });
+      this.#app = this.#ink.mountLive({ ...this.#options, ...this.#drawing(), live: this.#waiting, pressed: this.#pressed });
       this.#waiting.clear();
     }
   }
@@ -290,6 +319,7 @@ function createSplitRenderer(options: RendererOptions): Renderer {
     echo: (text) => plain.echo(text),
     lend: (body) => asking.lend(() => plain.lend(body)),
     windowTitle: (text) => plain.windowTitle(text),
+    onKey: (handler) => plain.onKey(handler),
     close: async () => {
       await asking.close();
       await plain.close();
@@ -323,11 +353,17 @@ function createSplitRenderer(options: RendererOptions): Renderer {
  *   terminal nothing is written.
  * - `close` keeps the last words of each line still live, with no spinner
  *   and no bar. It takes a lent terminal back at once.
- * - While a line is live the keyboard is held: what is typed shows nowhere
- *   and is dropped. Ctrl+C and Ctrl+Z take what is drawn away and then reach
- *   the program and its children as signals. It is drawn again if the
- *   program goes on, and when it is resumed. A program in the background, or
- *   with `stdin` no terminal, draws without the keyboard.
+ * - While a line is live the keyboard is held: what is typed shows nowhere,
+ *   and is dropped but for the listeners of `onKey`. Ctrl+C and Ctrl+Z take
+ *   what is drawn away and then reach the program and its children as signals.
+ *   It is drawn again if the program goes on, and when it is resumed. A
+ *   program in the background, or with `stdin` no terminal, draws without the
+ *   keyboard.
+ * - `onKey` hears those keys, by name as a screen does, and never a Ctrl+C or
+ *   a Ctrl+Z. A listener can be added at any time, and loads no Ink. It hears
+ *   nothing with no line live, nor while a question or a screen is open or the
+ *   terminal is lent, and hears again once the live lines are back. It may
+ *   open any of these from inside its call. `close` ends every listener.
  * - `screen` opens over the output, and brings it back as it was with the
  *   line the body leaves below. The body's lines start at the first row of
  *   the window, under the title. On a `content` screen a long one wraps, so

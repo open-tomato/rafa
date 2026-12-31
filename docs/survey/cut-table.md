@@ -1,6 +1,6 @@
 # Cut table
 
-Read from `docs/survey/import-graph.json`: 2199 files, 2171 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 42, since the survey JSON lists 15 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2616 files, 445 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2620, 4 more than the table's, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
+Read from `docs/survey/import-graph.json`: 2199 files, 2171 of them in 12 packages (764 left to place) and 28 in 3 unassigned folders. The unassigned rows below count 42, since the survey JSON lists 15 files in `src/commands/stretch/` and 20 in `src/stretch/`, which the graph does not hold. The package rows below sum to 2617 files, 446 more than that reading, because rows were added by hand after the graph was read; the JSON's package `fileCounts` sum to 2621, 4 more than the table's, its hub row holding four more than the table's. Of the 4868 edges between two files neither of which is a test, value and type alike, 51 point upward, 0 of them cleared by #118, and 75 have an end in an unassigned folder and no rank.
 
 The counts rank options. They do not certify a cut: `tsc --build` with project references is that gate (#807).
 
@@ -21,7 +21,7 @@ An upward edge leaves a package for one further down this table. A file left to 
 | 9 | `rafa-effort` | 85 | 49 | 36 | 0 | 0 | 0 | 0 |
 | 10 | `rafa-hub` | 88 | 12 | 67 | 9 | 0 | 0 | 0 |
 | 11 | `rafa-sync-service` | 19 | 6 | 11 | 2 | 0 | 0 | 0 |
-| 12 | `@open-tomato/rafa` | 965 | 205 | 733 | 27 | 0 | 0 | 0 |
+| 12 | `@open-tomato/rafa` | 966 | 205 | 734 | 27 | 0 | 0 | 0 |
 
 ## What each package holds by rule
 
@@ -85,11 +85,11 @@ None.
 
 ## Files left to place
 
-No rule holds these 872 files. By folder, with the upward edges that end on its files:
+No rule holds these 873 files. By folder, with the upward edges that end on its files:
 
 | Folder | Files | Not tests | Upward edges in |
 | --- | --- | --- | --- |
-| `packages/terminal/src/` | 11 | 0 | 0 |
+| `packages/terminal/src/` | 12 | 0 | 0 |
 | `packages/terminal/src/ink/` | 9 | 0 | 0 |
 | `src/` | 16 | 8 | 0 |
 | `src/adapters/output/` | 2 | 1 | 0 |

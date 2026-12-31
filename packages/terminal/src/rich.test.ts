@@ -180,6 +180,22 @@ describe('lend of the rich renderer with nothing drawn', () => {
   });
 });
 
+describe('onKey of the rich renderer with nothing drawn', () => {
+  // The stand-in for `stdin` has none of a stream's methods, so holding it would throw.
+  it.each([['a terminal', true], ['no terminal', false]])('writes nothing and leaves the keyboard alone, with stdout %s', async (_what, isTTY) => {
+    const { renderer, written } = setup({ isTTY });
+    const keys: string[] = [];
+    const stop = renderer.onKey(({ name }) => keys.push(name));
+    stop();
+    stop();
+    renderer.onKey(({ name }) => keys.push(name));
+    await renderer.close();
+
+    expect(keys).toEqual([]);
+    expect(written()).toBe('');
+  });
+});
+
 describe('ask of the rich renderer with nobody to ask', () => {
   const skipped: Question = { id: 'skipped', kind: 'confirm', text: line('Skip?'), when: () => false };
   const asked: Question = { id: 'asked', kind: 'text', text: line('Name?'), flag: '--name' };

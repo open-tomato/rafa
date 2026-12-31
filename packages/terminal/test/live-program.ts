@@ -13,12 +13,21 @@ export const FIXTURE: readonly string[] = [process.execPath, join(import.meta.di
 /** Any frame of the spinner. */
 export const SPINNER: RegExp = /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/;
 
+/** What Ink writes behind each frame. */
+const FRAME_END = '\u001b[?2026l';
+
 /** The environment of a run with no spinner, whose screen changes only when the program says something. */
 export const STILL: Readonly<Record<string, string>> = { MOTION: 'none' };
 
 /** Starts `scenario` as the program of its terminal, with no shell in between. */
 export function start(scenario: string, options: PtyOptions = {}): PtyRun {
   return runInPty([...FIXTURE, scenario], options);
+}
+
+/** Waits for two more frames of a spinner, by when the program has read all that was typed before. */
+export async function twoMoreFrames(run: PtyRun): Promise<void> {
+  await run.untilWritten(FRAME_END, run.output().length);
+  await run.untilWritten(FRAME_END, run.output().length);
 }
 
 /** The rows of the screen down to the last that holds something, with `*` for whichever frame the spinner shows. */
