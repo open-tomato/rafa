@@ -30,10 +30,15 @@ import { dirname, join } from 'node:path';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { serializeFragment } from '@open-tomato/rafa/release/fragment';
 import { gitIdentityEnv } from '@open-tomato/rafa/tests/git-identity';
-import { afterAll, describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 
 import { PUSH_SAID_NOTHING, pushSaid, ruleText, SETTLE_PR_SETTING, settleByPush } from './settle-push.js';
 import { withSettleWorktree } from './settle-worktree.js';
+
+/** Each case drives real git over three repositories, past Bun's 5 s default on a loaded machine. */
+const REAL_GIT_TIMEOUT_MS = 30_000;
+
+setDefaultTimeout(REAL_GIT_TIMEOUT_MS);
 
 /** A temporary directory of this file's own. */
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-settle-push-')));

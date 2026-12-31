@@ -308,6 +308,15 @@
         "typescript": "^5.9.3",
       },
     },
+    "packages/side-quest": {
+      "name": "@open-tomato/side-quest",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@open-tomato/eslint-config": "^0.2.0",
+        "eslint": "^9.39.4",
+        "typescript": "^5.9.3",
+      },
+    },
   },
   "packages": {
     "@babel/code-frame": ["@babel/code-frame@7.29.7", "", { "dependencies": { "@babel/helper-validator-identifier": "^7.29.7", "js-tokens": "^4.0.0", "picocolors": "^1.1.1" } }, "sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw=="],
@@ -499,6 +508,8 @@
     "@open-tomato/rafa-run": ["@open-tomato/rafa-run@workspace:packages/rafa-run"],
 
     "@open-tomato/rafa-sync-service": ["@open-tomato/rafa-sync-service@workspace:packages/rafa-sync-service"],
+
+    "@open-tomato/side-quest": ["@open-tomato/side-quest@workspace:packages/side-quest"],
 
     "@open-tomato/typescript-config": ["@open-tomato/typescript-config@0.1.1", "", { "peerDependencies": { "typescript": ">=5.8.0" } }, "sha512-QneUN+zYOXHL4XuNTPCe36GhefP8zpbiFElFNbnsMidSNGZOFhNPxhQMsr6uDAGl17rnDASFDjaIG1hY49SzJQ=="],
 

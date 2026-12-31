@@ -1,0 +1,37 @@
+[
+  {
+    "id": "sudoku",
+    "name": "Sudoku",
+    "command": ["bun", "examples/sudoku/sudoku.ts"],
+    "kind": "game",
+    "usualMs": 600000,
+    "changes": false,
+    "source": "built-in"
+  },
+  {
+    "id": "outdated",
+    "name": "Check stale packages",
+    "command": ["bun", "examples/chore-runner.ts", "--", "bun", "outdated"],
+    "kind": "chore",
+    "usualMs": 60000,
+    "changes": false,
+    "source": "team"
+  },
+  {
+    "id": "update",
+    "name": "Update packages",
+    "command": ["bun", "examples/chore-runner.ts", "--", "bun", "update"],
+    "kind": "chore",
+    "usualMs": 120000,
+    "changes": true,
+    "source": "team"
+  },
+  {
+    "id": "shell",
+    "name": "Shell",
+    "command": ["sh", "-c", "exec \"${SHELL:-sh}\""],
+    "kind": "chore",
+    "changes": false,
+    "source": "personal"
+  }
+]
