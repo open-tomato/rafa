@@ -6749,8 +6749,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 204,
-        "test": 730,
+        "source": 205,
+        "test": 731,
         "testSupport": 27
       },
       "files": [
@@ -6804,6 +6804,8 @@
         "src/cli/dispatch-terminal.test.ts",
         "src/cli/dispatch.test.ts",
         "src/cli/dispatch.ts",
+        "src/cli/draw-help.test.ts",
+        "src/cli/draw-help.ts",
         "src/cli/ending.test.ts",
         "src/cli/ending.ts",
         "src/cli/feature-load-cli.test.ts",
@@ -7717,7 +7719,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 54
+        "src/cli/": 56
       },
       "folders": [
         "src/cli/"

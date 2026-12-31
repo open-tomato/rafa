@@ -561,7 +561,7 @@ const CLI_IMPORTS: ImportList = [
   ['@open-tomato/rafa/project/islands', ['islandWarningsAt']],
   ['./adapter-registry.js', ['registerCoreAdapters']],
   ['./cli/dispatch.js', ['dispatch']],
-  ['./cli/help.js', ['renderHelp']],
+  ['./cli/help.js', ['renderHelp', 'renderHelpLines']],
   ['./cli/render/open-terminal.js', ['openQuestions', 'openTerminal']],
   ['./commands/index.js', ['createRosterRegistry']],
   ['./config-registry.js', ['registerCoreConfigSections']],

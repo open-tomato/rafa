@@ -6,7 +6,8 @@
  * from `RafaCommand` and tested with snapshots. {@link renderHelpLines} is
  * that renderer, and answers the rows as `Line`s that say which texts are
  * headings and which are commands. {@link renderHelp} is the plain text of
- * those lines, and `src/rafa.ts` hands it to `dispatch`. Both read the
+ * those lines. `src/rafa.ts` hands both to `dispatch`, which draws the
+ * lines on a terminal and writes the text anywhere else. Both read the
  * request and the registry they are handed and nothing else: no roster of
  * their own, no file and no environment. So every command a level names is
  * one the same registry dispatches.
