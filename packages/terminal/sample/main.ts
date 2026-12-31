@@ -77,7 +77,8 @@ function Panel({ name, hasFocus, rows }: PanelProps): React.ReactElement {
     Box,
     { borderStyle: 'round', borderColor: colour, flexDirection: 'column', flexGrow: 1, flexBasis: 0 },
     createElement(Text, { bold: hasFocus }, `${mark} ${name}`),
-    ...rows.map((row) => createElement(Text, { key: row }, `  ${row}`)),
+    // Cut, not wrapped: in a narrow window a wrapped row would push the panel's name out.
+    ...rows.map((row) => createElement(Text, { key: row, wrap: 'truncate-end' }, `  ${row}`)),
   );
 }
 

@@ -152,6 +152,27 @@ describe('the sample, run from the source', () => {
 
     await expectLeft(run, 0, ['Left the window', 'Done']);
   });
+
+  it('keeps the name of each panel in a window too narrow for its rows', async () => {
+    await using run = start(PACKAGE_DIR, ['--conditions=source', SAMPLE]);
+    await run.until(LISTENING);
+    run.write('+');
+    await expectWindow(run, 'Keys');
+
+    run.resize(30, 8);
+    await run.until([
+      'Sample',
+      '╭─────────────╮╭─────────────╮',
+      '│› Keys       ││  Window     │',
+      '│  Tab moves …││  30 columns │',
+      '│  s starts a…││  8 rows     │',
+      '│  q leaves   ││             │',
+      '│             ││             │',
+      '╰─────────────╯╰─────────────╯',
+    ].join('\n'));
+    run.resize(90, ROWS);
+    await expectWindow(run, 'Keys');
+  });
 });
 
 describe('the sample, run from a copy of what is published', () => {

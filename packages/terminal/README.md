@@ -510,3 +510,110 @@ closed: echo on
 - After `close` the cursor and the echo were back, and the shell took the next
   command.
 - A second run, left with Ctrl+D twice, ended the same, with exit code 0.
+
+### The sample in tmux, with a shell and a resize
+
+Passed, after a repair. Run by an agent on 2026-12-31: Ubuntu 26.04.1,
+Linux 7.0.0-48 x86_64, `tmux` 3.6, bun 1.3.14, bash 5.3.9, zsh 5.9.
+
+A `tmux` server with no settings and without the `CI` variable, in a pane of 80
+columns and 16 rows. The last two lines were typed in the pane, as were all the
+keys, with `send-keys`. The first of them gives the pane a title of its own:
+
+```sh
+env -u TMUX -u CI PS1='$ ' tmux -L rafa-1798 -f /dev/null \
+  new-session -d -s c -x 80 -y 16 'bash --norc'
+printf '\033]2;my own tab\007'
+bun --conditions=source sample/main.ts
+```
+
+From outside, the title at any moment:
+
+```sh
+tmux -L rafa-1798 display-message -p -t c '#{pane_title}'
+```
+
+| When | The title |
+|---|---|
+| before the start | `my own tab` |
+| on the live line, turning or quiet, and in the window | `Terminal sample` |
+| in the shell of `s` | `my own tab` |
+| in the window after that shell, and on the live line after it | `Terminal sample` |
+| after the end | `my own tab` |
+
+The live line at first, after 6 seconds with no key, and after an `x`:
+
+```text
+⠋ Listening: + opens the window, q ends
+```
+
+```text
+⠋ No key for 6 s: + opens the window, q ends
+```
+
+```text
+⠹ Listening: + opens the window, q ends
+```
+
+Twenty readings of the pane, 60 ms apart, held all ten frames of the spinner the
+first and the third time, and `⠋` alone while the line was quiet.
+
+`+` opened the window with the focus on `Keys`, and Tab moved it to `Window`.
+`s` then gave the main screen to `sh`, with the cursor shown. The panes here
+leave out the row of the `printf`:
+
+```text
+$ bun --conditions=source sample/main.ts
+$ echo "typed in $0, $(stty size)"
+typed in sh, 16 80
+$
+```
+
+`exit` brought the window back with the focus still on `Window`. Then, from
+outside, with the window open:
+
+```sh
+tmux -L rafa-1798 resize-window -t c -x 50 -y 10
+tmux -L rafa-1798 resize-window -t c -x 100 -y 20
+tmux -L rafa-1798 resize-window -t c -x 80 -y 16
+```
+
+The whole pane after the first. After the others both panels filled the pane in
+the same way, and named its new size:
+
+```text
+Sample
+╭───────────────────────╮╭───────────────────────╮
+│  Keys                 ││› Window               │
+│  Tab moves the focus  ││  50 columns           │
+│  s starts a shell     ││  10 rows              │
+│  q leaves             ││                       │
+│                       ││                       │
+│                       ││                       │
+│                       ││                       │
+╰───────────────────────╯╰───────────────────────╯
+```
+
+The first `q` left the window, with its one line and the live line turning
+again. After the second `q` the shell took a command:
+
+```text
+$ bun --conditions=source sample/main.ts
+$ echo "typed in $0, $(stty size)"
+typed in sh, 16 80
+$ exit
+Left the window
+Done
+$ echo "exit=$?"; stty -a | grep -o -- "-\?\b\(echo\|icanon\|isig\)\b"
+exit=0
+isig
+icanon
+echo
+$
+```
+
+- The echo was on and the cursor shown at the end.
+- 11 of 11 runs after the repair showed the same: 10 in bash and 1 in zsh.
+- The repair is in the sample. In a pane of 30 columns and 8 rows its rows
+  wrapped, and pushed `› Keys` out of the panel. They are now cut to the width,
+  and [`test/sample.test.ts`](test/sample.test.ts) holds that size.
