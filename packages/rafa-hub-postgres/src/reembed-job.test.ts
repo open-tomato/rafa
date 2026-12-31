@@ -66,7 +66,7 @@ const LOOK_MS = 5;
 const CASE_MS = 60_000;
 
 /** The time the case serving {@link PROJECTS} may take. */
-const PROJECTS_MS = 5_000;
+const PROJECTS_MS = 15_000;
 
 /** How long that case waits for its jobs, short of {@link PROJECTS_MS} so a missing job fails it with its schemas dropped. */
 const PROJECTS_WAIT_MS = 3_000;

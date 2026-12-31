@@ -86,8 +86,8 @@ export type CoreSubject = (typeof CORE_SUBJECTS)[number];
  * them would have closed a cycle through every section file. That file
  * is retired and nothing behind `index.ts` imports a section file, so
  * the split stands as the move left it. `index.ts` holds
- * `config-items.ts`, `config-schema.ts`, `core-section.ts`, `section.ts`
- * and `config.ts`. `config-load.ts` sits alone behind `load.ts`,
+ * `config-items.ts`, `config-moves.ts`, `config-schema.ts`,
+ * `core-section.ts`, `section.ts` and `config.ts`. `config-load.ts` sits alone behind `load.ts`,
  * because it imports `src/effort/store/settings.ts`, which imports
  * `src/config-registry.ts`, which imports `index.ts` back, and
  * `sections.ts` directly.

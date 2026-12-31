@@ -656,7 +656,8 @@ Exits 0. Never writes. Implemented in
 `packages/rafa-release/src/commands/release/status.ts`; the readers other
 folders import (`compareVersions`, `changelogVersions`, `readTags`,
 `readUntagged`, `rootTags`) are its library half,
-`packages/rafa-release/src/release/status-readings.ts`.
+`packages/rafa-release/src/release/status-readings.ts`, which re-exports
+`compareVersions` from `packages/rafa/src/project/semantic-version.ts`.
 
 **`rafa release list`** prints one row per unit that releases on its own, the
 root first (`@open-tomato/rafa 0.45.0 2 waiting v0.45.0`), then each publishable

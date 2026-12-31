@@ -1,6 +1,8 @@
+import type { SemanticVersion } from './semantic-version.js';
+
 import { describe, expect, it } from 'bun:test';
 
-import { parseSemanticVersion } from './semantic-version.js';
+import { compareVersions, parseSemanticVersion } from './semantic-version.js';
 
 describe('parseSemanticVersion', () => {
   it('reads the three numbers of a plain version', () => {
@@ -41,5 +43,26 @@ describe('parseSemanticVersion', () => {
     expect(parseSemanticVersion('1.02.3')).toBeNull();
     expect(parseSemanticVersion('1.2.03')).toBeNull();
     expect(parseSemanticVersion('0.2.3')).not.toBeNull();
+  });
+});
+
+describe('compareVersions', () => {
+  /** `raw` parsed. Fails the case when it is no version. */
+  function version(raw: string): SemanticVersion {
+    const parsed = parseSemanticVersion(raw);
+    if (parsed === null) throw new Error(`no version: ${raw}`);
+    return parsed;
+  }
+
+  it('puts versions in the order the specification prints', () => {
+    const ordered = ['0.9.0', '0.10.0', '1.0.0-alpha', '1.0.0-alpha.1', '1.0.0-beta.2', '1.0.0-beta.11', '1.0.0', '1.0.1'];
+    const sorted = [...ordered].reverse().sort((left, right) => compareVersions(version(left), version(right)));
+
+    expect(sorted).toEqual(ordered);
+    expect([...ordered].sort()).not.toEqual(ordered);
+  });
+
+  it('ranks two versions apart in their build alone as equal', () => {
+    expect(compareVersions(version('1.2.3+a'), version('1.2.3+b'))).toBe(0);
   });
 });

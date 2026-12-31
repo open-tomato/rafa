@@ -1,9 +1,10 @@
 /**
  * `rafa doctor`: the preflight `rafa loop start` runs before its first
- * session, checked and printed with no run started, beside two warnings
- * about the install: an effort store left under `.ralph/effort/`, and
- * `~/.rafa/bin` not on `PATH` ahead of `~/.bun/bin`. See the phase 1
- * installable spec for "Preflight" and "Ports".
+ * session, checked and printed with no run started, beside its warnings
+ * about the install (see "The install readings" below), among them an
+ * effort store left under `.ralph/effort/`, and `~/.rafa/bin` not on
+ * `PATH` ahead of `~/.bun/bin`. See the phase 1 installable spec for
+ * "Preflight" and "Ports".
  *
  * A top-level command, its action spelled as its subject, so it sits
  * directly under `src/commands/`. It wraps no phase 0 command. It runs
@@ -170,6 +171,9 @@
  *     warned about in neither mode, so it reads no line at all. The
  *     config this reads is loaded on its own and its problems are left to
  *     the preflight, which refuses a config `loadConfig` will not give.
+ *   - `readPin` (`moves/pin.ts`): the major of `writtenFor`, the rafa
+ *     version the project pins, is lower than the installed rafa's. It
+ *     loads the config as `readPreInitDirs` does.
  *   - `readPreviousCopies` (`./doctor-previous.ts`): the count of previous
  *     copies of issue specs under `specs.dir/previous/`, a warning when it
  *     exceeds fifty, and the note that they are safe to delete.
@@ -298,7 +302,7 @@ import type { DoctorBoardSeams } from './doctor-board.js';
 import type { DoctorCleanupSeams } from './doctor-cleanup.js';
 import type { DeepDoctorSeams, DeepReading } from './doctor-deep.js';
 import type { DoctorDeviceSeams } from './doctor-device.js';
-import type { InstallReadings } from './doctor-install.js';
+import type { DoctorInstallSeams, InstallReadings } from './doctor-install.js';
 import type { BoardReadings, DoctorPreflight, DoctorResult, DoctorStartTier } from './doctor-readings.js';
 import type { DoctorReleaseSeams } from './doctor-release.js';
 import type { DoctorTiersRunSeams } from './doctor-tiers.js';
@@ -363,7 +367,7 @@ import { readDoctorWorkspace, writeDoctorWorkspace } from './doctor-workspace.js
  * its inventory is built — are {@link DeepDoctorSeams} (`./doctor-deep.ts`).
  */
 export interface DoctorSeams extends DeepDoctorSeams, DoctorBoardSeams, DoctorCleanupSeams, DoctorDeviceSeams,
-  DoctorEffortSyncSeams, DoctorRefsSeams, DoctorReleaseSeams, DoctorTiersRunSeams, DoctorTscSeams, DoctorWorkspaceSeams {
+  DoctorEffortSyncSeams, DoctorInstallSeams, DoctorRefsSeams, DoctorReleaseSeams, DoctorTiersRunSeams, DoctorTscSeams, DoctorWorkspaceSeams {
   readonly checks: Pick<PreflightOptions, 'runProbe' | 'request' | 'timeoutMs' | 'now'>;
   /** The `origin` probe the provider is read through. `gitRemoteUrl` when left out. */
   readonly readRemote?: ResolvePrProviderOptions['readRemote'];
@@ -604,6 +608,7 @@ function resultOf(preflight: DoctorPreflight, install: InstallReadings, readings
     binPath: install.binPath,
     legacyStore: install.legacyStore,
     preInitDirs: install.preInitDirs,
+    pin: install.pin,
     previousCopies: install.previousCopies,
     device: readings.device,
     board: readings.board,
@@ -660,7 +665,7 @@ async function announceRisk(context: RafaContext, preflight: DoctorPreflight, se
 async function runDoctor(context: RafaContext, seams: DoctorSeams): Promise<void> {
   const project = projectOf(context);
   if (context.outputMode !== 'json') context.output.info(versionLine());
-  const install = await readInstall(context, project);
+  const install = await readInstall(context, project, seams);
   const device = readDoctorDevice(project.home, seams);
   try {
     const preflight = await checkPreflight(context, project, seams);

@@ -17,6 +17,12 @@
  * carries `kind` and `name`; and a setting whose default is null
  * (`pr.base`, `hub.url`) takes no null, since no reader accepts one.
  *
+ * One leaf is wider than its reader: {@link MoveFileItem} spells `kind`
+ * and `stage` as `string`. A project may keep its `moves` in a JSON file
+ * and import it, and TypeScript reads every text of an imported JSON file
+ * as `string`, so the closed list would refuse a record rafa reads. The
+ * reader refuses a wrong word when the config is loaded.
+ *
  * ## Who declares what
  *
  * This module declares core's own top-level keys, the keys of
@@ -93,6 +99,7 @@ import type { TriageShape } from '@open-tomato/rafa/config-schema-triage';
 import type { WrapUpShape } from '@open-tomato/rafa/config-schema-wrap-up';
 import type {
   ModuleSourceKind,
+  MoveEntry,
   PrerequisiteKind,
 } from '@open-tomato/rafa/core/config';
 import type {
@@ -151,6 +158,14 @@ export type ModuleFileItem =
     readonly ref?: string | null;
   };
 
+/** One `moves` entry as a file writes it, `stage` left out or null for none; see the module note on `string`. */
+export type MoveFileItem = Omit<MoveEntry, 'kind' | 'stage'> & {
+  /** What was renamed: `path` or `config-key`. */
+  readonly kind: string;
+  /** The stage written by hand, `warn` or `refuse`, for a project with no version. */
+  readonly stage?: string | null;
+};
+
 /**
  * The `loop` namespace: core's three keys, and the keys the
  * `loop-retries`, `loop-continue` and `wrap-up` sections write.
@@ -203,13 +218,15 @@ export interface BoardShape {
 
 /**
  * The `dangerous` namespace: each key a person's consent to a step rafa
- * otherwise refuses. Core's two, and the one the `release` section writes.
+ * otherwise refuses. Core's three, and the one the `release` section writes.
  */
 export interface DangerousShape extends ReleaseDangerousShape {
   /** `dangerous.acceptStaleRefs`. */
   readonly acceptStaleRefs: boolean;
   /** `dangerous.selfUpdateDuringLoop`. */
   readonly selfUpdateDuringLoop: boolean;
+  /** `dangerous.movesWarnOnly`. */
+  readonly movesWarnOnly: boolean;
 }
 
 /**
@@ -355,4 +372,8 @@ export interface ConfigShape extends
   };
   /** `templates`: the config templates this file adopts, by name. */
   readonly templates: readonly string[];
+  /** `moves`: the renames this project made, one entry each. */
+  readonly moves: readonly MoveFileItem[];
+  /** `writtenFor`: the rafa version this project was written for, such as `0.60.0`. */
+  readonly writtenFor: string;
 }

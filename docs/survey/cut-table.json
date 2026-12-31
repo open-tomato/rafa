@@ -983,6 +983,21 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "source",
+      "path": "src/commands/moves/messages.en.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/moves/propose.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/commands/moves/propose.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "test",
       "path": "src/commands/next-handed-over.test.ts",
       "upwardEdgesIn": 0
@@ -1480,6 +1495,101 @@
     {
       "kind": "test-support",
       "path": "src/modules/testdata/pull-merge-sync/sync.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/failure.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/failure.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/messages.en.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/move-commit.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/move-commit.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/path-rewriter.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/path-rewriter.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/pin.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/pin.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/project-version.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/project-version.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/propose.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/propose.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/record.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/record.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/rewriter.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/rewriter.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/stage.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/stage.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2804,6 +2914,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/hub-project-keys.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/hub-reads.sweep.test.ts",
       "upwardEdgesIn": 0
     },
@@ -3065,6 +3180,16 @@
     {
       "kind": "test",
       "path": "src/tests/module-seams.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/moves-propose-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/moves-record.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -4390,6 +4515,8 @@
         "packages/rafa/src/core/config/config-load-module.ts",
         "packages/rafa/src/core/config/config-load.ts",
         "packages/rafa/src/core/config/config-lock.ts",
+        "packages/rafa/src/core/config/config-moves.test.ts",
+        "packages/rafa/src/core/config/config-moves.ts",
         "packages/rafa/src/core/config/config-origins.test.ts",
         "packages/rafa/src/core/config/config-origins.ts",
         "packages/rafa/src/core/config/config-readers.test.ts",
@@ -6617,8 +6744,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 191,
-        "test": 703,
+        "source": 203,
+        "test": 727,
         "testSupport": 27
       },
       "files": [
@@ -6881,6 +7008,9 @@
         "src/commands/module/exec.ts",
         "src/commands/module/list.test.ts",
         "src/commands/module/list.ts",
+        "src/commands/moves/messages.en.ts",
+        "src/commands/moves/propose.test.ts",
+        "src/commands/moves/propose.ts",
         "src/commands/next-handed-over.test.ts",
         "src/commands/next-roadmap.test.ts",
         "src/commands/next-settle.test.ts",
@@ -6989,6 +7119,25 @@
         "src/loop/wait-reasons.ts",
         "src/modules/activate-integration.test.ts",
         "src/modules/testdata/pull-merge-sync/sync.ts",
+        "src/moves/failure.test.ts",
+        "src/moves/failure.ts",
+        "src/moves/messages.en.ts",
+        "src/moves/move-commit.test.ts",
+        "src/moves/move-commit.ts",
+        "src/moves/path-rewriter.test.ts",
+        "src/moves/path-rewriter.ts",
+        "src/moves/pin.test.ts",
+        "src/moves/pin.ts",
+        "src/moves/project-version.test.ts",
+        "src/moves/project-version.ts",
+        "src/moves/propose.test.ts",
+        "src/moves/propose.ts",
+        "src/moves/record.test.ts",
+        "src/moves/record.ts",
+        "src/moves/rewriter.test.ts",
+        "src/moves/rewriter.ts",
+        "src/moves/stage.test.ts",
+        "src/moves/stage.ts",
         "src/next/ceiling.test.ts",
         "src/next/ceiling.ts",
         "src/next/hop-after-loop.test.ts",
@@ -7267,6 +7416,7 @@
         "src/tests/hub-adoption-files-integration.test.ts",
         "src/tests/hub-adoption-lock-spawned.test.ts",
         "src/tests/hub-commands-spawned.test.ts",
+        "src/tests/hub-project-keys.test.ts",
         "src/tests/hub-reads.sweep.test.ts",
         "src/tests/hub-requirements-page.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
@@ -7323,6 +7473,8 @@
         "src/tests/loop-wrap-up-phase.test.ts",
         "src/tests/merged-stores.ts",
         "src/tests/module-seams.test.ts",
+        "src/tests/moves-propose-spawned.test.ts",
+        "src/tests/moves-record.test.ts",
         "src/tests/moved-paths.sweep.test.ts",
         "src/tests/native-relations-spawn.test.ts",
         "src/tests/next-beside-loop-cli.test.ts",

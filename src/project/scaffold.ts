@@ -36,11 +36,11 @@
  * parses to {@link CONFIG_DEFAULTS}, which the tests hold, so a setting
  * added to the schema without a line here is caught there.
  *
- * Nine lines carry their key and no value, `hub.url`, `hub.tokenSecret`,
+ * Ten lines carry their key and no value, `writtenFor`, `hub.url`, `hub.tokenSecret`,
  * `hub.project`, `loop.worktreeSetup`, `pr.provider`, `pr.base`, `board.project.number`,
  * `roadmap.issue` and `collaborate.rafa`, because each resolves to null
  * and null is what a key with no value parses to. Uncommented they are
- * silent, so those nine settings resolve from the defaults layer where
+ * silent, so those ten settings resolve from the defaults layer where
  * every other resolves from the file, and the tests name them. The line
  * is written anyway: it tells an operator the key exists and what it
  * takes, which is the whole point of a template of commented settings.
@@ -53,7 +53,11 @@
  * files alone, and refused in the project's `.rafa/config.yaml`
  * (`core/config/config-keys.ts`), and the project's file is written from
  * these same lines, so an uncommentable line would make the project's
- * file refuse itself. The tests name them beside the nine.
+ * file refuse itself. The tests name them beside the ten.
+ *
+ * The comment beside `moves` shows one whole entry, as a list of the names
+ * of its keys would not say what each takes. Its names and versions are
+ * made up, and the tests read it through the setting's reader.
  *
  * The `tiers`, `routing`, `task`, `tests` and `checks` sections close
  * the template. `tiers.skills` and `tiers.agents` are written as `{}`, their
@@ -127,6 +131,9 @@ function checksLine(names: readonly string[]): string {
  */
 export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `# templates: [${CONFIG_DEFAULTS.templates.join(', ')}]                # the config templates this file adopts, by name`,
+  '# moves: []                    # renames this project made, one entry each: '
+  + '{ old: docs/setup, new: docs/guides, kind: path, validFrom: 1.0.0, validTo: 1.4.0, owner: ada, expires: 2.0.0 }',
+  '# writtenFor:                  # the rafa version this project was written for, such as 0.60.0; unset pins none',
   `# store: ${CONFIG_DEFAULTS.store}                  # sqlite | ndjson`,
   '# effort:',
   `#   busyTimeoutMs: ${String(CONFIG_DEFAULTS.effortBusyTimeoutMs)}          # 1..60000 ms; how long a store open waits for another process's lock`,
@@ -277,6 +284,7 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `#   acceptStaleRefs: ${String(CONFIG_DEFAULTS.dangerousAcceptStaleRefs)}       # true plans past dangling and suspect spec references on every run`,
   DANGEROUS_VERSION_COLLISION_LINE,
   `#   selfUpdateDuringLoop: ${String(CONFIG_DEFAULTS.dangerousSelfUpdateDuringLoop)}  # true lets rafa self-update replace the install while a loop runs`,
+  `#   movesWarnOnly: ${String(CONFIG_DEFAULTS.dangerousMovesWarnOnly)}         # true warns about an old name whose move has expired, where rafa otherwise refuses it`,
   '# status:',
   `#   notice: ${String(CONFIG_DEFAULTS.statusNotice)}                 # false drops the one-line notice of what is new since the last command`,
   '# tiers:',

@@ -220,6 +220,7 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['dangerousAcceptStaleRefs', 'dangerous.acceptStaleRefs'],
   ['dangerousAcceptVersionCollision', 'dangerous.acceptVersionCollision'],
   ['dangerousSelfUpdateDuringLoop', 'dangerous.selfUpdateDuringLoop'],
+  ['dangerousMovesWarnOnly', 'dangerous.movesWarnOnly'],
   ['statusNotice', 'status.notice'],
   ['tiersRafa', 'tiers.rafa'],
   ['tiersSkills', 'tiers.skills'],
@@ -230,6 +231,8 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['mergeDuplicates', 'merge.duplicates'],
   ['namingBranch', 'naming.branch'],
   ['templates', 'templates'],
+  ['moves', 'moves'],
+  ['writtenFor', 'writtenFor'],
   ['testsFullSuiteTriggers', 'tests.fullSuiteTriggers'],
   ['testsIntegration', 'tests.integration'],
   ['testsContract', 'tests.contract'],
@@ -290,6 +293,8 @@ const TOP = [
   'merge',
   'naming',
   'templates',
+  'moves',
+  'writtenFor',
   'tests',
   'checks',
   'features',
@@ -588,6 +593,7 @@ describe('SETTINGS', () => {
       ['prerequisitesOptional', ['tool', 'env', 'service', 'lsp', 'probe', 'reason']],
       ['modules', ['npm', 'github', 'path', 'ref']],
       ['errorsCodes', ['code', 'description', 'hint', 'level', 'since']],
+      ['moves', ['old', 'new', 'kind', 'validFrom', 'validTo', 'owner', 'expires', 'stage']],
     ]);
   });
 
@@ -718,7 +724,7 @@ describe('knownKeysAbove', () => {
     ]);
     expect(knownKeysAbove('dangerous.acceptStaleRef')).toEqual([
       'dangerous',
-      ['acceptStaleRefs', 'acceptVersionCollision', 'selfUpdateDuringLoop'],
+      ['acceptStaleRefs', 'acceptVersionCollision', 'selfUpdateDuringLoop', 'movesWarnOnly'],
     ]);
     expect(knownKeysAbove('loop.worktreeDirs')).toEqual([
       'loop',
@@ -769,6 +775,10 @@ describe('knownKeysAbove', () => {
       'modules[2]',
       ['npm', 'github', 'path', 'ref'],
     ]);
+    expect(knownKeysAbove('moves[1].reason')).toEqual([
+      'moves[1]',
+      ['old', 'new', 'kind', 'validFrom', 'validTo', 'owner', 'expires', 'stage'],
+    ]);
   });
 });
 
@@ -783,7 +793,7 @@ describe('the key indexes core reads off the registration', () => {
   });
 
   it('lists the keys knownKeysAbove lists, in its order, under every path', () => {
-    const paths = ['nonesuch', ...SECTIONS, 'modules[0]', 'prerequisites.optional[1]', 'errors.codes[0]']
+    const paths = ['nonesuch', ...SECTIONS, 'modules[0]', 'prerequisites.optional[1]', 'errors.codes[0]', 'moves[0]']
       .map((path) => `${path}.nonesuch`);
 
     expect(paths.map((path) => activeKnownKeysAbove(path))).toEqual(paths.map((path) => knownKeysAbove(path)));

@@ -1490,6 +1490,13 @@ to a reader that accepts it. A section appended after the last one in the
 scaffold has to bound any scaffold case that slices from an earlier header to
 the end of the template. This section replaces nothing.
 
+**A new top-level key, or a new key under `dangerous`, also goes in the hub's
+lists.** `PROJECT_KEYS` and `PROJECT_DANGEROUS_KEYS` in
+`packages/rafa-hub/src/config-top-level.ts` name the project keys the hub's
+config refuses with a pointer to the project's `rafa.config.ts`. The hub imports
+nothing of the client, so both are written out, and
+`src/tests/hub-project-keys.test.ts` compares them with the registered settings.
+
 **A new top-level section reaches the config-parity fixtures, and a new
 `config-schema-*.ts` file reaches the manifests.** A section added under a new
 name, such as `hints`, moves

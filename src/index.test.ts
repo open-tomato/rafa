@@ -481,6 +481,9 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'DEFAULT_ROUTING',
   'EMPTY_CONFIG_REGISTRY',
   'MODULE_SOURCE_KEYS',
+  'MOVE_KEYS',
+  'MOVE_KINDS',
+  'MOVE_STAGES',
   'OPTIONAL_ITEM_KEYS',
   'PRIVATE_CONFIG_FILE',
   'REQUIRED_ITEM_KEYS',
@@ -500,6 +503,7 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'layTemplatesUnder',
   'mergeConfigSections',
   'moduleSource',
+  'moveEntries',
   'optionalPrerequisite',
   'parseConfigDocument',
   'projectPath',
@@ -515,6 +519,7 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'setConfigTemplateHook',
   'setDangerousPhrases',
   'writeDangerousPassLines',
+  'writtenForVersion',
 ];
 
 /** The config barrel's runtime names less {@link CONFIG_BARREL_ONLY}. */
@@ -1134,6 +1139,16 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['./messages.en.js', ['MESSAGES_EN']],
     ['./refusal.js', ['hubRefusal']],
   ]],
+  ['./commands/moves/propose.js', [
+    ['@open-tomato/rafa-pr', ['resolveBaseBranch']],
+    ['@open-tomato/rafa/commands/plan/plan-files', ['expectAtMostOneArgument', 'requireProject', 'resolveProjectConfig']],
+    ['@open-tomato/rafa/core/command', ['CommandExit', 'defineCommand']],
+    ['@open-tomato/rafa/core/git', ['createGitRunner']],
+    ['@open-tomato/rafa/core/output', ['createTranslator', 'line', 'plainLine']],
+    ['../../moves/project-version.js', ['readProjectVersion']],
+    ['../../moves/propose.js', ['readProposal']],
+    ['./messages.en.js', ['MESSAGES_EN']],
+  ]],
   ['./commands/status.js', [
     ['@open-tomato/rafa-effort', ['createHubContact', 'hubLine', 'readAdoptionState']],
     ['@open-tomato/rafa/commands/plan/plan-files', ['resolveProjectConfig']],
@@ -1526,6 +1541,7 @@ describe('what the CLI reaches, through the entry', () => {
       './commands/hub/login.js',
       './commands/hub/lock.js',
       './commands/hub/adopt.js',
+      './commands/moves/propose.js',
       './commands/status.js',
       './commands/next.js',
       './commands/roadmap.js',

@@ -130,6 +130,7 @@ function created(path: string, kind: ScopeWriteKind): ScopeWrite {
  * file leaves each to the defaults layer. See the module note.
  */
 const VALUELESS: readonly (readonly [string, string])[] = [
+  ['writtenFor', 'default'],
   ['hubUrl', 'default'],
   ['hubTokenSecret', 'default'],
   ['hubProject', 'default'],
@@ -414,12 +415,23 @@ describe('the config files', () => {
       '#   acceptStaleRefs: false',
       '#   acceptVersionCollision: false',
       '#   selfUpdateDuringLoop: false',
+      '#   movesWarnOnly: false',
     ]);
     expect([resolved.config.dangerousAcceptStaleRefs, resolved.sources.dangerousAcceptStaleRefs]).toEqual([false, 'file']);
     expect([
       resolved.config.dangerousSelfUpdateDuringLoop,
       resolved.sources.dangerousSelfUpdateDuringLoop,
     ]).toEqual([false, 'file']);
+    expect([resolved.config.dangerousMovesWarnOnly, resolved.sources.dangerousMovesWarnOnly]).toEqual([false, 'file']);
+  });
+
+  it('shows beside moves one entry its reader accepts, unlike the same entry with no owner', () => {
+    const line = CONFIG_SETTINGS_LINES.find((candidate) => candidate.startsWith('# moves: []'));
+    const sample = /\{.*\}/.exec(line ?? '')?.[0] ?? '';
+    const read = (entry: string) => parseConfigText(`moves:\n  - ${entry}\n`, 'c.yaml').values.moves;
+
+    expect(read(sample)).toHaveLength(1);
+    expect(() => read(sample.replace('owner: ada, ', ''))).toThrow('moves[0].owner is missing');
   });
 
   it('turns acceptStaleRefs on once its line is uncommented with true, so the reading above can fail', () => {

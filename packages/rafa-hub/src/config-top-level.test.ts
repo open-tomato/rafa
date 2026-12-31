@@ -87,6 +87,14 @@ describe('readTopLevel', () => {
     ]);
   });
 
+  it('names a project\'s rafa.config.ts for the trust, stretch, ci, device and moves keys', () => {
+    const document = { trust: {}, stretch: {}, ci: {}, device: {}, moves: [], writtenFor: '0.62.1', dangerous: { movesWarnOnly: true } };
+
+    expect(readTopLevel(PATH, document).problems).toEqual(
+      ['trust', 'stretch', 'ci', 'device', 'moves', 'writtenFor', 'dangerous.movesWarnOnly'].map((key) => notAKey(key, PROJECT)),
+    );
+  });
+
   it('names hub.projects for a served-project key', () => {
     expect(readTopLevel(PATH, { projects: [], id: SHA, name: 'rafa', repository: 'open-tomato/rafa', storePath: '/data/a.sqlite' }).problems)
       .toEqual(['projects', 'id', 'name', 'repository', 'storePath'].map((key) => notAKey(key, SERVED)));

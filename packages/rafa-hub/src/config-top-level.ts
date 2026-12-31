@@ -42,11 +42,13 @@
  *     (`hub.store`); at the top level it is read as the project's, since
  *     the top level is where a project's file holds it.
  *   - The project keys are the top-level names of the settings the client
- *     registers, measured on 2026-11-27 by listing the first segment of
- *     every key `registeredSettings()` answers with every bundled section
- *     loaded, less `hub` and `dangerous`, which the hub's file holds too.
- *     The hub imports nothing of the client, so the list is written out
- *     here; a name it misses is still refused, by the last sentence.
+ *     registers: the first segment of every key `registeredSettings()`
+ *     answers with every bundled section loaded, less `hub` and
+ *     `dangerous`, which the hub's file holds too. The hub imports nothing
+ *     of the client, so the list is written out here, and
+ *     `src/tests/hub-project-keys.test.ts` holds both lists to the
+ *     registered settings; a name they missed would still be refused, by
+ *     the last sentence.
  *   - The walk for functions skips what the refuse mode refused, so a
  *     key is refused once: by its name when the file holds no such key,
  *     by its value otherwise.
@@ -78,18 +80,19 @@ export const INSTALL_KEY = 'install';
 
 /**
  * The top-level keys of a project's `rafa.config.ts`, less `hub` and
- * `dangerous`: the first segment of every setting the client registers,
- * measured on 2026-11-27.
+ * `dangerous`: the first segment of every setting the client registers.
  */
 export const PROJECT_KEYS: readonly string[] = Object.freeze([
-  'allowList', 'board', 'bugs', 'checks', 'claims', 'cleanup', 'collaborate', 'effort', 'errors', 'features',
-  'hints', 'issues', 'learning', 'logger', 'loop', 'merge', 'modules', 'naming', 'output', 'plan', 'pr',
-  'prerequisites', 'release', 'roadmap', 'routing', 'specs', 'status', 'store', 'task', 'templates', 'tests',
-  'tiers', 'tracker', 'tracking', 'triage', 'version',
+  'allowList', 'board', 'bugs', 'checks', 'ci', 'claims', 'cleanup', 'collaborate', 'device', 'effort', 'errors',
+  'features', 'hints', 'issues', 'learning', 'logger', 'loop', 'merge', 'modules', 'moves', 'naming', 'output',
+  'plan', 'pr', 'prerequisites', 'release', 'roadmap', 'routing', 'specs', 'status', 'store', 'stretch', 'task',
+  'templates', 'tests', 'tiers', 'tracker', 'tracking', 'triage', 'trust', 'version', 'writtenFor',
 ]);
 
-/** The keys a project's `rafa.config.ts` reads under its `dangerous` section, measured on 2026-11-27. */
-export const PROJECT_DANGEROUS_KEYS: readonly string[] = Object.freeze(['acceptStaleRefs', 'acceptVersionCollision', 'selfUpdateDuringLoop']);
+/** The keys a project's `rafa.config.ts` reads under its `dangerous` section. */
+export const PROJECT_DANGEROUS_KEYS: readonly string[] = Object.freeze([
+  'acceptStaleRefs', 'acceptVersionCollision', 'movesWarnOnly', 'selfUpdateDuringLoop',
+]);
 
 /** The keys of the projects the hub serves, which the file holds under `hub.projects` alone. */
 export const SERVED_PROJECT_KEYS: readonly string[] = Object.freeze(['projects', 'id', 'name', 'repository', 'storePath']);

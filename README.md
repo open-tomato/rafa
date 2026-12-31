@@ -561,6 +561,20 @@ id, the project's id and a digest of the settings the hub reads, and no address
 and no key. A clone whose `rafa.lock` names a hub refuses `rafa effort collect`
 and `rafa loop start` until `rafa hub adopt` has joined its store.
 
+### Recording a rename
+
+After you rename a file or a folder, `rafa moves propose` prints the entry to
+add to the `moves` list of the project's config, the project's record of what
+moved where:
+
+```bash
+rafa moves propose            # renames since the branch left pr.base
+rafa moves propose v1.2.0     # since v1.2.0; a branch or a commit works too
+```
+
+It reads commits, so commit the rename first. It writes nothing: fill in
+`owner`, check the suggested versions, and paste the entry in yourself.
+
 ### Which agents and skills are involved
 
 A task line may end with a declaration, for example
@@ -852,6 +866,45 @@ naming the file and entry that set it, such as:
 ```text
 dangerous.selfUpdateDuringLoop: true (/repo/rafa.config.ts, entry 0)
 ```
+
+`dangerous.movesWarnOnly` is for a project that cannot rename yet: it turns
+each refusal of an old name into a warning and leaves the rest of the stage
+table as it reads.
+
+```yaml
+dangerous:
+  movesWarnOnly: true
+```
+
+### `writtenFor`
+
+`writtenFor` is the rafa version the project was written for. rafa reads
+old names against it, and `rafa doctor` warns when it is a major behind the
+installed rafa.
+
+```yaml
+writtenFor: "1.0.0"
+```
+
+### `moves`
+
+`moves` is the project's record of renames, one entry for each renamed file,
+folder or config key. `rafa moves propose` prints the entries to add from the
+renames git sees; it writes nothing.
+
+```yaml
+moves:
+  - old: notes
+    new: journal
+    kind: path
+    validFrom: "1.0.0"
+    validTo: "1.1.0"
+    owner: "docs"
+    expires: "2.0.0"
+```
+
+The fields, the stages and the refusals are in
+[context/moves.md](context/moves.md).
 
 ### `device`
 

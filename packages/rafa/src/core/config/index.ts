@@ -1,13 +1,13 @@
 /**
  * The barrel over the config's schema and its layers: every name
- * `config-items.ts`, `config-schema.ts`, `core-section.ts`, `section.ts`,
- * `config.ts`, `dangerous.ts`, `scope.ts` and `default-routing.ts` export, less the names the
+ * `config-items.ts`, `config-moves.ts`, `config-schema.ts`,
+ * `core-section.ts`, `section.ts`, `config.ts`, `dangerous.ts`, `scope.ts` and `default-routing.ts` export, less the names the
  * `sections.ts` barrel holds, and nothing else.
  *
- * A file outside `packages/rafa/src/core/` imports this file and never the eight
+ * A file outside `packages/rafa/src/core/` imports this file and never the nine
  * behind it (`scripts/survey/core-barrels.ts` measures that, and
  * `src/tests/core-barrels.sweep.test.ts` holds it against the tree). A
- * file inside `packages/rafa/src/core/` imports the eight directly and never this
+ * file inside `packages/rafa/src/core/` imports the nine directly and never this
  * file.
  *
  * ## The barrels hold no name in common
@@ -16,7 +16,7 @@
  * in `scripts/survey/core-moves.ts`. `sections.ts` holds the leaf pair,
  * `config-sections.ts` and `config-readers.ts`, with `branch-template.ts`,
  * `learning-hypothesis.ts` and `merge-method.ts` beside it, and argues why the pair has a barrel of its own. `load.ts` holds `config-load.ts` alone, and
- * argues the same for it. This one holds the four files that read a
+ * argues the same for it. This one holds the five files that read a
  * key or rank a layer, and `section.ts`, the contract a section file
  * outside `packages/rafa/src/core/` is typed by, the registry it is handed to and the
  * key indexes read off that registry. `dangerous.ts` joined it with the
@@ -41,11 +41,13 @@
  * be learned from. A file that used to take `ConfigError` and
  * `OUTPUT_MODES` in one line from `config.js` now spells two lines.
  *
- * ## Why one barrel can hold all eight
+ * ## Why one barrel can hold all nine
  *
  * A barrel that groups a file with a file outside `packages/rafa/src/core/` that
  * imports the barrel back by value is a runtime cycle. None of the
- * eight files behind this one imports outward by value:
+ * nine files behind this one imports such a file by value:
+ * `config-moves.ts` reads `packages/rafa/src/project/semantic-version.ts`,
+ * which imports nothing, and
  * `core-section.ts` reads the routing defaults from `default-routing.ts`
  * beside it, and `packages/rafa-inventory/src/tiers/routing.ts` imports them from this barrel by
  * value with nothing here importing it back. No file behind it
@@ -57,7 +59,7 @@
  * holds the rule for every file under `packages/rafa/src/core/`. The registry imports
  * this barrel by value and nothing here imports the registry. A section
  * file reads its values from `sections.ts`, which imports none of the
- * eight, and adds its fields to `RafaConfig` with a `declare module` on
+ * nine, and adds its fields to `RafaConfig` with a `declare module` on
  * `config-schema.ts`, which the checker follows and which loads
  * nothing. `config-schema.ts` and `section.ts` import types alone.
  *
@@ -121,11 +123,11 @@
  * section, the routing defaults, the item readers, `config.ts`'s two
  * document readers the loader reads a scope through, and the section
  * registry with its key indexes (`CORE_SECTION`, `moduleSource`, `registerConfigSections`,
- * `activeSettingByKey` and thirty-four more), which `src/index.test.ts`
+ * `activeSettingByKey` and forty-one more), which `src/index.test.ts`
  * spells under `CONFIG_BARREL_ONLY`. Its `CONFIG_DEFAULTS` is
  * `src/config-registry.ts`'s.
  *
- * `index.test.ts` holds the list to the eight files: every name any of
+ * `index.test.ts` holds the list to the nine files: every name any of
  * them exports and `sections.ts` does not is here once, as the same
  * binding, and no other name is here.
  */
@@ -137,6 +139,7 @@ export type {
   PrerequisiteKind,
   PrerequisiteScope,
 } from './config-items.js';
+export type { MoveEntry, MoveKind, MoveStage } from './config-moves.js';
 export type {
   CommandLineSetting,
   ConfigSetting,
@@ -177,6 +180,7 @@ export {
   REQUIRED_ITEM_KEYS,
   requiredPrerequisite,
 } from './config-items.js';
+export { MOVE_KEYS, MOVE_KINDS, MOVE_STAGES, moveEntries, writtenForVersion } from './config-moves.js';
 export { CONFIG_FILE, CORE_SECTION, PRIVATE_CONFIG_FILE, SCOPE_DIR } from './core-section.js';
 export {
   activeChecks,
