@@ -68,6 +68,7 @@ describe('MEMBERS_LEFT_OUT', () => {
       'packages/rafa-hub-postgres',
       'packages/rafa-index',
       'packages/rafa-sync-service',
+      'packages/side-quest',
       'packages/terminal',
     ]);
     expect(Object.values(MEMBERS_LEFT_OUT).filter((reason) => reason.trim() === '')).toEqual([]);

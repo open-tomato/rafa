@@ -6775,10 +6775,11 @@
       "edges": [],
       "fileCounts": {
         "source": 205,
-        "test": 736,
+        "test": 737,
         "testSupport": 27
       },
       "files": [
+        "packages/side-quest/src/contract/codec.test.ts",
         "packages/terminal/src/colour.test.ts",
         "packages/terminal/src/create.test.ts",
         "packages/terminal/src/echo.test.ts",

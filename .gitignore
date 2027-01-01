@@ -52,6 +52,9 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # as the runtime snapshot running this repository's phase 1 plan does
 .ralph/
 
+# what the side-quest demo host keeps between two runs
+.side-quest/
+
 # derived progress notes
 progress.txt
 
