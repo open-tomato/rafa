@@ -97,8 +97,14 @@ export interface EndingSeams {
  * one pr's `TriageOptions` (`packages/rafa-pr/src/triage/triage.ts`) takes.
  */
 export interface TriageServiceOptions {
-  /** The repo root the store lives under. */
+  /** The repo root: its paths are taken out of every filed text. */
   readonly repoRoot: string;
+  /**
+   * The project's state root, whose `.rafa/` holds the store the tracker
+   * references are kept in and the private tracker's issues.
+   * {@link repoRoot} when left out.
+   */
+  readonly stateRoot?: string;
   /** The tracker file holding the task's line, and half of the key of each bug naming no test case. */
   readonly trackerPath: string;
   /** The task's line, counting from zero. */

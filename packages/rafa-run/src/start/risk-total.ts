@@ -7,8 +7,8 @@
  * `requireNoticesAnswered()`, on every run, whether the notices are
  * pending or dismissed, so the person reads the count before being asked
  * to consent to a run under their accounts. It goes through the active
- * output at `info`, so text mode prints it as a line and json mode reads
- * it as a `log` event.
+ * output as a message, so text mode prints it as a line and json mode
+ * reads it as a `log` event at `info`.
  *
  * The reading is the one `rafa plan risk` makes (`commands/plan/risk.ts`):
  * the plan's text, the run's resolved config for `loop.settingSources`
@@ -21,14 +21,16 @@
  */
 import type { RafaConfig } from '@open-tomato/rafa/core/config';
 import type { Output } from '@open-tomato/rafa/ports';
-import type { AccountSeams } from '@open-tomato/rafa-pr';
+import type { AccountSeams, RiskReport } from '@open-tomato/rafa-pr';
 
 import { readFileSync } from 'node:fs';
 
 import { createGitRunner } from '@open-tomato/rafa/core/git';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { createGhRunner } from '@open-tomato/rafa-board';
 import { assessPlanRisk, riskTotalLine } from '@open-tomato/rafa-pr';
+
+import { loopRiskTotal } from '../output/messages.js';
 
 /** What the reading is taken over. */
 export interface RiskTotalInput {
@@ -57,10 +59,10 @@ function spawningRunners(root: string): AccountSeams {
   return { git: createGitRunner(root), gh: createGhRunner({ cwd: root }) };
 }
 
-/** The one-line risk total of the plan at `input.planPath`. */
-export async function readRiskTotalLine(input: RiskTotalInput, seams: RiskTotalSeams = {}): Promise<string> {
+/** The risk of the plan at `input.planPath`. */
+async function readRisk(input: RiskTotalInput, seams: RiskTotalSeams): Promise<RiskReport> {
   const makeRunners = seams.runners ?? spawningRunners;
-  const report = await assessPlanRisk({ path: input.planPath, text: readFileSync(input.planPath, 'utf8') }, {
+  return assessPlanRisk({ path: input.planPath, text: readFileSync(input.planPath, 'utf8') }, {
     repoRoot: input.repoRoot,
     home: input.home,
     settingSources: input.config.settingSources,
@@ -72,17 +74,23 @@ export async function readRiskTotalLine(input: RiskTotalInput, seams: RiskTotalS
     },
     runners: makeRunners(input.repoRoot),
   });
-  return riskTotalLine(report);
+}
+
+/** The one-line risk total of the plan at `input.planPath`. */
+export async function readRiskTotalLine(input: RiskTotalInput, seams: RiskTotalSeams = {}): Promise<string> {
+  return riskTotalLine(await readRisk(input, seams));
 }
 
 /**
- * Prints the risk total at `info`, or, when the reading throws, a
+ * Prints the risk total, or, when the reading throws, a
  * warning saying so; never throws itself. See the module note.
  */
 export async function announceRiskTotal(input: RiskTotalInput, seams: RiskTotalSeams = {}): Promise<void> {
   const output = seams.output ?? activeOutput();
   try {
-    output.info(await readRiskTotalLine(input, seams));
+    const report = await readRisk(input, seams);
+    const { plan, total } = report;
+    sayTo(output, loopRiskTotal({ plan, high: total.high, notes: total.note }, riskTotalLine(report)));
   } catch (error) {
     const said = error instanceof Error
       ? error.message

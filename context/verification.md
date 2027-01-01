@@ -77,11 +77,14 @@ file list on this shell.
 The full-suite scripts treat the workspace packages apart only for types:
 `check-types` runs `tsc --noEmit` over the root, which leaves out `packages/`
 and the test files, then `bun run --filter './packages/*' check-types`, which
-runs the `check-types` script of each member that has one. Nine do:
+runs the `check-types` script of each member that has one. All fourteen do:
 `packages/rafa` (core), the six feature packages `packages/rafa-board`,
 `packages/rafa-effort`, `packages/rafa-inventory`, `packages/rafa-pr`,
-`packages/rafa-release` and `packages/rafa-run`, and the two services,
-`packages/rafa-hub` and `packages/rafa-sync-service`. Each runs `tsc --build`
+`packages/rafa-release` and `packages/rafa-run`, the two services,
+`packages/rafa-hub` and `packages/rafa-sync-service`, the hub's store port,
+postgres connector and search index, `packages/rafa-hub-port`,
+`packages/rafa-hub-postgres` and `packages/rafa-index`, the side-quest
+seat, `packages/side-quest`, and the terminal renderer, `packages/terminal`. Each runs `tsc --build`
 over its composite `tsconfig.json`, which leaves its test files out as the
 root does, writes
 declarations into its own `.tsbuild/`
@@ -111,8 +114,8 @@ what the answer names:
   with the line's `tests=` value (below).
 - `stage` — after a stage's last task: `resolveChecks` of `checks.stage`
   over the stage's diff. `related` takes the tests under the `Owns:` folders
-  the stage changed; with no `Owns:` folder it runs `affected`, reason
-  `fallback`. A stage step once ran the full suite here; #874 records that
+  the stage changed and those of a changed workspace package outside them;
+  with no `Owns:` folder it runs `affected`, reason `fallback`. A stage step once ran the full suite here; #874 records that
   as contradicting `context/workflow.md` and the code, and the entry
   replaces it.
 - `pre-wrap-up` — before the wrap-up session starts: `resolveChecks` of
@@ -144,7 +147,10 @@ and no entry holds a shell command. Each name resolves as follows:
 - `related`: the test files under each `Owns:` folder the diff touched, each
   changed path counted in the deepest folder holding it. With no `Owns:`
   folder it runs as `affected`, reason `fallback`, and a trigger never widens
-  that fallback.
+  that fallback. A changed path no `Owns:` folder holds adds the test files of
+  its workspace package (the root `package.json`'s `workspaces`), and the step
+  prints `🧩 <step>: also running the tests of changed packages outside the
+  epic's Owns: folders: <folders>.` A path outside every package adds none.
 - `unit`: every test file that no `tests.contract` glob and no
   `tests.integration` glob matches.
 - `contract`: every test file a `tests.contract` glob matches.
@@ -187,7 +193,8 @@ its change reaches:
 - `tests=affected` (default): the entry as written;
 - `tests=module`: the entry's `affected` read as `related`. A trigger still
   widens it to `full`, and when no touched `Owns:` folder holds a test file it
-  runs as `affected` again (reason `no-module-tests`);
+  runs as `affected` again (reason `no-module-tests`), a changed package
+  outside those folders then being reached through that `affected` run;
 - `tests=full`: `full` after the commit, whatever the diff touches. It widens
   any non-empty entry. The session never runs it.
 
@@ -315,7 +322,7 @@ ring runs three gates. **Triggers:** pull requests into `main`, `integration`
 or `stretch/**`, and pushes to `stretch/**`. **Gates** (each step runs
 unless the job was cancelled): ring 0's job `verify` runs `bun test`,
 `bunx eslint .`, and
-`bun run check-types`, the root config and the eleven composite members,
+`bun run check-types`, the root config and the fourteen composite members,
 which hold the types; it runs the `paradedb` service
 (`paradedb/paradedb:0.26.4-pg18`, pinned by digest) and hands its tests
 `POSTGRES_URL`, which `affected` does not set. Ring 1's job `affected` runs `bun run verify:affected`

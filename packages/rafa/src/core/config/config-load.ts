@@ -66,8 +66,8 @@
  * Beside its two places the project scope has a third file, its PRIVATE
  * file `.rafa/config.local.yaml` (`PRIVATE_CONFIG_FILE`), which no
  * repository tracks: `src/project/gitignore.ts` keeps it ignored under
- * every `tracking` flag. It holds the settings no tracked file may name,
- * `trust.linkHosts.private` alone, and {@link loadConfig} hands it to
+ * every `tracking` flag. It holds the settings no tracked file may give,
+ * `trust.linkHosts.private` and `device.name`, and {@link loadConfig} hands it to
  * `resolveConfig` as `privateFile`, ranked over the four files; every
  * other setting it gives is refused there (`config-keys.ts`). It is read
  * as {@link readConfigFile} reads the YAML file, with no lookup, no
@@ -144,9 +144,9 @@
  *   - `flows` and `steps` in either file of the user scope, naming the
  *     layer and the file: a flow is a project's decision. In the project
  *     scope both are unknown keys until #119 defines them.
- *   - `trust.linkHosts.private` in either file of the project scope
- *     above, naming the key and the file: its hosts are read from the
- *     project's private file and the user scope alone, since a
+ *   - `trust.linkHosts.private` or `device.name` in either file of the
+ *     project scope above, naming the key and the file: each is read from
+ *     the project's private file and the user scope alone, since a
  *     project's two files may be tracked (`config-keys.ts`); and any
  *     other setting in the private file, naming the key and the file.
  *     `resolveConfig` refuses both, ahead of the command line.
@@ -155,6 +155,7 @@
  *     globally finds no `@open-tomato/rafa` at run time; `import type`
  *     is erased before the file runs and needs nothing.
  *   - Any other file that cannot be loaded, naming it.
+ *   - An unreadable `rafa.lock`, when a check asks for it (`config-lock.ts`).
  *
  * ## Duplicates
  *
@@ -258,6 +259,7 @@ import { setActiveStoreSettings } from '../../effort/store/settings.js';
 import { activeOutput } from '../output/active.js';
 
 import { entriesOf, missingModuleProblem, restoredMapping } from './config-load-module.js';
+import { isHubLocked } from './config-lock.js';
 import { describeValue, DUPLICATE_LEVELS, isMapping, messageOf } from './config-sections.js';
 import {
   CONFIG_FILE,
@@ -289,6 +291,17 @@ export interface ConfigRoots {
   readonly stateRoot?: string;
   /** The home directory: the user scope's files sit under its `.rafa/`. */
   readonly home: string;
+}
+
+/** What a caller of {@link loadConfig} decides beside its roots, command line and sink. */
+export interface LoadConfigOptions {
+  /**
+   * Whether the checkout counts as locked to a hub, for the checks that
+   * ask. {@link isHubLocked} over `roots.root` when left out; `rafa hub
+   * lock` answers true, since it loads the config its lock is about to
+   * make valid.
+   */
+  readonly hubLocked?: () => boolean;
 }
 
 /** The project scope's two files, each read with its templates laid under; see {@link readProjectScope}. */
@@ -754,7 +767,7 @@ export async function readProjectScope(root: string): Promise<ProjectScopeFiles>
  * `file`, the user scope's as `userLocal` over its module file as
  * `user`. See "The local layer" in the module note. The project's
  * private file, `.rafa/config.local.yaml`, ranks over all four as
- * `privateFile` and answers `trust.linkHosts.private` alone; see "The
+ * `privateFile` and answers the settings no tracked file may give; see "The
  * project's private file" in the module note.
  *
  * The resolved config is handed to the load hook (`activeConfigLoadHook`
@@ -790,6 +803,7 @@ export async function loadConfig(
   roots: ConfigRoots,
   cli: ConfigOverrides = {},
   warn: (message: string) => void = printWarning,
+  { hubLocked = () => isHubLocked(roots.root) }: LoadConfigOptions = {},
 ): Promise<LoadedConfig> {
   requireRegisteredSections('loadConfig');
   const readings = new Map<ConfigScopeName, ScopeReadings>();
@@ -801,7 +815,7 @@ export async function loadConfig(
   const ranked = [project.local.file, project.module.file, user.local.file, user.module.file];
   const keys = new Set(activeModuleConfigKeys());
   const [local, file, userLocal, userModule] = ranked.map((read) => withoutModuleKeys(read, keys));
-  const resolved = resolveConfig({ cli, privateFile, local, file, userLocal, user: userModule });
+  const resolved = resolveConfig({ cli, privateFile, local, file, userLocal, user: userModule, hubLocked });
   const loaded: LoadedConfig = {
     ...resolved,
     warnings: [...duplicates, ...resolved.warnings],

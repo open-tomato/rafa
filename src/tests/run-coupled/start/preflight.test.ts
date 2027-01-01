@@ -36,8 +36,8 @@
  * dropped, reddened once the halt case read the halt's `collectedAt`.
  *
  * The automatic items of the pull request provider are driven with the
- * `origin` probe stubbed, so no case here spawns git or reads this
- * checkout's remote: `drive` answers that probe with null unless a case
+ * `origin` probe stubbed, so no case here reads this checkout's remote:
+ * `drive` answers that probe with null unless a case
  * plants one, which is why every other case resolves `pr.provider:
  * none` and checks nothing extra. Each of those cases sits beside a
  * control differing in one thing only — the remote, the configured
@@ -204,11 +204,16 @@ const CHECKING_ONE = `\n🛫 Preflight: checking 1 prerequisite item(s) under ru
 let rooted = 0;
 let homed = 0;
 
-/** A fresh repo root under this file's scratch directory, holding `.plans/`. */
+/**
+ * A fresh repo root under this file's scratch directory, holding `.plans/`.
+ * It is a git repository with no `origin`, so the refs seen public, which a
+ * passed preflight records, are read there without a warning.
+ */
 function freshRoot(): string {
   rooted += 1;
   const root = join(tempRoot, `root-${rooted}`);
   mkdirSync(join(root, '.plans'), { recursive: true });
+  mustGit(createGitRunner(root), ['init', '--quiet', '--initial-branch=main']);
   return root;
 }
 

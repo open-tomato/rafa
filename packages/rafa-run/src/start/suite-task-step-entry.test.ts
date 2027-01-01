@@ -12,6 +12,7 @@
  */
 
 import type { SuiteStepContext, SuiteStepSeams, TaskStepInput } from './suite-step.js';
+import type { WorkspaceReading } from '../suite/scope.js';
 import type { CheckName } from '@open-tomato/rafa/config-schema-checks';
 import type { SessionStep } from '@open-tomato/rafa/core/loop';
 import type { SuiteResult, SuiteRunOptions } from '@open-tomato/rafa/suite/run';
@@ -114,6 +115,8 @@ interface Setup {
   readonly entry: readonly CheckName[];
   readonly diff?: readonly string[];
   readonly owns?: readonly string[] | null;
+  /** How the workspace packages read; none when left out. */
+  readonly workspaces?: WorkspaceReading;
   readonly alwaysRun?: readonly string[];
   /** `tests.fullSuiteTriggers`; the `escalation` template's first three when left out. */
   readonly triggers?: readonly string[];
@@ -136,6 +139,7 @@ function contextWith(setup: Setup): { readonly context: SuiteStepContext; readon
       return TEST_FILES;
     },
     readPreloadFiles: () => ({ state: 'read', files: [] }),
+    readWorkspaceFolders: () => setup.workspaces ?? { state: 'read', folders: [] },
     now: () => new Date('2026-10-01T00:00:00Z'),
     ...(lint === undefined
       ? {}
@@ -303,6 +307,27 @@ describe('runTaskStep resolving checks.task', () => {
     expect(seen.runs[0]?.paths).toEqual(['src/b/b.test.ts']);
     expect(seen.runs[0]?.changedSince).toBeUndefined();
     expect(seen.steps[0]).toMatchObject({ scope: 'module', reason: 'declared' });
+  });
+
+  it('runs a changed package outside the Owns: folders too for a tests=module line, and says which', async () => {
+    const { context, seen } = contextWith({
+      entry: ['affected'],
+      owns: ['src/b'],
+      diff: ['src/b/x.ts', 'src/c/x.ts'],
+      workspaces: { state: 'read', folders: ['src/c'] },
+    });
+    await runTaskStep(context, inputOf('module'));
+
+    expect(seen.runs[0]?.paths).toEqual(['src/b/b.test.ts', 'src/c/c.test.ts']);
+    expect(seen.steps[0]).toMatchObject({ scope: 'module', reason: 'declared' });
+    expect(lines).toContain('🧩 task step after "second task": also running the tests of changed packages outside the epic\'s Owns: folders: src/c.');
+  });
+
+  it('warns when package.json does not read, and runs the Owns: folders\' tests', async () => {
+    const { context, seen } = contextWith({ entry: ['related'], owns: ['src/b'], workspaces: { state: 'unreadable', folders: [], reason: 'bad' } });
+    await runTaskStep(context, inputOf());
+    expect(seen.runs[0]?.paths).toEqual(['src/b/b.test.ts']);
+    expect(lines.some((line) => line.includes('package.json does not read (bad)'))).toBe(true);
   });
 
   it('runs --changed for the same diff under a tests=affected line, the control that tests=module narrowed it', async () => {

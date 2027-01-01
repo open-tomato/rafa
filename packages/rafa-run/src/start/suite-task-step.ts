@@ -29,15 +29,18 @@ import type { CheckRun } from '../suite/checks.js';
 import type { CheckName } from '@open-tomato/rafa/config-schema-checks';
 import type { SessionStep, SessionStepReason } from '@open-tomato/rafa/core/loop';
 import type { TestScope } from '@open-tomato/rafa/core/plan';
+import type { Message } from '@open-tomato/rafa/ports';
 import type { SuiteResult } from '@open-tomato/rafa/suite/run';
 
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 
+import { loopCheckNotConfigured, loopFacadeCheckAdded, loopNoTestFile } from '../output/messages.js';
 import { resolveChecks } from '../suite/checks.js';
 
 import { readFacadeAlwaysRun } from './facade-always-run.js';
 import { isRepairTask } from './suite-blocker.js';
 import { takeRetakes } from './suite-retake-alone.js';
+import { sayUnownedPackages, workspacesOf } from './suite-stage-step.js';
 import {
   alwaysRunJunitFileFor,
   junitFileFor,
@@ -123,7 +126,7 @@ function taskAlwaysRunOf(context: SuiteStepContext, seams: Required<SuiteStepSea
   const joined = withAlwaysRun(files, checks.map((check) => check.test));
   const added = new Set(joined.slice(files.length));
   for (const check of checks) {
-    if (added.has(check.test)) activeOutput().info(`🧩 Facade check added: ${check.test} (a new deep import in ${check.file})`);
+    if (added.has(check.test)) sayTo(activeOutput(), loopFacadeCheckAdded({ test: check.test, file: check.file }));
   }
   return joined;
 }
@@ -157,7 +160,7 @@ function preloadOf(context: SuiteStepContext, seams: Required<SuiteStepSeams>): 
   return reading.files;
 }
 
-/** The task step's check run over `diff`, the task's own, or null when that did not read; `Owns:` and the test files are read only when the entry needs them. */
+/** The task step's check run over `diff`, the task's own, or null when that did not read; `Owns:`, the packages and the test files are read only when the entry needs them. */
 async function taskScopeOf(context: SuiteStepContext, seams: Required<SuiteStepSeams>, input: TaskStepInput, entry: TaskEntry, diff: readonly string[] | null): Promise<CheckRun | null> {
   if (diff === null) return null;
   const listsFiles = entry.related || entry.names.some((name) => PATH_CHECKS.has(name));
@@ -171,19 +174,14 @@ async function taskScopeOf(context: SuiteStepContext, seams: Required<SuiteStepS
     testFiles: listsFiles
       ? seams.listTestFiles(context.checkout)
       : [],
+    packages: entry.related
+      ? workspacesOf(context, seams)
+      : [],
     preload: preloadOf(context, seams),
     fullSuiteTriggers: context.settings.testsFullSuiteTriggers,
     contract: context.settings.testsContract,
     integration: context.settings.testsIntegration,
   });
-}
-
-/** The line a `none` task step prints, with the `tests=` value it set aside when the line had one. */
-function noCheckLine(declared: TestScope | null): string {
-  const setAside = declared === null
-    ? ''
-    : ` (tests=${declared} set aside)`;
-  return `🧪 task step: no check configured (checks.task is empty); nothing ran.${setAside}`;
 }
 
 /** The `none` step the run record holds for an empty `checks.task`; see the module note. */
@@ -205,12 +203,12 @@ function noCheckStep(declared: TestScope | null): SessionStep {
 
 /**
  * Settles a task step that ran no suite: `step`, when there is one, is
- * recorded and `line` printed before the lint and the type step run, and
+ * recorded and `said` printed before the lint and the type step run, and
  * those two settle the step as they would a green run's. See the module note.
  */
-async function settleNothingRan(context: SuiteStepContext, seams: Required<SuiteStepSeams>, input: TaskStepInput, step: SessionStep | null, line: string): Promise<StepOutcome> {
+async function settleNothingRan(context: SuiteStepContext, seams: Required<SuiteStepSeams>, input: TaskStepInput, step: SessionStep | null, said: Message): Promise<StepOutcome> {
   if (step !== null) recordStep(seams, step);
-  activeOutput().info(line);
+  sayTo(activeOutput(), said);
   const checks = await taskDiffChecks(context, seams, input, NOTHING_RAN);
   const label = `task step after "${input.task}"`;
   return settleStep(context, seams, { kind: 'task', scope: step?.scope ?? 'none', label, result: NOTHING_RAN, baseline: input.baseline, repair: { kind: 'task', task: input.task }, recorded: step, ...checks });
@@ -220,21 +218,26 @@ async function settleNothingRan(context: SuiteStepContext, seams: Required<Suite
 export async function runTaskStep(context: SuiteStepContext, input: TaskStepInput): Promise<StepOutcome> {
   const seams = seamsOf(context);
   const entry = taskEntryOf(context, input);
-  if (entry.names.length === 0) return settleNothingRan(context, seams, input, noCheckStep(input.declared), noCheckLine(input.declared));
+  if (entry.names.length === 0) {
+    const said = loopCheckNotConfigured({ label: 'task step', entry: 'checks.task', setAside: input.declared });
+    return settleNothingRan(context, seams, input, noCheckStep(input.declared), said);
+  }
   const diff = readDiff(seams.git, input.base);
   const scope = await taskScopeOf(context, seams, input, entry, diff);
   const runs = scope === null
     ? { narrowing: {}, alwaysRun: [], timed: [] }
     : checkRunsOf(scope, entry.related, input.base, () => taskAlwaysRunOf(context, seams, input.base));
   const label = `task step after "${input.task}"`;
-  if (runs.narrowing.paths?.length === 0) return settleNothingRan(context, seams, input, null, `🧪 ${label}: no test file in the paths checks.task names; nothing to run.`);
-  const result = await runWithAlwaysRun(context, seams, 'task', runs);
+  if (runs.narrowing.paths?.length === 0) return settleNothingRan(context, seams, input, null, loopNoTestFile({ label, entry: 'checks.task' }));
+  sayUnownedPackages(label, scope);
+  const run = (): Promise<SuiteResult> => runWithAlwaysRun(context, seams, 'task', label, runs);
+  const result = await run();
   const checks = await taskDiffChecks(context, seams, input, result);
   const settling: Settling = { kind: 'task', scope: taskRecordedScope(scope, entry, runs), reason: taskStepReason(scope, entry), label, result, baseline: input.baseline, repair: { kind: 'task', task: input.task }, ...checks };
   const touched = isRepairTask(input.task)
     ? planDiffReader(seams, input.baseline, diff)
     : () => diff;
-  const outcome = settleStep(context, seams, await takeRetakes(context, seams, settling, () => runWithAlwaysRun(context, seams, 'task', runs), touched));
+  const outcome = settleStep(context, seams, await takeRetakes(context, seams, settling, run, touched));
   const timedIn = runs.alwaysRun.length > 0
     ? alwaysRunJunitFileFor(context.repoRoot, context.sessionId)
     : junitFileFor(context.repoRoot, context.sessionId, 'task');

@@ -62,7 +62,8 @@
  *
  * A unit not held has `release.publishCommand` run through the shell in
  * its directory with the standard streams inherited, so npm's own output
- * and its prompts reach the operator or the workflow log; in json mode
+ * and its prompts reach the operator or the workflow log. When rafa draws
+ * on the terminal, it is lent to the command (`core/output/host.ts`). In json mode
  * the child's stdout goes to stderr instead, so the terminal result is
  * the only thing on stdout. The first command that exits other than 0
  * stops the run with exit 1 or its own code, naming the tags published
@@ -95,6 +96,7 @@ import { CommandExit } from '@open-tomato/rafa/core/command';
 import { ConfigError } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { createGitRunner, gitSaid } from '@open-tomato/rafa/core/git';
+import { lendTerminal } from '@open-tomato/rafa/core/output';
 
 import { parseReleaseTag } from '../../release/version-tag.js';
 
@@ -481,13 +483,13 @@ interface Ran {
  * the registry holds are skipped, any other runs the command; the first
  * failure stops the run, naming the tags published before it.
  */
-function publishUnits(
+async function publishUnits(
   root: string,
   units: readonly PublishUnit[],
   command: string,
   runner: PublishRunner,
   context: RafaContext,
-): Ran {
+): Promise<Ran> {
   const skipped: PublishSkipped[] = [];
   const published: string[] = [];
   const say = (line: string): void => {
@@ -512,9 +514,10 @@ function publishUnits(
       continue;
     }
     say(`Publishing ${unit.tag} from ${placeName(unit)} with ${command}`);
-    const code = runner.shell(command, cwd, context.outputMode === 'json'
+    const stdout: PublishStdout = context.outputMode === 'json'
       ? 'stderr'
-      : 'inherit');
+      : 'inherit';
+    const code = await lendTerminal(async () => runner.shell(command, cwd, stdout));
     if (code !== 0) {
       const exit = code > 0 && code <= MAX_EXIT
         ? code
@@ -547,7 +550,7 @@ export async function runPublish(context: RafaContext, seams: PublishSeams = {})
     }
     return { dryRun, command, units, skipped: [], published: [], exit: 0 };
   }
-  const ran = publishUnits(project.root, units, command, seams.runner ?? SYSTEM_PUBLISH_RUNNER, context);
+  const ran = await publishUnits(project.root, units, command, seams.runner ?? SYSTEM_PUBLISH_RUNNER, context);
   return { dryRun, command, units, skipped: ran.skipped, published: ran.published, exit: 0 };
 }
 

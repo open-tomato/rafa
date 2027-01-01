@@ -1,6 +1,6 @@
 /**
- * `rafa-hub login` and `rafa-hub keys` (`cli-keys.ts`): the argument
- * reading, the two answer sources (lines of input, and a terminal that
+ * `rafa-hub login` and `rafa-hub keys` (`cli-keys.ts`), but for the
+ * reading of the keys arguments (`cli-keys-args.test.ts`): the two answer sources (lines of input, and a terminal that
  * echoes no password), {@link runLogin} over a config file under the
  * case's temporary directory, and {@link runKeys} against the real key
  * routes (`openKeyRoutes`) behind the real basic login, both over the
@@ -25,12 +25,11 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { HUB_VERSION } from './bin.js';
+import { KEYS_USAGE } from './cli-keys-args.js';
 import {
   HUB_URL_VARIABLE,
   isLoginCommand,
   keyLine,
-  keysCommandOf,
-  KEYS_USAGE,
   lineAnswers,
   runKeys,
   runLogin,
@@ -40,11 +39,14 @@ import { HUB_CONFIG_ENV } from './config.js';
 import { keyDigest, keysFileName, openSqliteKeyStore } from './identity/key-store.js';
 import { LOGIN_PASSWORD_VARIABLE, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
 import { INSTALL_RECORD_FILE } from './install-record.js';
+import { openKeyGrants } from './key-grants.js';
 import { openBasicLogin } from './login/basic.js';
 import { openOAuthLogin } from './login/oauth.js';
 import { openKeyRoutes } from './server-keys.js';
 
 const HUB = 'http://hub.test';
+const GRANTS = openKeyGrants([{ id: 'default', name: 'open-tomato/rafa' }]);
+const PICK = '--project=default:full';
 const USER = 'ada';
 const PASSWORD = 'correct horse battery staple';
 const BOOT_VARIABLE = 'RAFA_HUB_CLI_BOOT_KEY';
@@ -52,6 +54,7 @@ const OAUTH_SECRET_VARIABLE = 'RAFA_HUB_CLI_OAUTH_SECRET';
 const FIXED_NOW = new Date('2026-11-17T10:00:00.000Z');
 const LATER = new Date('2026-11-17T11:30:00.000Z');
 const PROJECT_ID = 'c'.repeat(40);
+const OTHER_ID = 'd'.repeat(40);
 
 let root = '';
 let out: string[] = [];
@@ -137,31 +140,6 @@ function scripted(answers: readonly string[], terminal = false): PromptAnswers &
     close: () => undefined,
   };
 }
-
-describe('keysCommandOf', () => {
-  it.each([
-    [['list'], { subcommand: 'list', name: null, hub: null }],
-    [['create', 'ci'], { subcommand: 'create', name: 'ci', hub: null }],
-    [['pause', 'ci', '--hub=https://hub.example.org'], { subcommand: 'pause', name: 'ci', hub: 'https://hub.example.org' }],
-    [['--hub=http://127.0.0.1:7373', 'delete', 'ci'], { subcommand: 'delete', name: 'ci', hub: 'http://127.0.0.1:7373' }],
-  ] as const)('reads %p', (args, command) => {
-    expect(keysCommandOf(args)).toEqual(command);
-  });
-
-  it.each([
-    [[]],
-    [['show']],
-    [['list', 'ci']],
-    [['create']],
-    [['create', 'ci', 'laptop']],
-    [['pause', 'ci', '--hub']],
-    [['pause', 'ci', '--hub=']],
-    [['pause', 'ci', '--url=https://hub.example.org']],
-    [['list', '--hub=https://a.example.org', '--hub=https://b.example.org']],
-  ] as const)('refuses %p', (args) => {
-    expect(keysCommandOf(args)).toBeNull();
-  });
-});
 
 describe('isLoginCommand', () => {
   it('reads login alone, and nothing past it', () => {
@@ -480,29 +458,114 @@ describe('runKeys', () => {
 
   /** The key routes behind the basic login over the case's keys file. */
   function basicHub(): HubFetch {
-    return through(openKeyRoutes({ login: openBasicLogin({ store: login }), store: keys, log: () => undefined }));
+    return through(openKeyRoutes({ login: openBasicLogin({ store: login }), store: keys, grants: GRANTS, log: () => undefined }));
   }
 
   /** The env reaching {@link HUB} signed in as the login. */
   const signedIn = { [HUB_URL_VARIABLE]: HUB, [LOGIN_USER_VARIABLE]: USER, [LOGIN_PASSWORD_VARIABLE]: PASSWORD };
 
+  /** The key routes of a hub listing two projects, {@link PROJECT_ID} and {@link OTHER_ID}. */
+  function twoProjectHub(): HubFetch {
+    const grants = openKeyGrants([{ id: PROJECT_ID, name: 'first' }, { id: OTHER_ID, name: 'second' }]);
+    return through(openKeyRoutes({ login: openBasicLogin({ store: login }), store: keys, grants, log: () => undefined }));
+  }
+
+  it('sends nothing for a create with no --project, saying to run rafa-hub keys projects, even with no hub named', async () => {
+    for (const env of [signedIn, {}]) {
+      err = [];
+      expect(await runKeys(['create', 'ci'], env, { ...lines, fetch: basicHub() })).toBe(1);
+      expect(err).toEqual(['rafa-hub keys create: a key is created with at least one --project=<id>:<level>, the level read or full; run rafa-hub keys projects for the projects you may grant; nothing was sent']);
+    }
+    expect(sent).toEqual([]);
+    expect(out).toEqual([]);
+    expect(await keys.list()).toEqual([]);
+  });
+
+  it('prints the hub\'s refusal of a grant of every project, of an unlisted one and of a key\'s last pick', async () => {
+    const hub = twoProjectHub();
+    await keys.create('ci', USER, [{ project: PROJECT_ID, level: 'full' }]);
+
+    expect(await runKeys(['grant', 'ci', '--project=*:full'], signedIn, { ...lines, fetch: hub })).toBe(1);
+    expect(await runKeys(['create', 'new', '--project=default:full'], signedIn, { ...lines, fetch: hub })).toBe(1);
+    expect(await runKeys(['revoke', 'ci', `--project=${PROJECT_ID}`], signedIn, { ...lines, fetch: hub })).toBe(1);
+
+    expect(out).toEqual([]);
+    expect(err).toHaveLength(3);
+    expect(err[0]).toStartWith('rafa-hub keys grant: the hub answered 400: ');
+    expect(err[1]).toStartWith('rafa-hub keys create: the hub answered 400: ');
+    expect(err[2]).toStartWith('rafa-hub keys revoke: the hub answered 409: ');
+    expect((await keys.list()).map(({ name, projects }) => ({ name, projects }))).toEqual([{ name: 'ci', projects: [{ project: PROJECT_ID, level: 'full' }] }]);
+  });
+
+  it('creates a key with each pick, grants and revokes one, and lists what the key then holds', async () => {
+    const hub = twoProjectHub();
+    const run = (...args: string[]): Promise<number> => runKeys(args, signedIn, { ...lines, fetch: hub });
+
+    expect(await run('create', 'ci', `--project=${PROJECT_ID}:full`, `--project=${OTHER_ID}:read`)).toBe(0);
+    out = [];
+    expect(await run('list')).toBe(0);
+    expect(out.map((line) => line.split('\t')[4])).toEqual([`${PROJECT_ID}:full, ${OTHER_ID}:read`]);
+    out = [];
+    expect(await run('grant', 'ci', `--project=${OTHER_ID}:full`)).toBe(0);
+    expect(await run('revoke', 'ci', `--project=${PROJECT_ID}`)).toBe(0);
+
+    expect(out).toEqual([`rafa-hub keys grant: ci now holds ${OTHER_ID}:full`, `rafa-hub keys revoke: ci no longer holds ${PROJECT_ID}`]);
+    expect((await keys.list())[0]?.projects).toEqual([{ project: OTHER_ID, level: 'full' }]);
+    expect(sent.slice(2).map((request) => `${request.method} ${request.url}`)).toEqual([
+      `POST ${HUB}/v1/keys/ci/projects`,
+      `DELETE ${HUB}/v1/keys/ci/projects/${PROJECT_ID}`,
+    ]);
+  });
+
+  it('narrows a key made before the picks, revoking every project once another is granted', async () => {
+    const hub = twoProjectHub();
+    await keys.create('old', USER, [{ project: '*', level: 'full' }]);
+
+    expect(await runKeys(['grant', 'old', `--project=${OTHER_ID}:read`], signedIn, { ...lines, fetch: hub })).toBe(0);
+    expect(await runKeys(['revoke', 'old', '--project=*'], signedIn, { ...lines, fetch: hub })).toBe(0);
+
+    expect(out.at(-1)).toBe('rafa-hub keys revoke: old no longer holds every project');
+    expect((await keys.list())[0]?.projects).toEqual([{ project: OTHER_ID, level: 'read' }]);
+  });
+
+  it('prints each project the user may grant: its id, highest level and name', async () => {
+    expect(await runKeys(['projects'], signedIn, { ...lines, fetch: twoProjectHub() })).toBe(0);
+
+    expect(out).toEqual([`${PROJECT_ID}\tfull\tfirst`, `${OTHER_ID}\tfull\tsecond`]);
+    expect(err).toEqual([]);
+    expect(sent.map((request) => `${request.method} ${request.url}`)).toEqual([`GET ${HUB}/v1/keys/projects`]);
+  });
+
+  it('says so on standard error when the user may grant no project, and refuses a project of no known level', async () => {
+    const answering = (projects: unknown): HubFetch => () => Promise.resolve(Response.json({ success: true, data: { projects } }));
+
+    expect(await runKeys(['projects'], signedIn, { ...lines, fetch: answering([]) })).toBe(0);
+    expect(await runKeys(['projects'], signedIn, { ...lines, fetch: answering([{ project: PROJECT_ID, name: 'first', level: 'write' }]) })).toBe(1);
+
+    expect(out).toEqual([]);
+    expect(err).toEqual([
+      'rafa-hub keys projects: you may grant no project on this hub',
+      'rafa-hub keys projects: the hub\'s answer is not the key routes\' answer; nothing was printed',
+    ]);
+  });
+
   it('creates a key, printing its plain key alone on standard output, the one the store serves by digest', async () => {
-    const code = await runKeys(['create', 'ci'], signedIn, { ...lines, fetch: basicHub() });
+    const code = await runKeys(['create', 'ci', PICK], signedIn, { ...lines, fetch: basicHub() });
 
     expect(code).toBe(0);
     expect(out).toHaveLength(1);
     const [plain = ''] = out;
     expect(plain).toMatch(/^rafa_[A-Za-z0-9_-]{43}$/);
-    expect(await keys.findByDigest(keyDigest(plain))).toMatchObject({ name: 'ci', createdBy: USER });
+    expect(await keys.findByDigest(keyDigest(plain))).toMatchObject({ name: 'ci', createdBy: USER, projects: [{ project: 'default', level: 'full' }] });
     expect(err).toEqual(['rafa-hub keys create: ci created; its key is printed above this once, and the hub keeps only its digest']);
     expect(sent.map((request) => `${request.method} ${request.url}`)).toEqual([`POST ${HUB}/v1/keys`]);
     expect(printed()).not.toContain(PASSWORD);
   });
 
   it('lists every key with its state and last use, read back from a stamped request', async () => {
-    await keys.create('ci', USER);
-    await keys.create('laptop', USER);
-    await keys.create('old', USER);
+    await keys.create('ci', USER, [{ project: '*', level: 'full' }]);
+    await keys.create('laptop', USER, [{ project: '*', level: 'full' }]);
+    await keys.create('old', USER, [{ project: '*', level: 'full' }]);
     clock = LATER;
     await keys.stampUse('ci');
     const hub = basicHub();
@@ -516,9 +579,9 @@ describe('runKeys', () => {
     expect(code).toBe(0);
     const created = `created ${FIXED_NOW.toISOString()} by ${USER}`;
     expect(out).toEqual([
-      `ci\tactive\t${created}\tlast used ${LATER.toISOString()}`,
-      `laptop\tpaused\t${created}\tlast used never`,
-      `old\tdeleted\t${created}\tlast used never`,
+      `ci\tactive\t${created}\tlast used ${LATER.toISOString()}\tevery project:full`,
+      `laptop\tpaused\t${created}\tlast used never\tevery project:full`,
+      `old\tdeleted\t${created}\tlast used never\tevery project:full`,
     ]);
     expect(err).toEqual([]);
   });
@@ -543,7 +606,7 @@ describe('runKeys', () => {
     const answers = scripted([USER, PASSWORD]);
     const env = { ...signedIn, [LOGIN_PASSWORD_VARIABLE]: 'wrong password' };
 
-    const code = await runKeys(['create', 'ci'], env, { ...lines, answers, fetch: basicHub() });
+    const code = await runKeys(['create', 'ci', PICK], env, { ...lines, answers, fetch: basicHub() });
 
     expect(code).toBe(1);
     expect(answers.asked).toEqual([]);
@@ -575,13 +638,13 @@ describe('runKeys', () => {
       },
       env: { [OAUTH_SECRET_VARIABLE]: 'oauth-client-secret' },
     });
-    return through(openKeyRoutes({ login: oauth, store: keys, log: () => undefined }));
+    return through(openKeyRoutes({ login: oauth, store: keys, grants: GRANTS, log: () => undefined }));
   }
 
   it('points to the hub\'s /login page in one line under an OAuth login, asking nothing', async () => {
     const answers = scripted([USER, PASSWORD]);
 
-    const code = await runKeys(['create', 'ci', `--hub=${HUB}/`], signedIn, { ...lines, answers, fetch: oauthHub() });
+    const code = await runKeys(['create', 'ci', PICK, `--hub=${HUB}/`], signedIn, { ...lines, answers, fetch: oauthHub() });
 
     expect(code).toBe(1);
     expect(answers.asked).toEqual([]);
@@ -611,7 +674,7 @@ describe('runKeys', () => {
   it('refuses a name off KEY_NAME before sending anything, never repeating it', async () => {
     const pasted = 'rafa_PastedKeyValue0000000000000000000000000';
 
-    const code = await runKeys(['create', pasted], signedIn, { ...lines, fetch: basicHub() });
+    const code = await runKeys(['create', pasted, PICK], signedIn, { ...lines, fetch: basicHub() });
 
     expect(code).toBe(1);
     expect(sent).toEqual([]);
@@ -682,7 +745,14 @@ describe('runKeys', () => {
 
 describe('keyLine', () => {
   it('reads a deleted key as deleted even when it was paused first', () => {
-    const key = { name: 'ci', createdBy: USER, createdAt: FIXED_NOW.toISOString(), lastUsedAt: null, paused: true, deleted: true };
+    const key = { name: 'ci', createdBy: USER, createdAt: FIXED_NOW.toISOString(), lastUsedAt: null, paused: true, deleted: true, projects: [] };
     expect(keyLine(key).split('\t')[1]).toBe('deleted');
+  });
+
+  it('shows each pick by its id and level, and a key holding none as no project', () => {
+    const key = { name: 'ci', createdBy: USER, createdAt: FIXED_NOW.toISOString(), lastUsedAt: null, paused: false, deleted: false, projects: [] };
+    const picks = [{ project: '*', level: 'read' as const }, { project: PROJECT_ID, level: 'full' as const }];
+    expect(keyLine({ ...key, projects: picks }).split('\t')[4]).toBe(`every project:read, ${PROJECT_ID}:full`);
+    expect(keyLine(key).split('\t')[4]).toBe('no project');
   });
 });

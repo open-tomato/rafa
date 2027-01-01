@@ -56,9 +56,7 @@ form, so two rows that differ only in that form are one row to the merge
 ### Where it lives
 
 **Both backends write under `.rafa/effort/` in the state root, unless
-`RAFA_EFFORT_DIR` names another directory.** `effort schema` and `effort
-migrate` still hand the project root, not the state root, to
-`effortStoreDir`, so they open the store under the root. `EFFORT_STORE_DIR` in
+`RAFA_EFFORT_DIR` names another directory.** `EFFORT_STORE_DIR` in
 `packages/rafa/src/effort/store/ndjson-files.ts` spells the directory, and
 `effortStoreDir` (`store/location.ts`) resolves it once for both
 backends: `sqliteStorePath` (`store/sqlite.ts`) and the NDJSON backend's
@@ -214,10 +212,10 @@ applied or `schema_migrations` for an adoption alone, and swaps the new file in
 through `rebuildAside`. `--dry-run` deletes it instead and is refused nothing.
 The swap is refused before anything is built from a development build over a
 store it does not own, with `refuseUnownedDevelopmentWrite`'s text, and while a
-loop record under the project reads `running` or `paused`: `REFUSED — migration
-<id> breaks older runtimes, and loop <sessionId> (pid <pid>, plan <stub>) is
-running on this store. Nothing was migrated. Finish or stop that loop, then run
-it again.`, or, with only additive migrations pending, the loop and the writes a
+loop record under the store's state root reads `running` or `paused`: `REFUSED —
+migration <id> breaks older runtimes, and loop <sessionId> (pid <pid>, plan
+<stub>) is running on this store. Nothing was migrated. Finish or stop that
+loop, then run it again.`, or, with only additive migrations pending, the loop and the writes a
 swap under it would lose. `migrate.test.ts` leaves the directory byte-identical
 under a dry run that built the closed gate, refuses a synthetic rebuild that
 drops a null-note row while the same rebuild over non-null rows migrates, names
@@ -288,20 +286,56 @@ default needs no reader of its own. The user and project scopes share
 every config key in `config.ts`, and a change in one scope's
 declaration of `effort.sync` takes effect when either is read. A
 deployment of the `service` strategy requires `hub.url` (the hub's
-address), and may name `hub.tokenSecret` (the secret store name where
+address) unless the checkout's `rafa.lock` has a `hub` section, and may name `hub.tokenSecret` (the secret store name where
 the token is held, never the token itself) and `hub.timeout` (how long
 a request may take, `3s` by default, from `1s` to `30s`, as `3s`),
 and `hub.project` (the project synced on the hub, by default the root
 commit of the store's repository, which nobody is expected to set).
 `selectSync` hands the four to the adapter as `AdapterContext.hub`
-(`packages/rafa/src/config-schema-hub.ts`). A module implementing
+(`packages/rafa/src/config-schema-hub.ts`), the first two as
+`resolveHubAddress` answers them (next paragraph). A module implementing
 `git`, `service` or `p2p` also names its own settings under `modules:`.
+
+**In a locked checkout the hub's address comes from this machine, never from
+the project's files.** Locked means that `rafa.lock` has a `hub` section.
+`resolveHubAddress` (`packages/rafa-effort/src/effort/sync/hub-address.ts`)
+then reads the entry of the lock's hub id in `~/.rafa/hubs.json`, which gives
+the address and the secret's name. A `hub.url` from a user-scope file, told by
+the config's `provenance`, replaces the address, and the secret is then the one
+of the login at that address (`hubEntryAt`). Only an address with no login
+keeps the entry's secret, or with no entry the one `hub.tokenSecret` names. The
+hub's id is asked with the key, so the entry's key at another hub's address
+would reach that hub before the id check refuses it. `rafa hub lock` takes its
+key by the same rule (`src/commands/hub/hub-choice.ts`). A `hub.url` from any
+file a repository may track is passed over, since it would send a person's key
+to an address a commit chose. With no entry and no `hub.url` of the person's
+the sync is refused, naming `rafa hub login <url>`. Without the lock, `hub.url`
+and `hub.tokenSecret` stand as the config has them. A command selects through
+`selectProjectSync` (`select.ts`), which asks this rule first, so the `effort
+sync` row of `rafa doctor`, `rafa loop start` and every contact reach the same
+hub; `selectSync` reads no lock.
+
+**In a locked checkout every contact checks the hub's id before it moves a
+row.** The address does not say which hub answers there, so `contact.ts` reads
+the hub's status first in each of its four kinds and holds `hubId` to the
+lock's (`packages/rafa-effort/src/effort/sync/hub-id-check.ts`). Another id is
+refused with `effort sync: rafa.lock requires the hub <id>, and the hub at
+<url> is <other id>; nothing was sent or merged. Next step: name the address of
+the required hub, with rafa hub login <url> or in a hub.url of your own`. A hub
+answering no id is older than the id, and is refused with `... answers no id, so
+it is an older one; nothing was sent or merged. Next step: upgrade the hub at
+<url>, then rafa effort sync`. Each line is written once per contact, and an
+unreachable hub stays the one offline line. Without the lock no id is checked,
+and a hub answering none syncs as before.
 
 **Core's two sync adapters are registered in `CORE_ADAPTER_REGISTRY`
 (`packages/rafa/src/core/adapters/registry.ts`) by the composition root
 `src/adapter-registry.ts`: `sync/local` (no action) and `sync/file` (copy
 exchange).** The `git`, `service` and `p2p` adapters come from
 modules loaded under `packages/rafa/src/modules/load.ts`; core ships no code for them.
+The `sync/service` module comes from an `npm` source in a project that installed
+`@open-tomato/rafa-sync-service`, or from a `path` source in this repository;
+rafa never installs it.
 When `rafa doctor`, the loop preflight and `describe` read the config,
 a strategy with no adapter and no module to implement it is named with
 the `modules:` and `allowList:` lines that enable the module. A project
@@ -319,16 +353,31 @@ directory structure it sits under is not part of the exchange; only the
 database file matters. Importing each other's files in a loop is safe
 and idempotent: a repeat of the same file merges nothing new.
 
-**A linked worktree writes the main checkout's store when its module config
-is found there.** A worktree with a module config and no `.rafa/config.yaml`
-of its own takes its state root from the main checkout (`<main>/.rafa`, the
-same relative folder there when it holds one of the config names), so `rafa
-effort` run in the worktree opens
+**A linked worktree with no `.rafa/config.yaml` of its own writes the main
+checkout's store, and reads its modules from its own branch.** Its state root
+is the same relative folder of the main checkout, when that folder holds a
+rafa config, so `rafa effort` run in the worktree opens
 `<main>/.rafa/effort/effort.sqlite` and no `.rafa/effort/` appears in the
-worktree. A worktree with its own `.rafa/config.yaml` (an island, as `rafa
-init` writes in it) keeps a store of its own under its `.rafa/effort/`. Island
-data merges back into the main store with `rafa effort import <file>`, taking
-that island's `effort.sqlite` as the exchange file above.
+worktree. The examples, in order:
+
+1. **A session worktree.** `rafa effort sync` there contacts the hub with
+   its store from the main checkout and its modules from the worktree's
+   checkout: modules resolve against the checkout, and the strategy is made
+   over the store under the state root. `effort collect`, `effort report` and
+   `effort dashboard` read the worktree's own `rafa.config.ts` over that store,
+   so a key the branch sets there counts, while `effort collect` still walks
+   the main checkout's HEAD for commits.
+2. **A stretch started from a worktree.** `rafa stretch start` and `rafa
+   stretch end` run in it are refused with exit code 1, naming the line to run
+   in the main checkout. Nothing is written in the worktree, and a stretch
+   opens only under the main checkout's `.rafa/stretch/`, from the main checkout.
+3. **An island made on purpose.** `rafa init --root=<worktree>` writes that
+   worktree's own `.rafa/config.yaml`, and it keeps a store of its own under its
+   `.rafa/effort/`, its plans and its stretches. A bare `rafa init` there is
+   refused while the main checkout holds a rafa project in that folder. Island
+   data merges back into the main store with `rafa effort import <file>`,
+   taking that island's `effort.sqlite` as the exchange file above.
+4. **A branch that adds a module** loads it from the worktree's checkout, with its rows in the main store.
 
 **The `service` strategy syncs rows through a wire format over HTTP, defined in
 `packages/rafa/src/effort/store/wire.ts`, and merged only by `mergeStore`.**
@@ -382,14 +431,18 @@ later push neither sends it nor names it in a held line. `stop: 'status'` ends i
 check with the rows waiting to push (`pendingPush()`, read by shape), and
 `stop: 'dry-run'` pulls and pushes in the same order with `dryRun`, asking
 the dry-run push only of a strategy carrying `pendingPush`, and under
-`ff-only` counting the conflicted rows past the push cursor without
+`ff-only` counting the conflicted rows among those it would send without
 writing. A run stops at the first refusal,
-whose `refusal` names its cause, `skew`, `contract`, `project` (the hub's
+whose `refusal` names its cause, `hub` (the hub id check above), `skew`, `contract`, `project` (the hub's
 `project <id> is not served here`) or `token` (`HubTokenError`), and its one
 line, written once per contact in the hub line's place.
-`local` and `file` are never contacted:
+A contact takes the project's two roots (`HubContactInput`): modules
+resolve against `root`, the checkout, and the strategy's store opens under
+`stateRoot`, `root` when it is left out, so a linked worktree that defers its
+state syncs the main checkout's store through the modules its own branch
+names. `local` and `file` are never contacted:
 nothing is loaded, selected or written. The `service` adapter is selected once
-per contact by `selectSync` through the registry `loadModules` answers, and a
+per contact by `selectProjectSync` through the registry `loadModules` answers, and a
 selection that fails (e.g., `SyncModuleMissing`) is written once through
 the caller's `warn`. **When sync runs:** `rafa effort collect` makes one
 contact and runs `pushThenPull()` after storing rows and writing its summary;
@@ -402,9 +455,10 @@ passes the run's own record; `rafa next` (including `--dry-run`) and
 `src/commands/next.ts` and `packages/rafa-effort/src/effort/report.ts`),
 and `rafa status` pulls alone through a contact's `status()` kind, then
 prints the hub line, `hub: reachable, contract <n>, project <name>; pulled
-<n> rows`, ending `; <m> rows held back` when the
-pull held rows back, or nothing when the pull did not answer and its own
-line stands in its place (`src/commands/status.ts`); and `rafa effort sync`
+<n> rows`, then `; <m> rows held back` when the
+pull held rows back, ending on the adoption state (`; adopted`,
+`; unadopted under a lock` or `; no lock`), or nothing when the pull did
+not answer and its own line stands in its place (`src/commands/status.ts`); and `rafa effort sync`
 runs a contact's `sync({ stop })` kind, `--status` and `--dry-run` its two
 stop points, and exits 1 for a refusal or a step that failed and 0 otherwise,
 an unreachable hub and `local` or `file` included
@@ -439,8 +493,9 @@ page's answer says (`rows`) it came back full. A hub naming no cap, a
 strategy with no `pendingPush()` and a dry run push and pull once
 (`packages/rafa-effort/src/effort/sync/contact-pages.ts`). The `service`
 strategy answers `maxPayloadRows` on `hubStatus()`, sends at most `limit`
-rows a push past its push cursor, and answers `rows` on every `pulled`
-page (`packages/rafa-sync-service/src/sync.ts`, `A bounded push and a
+rows a push, those an earlier push held back counted
+(`packages/rafa-sync-service/src/push-page.ts`), and answers `rows` on every
+`pulled` page (`packages/rafa-sync-service/src/sync.ts`, `A bounded push and a
 pull's page`).
 `pullBeforeRead` reads the config without writing its warnings and contacts
 nothing when the config is refused, leaving the refusal to the command.
@@ -457,6 +512,16 @@ line each writes are in the wire contract's skew table below. Under
 `effort.syncMerge: ff-only`, the default, a refused pull also stops the push,
 and `pull-projected` lets the pull complete so the push goes on; the
 `effort.syncMerge` paragraph below sets out the order.
+
+**`effort.syncRefs` in the project's config says which rows a service push
+sends.** It takes `tracked`, the default, or `all`, and is read only under
+`effort.sync: service`. Core declares it as `effortSyncRefs`
+(`packages/rafa/src/core/config/core-section.ts`), the key is among
+`LOCKED_SETTINGS`, and the hub context hands it on as `syncRefs`
+(`packages/rafa/src/config-schema-hub.ts`). An example:
+`effort: { sync: service, syncRefs: all }`. Under `tracked` a row waits in
+`push_held` until its ref is public; `all` sends every row, as it did before
+the filter. The section "Row scope" below says which ref each row leads to.
 
 **A projected pull leaves two marks: rows listed in `held_rows`, and a
 `heldBack` mark in `sync-service.json`.** A pull the hub answers projected
@@ -482,8 +547,8 @@ your mess", not "give me whatever and I'll figure it out".
 
 | Value | Order | What the push sends |
 | --- | --- | --- |
-| `ff-only` (default) | pull, then push | every row past the push cursor except the local rows `merge_conflicts` names, by `(table_name, local_seq)`, whichever merge recorded them |
-| `merge` | push, then pull | every row past the push cursor; nothing is held |
+| `ff-only` (default) | pull, then push | every row `effort.syncRefs` lets go except the local rows `merge_conflicts` names, by `(table_name, local_seq)`, whichever merge recorded them |
+| `merge` | push, then pull | every row `effort.syncRefs` lets go; no conflicted row is held |
 
 The push runs only after a pull that completed. A pull that finds the hub
 unreachable, speaking another contract, or refusing for skew leaves no push
@@ -501,7 +566,15 @@ nor counts them again. `rafa effort sync --dry-run` counts the same rows
 without writing: its dry-run line gains `; <n> rows would be held` after the
 conflict count.
 
-These are not `held_rows`. Those are the rows a projected pull cut, marked
+A git that fails during a push, a dry run too, holds the rows it could not
+check and fails nothing. If any row is held, the push's answer carries git's
+reason as `problem`, and the contact writes one line, once per contact for
+each reason: `effort sync: git could not say what is on origin (<reason>);
+the rows it could not check stay on this device, and the next push checks
+them again`. `rafa effort sync --status` only counts rows and writes no such
+line.
+
+The conflicted rows are not `held_rows`. Those are the rows a projected pull cut, marked
 by `heldBack` and reported as `rows held back`, as the paragraph above says.
 The rows here are local rows a push leaves out, and the code calls them
 conflicted rows (`readConflictedRows`, `withoutConflicted`). No code reads
@@ -538,8 +611,8 @@ of merge. `rafa effort move --to=sqlite` is already documented as
 migrating the store from NDJSON to SQLite.
 
 **The locked settings of the first release are `effort.sync`,
-`effort.syncSkew`, `effort.syncMerge`, `prerequisites.required`,
-`claims.staleAfter` and `claims.ahead`.**
+`effort.syncSkew`, `effort.syncMerge`, `effort.syncRefs`,
+`prerequisites.required`, `claims.staleAfter` and `claims.ahead`.**
 `src/config-locked.ts` declares them as `LOCKED_SETTINGS`, a frozen list
 of setting names in file-key order. The module enforces nothing, and only
 its test reads the list. These keys cannot be changed by a plan pushing a
@@ -557,6 +630,184 @@ registry holds what is installed. The check is done by `rafa doctor`,
 the loop's preflight, and every command that runs a sync. A module loaded
 but not allowed by `allowList:` is equally refused, since it is not
 trustworthy.
+
+### Adoption
+
+**A project's store is joined to its hub once, by `rafa hub adopt`, and the
+checkout's `rafa.lock` names the hub.** The lock has three sections, and each
+has one writer. `rafa` (the rafa version, a string) is written by `rafa release
+settle` and `rafa update current` through `writeLockSection`
+(`packages/rafa/src/project/lock.ts`). `hub` (`{ id, project, adoption:
+"required" }`) and `project` (`{ digest, keys }`) are written together by
+`rafa hub lock` (`src/commands/hub/lock.ts`). A write changes its own section
+and keeps every other byte. A lock holding `rafa` alone is `lockfileVersion: 1`;
+the first `hub` or `project` section makes it 2, which an older rafa refuses
+rather than dropping the section. `rafa hub lock --check` asks no hub and exits
+1 when there is no `hub` section or the `project` section differs from the
+config, naming the keys.
+
+The hubs file, `~/.rafa/hubs.json`, is written by `rafa hub login` alone
+(`writeHubEntry`, `packages/rafa/src/project/hubs-file.ts`). An entry holds
+`url`, `tokenSecret` and `keyName` for one hub id, never a key's value. A login
+to a hub that answers an id already there replaces that entry, and a line names
+the old and the new address when they differ (`hub.login.moved`), since every
+project locked to the id then syncs with the new one. Which address a locked
+checkout uses is in "In a locked checkout the hub's address" above, and the id
+check is in the paragraph after it.
+
+**`rafa hub adopt` refuses first, then joins the store in one fixed order.**
+Before the store is touched it refuses: `effort.sync` other than `service`; a
+repository with no commit; a hub that cannot be reached, answers no id, or,
+under a lock, is not the lock's hub; a project the hub does not list; and a key
+at `read`, which the hub refuses at the pull with `403`, the line naming
+`rafa-hub keys grant <key> --project=<id>:full`. Then it makes the store when
+there is none, and `adoptHub`
+(`packages/rafa-effort/src/effort/sync/hub-adopt.ts`) runs these steps:
+
+1. the hub's status, with the id check;
+2. the cursors for the hub's address started over, when the store has no
+   `hub_adoption` row for this hub id, since cursors are kept by address alone;
+3. the pull, page by page, so the hub's rows win by origin pair;
+4. the public refs recorded as `rafa effort collect` records them, then the
+   sort;
+5. the push of every shared row of every origin, page by page, conflicted rows
+   included under either `effort.syncMerge`;
+6. the `hub_adoption` row, written last by `recordHubAdoption`.
+
+A step that fails, or a push that leaves any shared row behind, writes no
+record. Running the command again starts over, and the hub skips each row whose
+origin pair it already holds. `--dry-run` asks the hub its status and the key's
+access and counts the store as it stands, zeros when there is none. It pulls
+nothing and writes nothing.
+
+**A locked checkout refuses the commands that would write rows before the
+store is joined.** With a lock and no `hub_adoption` row for the lock's hub id,
+the state is `unadopted`, and these refuse, writing nothing:
+
+- `rafa effort collect`, before it reads a session log or makes a store, with
+  one line naming `rafa hub login` and `rafa hub adopt`. The line says the
+  waiting logs are read by the first collect after adoption, within Claude
+  Code's retention of 30 days by default. Every flag combination is refused
+  (`packages/rafa-effort/src/effort/sync/hub-adoption-refusal.ts`).
+- `rafa loop start`, ahead of `--runtime`, the wait, the claim and the
+  worktree, with exit 1 and one stderr line
+  (`packages/rafa-run/src/start/adoption-refusal.ts`). `rafa stretch item`
+  meets the same lines.
+
+Neither refusal asks a hub or reads the config. `rafa effort sync` is not
+refused for a missing record; it meets only the id check. The session hook runs
+`effort sync`, not collect, so it does not meet the collect refusal. The reading
+commands still work on an unadopted clone: `rafa status`, whose hub line ends
+with `unadopted under a lock`, `effort report`, `effort schema --check`, `loop
+list`, `plan list` and `hub lock --check`. A lock that cannot be read is refused
+in its own words by both refusals.
+
+**A copy of an adopted store is not refused until its first write.** The
+adoption reading opens the store for reading alone and settles no identity, so
+a copy at another path still holds the original's record and reads `adopted`.
+Its first collect or `loop start` is therefore not refused. That write mints a
+new origin and empties `hub_adoption` for the copy, as "`hub_adoption` follows
+`store_replaced` through a mint" above says, so the next one is refused. A
+refusal that must hold from the first run needs the identity settled first.
+
+### Row scope
+
+**A held row is a row a push leaves out because no public ref leads to
+it.** Under `effort.sync: service` with `effort.syncRefs: tracked`, a push
+sends a row only when the ref it was recorded on has been seen on `origin`
+or as a pull request's head. A row whose ref is not public yet is held: the
+push lists it in the local table `push_held`, keyed by its table and local
+`seq`, with `held_since` set at its first listing, and every later push
+reads the list again. A held row is neither lost nor resent. The push cursor
+moves past it, and once its branch is on `origin` the next push sends it from
+below the cursor and takes it off the list. Collect and the loop still write
+every row, untracked branches included; only the push filters.
+
+**Each merged table has an entry in `ROW_SCOPE`**
+(`packages/rafa/src/effort/store/row-scope.ts`), the registry beside
+`MERGE_RULES` that says how a row's ref is found. No table holds a ref column,
+and the registry never decides whether a ref is public.
+`row-scope.sweep.test.ts` fails a merged table with no entry, an entry naming
+no merged table, or one naming a column its table lacks. The six ways:
+
+| `by` | Tables | Public when |
+| --- | --- | --- |
+| `branches` | `sessions` | every branch in its `gitBranchCounts` is public; an empty map is held |
+| `commit` | `commits` | the sha is a public tip or reachable from one |
+| `commits` | `calibrations` | every sha in its `worst_mismatches` is a public tip or reachable from one; so is a row naming none |
+| `session` | `findings`, `blockers`, `out_of_scope_bugs`, `report_absences`, `task_reports`, `dispatches`, `changes`, `skill_invocations`, `stale_docs`, `bug_routes`, `consultations` | the `sessions` row the session id names is public; held when the store has no such row, and a row naming no session (`none`, for `consultations`) is held too, since no `sessions` row has that id |
+| `reading` | `reading_supersedes` | the superseded reading is public; held when it is not found |
+| `always`, `never` | `plan_ci`, `devices`, `store_devices`, `preflight` | `plan_ci`, `devices` and `store_devices` always; `preflight` never |
+
+**The check reads the ref and never a row's content.** Each entry names only
+the column that leads to the ref: `row_json` for `sessions`, `sha` for
+`commits`, `worst_mismatches` for `calibrations`, `session_id` for the session
+tables, and `table_name` with `superseded_key` for `reading_supersedes`. A table with no entry is held
+whole, and so is a row whose declared column leads to nothing. `preflight`
+rows carry a `run_id` and no session, plan or branch, so none is ever public.
+A `devices` or `store_devices` row names a device or a store and no session,
+branch or commit, so nothing in it can point at a private one.
+A `calibrations` row is held when one commit its mismatches name is not public,
+when that JSON does not parse, and whenever git fails, one naming no commit
+included.
+A session naming `HEAD` is held, since `HEAD` is no branch name.
+
+**`public_refs` holds what `origin` and the provider have shown, and nothing
+is deleted from it.** Its `source` column says where each ref came from:
+
+- `origin`: every branch under `refs/remotes/origin/` of the checkout,
+  recorded whatever `effort.sync` says.
+- `provider`: the head of every pull request in every state, as `gh` answers
+  them. A pull request from a fork is left out, since its branch was never on
+  this `origin`.
+
+The provider is asked only under `effort.sync: service` with
+`effort.syncRefs: tracked`, only in a repository with an `origin`, and only
+when a stored session names a branch that `public_refs` still lacks once
+`origin`'s branches are in it. A git or provider failure leaves its rows held
+and writes one warning; no failure turns a ref public.
+
+**The provider is asked at three contacts.** `rafa effort collect` records the
+refs once its rows are stored and before its hub contact (`recordPublicRefs`,
+`packages/rafa-effort/src/effort/sync/record-public-refs.ts`). `rafa loop
+start` records them at the end of a preflight that refused nothing
+(`recordRunPublicRefs`, `packages/rafa-run/src/start/preflight-sync.ts`).
+`rafa hub adopt` records them between its pull and its first push (`adoptHub`,
+`packages/rafa-effort/src/effort/sync/hub-adopt.ts`).
+All three hand over the same reading, the provider's `listHeads` when
+`resolvePrProvider` answers `gh`.
+
+**The order of a push.** The service strategy's push
+(`packages/rafa-sync-service/src/sync.ts`) runs these steps:
+
+1. `selectPushRows` reads, in one read transaction, the rows past the push
+   cursor, the rows `push_held` lists and `public_refs`, and sorts each row
+   into public, held or released (`push-selection.ts`). The branches the clone
+   sees on `origin` at that moment count as public for this read and are not
+   recorded.
+2. The page is cut to the hub's `maxPayloadRows` limit (`push-page.ts`). In
+   each table the released rows come before the public rows past the cursor.
+3. The page is sent. A refused or failed push changes neither the list nor
+   the cursor, and a dry run changes nothing.
+4. Once the hub has taken the page, `updatePushHeld` lists the held rows the
+   cursor passes and removes the released rows the page sent, in one
+   transaction. The cursor is written after it, so a push that stops between
+   the two resends rows and loses none.
+
+`pendingPush()` and the dry run count the released rows and not the held
+ones.
+
+**Loop rows wait for `rafa effort collect`.** A loop run writes its reports,
+dispatches and findings straight to the store, before collect stores the
+`sessions` row they name. Until that row arrives they lead to no ref, so a
+push holds them; the first push after the collect looks at them again and
+sends them if the session's branches are public. A row whose session is never
+collected stays held, and so does every `preflight` row.
+
+**`effort.sync: file` carries everything.** The row scope filters the service
+push only. The file strategy copies the whole store with `VACUUM INTO`
+(`packages/rafa-effort/src/effort/sync/file.ts`) and never reads
+`effort.syncRefs`.
 
 ### Wire contract
 
@@ -604,7 +855,8 @@ answer names `projects` (`projectQuery` in
 `packages/rafa-sync-service/src/client.ts`; `resolveProject` in `sync.ts`). A
 hub that names none gets no `project` query. A hub that lists projects answers
 a push or a pull naming one it does not list with `404` and a line that names
-the project and `hub.projects` (`packages/rafa-hub/src/server.ts`).
+the project and `hub.projects`, or with the `403` a listed project gets when the
+caller may not sync every listed one (`packages/rafa-hub/src/server-access.ts`).
 
 **The hub refuses a version it does not speak with `409`.** A push or a pull
 naming a `contractVersion` other than `WIRE_CONTRACT_VERSION` gets `409` with
@@ -641,7 +893,8 @@ held line of `effort.syncMerge: ff-only`, which both skew settings write alike.
 
 The push is refused the same way under both settings, so a development build
 ahead of the hub sends none of its new columns to the hub. A refused pull
-never moves the pull cursor, and a refused push never moves the push cursor.
+never moves the pull cursor, and a refused push never moves the push cursor
+or changes `push_held`.
 
 ### Row origins
 
@@ -697,6 +950,59 @@ not come from that store. The storage choice is "expand first" from
 expand-and-contract (parallel change); #234 already uses "contract" for
 a breaking migration, and expand-first lets migration name everything,
 today and in the future.
+
+### Quotable rows
+
+**`QUOTABLE_ROWS` names the rows a search index may quote.**
+`packages/rafa/src/effort/store/quotable-rows.ts` has one entry per merged
+table of `MERGE_RULES`, nineteen in all. A quotable entry names the columns
+whose text is quoted, in the order they join, the kind a reader labels a quote
+with, the date column it is shown with, and at most one skip rule. An
+unquotable entry says why in words. A `local` table has no entry. Four tables
+are quotable, all dated by `collected_at`:
+
+| Table | Quoted columns, in order | Kind | Skip rule |
+| --- | --- | --- | --- |
+| `findings` | `what`, `cause`, `resolution` | `finding` | none |
+| `blockers` | `what` | `blocker` | none |
+| `out_of_scope_bugs` | `what` | `bug` | `security` is `1` |
+| `changes` | `summary` | `change` | none |
+
+The other fifteen are unquotable, `consultations`, `devices` and
+`store_devices` among them, each with its reason in the file.
+
+**`quoteOf` is the one place the row rules are written.** It answers `null` for
+a row of an unquotable table, for a row the skip rule names, and for text that
+is blank once trimmed. Otherwise it joins the entry's columns in their order
+with a newline, leaving out any NULL or empty column, and answers the joined
+text as stored, untrimmed. The skip rule compares both values as text: SQLite
+answers `security` as `1`, and Postgres answers a `bigint` read through raw SQL
+as `"1"`. A NULL matches no rule, and a column the record lacks reads as NULL,
+so a caller must select the skip column or it quotes the rows it means to skip.
+Both connectors call `quoteOf` and take the collapse key from core's
+`strippedText`; no SQL restates a row rule.
+
+**Rows with no origin: 8,807 in this repository's store.** That is the count
+read on 22 Dec 2026 from this repository's effort store under `.rafa/effort/`.
+A row is stamped with its origin pair at insert, and nothing stamps a row
+afterwards. Every row with no origin is dated 13 to 29 Sep 2026, before the
+`row-origins` runtime. Of the 8,807, 4,531 hold text the entries above would
+quote: `findings` 2,870, `out_of_scope_bugs` 900, `changes` 756 and `blockers`
+5. They are pushed and pulled like any row, and the index leaves them out,
+since it names a row by its origin pair. A project that starts on a current
+rafa holds none. A later read of another clone's store gave other counts, and
+the same shape.
+
+**Why a row is not found**, checked in this order:
+
+1. Its table is unquotable. A task report's text is the instruction the task
+   was given; what the task did is in `changes`, which is quotable.
+2. Its quoted text is empty, such as a finding that holds only an `artifact`.
+3. It is a security bug: a row of `out_of_scope_bugs` with `security = 1` is
+   never quoted, on the hub or on a device.
+4. It has no origin: it was written before 29 Sep 2026 by a rafa that did not
+   stamp origins. Such a row is in the store and not in the index. A project
+   that starts today has none.
 
 ### Store metadata
 
@@ -769,6 +1075,12 @@ must inherit no claim. One host and one path hold one store file at a time, so a
 file found at those coordinates is this device's own store, and a replacement at
 either coordinate is not.
 
+**`hub_adoption` follows `store_replaced` through a mint.** The same
+transaction keeps every adoption for the reasons `file` and `generation`, so a
+restored backup stays joined to its hub, and empties the table for `host` or
+`path`, so a copy has to be adopted itself. The copy's first write empties it:
+until then `readHubAdoption` on the copy answers the original's record.
+
 ### Copy detection
 
 **`settleStoreIdentity` (`store-meta.ts`) mints a new origin when a
@@ -806,8 +1118,10 @@ copied wholesale to another computer — has the same host id and the same path
 under the new hostname, and its store file has a new inode, so its first write
 mints with the reason `file` and records the original's id as replaced. Its
 next `loop start` then holds the original's claims until its own claims are
-made under its own id; give the clone its own machine id with `rafa device`
-before running rafa on it to keep the stores separate.
+made under its own id. To give the clone its own device id, delete its
+`~/.rafa/device.json` before running rafa on it, as the copy repair in
+README.md says: the next recording mints another. Claims keep the store id,
+so that repair leaves them where they are.
 
 ### Identity through rebuilds
 
@@ -836,7 +1150,9 @@ and the next write open to the live store mints once to synchronize them.
 ### The schema history
 
 **SQLITE_MIGRATIONS is defined in `packages/rafa/src/effort/store/migrations.ts`
-and re-exported from `store/sqlite.ts`.** Every entry takes a store from one
+and re-exported from `store/sqlite.ts`.** Its thirteen legacy entries sit in
+`migrations-legacy.ts` beside it, spread in at the front of the array; that list
+is closed, and a new entry goes at the end of `SQLITE_MIGRATIONS`. Every entry takes a store from one
 version to the next. The entry at index `i` takes version `i` to version `i +
 1`; the last version is the array's length, so appending a migration is what
 raises it. Two things differ from earlier Ralph: the version lives in `PRAGMA
@@ -990,9 +1306,52 @@ busy timeout.
 
 `findings`, `blockers`, `out_of_scope_bugs`, `changes`, `report_absences`,
 `task_reports`, `preflight`, `dispatches`, `skill_invocations`, `plan_ci`,
-`stale_docs`, `bug_routes`, `reading_supersedes`, `store_meta`, `merges`,
-`merge_conflicts`, `held_rows` and `store_replaced` are SQLite-only and stay out of the port's row map. Migration
-`store-replaced` creates the last one, `store_replaced` (`store_id` as its
+`stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
+`consultations`, `devices`, `store_devices`, `schema_migrations`,
+`store_meta`, `merges`, `merge_conflicts`, `held_rows`, `public_refs`,
+`push_held`, `store_replaced` and `hub_adoption` are SQLite-only and stay out
+of the port's row map. The
+nine tables `MERGE_RULES` declares `local` are `schema_migrations`,
+`store_meta`, `store_replaced`, `merges`, `merge_conflicts`, `held_rows`,
+`public_refs`, `push_held` and `hub_adoption`; `effort-merge.md` lists the same
+nine. Migration `hub-adoption` creates
+`hub_adoption`, one row per hub the store was joined to (`hub_id` as its primary
+key, `project`, `key_name` or NULL, `adopted_at`), `local` in `MERGE_RULES`.
+`readHubAdoption` (`packages/rafa/src/effort/store/hub-adoption.ts`) answers the
+record for one hub id by a store file's path, or null for a path with no file or
+a store without the table, and writes nothing; `recordHubAdoption` writes it,
+making the store when there is none, a second adoption replacing the first. The
+`./store` entry exports both. A mint for `host` or `path` empties the table.
+Migration `push-scope`
+creates `public_refs`, one row per branch name and tip seen public (`ref`,
+`tip_oid`, `first_seen_at`, `source`), and `push_held`, one row per row a push
+leaves out, keyed by its table and local `seq`; both are `local` in
+`MERGE_RULES`. `appendPublicRefs` and `readPublicRefs`
+(`packages/rafa/src/effort/store/public-refs.ts`) write and read `public_refs`:
+a pair already held keeps its first time and source, nothing deletes a row, and
+a blank name, `HEAD` or a malformed oid is refused. `recordPublicRefs`
+(`packages/rafa-effort/src/effort/sync/record-public-refs.ts`) calls both: it
+records `origin`'s branches, and the heads of the pull requests only under
+`effort.sync: service` with `effort.syncRefs: tracked` when a stored session
+names a branch the table lacks. `rafa effort collect` calls it after its rows
+are stored and before its hub contact, handing it the provider's `listHeads`
+when `resolvePrProvider` answers `gh`. `rafa loop start` calls it at the end of a
+preflight that refused nothing, through `recordRunPublicRefs`
+(`packages/rafa-run/src/start/preflight-sync.ts`), with the same provider.
+`updatePushHeld` and `readPushHeld` (`packages/rafa/src/effort/store/push-held.ts`)
+write and read `push_held`: one write lists and removes rows in one transaction,
+and a row already listed keeps its first `held_since`. `selectPushRows`
+(`packages/rafa/src/effort/store/push-selection.ts`) reads the rows past a push
+cursor and the rows `push_held` lists in one read transaction, and answers which
+are public, held or released, by `public_refs` and the branches the clone sees on
+`origin`. The `./store` entry exports it and `updatePushHeld`, which takes a
+store file's path too. The `service` strategy's push calls both: it sends the
+public and released rows and, only once the hub took them, lists the held rows
+its cursor passes, removes the released ones it sent, and then writes the cursor
+(`packages/rafa-sync-service/src/push-page.ts`, `sync.ts`). `pendingPush()` and
+the dry run count the released rows and not the held ones.
+Migration
+`store-replaced` creates `store_replaced` (`store_id` as its
 primary key, `replaced_at`): one row per id this store carried before its
 present one, `local` in `MERGE_RULES`, never left the machine. `settleUnderLock`
 records the outgoing id into `store_replaced` when a mint detects a copy but
@@ -1005,7 +1364,7 @@ file is a copy at a new location that must build its own claim history.
 answers the ids, earliest first, or none for a store without the table or with
 it empty; `holdsClaim` (`packages/rafa-run/src/claims/device.ts`) is true for
 the current id and each replaced one. The table is absent from a store an older
-runtime left. The three before it, which migration `store-meta` creates, are the
+runtime left. The three that migration `store-meta` creates are the
 store's own identity and its merge trail: `store_meta` holds one row (`id = 1`)
 naming the origin the store stamps, its project and the host, path and file
 identity it was minted under; `merges` records each merge and `merge_conflicts`
@@ -1052,14 +1411,14 @@ hash and a store travels. The path is the real path, so a symlinked spelling
 does not mint; the device and inode are bigints. A `.bak` renamed over the store
 has a new inode and mints, but one restored with `cp` over the existing file
 keeps the old inode and does not (measured on tmpfs); the merge's collision
-check is what catches it. Every production insert into the fifteen tables a
+check is what catches it. Every production insert into the nineteen tables a
 merge unions stamps `origin_store` from that row and `origin_seq` as the row's
 own `seq`, which the insert names itself as `COALESCE(MAX(seq), 0) + 1` so the
 two cannot differ: `STAMPED_COLUMNS` and `stampedValues` (`store/origins.ts`)
 spell both for every writer, in the insert's own column list, with no trigger
 and no `UPDATE`. A store with no row stamps NULL in both. A copy's new origin
-counts on from the `seq` it copied, and no reader names either column, so a row
-an older runtime inserted is read as any other. `origins.test.ts` reads every
+counts on from the `seq` it copied, and no reader filters rows by either column,
+so a row an older runtime inserted is read as any other. `origins.test.ts` reads every
 `INSERT INTO` in the modules directly under `store/` from source, not the
 scenario builders in `store/testdata/merge-scenarios.ts`, which plant a
 `plan-ci` store's rows with no origin columns, and fails on an unstamped one
@@ -1080,14 +1439,15 @@ selects. A writer that can be left with nothing to insert goes through
 the schema check. `writeReportAbsence` always has its one row and opens
 `withSqliteStore` directly, as `writeTrackerRef` does. `writeTaskReport` always
 has its one row too, and passes `writeSqliteStore` a count of one, which opens
-the store as that direct call does; so does `writeDispatch`
-(`store/dispatches.ts`). `readTaskReportTallies` reads that table back for `rafa
+the store as that direct call does; so do `writeDispatch`
+(`store/dispatches.ts`), `writeConsultation` (`store/consultations.ts`) and
+`writeDevice` (`store/devices.ts`). `readTaskReportTallies` reads that table back for `rafa
 effort report`, under the repo root whatever `store` selects, and opens nothing
 when the file is absent; `readPreflightHalts` reads `preflight` back the same
 way, `readSessionBudgets` the `dispatches` rows carrying a budget, and
 `readSessionAgents` those naming an agent, for the `--by=agent` split of `rafa
-effort report --trend`. `readDocOnlyBugs`
-(`packages/rafa-effort/src/effort/report-doc-bugs.ts`) reads the
+effort report --trend`, and `countRunsAfter` those naming a run.
+`readDocOnlyBugs` (`packages/rafa-effort/src/effort/report-doc-bugs.ts`) reads the
 `out_of_scope_bugs` rows of scope `rafa` the same way, for the report's count of
 those naming only documentation, and `readBugKinds`
 (`packages/rafa-effort/src/effort/report-kinds.ts`) every `bug_routes` row, for
@@ -1123,6 +1483,19 @@ commit:**
   index, and an `UPDATE <table> SET <column>` in a production module
   under `src/` or `packages/rafa/src/` whose column has no rule; a new
   edit of an existing table's column needs its rule the same way;
+- for a merged table, **its entry in `ROW_SCOPE`** (`store/row-scope.ts`):
+  how the ref a row was recorded on is found, by its session's row for a
+  table with a `session_id`. `row-scope.sweep.test.ts` fails on a merged
+  table with no entry, an entry naming no merged table and an entry naming
+  a column its table lacks. `row-scope-resolve.test.ts` keeps its `VALUES`
+  map with one row of each table that follows its session, so a new one of
+  those needs a row there too;
+- for a merged table, **its entry in `QUOTABLE_ROWS`**
+  (`store/quotable-rows.ts`): quotable, with its columns, kind, date column
+  and skip rule, or unquotable with the reason in words. The default is no
+  entry, which fails the build; it is never "quoted".
+  `merge-rules.sweep.test.ts` fails a merged table with no entry and an
+  entry naming no merged table;
 - for a merged table, **one fixture row in each builder that plants
   every merged table**: `FIXTURES` in `merge-union.test.ts` and in
   `fixture-extract.test.ts`, and `taskRows` in
@@ -1144,14 +1517,197 @@ A new table moves every full table-list expectation with it: two in
 `reports.test.ts`, `preflight.test.ts`, `dispatches.test.ts`,
 `changes.test.ts`, `skill-invocations.test.ts` and `plan-ci.test.ts`,
 the tables an open adds to an older store in
-`stale-docs-migration.test.ts` and `bug-routes-migration.test.ts`,
+`stale-docs-migration.test.ts`, `bug-routes-migration.test.ts`,
+`reading-supersedes-migration.test.ts`, `held-rows-migration.test.ts`,
+`push-scope-migration.test.ts`, `calibrations-migration.test.ts`,
+`consultations-migration.test.ts`, `hub-adoption-migration.test.ts` and
+`devices-migration.test.ts`,
 and the filter the version-5 case of `preflight.test.ts` takes the later
 tables out with, beside the version-6 filter of `dispatches.test.ts`, the
 two version-7 filters of `changes.test.ts`, the two version-10 filters of
 `skill-invocations.test.ts`, and the two version-12 filters of
 `plan-ci.test.ts`. Those lists hold `schema_migrations`, which the first
 open through the module creates, and each filter over a store planted
-by raw SQL takes it out as well, since no open has made it there yet.
+by raw SQL takes it out as well, since no open has made it there yet. The
+projected pull in `packages/rafa-hub/src/store/sqlite.test.ts` pins the list of
+tables a device behind lacks, so a new table joins that list too.
+
+**`consultations` holds one receipt per consultation of the ledger, a refusal
+included.** Migration `consultations` creates it. `MERGE_RULES` holds it
+`merged` and append-only, and it is one of the `ORIGIN_TABLES`. Nothing in
+production writes it yet: `writeConsultation` (`store/consultations.ts`) has
+its first caller in the reader core (#1459), and the door, `rafa effort
+recall` and the rest of epic #1457 are its later writers and readers, none of
+them a command a person can run today. Every call that returns has written
+its receipt, so a refused `--project=all` with no hub leaves a row reading
+`outcome: refused`, with `refusal` naming `hub.url`.
+
+**A receipt has these columns.** `reader` is `door`, `recall` or `triage`, and
+the writer refuses any other word. `session_id` is the session that asked and
+`task_line` the task it ran, NULL for a person's question. `asked_at` is an
+ISO 8601 instant in UTC, spelled as `toISOString` spells it. `question_hash`
+is the sha256 of the question, in lower-case hex, since its text is not kept.
+`scope` is the project id asked about, or `all`. `mode_asked` and
+`mode_answered` are the search mode wanted and the one that ran, each
+`hybrid`, `fts` or `vector`, and `build` is the index build that answered.
+`degraded` is what the answer went without, joined by `, `. `hits` is a JSON
+array, `withheld` counts the rows a cap kept out, and `flagged` those marked
+as reading like an instruction. `outcome` is `answered`, `empty` or `refused`,
+and `refusal` holds text exactly when the outcome is `refused`. `origin_store`
+and `origin_seq` are the stamped pair, NULL together on a store with no
+origin, and `seq` is the local append order.
+
+**One hit is `{ table, originStore, originSeq, matched }`, and a receipt holds
+no more.** `table` names the merged table of the row, since `seq` counts per
+table, and `originStore` and `originSeq` name the row, both NULL for a row
+with no origin. `matched` lists the search signals that found it. The writer
+keeps these four fields whatever more the caller's object carries, so no
+quoted text reaches a receipt.
+
+**Receipts are read by `asked_at`, then the origin pair, then `seq`.** Two
+stores holding the same stamped receipts therefore answer them in one order. A
+row a later runtime wrote is answered as stored, even when its reader or mode
+is a word this rafa does not list.
+
+**A question outside a session is stored as `none`.** `session_id` is part of
+the identity and cannot be NULL, so `writeConsultation` takes null and stores
+the word `none`, which reads back as null. The writer refuses the word from a
+caller, since it would come back as null. `ROW_SCOPE` holds such a row,
+because no `sessions` row has the id `none`.
+
+**The identity is `(reader, session_id, asked_at, question_hash,
+origin_store)`, and the device is part of it.** A session's log copied to
+another device resumes under the same session id, so two devices can write
+under one. Without `origin_store`, a receipt from the second device would
+count as a repeat of the first and be skipped. Two NULL origins count as
+equal, as `consultations_by_question` counts them through `ifnull`. The
+Postgres schema repeats that key as a unique constraint of the same name
+(`packages/rafa-hub-postgres/src/schema.ts`), as it does for the two other
+tables whose identity names `origin_store`: `devices_by_name` and
+`store_devices_by_device`. The hub keeps no other natural-key constraint, and
+its push skips a row of the three that is held by that key, landing the rest.
+
+**`devices` holds each name a store recorded for a device, and `store_devices`
+which device holds which store.** Migration `devices` creates both, and
+`writeDevice` (`store/devices.ts`) writes them, and `recordDevice`
+(`packages/rafa/src/device/recording.ts`) is its one caller; the section
+"Device rows" below has the rest. A `devices` row is `device_id` (the id in
+`~/.rafa/device.json`), `name` and `first_seen_at`, unique by `(device_id,
+name, origin_store)`. A `store_devices` row is `store_id`, `device_id` and
+`first_seen_at`, unique by `(store_id, device_id, origin_store)`. Both are
+`merged` and append-only by those keys. The recording store is part of each,
+because two clones on one machine record one name at two times: without it a
+merge would match the two rows and file a `merge_conflicts` row on every run.
+
+**`writeDevice` adds only the rows a store lacks.** In one transaction it links
+the device to the store's id and to each id in `store_replaced`, where no row
+links the two yet, and records the name when this store has not recorded it for
+that device, under its present id or an earlier one. A repeat adds nothing, and
+neither does a name taken up again. A store with no id gets no row in either
+table.
+
+**Three readers answer the devices, each on a read-only connection.**
+`readStoreDevices` answers each store's device, the newest link winning.
+`readDeviceNames` answers each device's names newest first, each at its earliest
+`first_seen_at`. `readSessionDevices` answers each session's device by its
+`origin_store`: a NULL reads as the holding store's device, and an origin no row
+links reads as null. A missing store file or table answers nothing, and nothing
+is created or migrated.
+
+`hub_devices` on Postgres is another table: the hub's own record of each
+store's last push.
+
+**Nothing prunes a receipt, and no key turns them off.** A receipt is never
+edited and never deleted: no statement `UPDATE`s or `DELETE`s the table, and
+there is no retention setting and no `recall.*` config key. A repeated receipt
+is skipped, and the first one stands.
+
+### Device rows
+
+**Two merged tables hold the devices, and only a recording writes them.**
+`devices` holds each name a store recorded for a device, and `store_devices`
+holds each link between a store and the device it is on. Both are merged and
+append-only, and both are written by one function, `writeDevice`. Neither is a
+port kind.
+
+| Table | Columns, in order | Identity | Unique index |
+| --- | --- | --- | --- |
+| `devices` | `seq`, `device_id`, `name`, `first_seen_at`, `origin_store`, `origin_seq` | `device_id`, `name`, `origin_store` | `devices_by_name`, `devices_by_origin` |
+| `store_devices` | `seq`, `store_id`, `device_id`, `first_seen_at`, `origin_store`, `origin_seq` | `store_id`, `device_id`, `origin_store` | `store_devices_by_device`, `store_devices_by_origin` |
+
+`first_seen_at` is ISO 8601 in UTC with a `Z`, checked for shape and for a
+time that exists. Two NULL origins count as equal in the identity, as the
+`consultations` key does.
+
+**The origin is part of both identities because two clones on one machine
+record one name at two times.** Without `origin_store` in the key, a merge
+would match those two rows, find their `first_seen_at` differing and file a
+`merge_conflicts` row on every run. The hub's keys are the same ones (below).
+No column is edited after insert: a rename is a second `devices` row, and a
+store another device takes over is a second `store_devices` row.
+
+**Three things are kept apart, and none of them is another.**
+
+| Thing | Where it is | Set by | Used for |
+| --- | --- | --- | --- |
+| store id | `store_meta.store_id`, the `origin_store` of merged rows, `store_devices.store_id` | minted once per store file by a write open | the origin of a row, and the claims a store holds (`holdsClaim`) |
+| device id | `deviceId` in `~/.rafa/device.json`, `devices.device_id`, `store_devices.device_id` | minted once per machine: `rafa init`, or the first recording | grouping, splitting and matching devices, in reports and in merges |
+| device name | `deviceNameInEffect` (`device/name.ts`): `device.name` when a config layer sets it, else the record's `name`; stored as `devices.name` | a person's `device.name`, or else the hostname with its domain suffix removed | display only. Two devices may share one. |
+
+**Who writes the rows, and when.** `recordDevice`
+(`packages/rafa/src/device/recording.ts`) is the one caller of `writeDevice`.
+`rafa effort collect` calls it once its rows are stored and before its hub
+contact, and `rafa loop start` calls it once its preflight has let the run
+through and before its first session. A recording opens the store for a write,
+mints the device record when this machine has none, and adds the rows the store
+lacks. `rafa init` mints the record through `mintDevice` and writes no row.
+`withSqliteStore`, the reports and `rafa doctor` mint nothing and write no row.
+
+**What one write adds.** In one transaction it adds a `store_devices` row for
+the store's id, and one for each id in `store_replaced` the device is not yet
+linked to, and a `devices` row when this store has not recorded that name for
+that device under its present id or an earlier one. A repeat adds nothing. A
+device with no name is written as its links alone, and a store with no id gets
+no row in either table.
+
+**A rename writes nothing by itself.** Editing `device.name` changes no row and
+starts no sync. The new name becomes a `devices` row at the next recording,
+since that recording adds the name the store lacks. The old name's rows stay.
+
+**A store that changes device is corrected by a new link, never an edit.** A
+store reads as the device of its newest `store_devices` row, by `first_seen_at`,
+then its origin pair, then `seq`. When a store is on another device, the next
+recording links it to that device, and the old link stays. A store linked back
+to an old device reads as the newer one, since the old link is there already and
+adds no row. The case the doctor names is a copied `~/.rafa/`, whose
+`device.json` names another host. Deleting that file is the repair: the next
+recording (`rafa effort collect`, or a loop's start) mints another device id.
+
+**The readers' rules.** A reader opens the file read-only. A missing file, or a
+store without these tables, answers nothing: no file is created, migrated or
+minted.
+
+- Group, split and match devices on `device_id`, never on a name.
+- A session's device is the device of the store its `origin_store` names. A
+  NULL origin reads as the holding store's device, since the row predates the
+  origin. An origin no link names reads as null.
+- A device's names come newest first. Each name sits at its earliest
+  `first_seen_at`, and a name taken up again keeps its first place.
+- Names are read as they are stored and cleaned where they are drawn.
+
+**The push sends them under every ref rule.** `ROW_SCOPE`
+(`store/row-scope.ts`) gives both tables `always`. A row names a device or a
+store and no session, branch or commit, so nothing in it can point at a private
+one, and a push sends them under `effort.syncRefs: tracked` and `all` alike.
+
+**The hub's natural keys are the same as the store's.** The Postgres schema
+(`packages/rafa-hub-postgres/src/schema.ts`) holds `devices_by_name` over
+`device_id`, `name` and `origin_store`, and `store_devices_by_device` over
+`store_id`, `device_id` and `origin_store`. A pushed row the hub already holds
+under one of these keys, with another origin pair, is skipped and the held row
+stands, while the rest of the push lands
+(`packages/rafa-hub/src/store/contract-devices.ts`). `hub_devices` is the hub's
+own record of each device's last push, not a wire table.
 
 ### Repository facts
 
@@ -1176,9 +1732,9 @@ table's identity: `readingKey` answers the JSON array of those values in
 origin pair, since 27 of the 189 `plan_ci` rows hold none. The table is unique
 over `table_name`, `canonical_key` and `superseded_key`, so a port and the hub
 that write one supersede write one row, and `settleMatches` settles nothing for
-it. A `reading_supersedes` row carries no scope of its own yet: it travels as
-every merged row does until a `ROW_SCOPE` entry gives it the scope of the
-reading it supersedes.
+it. `ROW_SCOPE` (`store/row-scope.ts`) gives a `reading_supersedes` row the
+scope of the reading it supersedes, so under `effort.syncRefs: tracked` a push
+holds the row back for as long as it holds that reading.
 
 **When supersedes are written.** `writeSupersedes` runs only for the facts a
 write touched, never as a rescan at read:
@@ -1369,6 +1925,28 @@ six fields of the parser's `TaskDeclaration` it stores (`raw`, `agent`, `model`,
 `packages/rafa/src/core/plan/declaration.ts`; its `effort` is typed by
 `EffortLevel`, which `store/effort-levels.ts` holds with `EFFORT_LEVELS`, both
 re-exported by `packages/rafa/src/core/plan/declaration.ts`.
+
+**`dispatches.run_id` names the loop run a session was dispatched under.**
+Migration `dispatches-run-id` adds it, nullable, and its CHECK refuses an empty
+string. A row written before it, or by a runtime that does not know it, reads
+NULL and counts as no run. `DispatchWrite.runId` fills it, optional and held to
+the plan stub's check, and a write that leaves it out stores NULL. The loop
+hands it down: `src/start.ts` gives `storeTaskReport` its `session.id`, the id
+`runStartPreflight` gets as `newRunId`, so a run's dispatches, its preflight
+rows and its record under `.rafa/runs/` share one id.
+`countRunsAfter` answers, for each of several instants in one open of the store,
+how many distinct runs dispatched a session after it. It compares instants and
+not text, since a lesson's `created_at` may carry an offset; a dispatch at the
+instant itself is not after it, and no store file answers zeros. The
+learning adapter's `elapsedSince` is this count (`src/adapter-registry.ts`).
+`dispatches-run-id-migration.test.ts` holds the column to a store
+an older runtime left. The id travels with its row as one of the row's
+columns, and the hub's wire table mirrors it in
+`packages/rafa-hub-postgres/src/schema.ts`. Adding it moved the same three
+expectations of `store/dispatches.test.ts` the paragraph below names,
+`SHIPPED_SHAPES` in `src/tests/core-coupled/effort/store/migrations.test.ts`,
+and the columns the projected pull cuts for a device behind, pinned in
+`packages/rafa-hub/src/store/sqlite.test.ts`.
 
 **`dispatches.resolver`, `skills_offered` and `lessons_offered` arrived
 at schema version 10**, a second `ADD COLUMN` migration, so a row a
@@ -1573,6 +2151,59 @@ counts the rows it writes as rows added to `reading_supersedes`.
 runtime left and the table to each CHECK and index; `repository-facts.test.ts`
 holds the writer and the reader.
 
+**`calibrations` holds how often a backfill method was right over an epoch rafa
+observed, one row per regime of a measurement.** Migration `calibrations`
+creates it. A row names the method and its version, the fact kind, the regime
+(`loop` or `hand`), the epoch and when it was measured, then the three counts
+(`true_positives`, `false_positives`, `false_negatives`), the sample size,
+`precision` and `recall` (each NULL when there is nothing to divide by), and
+`worst_mismatches`, a JSON array of `{ sha, found, expected }`. Its times are
+ISO 8601 in UTC, and the table refuses any other. It has no `project` column.
+
+**The `id` is the sha256 of the subject, the epoch and the store's origin, so
+it never changes.** `calibrationId` (`store/calibrations.ts`) hashes, as a JSON
+array, the method, its version, the fact kind, the regime, the two ends of the
+epoch and the `origin_store` of the store that measured it. `measured_at` and
+the numbers are left out, so the same epoch measured again in the same store
+names the same row. Nothing in the code edits a row after its insert, and a
+store with no origin hashes null. The same epoch measured in two stores is two
+rows, since the origin is hashed, and a merge keeps both side by side.
+
+**A second `--record` keeps the first row.** The insert is `ON CONFLICT (id)
+DO NOTHING`, so a repeated id adds nothing, whatever numbers it brings. The
+write answers the rows it `written` and those it found `held`, the held ones as
+the store holds them, so the caller can print the numbers that stand. Any other
+constraint failure throws and rolls the whole write back.
+
+**A record is live when it is the newest of its subject with a precision, and
+no recalled window holds its epoch.** `liveCalibration` takes the method, its
+version, the fact kind and the regime, and the windows of backfill runs taken
+back, which the store does not keep and the caller names. The newest by
+`measured_at` wins. A record whose precision is NULL is never live, so an older
+one with a precision answers in its place. An epoch is inside a window only
+when both its ends are, and a window that names no span throws.
+
+**Its `ROW_SCOPE` entry is `commits`, reading the `sha` of each mismatch in
+`worst_mismatches`.** A row is public when every commit its mismatches name is
+a public tip or reachable from one, and a row naming none is public too. It is
+held when git fails or the JSON does not parse.
+
+**It is a merged table.** `MERGE_RULES` (`store/merge-rules.ts`) holds it
+`merged` and append-only by `id`, and it is one of the nineteen `ORIGIN_TABLES`
+(`store/origins.ts`), so each insert stamps `origin_store` and `origin_seq`.
+`effort-merge.md` names it among the merged tables.
+
+`writeCalibrations` takes the counts and never a precision:
+`calibrationMeasures` computes both measures from them, and a scorer calls the
+same function. It refuses the whole write, before the store is opened, for a
+measurement the table cannot hold. `readCalibrations` answers every row, oldest
+first. `store/calibrations.ts` holds the row type (`CalibrationRow`, its keys
+pinned as `calibrations` in `row-fields.lock.json`), the id's hash, the writer
+and the readers. `calibrations-migration.test.ts` holds the table to each CHECK
+and index and the entry to a store an older runtime left; `calibrations.test.ts`
+holds the writer and the readers. The hub mirrors it in
+`packages/rafa-hub-postgres/src/schema.ts`.
+
 **`changes` is the one report table with no `outcome` column.** A
 change note is about the diff, not about how the session ended, so
 `store/changes.ts` passes `checkDispatch` a null outcome and only the
@@ -1668,14 +2299,17 @@ matches no plan called `rafa-21-changelog-and-release`. Write queue-id cases
 with `q`-prefixed stubs, and expect a `rafa-<n>` branch stub to fall through to
 `match: none`.
 
-**`effort collect` attributes by the plan stubs in `plan.dir`**, under
-the repo root and `.rafa/plans` unless a config names another, when its
-caller passes no `plansDir`.
+**`effort collect` attributes by the plan stubs in `plan.dir`**,
+`.rafa/plans` unless a config names another, when its caller passes no
+`plansDir`. A value under `.rafa/` is placed under the state root and any
+other relative one under the checkout (`projectPath`).
 
 ### Tests over the store
 
 **`collectEffort` writes the store under its `repoRoot`, and reads the
-config there unless it is handed both `store` and `plansDir`.** A case
+config there unless it is handed both `store` and `plansDir`.** Its
+optional `checkout`, `repoRoot` when left out, moves the module config and a
+`plan.dir` outside `.rafa/`, never the store. A case
 pointing `repoRoot` at the live sibling appends to the sibling's own
 `.rafa/effort/` unless it also passes a `store` opened under a temp root
 and `skills: null`, or uses a temp `repoRoot` with `plansDir` and

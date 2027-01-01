@@ -146,7 +146,7 @@ import type {
 } from '@open-tomato/rafa-release';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { parsePlan } from '@open-tomato/rafa/core/plan';
 import { readPlanChanges } from '@open-tomato/rafa/store/changes';
 import { ASSUMPTIONS_HEADING } from '@open-tomato/rafa-board';
@@ -161,6 +161,16 @@ import {
   releaseLevelReport,
   verifyRelease,
 } from '@open-tomato/rafa-release';
+
+import {
+  loopReleaseCommitted,
+  loopReleaseForecast,
+  loopReleaseFragmentNext,
+  loopReleaseFragmentPrepared,
+  loopReleaseNotPrepared,
+  loopReleasePushed,
+  loopReleaseSkipped,
+} from '../output/messages.js';
 
 import { RELEASE_BODY_SEAMS, writeBody } from './release-body.js';
 
@@ -340,10 +350,11 @@ export function planTitleIn(planContent: string, planStub: string | null): strin
 function announcePreparation(preparation: ReleasePreparation): void {
   const out = activeOutput();
   if (preparation.kind === 'skipped') {
-    out.info(`\n📦 No release prepared for this pull request: ${preparation.sentence}`);
+    sayTo(out, loopReleaseNotPrepared({ reason: preparation.sentence }));
   } else {
-    out.info(`\n📦 Release fragment prepared: ${preparation.file.path} carries level ${preparation.level} for ${preparation.plan}.`);
-    out.info('   The wrap-up session rewrites its notes; the loop verifies and commits it after.');
+    const { file, level, plan } = preparation;
+    sayTo(out, loopReleaseFragmentPrepared({ fragment: file.path, level, plan }));
+    sayTo(out, loopReleaseFragmentNext());
   }
   for (const problem of preparation.problems) out.warn(`   ⚠️  ${problem}`);
   const report = releaseLevelReport({
@@ -474,7 +485,7 @@ async function reportFailure(
 ): Promise<ReleaseFinish> {
   const out = activeOutput();
   if (outcome === 'skipped') {
-    out.info(`\n📦 ${sentence}`);
+    sayTo(out, loopReleaseSkipped({ reason: sentence }));
   } else {
     out.error(`\n❌ ${sentence}`);
   }
@@ -499,6 +510,14 @@ const NO_RELEASE: ReleaseFinish = {
   body: null,
 };
 
+/** Says what the pushed fragment would release. */
+function sayForecast(forecast: BranchForecast): void {
+  const data = forecast.ok
+    ? { ref: forecast.ref, baseVersion: forecast.baseVersion, waiting: forecast.waiting.length, problem: null }
+    : { ref: forecast.ref, baseVersion: null, waiting: null, problem: forecast.problem };
+  sayTo(activeOutput(), loopReleaseForecast(data, forecastLine(forecast)));
+}
+
 /** The pushed fragment's forecast, printed and written with the level report. */
 async function reportForecast(
   io: ReleaseStageSeams,
@@ -506,9 +525,8 @@ async function reportForecast(
   forecast: BranchForecast,
   facts: FinishFacts,
 ): Promise<ReleaseFinish> {
-  const out = activeOutput();
-  out.info(`   ${forecastLine(forecast)}.`);
-  for (const problem of forecast.problems) out.warn(`   ⚠️  ${problem}`);
+  sayForecast(forecast);
+  for (const problem of forecast.problems) activeOutput().warn(`   ⚠️  ${problem}`);
 
   const parts = { forecast, levelReport: facts.levelReport };
   const block = releaseBodyBlock(parts);
@@ -562,7 +580,7 @@ export async function finishRelease(
   const out = activeOutput();
   const sha = commit.sha;
   const facts: FinishFacts = { fragment, subject, sha, levelReport };
-  out.info(`\n📦 Committed ${commitName(sha, subject)} over ${fragment}.`);
+  sayTo(out, loopReleaseCommitted({ fragment, subject, sha }));
 
   const pushed = io.push(repoRoot, branch);
   if (!pushed.ok) {
@@ -573,7 +591,7 @@ export async function finishRelease(
     return reportFailure(io, input, 'unpushed', sentence, facts);
   }
 
-  out.info(`   Pushed it to ${branch}.`);
+  sayTo(out, loopReleasePushed({ branch }));
   const forecast = io.forecast({ git, settings, prepared: preparation, verified: verification, now: io.now() });
   return reportForecast(io, input, forecast, facts);
 }

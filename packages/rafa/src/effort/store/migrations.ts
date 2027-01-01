@@ -27,8 +27,9 @@
  * runs it again, so an edit would give new stores a schema the old ones
  * never received. A change to the schema is a new entry at the end.
  * `migrations.lock.json`, beside this module, holds each entry's sha256
- * by id, and {@link lockMismatches} names every entry the lock disagrees
- * with. The array's order is the order a fresh store applies them in.
+ * by id, and `lockMismatches` (`migration-lock.ts`, re-exported here)
+ * names every entry the lock disagrees with. The array's order is the
+ * order a fresh store applies them in.
  *
  * ## The thirteen legacy entries
  *
@@ -39,7 +40,8 @@
  * checksum taken now is the checksum of what those releases ran. This
  * module's test compares the SQL with an excerpt of the 0.24.1 bundle
  * committed under `packages/rafa/src/effort/testdata/migrations/`. All
- * thirteen are additive.
+ * thirteen are additive. They sit in `migrations-legacy.ts` beside this
+ * module and are spread in at the front of the array.
  *
  * ## The legacy gate
  *
@@ -67,7 +69,10 @@
  * stores with it, and no open or command goes through it. No module
  * outside this one and its test reads the lock.
  */
-import { createHash } from 'node:crypto';
+import { LEGACY_MIGRATIONS } from './migrations-legacy.js';
+
+export { lockMismatches, migrationChecksum } from './migration-lock.js';
+export type { LockMismatch, MigrationLock } from './migration-lock.js';
 
 /** What an older runtime can no longer do once a migration has run. */
 export type MigrationBreak = 'readers' | 'writers';
@@ -119,296 +124,8 @@ export const LEGACY_GATE_CLOSED = 1000;
  * thirteen by position.
  */
 export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
-  // Version 1: one table per kind, keyed as its NDJSON rows are.
-  {
-    id: 'kind-tables',
-    breaks: [],
-    sql: `
-  CREATE TABLE sessions (
-    seq        INTEGER PRIMARY KEY,
-    session_id TEXT NOT NULL UNIQUE CHECK (session_id <> ''),
-    row_json   TEXT NOT NULL
-  );
-
-  CREATE TABLE commits (
-    seq      INTEGER PRIMARY KEY,
-    sha      TEXT NOT NULL UNIQUE CHECK (sha <> ''),
-    row_json TEXT NOT NULL
-  );
-  `,
-  },
-  // Version 2: one row per task-report finding, outside the port's row
-  // map. `findings.ts` writes it and says why each constraint is there.
-  {
-    id: 'findings',
-    breaks: [],
-    sql: `
-  CREATE TABLE findings (
-    seq          INTEGER PRIMARY KEY,
-    id           TEXT NOT NULL UNIQUE CHECK (id <> ''),
-    session_id   TEXT NOT NULL CHECK (session_id <> ''),
-    plan_stub    TEXT,
-    task_line    TEXT NOT NULL,
-    kind         TEXT
-      CHECK (kind IN ('gotcha', 'pattern', 'location', 'skill-suggestion')),
-    trigger      TEXT CHECK (trigger <> ''),
-    what         TEXT CHECK (what <> ''),
-    cause        TEXT,
-    resolution   TEXT,
-    artifact     TEXT CHECK (artifact <> ''),
-    signal       TEXT CHECK (signal IN ('loud', 'silent')),
-    outcome      TEXT NOT NULL,
-    tracker_ref  TEXT,
-    collected_at TEXT NOT NULL,
-    CHECK (artifact IS NOT NULL OR (trigger IS NOT NULL AND what IS NOT NULL))
-  );
-
-  CREATE UNIQUE INDEX findings_by_artifact
-    ON findings (session_id, artifact)
-    WHERE artifact IS NOT NULL;
-
-  CREATE UNIQUE INDEX findings_by_trigger_what
-    ON findings (session_id, trigger, what)
-    WHERE artifact IS NULL;
-  `,
-  },
-  // Version 3: one row per task-report blocker and per out-of-scope bug,
-  // outside the port's row map. `triage.ts` writes both and says why
-  // each constraint and each index expression is there.
-  {
-    id: 'blockers-and-bugs',
-    breaks: [],
-    sql: `
-  CREATE TABLE blockers (
-    seq          INTEGER PRIMARY KEY,
-    id           TEXT NOT NULL UNIQUE CHECK (id <> ''),
-    session_id   TEXT NOT NULL CHECK (session_id <> ''),
-    plan_stub    TEXT,
-    task_line    TEXT NOT NULL,
-    what         TEXT NOT NULL CHECK (what <> ''),
-    artifact     TEXT CHECK (artifact <> ''),
-    outcome      TEXT NOT NULL,
-    collected_at TEXT NOT NULL
-  );
-
-  CREATE UNIQUE INDEX blockers_by_entry
-    ON blockers (session_id, what, ifnull(artifact, ''));
-
-  CREATE TABLE out_of_scope_bugs (
-    seq          INTEGER PRIMARY KEY,
-    id           TEXT NOT NULL UNIQUE CHECK (id <> ''),
-    session_id   TEXT NOT NULL CHECK (session_id <> ''),
-    plan_stub    TEXT,
-    task_line    TEXT NOT NULL,
-    what         TEXT NOT NULL CHECK (what <> ''),
-    artifact     TEXT CHECK (artifact <> ''),
-    security     INTEGER CHECK (security IN (0, 1)),
-    outcome      TEXT NOT NULL,
-    collected_at TEXT NOT NULL
-  );
-
-  CREATE UNIQUE INDEX out_of_scope_bugs_by_entry
-    ON out_of_scope_bugs (session_id, what, ifnull(artifact, ''), ifnull(security, -1));
-  `,
-  },
-  // Version 4: one telemetry row per task session whose output held no
-  // report to read, outside the port's row map. `absences.ts` writes it
-  // and says why each constraint is there, and why two columns have none.
-  {
-    id: 'report-absences',
-    breaks: [],
-    sql: `
-  CREATE TABLE report_absences (
-    seq          INTEGER PRIMARY KEY,
-    id           TEXT NOT NULL UNIQUE CHECK (id <> ''),
-    session_id   TEXT NOT NULL UNIQUE CHECK (session_id <> ''),
-    plan_stub    TEXT,
-    task_line    TEXT NOT NULL,
-    reason       TEXT NOT NULL CHECK (reason <> ''),
-    detail       TEXT NOT NULL CHECK (detail <> ''),
-    block_body   TEXT,
-    outcome      TEXT NOT NULL,
-    collected_at TEXT NOT NULL
-  );
-  `,
-  },
-  // Version 5: one row per task session whose output carried a report,
-  // holding the report's status beside the loop's outcome, outside the
-  // port's row map. `reports.ts` writes it and says why `status` has a
-  // CHECK and `outcome` has none.
-  {
-    id: 'task-reports',
-    breaks: [],
-    sql: `
-  CREATE TABLE task_reports (
-    seq          INTEGER PRIMARY KEY,
-    id           TEXT NOT NULL UNIQUE CHECK (id <> ''),
-    session_id   TEXT NOT NULL UNIQUE CHECK (session_id <> ''),
-    plan_stub    TEXT,
-    task_line    TEXT NOT NULL,
-    status       TEXT CHECK (status IN ('done', 'blocked')),
-    outcome      TEXT NOT NULL,
-    collected_at TEXT NOT NULL
-  );
-  `,
-  },
-  // Version 6: one row per item a run's preflight checked, outside the
-  // port's row map and filled from no task report. `preflight.ts` writes
-  // it and says why `(run_id, position)` is its key, why `kind` has no
-  // CHECK, and why no column says the run halted.
-  {
-    id: 'preflight',
-    breaks: [],
-    sql: `
-  CREATE TABLE preflight (
-    seq          INTEGER PRIMARY KEY,
-    run_id       TEXT NOT NULL CHECK (run_id <> ''),
-    position     INTEGER NOT NULL CHECK (typeof(position) = 'integer' AND position >= 0),
-    tier         TEXT NOT NULL CHECK (tier IN ('required', 'optional')),
-    kind         TEXT NOT NULL CHECK (kind <> ''),
-    item         TEXT NOT NULL CHECK (item <> ''),
-    probe        TEXT CHECK (probe <> ''),
-    outcome      TEXT NOT NULL CHECK (outcome IN ('pass', 'fail', 'timeout')),
-    duration_ms  INTEGER NOT NULL CHECK (typeof(duration_ms) = 'integer' AND duration_ms >= 0),
-    failure      TEXT CHECK (failure <> ''),
-    collected_at TEXT NOT NULL,
-    UNIQUE (run_id, position),
-    CHECK ((outcome = 'pass') = (failure IS NULL))
-  );
-  `,
-  },
-  // Version 7: one row per task session the loop dispatched, holding what
-  // its declaration asked for and the flags it was spawned with, outside
-  // the port's row map. `dispatches.ts` writes it and says why the session
-  // id is its key and why no column holds an outcome.
-  {
-    id: 'dispatches',
-    breaks: [],
-    sql: `
-  CREATE TABLE dispatches (
-    seq          INTEGER PRIMARY KEY,
-    session_id   TEXT NOT NULL UNIQUE CHECK (session_id <> ''),
-    plan_stub    TEXT,
-    task_line    TEXT NOT NULL,
-    declaration  TEXT CHECK (declaration <> ''),
-    agent        TEXT CHECK (agent <> ''),
-    model        TEXT CHECK (model <> ''),
-    effort       TEXT CHECK (effort <> ''),
-    budget_usd   REAL CHECK (budget_usd IS NULL OR (typeof(budget_usd) IN ('integer', 'real') AND budget_usd > 0)),
-    tools        TEXT CHECK (tools <> ''),
-    flags        TEXT NOT NULL,
-    collected_at TEXT NOT NULL
-  );
-  `,
-  },
-  // Version 8: one row per change note a task report carries, outside the
-  // port's row map. `changes.ts` writes it and says why the entry is its
-  // dedupe key, why `level` and `summary` are NOT NULL, and why no column
-  // holds an outcome.
-  {
-    id: 'changes',
-    breaks: [],
-    sql: `
-  CREATE TABLE changes (
-    seq          INTEGER PRIMARY KEY,
-    id           TEXT NOT NULL UNIQUE CHECK (id <> ''),
-    session_id   TEXT NOT NULL CHECK (session_id <> ''),
-    plan_stub    TEXT,
-    task_line    TEXT NOT NULL,
-    level        TEXT NOT NULL
-      CHECK (level IN ('patch', 'minor', 'major', 'none')),
-    area         TEXT CHECK (area <> ''),
-    summary      TEXT NOT NULL CHECK (summary <> ''),
-    collected_at TEXT NOT NULL
-  );
-
-  CREATE UNIQUE INDEX changes_by_entry
-    ON changes (session_id, level, ifnull(area, ''), summary);
-  `,
-  },
-  // Version 9: what an out-of-scope bug is a bug OF, added to the table
-  // version 3 created. `triage.ts` writes it from the reading in
-  // `./machine-fault.ts` and says why it is nullable and why it is
-  // outside the table's dedupe key. Measured on SQLite 3.51.0, this
-  // `ADD COLUMN` keeps the rows a version-8 store holds, reading NULL on
-  // each, and leaves `out_of_scope_bugs_by_entry` in force.
-  {
-    id: 'out-of-scope-bug-scope',
-    breaks: [],
-    sql: `
-  ALTER TABLE out_of_scope_bugs
-    ADD COLUMN scope TEXT CHECK (scope IN ('machine', 'rafa'));
-  `,
-  },
-  // Version 10: the skill resolver a task session ran under and what it
-  // was offered, added to the table version 7 created. `dispatches.ts`
-  // writes them and says why each is nullable. A row a version-9 store
-  // already holds reads NULL in all three.
-  {
-    id: 'dispatch-skills',
-    breaks: [],
-    sql: `
-  ALTER TABLE dispatches
-    ADD COLUMN resolver TEXT CHECK (resolver IN ('planner', 'tag', 'none'));
-  ALTER TABLE dispatches
-    ADD COLUMN skills_offered TEXT CHECK (skills_offered IS NULL OR json_type(skills_offered) = 'array');
-  ALTER TABLE dispatches
-    ADD COLUMN lessons_offered TEXT CHECK (lessons_offered IS NULL OR json_type(lessons_offered) = 'array');
-  `,
-  },
-  // Version 11: how often a session invoked each skill, outside the port's
-  // row map and filled from no task report. `skill-invocations.ts` writes
-  // it and says why a row with no name, no side and no count is `unknown`.
-  {
-    id: 'skill-invocations',
-    breaks: [],
-    sql: `
-  CREATE TABLE skill_invocations (
-    seq        INTEGER PRIMARY KEY,
-    session_id TEXT NOT NULL CHECK (session_id <> ''),
-    name       TEXT CHECK (name <> ''),
-    sidechain  INTEGER CHECK (sidechain IN (0, 1)),
-    count      INTEGER CHECK (count IS NULL OR (typeof(count) = 'integer' AND count > 0)),
-    CHECK ((name IS NULL) = (count IS NULL) AND (name IS NULL) = (sidechain IS NULL))
-  );
-
-  CREATE UNIQUE INDEX skill_invocations_by_use
-    ON skill_invocations (session_id, ifnull(name, ''), ifnull(sidechain, -1));
-  `,
-  },
-  // Version 12: the skills a task session's report says it used, added to
-  // the table version 5 created. `reports.ts` writes it and says why it is
-  // nullable. A row a version-11 store already holds reads NULL: not
-  // recorded, never an empty list.
-  {
-    id: 'task-report-skills',
-    breaks: [],
-    sql: `
-  ALTER TABLE task_reports
-    ADD COLUMN skills_used TEXT CHECK (skills_used IS NULL OR json_type(skills_used) = 'array');
-  `,
-  },
-  // Version 13: one row per settled reading of a pull request's checks,
-  // outside the port's row map and filled from no task report. `plan-ci.ts`
-  // writes it and says why a pending reading has no row, and why
-  // `(pr, head_sha, read_at)` is its key.
-  {
-    id: 'plan-ci',
-    breaks: [],
-    sql: `
-  CREATE TABLE plan_ci (
-    seq       INTEGER PRIMARY KEY,
-    plan_stub TEXT NOT NULL CHECK (plan_stub <> ''),
-    pr        INTEGER NOT NULL CHECK (typeof(pr) = 'integer' AND pr > 0),
-    head_sha  TEXT NOT NULL CHECK (head_sha <> ''),
-    verdict   TEXT NOT NULL CHECK (verdict IN ('green', 'red', 'none')),
-    failing   TEXT NOT NULL CHECK (json_valid(failing) AND json_type(failing) = 'array'),
-    read_at   TEXT NOT NULL CHECK (read_at <> ''),
-    UNIQUE (pr, head_sha, read_at),
-    CHECK ((verdict = 'red') = (json_array_length(failing) > 0))
-  );
-  `,
-  },
+  // Versions 1 to 13, the history the pre-log releases hold.
+  ...LEGACY_MIGRATIONS,
   // The first entry past the legacy history: which store wrote each row
   // of the twelve tables a merge unions, and the row's own `seq` there.
   // Both columns are nullable with no DEFAULT, because a pre-log runtime
@@ -719,6 +436,227 @@ export const SQLITE_MIGRATIONS: readonly SqliteMigration[] = [
   );
   `,
   },
+  // Which refs a push may carry rows of, two tables local as `held_rows`
+  // is. `public_refs` holds one row per branch name seen public, without
+  // its `origin/`, and tip it was seen at: the tip is part of the primary
+  // key, so a force-pushed branch keeps its old tips. `source` says who
+  // saw it and takes any non-blank word, since a later writer adds its
+  // own. `push_held` holds one row per row the push leaves out, keyed by
+  // its table and local `seq` as `merge_conflicts` names one, because a
+  // row an older runtime wrote has no origin pair; the pair is NULL whole
+  // or set whole. `ref` is the ref that holds the row, NULL when none was
+  // found, and `held_since` when it was first held.
+  {
+    id: 'push-scope',
+    breaks: [],
+    sql: `
+  CREATE TABLE public_refs (
+    ref           TEXT NOT NULL CHECK (ref <> ''),
+    tip_oid       TEXT NOT NULL CHECK (tip_oid <> ''),
+    first_seen_at TEXT NOT NULL CHECK (first_seen_at <> ''),
+    source        TEXT NOT NULL CHECK (source <> ''),
+    PRIMARY KEY (ref, tip_oid)
+  );
+
+  CREATE TABLE push_held (
+    table_name   TEXT NOT NULL CHECK (table_name <> ''),
+    local_seq    INTEGER NOT NULL CHECK (typeof(local_seq) = 'integer'),
+    origin_store TEXT CHECK (origin_store <> ''),
+    origin_seq   INTEGER CHECK (origin_seq IS NULL OR typeof(origin_seq) = 'integer'),
+    ref          TEXT CHECK (ref <> ''),
+    held_since   TEXT NOT NULL CHECK (held_since <> ''),
+    PRIMARY KEY (table_name, local_seq),
+    CHECK ((origin_store IS NULL) = (origin_seq IS NULL))
+  );
+  `,
+  },
+  // One row per regime of one measurement of a backfill method against an
+  // epoch rafa observed, never edited after the insert and naming no
+  // project. `id` is the hash the writer takes over the method, its
+  // version, the fact kind, the regime, the epoch and the measuring
+  // store's origin, so a repeated measurement is one row. `regime` says
+  // who made the epoch's commits, the loop or a hand. The three counts
+  // and `sample_size` are what was measured; `precision` and `recall`
+  // follow from the counts, NULL when there is nothing to divide by.
+  // `worst_mismatches` is a JSON array of `{ sha, found, expected }`: a
+  // commit, the issue numbers the method found and those its gold names.
+  // The times are ISO 8601 in UTC, checked for shape and for naming a
+  // time that exists. The counts and the version are checked by type too,
+  // since SQLite sorts any text above every number.
+  {
+    id: 'calibrations',
+    breaks: [],
+    sql: `
+  CREATE TABLE calibrations (
+    seq              INTEGER PRIMARY KEY,
+    id               TEXT NOT NULL UNIQUE CHECK (id <> ''),
+    method           TEXT NOT NULL CHECK (method <> ''),
+    method_version   INTEGER NOT NULL CHECK (typeof(method_version) = 'integer'),
+    fact_kind        TEXT NOT NULL CHECK (fact_kind <> ''),
+    regime           TEXT NOT NULL CHECK (regime IN ('loop', 'hand')),
+    epoch_from       TEXT NOT NULL CHECK (epoch_from GLOB '????-??-??T*Z' AND julianday(epoch_from) IS NOT NULL),
+    epoch_to         TEXT NOT NULL CHECK (epoch_to GLOB '????-??-??T*Z' AND julianday(epoch_to) IS NOT NULL),
+    measured_at      TEXT NOT NULL CHECK (measured_at GLOB '????-??-??T*Z' AND julianday(measured_at) IS NOT NULL),
+    true_positives   INTEGER NOT NULL CHECK (typeof(true_positives) = 'integer' AND true_positives >= 0),
+    false_positives  INTEGER NOT NULL CHECK (typeof(false_positives) = 'integer' AND false_positives >= 0),
+    false_negatives  INTEGER NOT NULL CHECK (typeof(false_negatives) = 'integer' AND false_negatives >= 0),
+    sample_size      INTEGER NOT NULL CHECK (typeof(sample_size) = 'integer' AND sample_size >= 0),
+    precision        REAL CHECK (precision BETWEEN 0 AND 1),
+    recall           REAL CHECK (recall BETWEEN 0 AND 1),
+    worst_mismatches TEXT NOT NULL CHECK (json_valid(worst_mismatches) AND json_type(worst_mismatches) = 'array'),
+    origin_store     TEXT CHECK (origin_store <> ''),
+    origin_seq       INTEGER
+  );
+
+  CREATE UNIQUE INDEX calibrations_by_origin
+    ON calibrations (origin_store, origin_seq)
+    WHERE origin_store IS NOT NULL;
+  `,
+  },
+  // The loop run a task session was dispatched under, by the run record's
+  // id, one nullable column on `dispatches`. NULL says no run is known:
+  // every row written before this entry ran and every row a runtime that
+  // does not know the column inserts, so a reader counting runs leaves
+  // those rows out. An empty value is refused, since it would count as a
+  // run of its own.
+  {
+    id: 'dispatches-run-id',
+    breaks: [],
+    sql: `
+  ALTER TABLE dispatches ADD COLUMN run_id TEXT CHECK (run_id <> '');
+  `,
+  },
+  // One receipt per consultation of the ledger, a refused one included,
+  // never edited and never deleted. Whoever asked the ledger writes the
+  // whole row once its answer is known, through `writeConsultation` in
+  // `consultations.ts`; the reader core (#1459) is the first to.
+  // `reader` says who asked: `door` for a task's prompt, `recall` for a
+  // question, any non-blank word since a later reader adds its own.
+  // `session_id` is the session that asked, `none` for a person outside
+  // one, and `task_line` the task it ran, NULL for a person's question.
+  // `asked_at` is when, ISO 8601 in UTC, and `question_hash` the sha256
+  // of the question, whose text is not kept. `scope` is the project id
+  // asked about, or `all`. `mode_asked` is the search mode wanted;
+  // `mode_answered` the one that ran, `build` the index build that
+  // answered and `degraded` what the answer went without, each NULL when
+  // there is nothing to name. `hits` is a JSON array with one object per
+  // row answered: its table, its origin pair and the signals that
+  // matched. `withheld` counts the rows a cap kept out of the answer and
+  // `flagged` those marked as reading like an instruction. `outcome`
+  // says how it ended, `empty` being an answer with no row, and
+  // `refusal` why, exactly when it was refused.
+  // One reader's question at one instant in one session of one store is
+  // one receipt. The store is part of that key because a session's log
+  // copied to another device resumes under the same session id. Its index
+  // counts two NULL origins as equal, which a plain index does not.
+  {
+    id: 'consultations',
+    breaks: [],
+    sql: `
+  CREATE TABLE consultations (
+    seq           INTEGER PRIMARY KEY,
+    reader        TEXT NOT NULL CHECK (reader <> ''),
+    session_id    TEXT NOT NULL CHECK (session_id <> ''),
+    task_line     TEXT,
+    asked_at      TEXT NOT NULL CHECK (asked_at GLOB '????-??-??T*Z' AND julianday(asked_at) IS NOT NULL),
+    question_hash TEXT NOT NULL CHECK (question_hash <> ''),
+    scope         TEXT NOT NULL CHECK (scope <> ''),
+    mode_asked    TEXT NOT NULL CHECK (mode_asked <> ''),
+    mode_answered TEXT CHECK (mode_answered <> ''),
+    build         TEXT CHECK (build <> ''),
+    degraded      TEXT CHECK (degraded <> ''),
+    hits          TEXT NOT NULL CHECK (json_valid(hits) AND json_type(hits) = 'array'),
+    withheld      INTEGER NOT NULL CHECK (typeof(withheld) = 'integer' AND withheld >= 0),
+    flagged       INTEGER NOT NULL CHECK (typeof(flagged) = 'integer' AND flagged >= 0),
+    outcome       TEXT NOT NULL CHECK (outcome IN ('answered', 'empty', 'refused')),
+    refusal       TEXT CHECK (refusal <> ''),
+    origin_store  TEXT CHECK (origin_store <> ''),
+    origin_seq    INTEGER,
+    CHECK ((outcome = 'refused') = (refusal IS NOT NULL))
+  );
+
+  CREATE UNIQUE INDEX consultations_by_question
+    ON consultations (reader, session_id, asked_at, question_hash, ifnull(origin_store, ''));
+
+  CREATE UNIQUE INDEX consultations_by_origin
+    ON consultations (origin_store, origin_seq)
+    WHERE origin_store IS NOT NULL;
+  `,
+  },
+  // Which hubs this store was joined to, one row per hub, local as
+  // `store_replaced` is: an adoption is this file's on this machine, so
+  // neither a merge nor a push carries it. `hub_id` is the id the hub
+  // answers for itself, never its address, which may change. `project`
+  // is the project the store syncs as there, `key_name` the name of the
+  // key it was joined with, NULL when none is known and never the key's
+  // value, and `adopted_at` when. A store without the table, as an older
+  // runtime leaves it, was joined to no hub.
+  {
+    id: 'hub-adoption',
+    breaks: [],
+    sql: `
+  CREATE TABLE hub_adoption (
+    hub_id     TEXT NOT NULL PRIMARY KEY CHECK (hub_id <> ''),
+    project    TEXT NOT NULL CHECK (project <> ''),
+    key_name   TEXT CHECK (key_name <> ''),
+    adopted_at TEXT NOT NULL CHECK (adopted_at <> '')
+  );
+  `,
+  },
+  // Which device each store is on, and what each device is called, two
+  // merged tables so a report on one machine can name another. Both are
+  // written by a recording (`rafa effort collect`, and a loop's start),
+  // which only ever inserts. `device_id` is the random id of the device
+  // record, `~/.rafa/device.json`, and what every reader matches on.
+  // `devices` holds one row per name a store recorded for a device:
+  // `name` is the name in effect at the recording, `device.name` or the
+  // record's own, so a rename is a second row and two devices may share
+  // a name. `store_devices` holds one row per store id recorded as held
+  // by a device: `store_id` is the origin that store stamps on its rows,
+  // its present id or one it carried before. In both, `first_seen_at` is
+  // when the recording first wrote the row, ISO 8601 in UTC, checked for
+  // shape and for naming a time that exists.
+  // The recording store is part of both keys, since two clones on one
+  // machine record one name at two times and each one's row is its own.
+  // Each index counts two NULL origins as equal, as that of
+  // `consultations` does.
+  {
+    id: 'devices',
+    breaks: [],
+    sql: `
+  CREATE TABLE devices (
+    seq           INTEGER PRIMARY KEY,
+    device_id     TEXT NOT NULL CHECK (device_id <> ''),
+    name          TEXT NOT NULL CHECK (name <> ''),
+    first_seen_at TEXT NOT NULL CHECK (first_seen_at GLOB '????-??-??T*Z' AND julianday(first_seen_at) IS NOT NULL),
+    origin_store  TEXT CHECK (origin_store <> ''),
+    origin_seq    INTEGER
+  );
+
+  CREATE UNIQUE INDEX devices_by_name
+    ON devices (device_id, name, ifnull(origin_store, ''));
+
+  CREATE UNIQUE INDEX devices_by_origin
+    ON devices (origin_store, origin_seq)
+    WHERE origin_store IS NOT NULL;
+
+  CREATE TABLE store_devices (
+    seq           INTEGER PRIMARY KEY,
+    store_id      TEXT NOT NULL CHECK (store_id <> ''),
+    device_id     TEXT NOT NULL CHECK (device_id <> ''),
+    first_seen_at TEXT NOT NULL CHECK (first_seen_at GLOB '????-??-??T*Z' AND julianday(first_seen_at) IS NOT NULL),
+    origin_store  TEXT CHECK (origin_store <> ''),
+    origin_seq    INTEGER
+  );
+
+  CREATE UNIQUE INDEX store_devices_by_device
+    ON store_devices (store_id, device_id, ifnull(origin_store, ''));
+
+  CREATE UNIQUE INDEX store_devices_by_origin
+    ON store_devices (origin_store, origin_seq)
+    WHERE origin_store IS NOT NULL;
+  `,
+  },
 ];
 
 /**
@@ -741,50 +679,4 @@ export function legacyGate(
   return applied.every(({ breaks }) => breaks.length === 0)
     ? LEGACY_GATE_OPEN
     : LEGACY_GATE_CLOSED;
-}
-
-/** The sha256 of a migration's SQL, as lowercase hex over its UTF-8 bytes. */
-export function migrationChecksum(migration: Pick<SqliteMigration, 'sql'>): string {
-  return createHash('sha256')
-    .update(migration.sql, 'utf8')
-    .digest('hex');
-}
-
-/** The lock file's shape: each migration's sha256, keyed by its id. */
-export type MigrationLock = Readonly<Record<string, string>>;
-
-/** One way the migrations and their lock disagree. */
-export type LockMismatch =
-  /** The entry's SQL hashes to something other than its lock line. */
-  | { readonly kind: 'edited'; readonly id: string; readonly locked: string; readonly computed: string }
-  /** The entry has no lock line. */
-  | { readonly kind: 'unlocked'; readonly id: string; readonly computed: string }
-  /** The lock line has no entry, so a migration was removed or renamed. */
-  | { readonly kind: 'missing'; readonly id: string; readonly locked: string };
-
-/**
- * Every way `migrations` and `lock` disagree. Entries come first, in
- * array order, followed by the lock lines that no entry matches, in
- * lock order. An empty answer means the lock holds exactly these
- * entries, each with the checksum of its SQL.
- */
-export function lockMismatches(
-  migrations: readonly SqliteMigration[],
-  lock: MigrationLock,
-): readonly LockMismatch[] {
-  const fromEntries = migrations.flatMap((migration): LockMismatch[] => {
-    const { id } = migration;
-    const computed = migrationChecksum(migration);
-    if (!Object.hasOwn(lock, id)) return [{ kind: 'unlocked', id, computed }];
-
-    const locked = lock[id] ?? '';
-    return locked === computed
-      ? []
-      : [{ kind: 'edited', id, locked, computed }];
-  });
-  const ids = new Set(migrations.map(({ id }) => id));
-  const fromLock = Object.entries(lock)
-    .filter(([id]) => !ids.has(id))
-    .map(([id, locked]): LockMismatch => ({ kind: 'missing', id, locked }));
-  return [...fromEntries, ...fromLock];
 }

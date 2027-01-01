@@ -1,8 +1,8 @@
 /**
- * Search over an index: {@link search} answers the rows a query finds as
- * row references, a store table and an origin pair with a score, and
- * never a row's body. The reader fetches bodies from the store, so an
- * index can be rebuilt under it without touching what the reader holds.
+ * Search over an index: {@link search} answers the rows a query finds,
+ * each as its store table and origin pair, a score, and the text the row
+ * is quoted by with its kind and its date. It answers no other column of
+ * the row, which a reader fetches from the store by the origin pair.
  *
  * ## The three modes
  *
@@ -16,6 +16,19 @@
  * at most the request's limit of them, a whole number from 1 to
  * {@link MAX_LIMIT}, {@link DEFAULT_LIMIT} when left out. A `hybrid`
  * search ranks the best `limit` hits of each search and fuses those.
+ *
+ * ## The text, kind and date
+ *
+ * The queries above rank keys and scores alone. The hits' text, kind and
+ * date are read from `index_fts` once they are ranked, in one statement,
+ * a vector hit's too, so no mode's order or score depends on them. The
+ * collapse key beside them is answered by no search.
+ *
+ * They are read by `rowid`, which each hit query answers beside the key
+ * and a build writes the same in both search tables. The key columns of
+ * `index_fts` are unindexed, so a read by key would scan every row of the
+ * index at each search. The key read back is compared with the hit's, and
+ * a hit whose row `index_fts` does not hold there is refused.
  *
  * ## The query text
  *
@@ -32,6 +45,12 @@
  * handed, or when the index holds no vector table. A row whose vector
  * has no cosine distance, the zero vector, is never a vector hit.
  *
+ * ## An index of an older shape
+ *
+ * An index built before its text table held a kind and a date answers no
+ * search in any mode: it is refused, naming the rebuild, before the
+ * embedder is called, rather than failing with the engine's own error.
+ *
  * ## Where the index is
  *
  * The index tables are read from the database's schema `schema`,
@@ -43,7 +62,7 @@ import type { Database } from 'bun:sqlite';
 
 import { fusionSql } from './fusion.js';
 import { NO_EMBEDDER } from './rebuild.js';
-import { FTS_TABLE, META_TABLE, VECTOR_TABLE } from './schema.js';
+import { FTS_TABLE, holdsOldIndex, META_TABLE, VECTOR_TABLE } from './schema.js';
 
 /** The modes a search runs in. */
 export type SearchMode = 'fts' | 'vector' | 'hybrid';
@@ -82,7 +101,7 @@ export interface IndexSearchRequest {
   readonly limit?: number;
 }
 
-/** One hit: the row's table and origin pair, and its score. Never a body. */
+/** One hit: the row's table and origin pair, its score, and the text it is quoted by with its kind and date. */
 export interface IndexSearchHit {
   /** The store table the row lives in. */
   readonly table: string;
@@ -90,6 +109,12 @@ export interface IndexSearchHit {
   readonly origin: OriginPair;
   /** The hit's score in its mode, higher is better. */
   readonly score: number;
+  /** The text the row is quoted by, as the index holds it. */
+  readonly text: string;
+  /** What a reader calls the row, such as `finding`. */
+  readonly kind: string;
+  /** The row's date as its store holds it, `null` when it holds none. */
+  readonly date: string | null;
 }
 
 /** What one search answers: its hits, best first. */
@@ -119,12 +144,24 @@ export class IndexSearchRefusal extends Error {
   }
 }
 
-/** A key row and its score, as the queries answer it. */
-interface ScoredRow {
+/** A row's key, as the queries answer it. */
+interface KeyRow {
   readonly row_table: string;
   readonly origin_store: string;
   readonly origin_seq: number;
+}
+
+/** A key row, its score and the `rowid` its text is read by, as the queries answer it. */
+interface ScoredRow extends KeyRow {
+  readonly index_rowid: number;
   readonly score: number;
+}
+
+/** A key row and what the full-text table holds beside the key. */
+interface QuotedRow extends KeyRow {
+  readonly body: string;
+  readonly kind: string;
+  readonly row_date: string | null;
 }
 
 /** What a request holds once checked. */
@@ -196,6 +233,13 @@ function indexDimension(database: Database, schema: string): number | null {
     .get()?.dimension ?? null;
 }
 
+/** Refuses an index of the older shape, whose text table lacks what a hit answers beside its text. */
+function refuseOldIndex(target: SearchTarget): void {
+  if (holdsOldIndex(target.database, target.schema)) {
+    throw new IndexSearchRefusal('the index is of an older shape, which holds no kind or date beside its text; rebuild the index');
+  }
+}
+
 /** The refusal of a vector-backed mode with vector search off, naming `fts`. */
 function vectorOff(mode: SearchMode, why: string): IndexSearchRefusal {
   return new IndexSearchRefusal(`a ${mode} search needs vector search, which is off (${why}); search with mode 'fts'`);
@@ -238,7 +282,7 @@ async function queryVector(embedder: IndexEmbedder, query: string): Promise<Floa
 
 /** The full-text hit query: its two placeholders are the FTS5 query and the hit count. */
 function ftsHits(schema: string): string {
-  return `SELECT ${KEY}, rank AS hit_order FROM ${schema}.${FTS_TABLE}`
+  return `SELECT ${KEY}, rowid AS index_rowid, rank AS hit_order FROM ${schema}.${FTS_TABLE}`
     + ` WHERE ${FTS_TABLE} MATCH ? ORDER BY rank, ${KEY} LIMIT ?`;
 }
 
@@ -248,7 +292,7 @@ function ftsHits(schema: string): string {
  * would otherwise rank first.
  */
 function vectorHits(schema: string): string {
-  return `SELECT ${KEY}, distance AS hit_order FROM ${schema}.${VECTOR_TABLE}`
+  return `SELECT ${KEY}, rowid AS index_rowid, distance AS hit_order FROM ${schema}.${VECTOR_TABLE}`
     + ` WHERE embedding MATCH ? AND k = ? AND distance <= ${MAX_COSINE_DISTANCE.toFixed(1)}`;
 }
 
@@ -257,31 +301,86 @@ function scoredSql(hits: string, score: string): string {
   return `WITH found AS MATERIALIZED (
   ${hits}
 )
-SELECT ${KEY}, ${score} AS score FROM found ORDER BY hit_order, ${KEY}`;
+SELECT ${KEY}, index_rowid, ${score} AS score FROM found ORDER BY hit_order, ${KEY}`;
 }
 
-/** A query row as a frozen hit. */
-function toHit(row: ScoredRow): IndexSearchHit {
+/**
+ * The two searches' hits fused, best first: {@link fusionSql} ranks keys
+ * and scores alone, and each fused key is joined to the `rowid` its hit
+ * query answered. A key the two answer under different rowids, which no
+ * build writes, still answers one row.
+ */
+function fusedSql(schema: string, limit: number): string {
+  const hits = `SELECT ${KEY}, hit_order FROM`;
+  return `WITH fts_hits AS MATERIALIZED (
+  ${ftsHits(schema)}
+),
+vector_hits AS MATERIALIZED (
+  ${vectorHits(schema)}
+),
+fused AS (
+  ${fusionSql({ fts: `${hits} fts_hits`, vector: `${hits} vector_hits` }, limit)}
+),
+places AS (
+  SELECT ${KEY}, min(index_rowid) AS index_rowid
+  FROM (SELECT ${KEY}, index_rowid FROM fts_hits UNION ALL SELECT ${KEY}, index_rowid FROM vector_hits)
+  GROUP BY ${KEY}
+)
+SELECT ${KEY}, index_rowid, score FROM fused JOIN places USING (${KEY}) ORDER BY score DESC, ${KEY}`;
+}
+
+/** A row's key as one string, the same for every query's answer of the row. */
+function keyOf(row: KeyRow): string {
+  return JSON.stringify([row.row_table, row.origin_store, row.origin_seq]);
+}
+
+/** What the full-text table holds of each of `rows`, by {@link keyOf}, read by `rowid` in one statement. */
+function quotedRows(database: Database, schema: string, rows: readonly ScoredRow[]): ReadonlyMap<string, QuotedRow> {
+  if (rows.length === 0) {
+    return new Map();
+  }
+  const wanted = rows.map(() => '?').join(', ');
+  const found = database
+    .query<QuotedRow, number[]>(
+      `SELECT ${KEY}, body, kind, row_date FROM ${schema}.${FTS_TABLE} WHERE rowid IN (${wanted})`,
+    )
+    .all(...rows.map((row) => row.index_rowid));
+  return new Map(found.map((row) => [keyOf(row), row]));
+}
+
+/** A scored row and what is held beside its key, as a frozen hit. Refuses a row nothing is held for. */
+function toHit(row: ScoredRow, quote: QuotedRow | undefined): IndexSearchHit {
+  if (quote === undefined) {
+    throw new IndexSearchRefusal(
+      `the index holds no text for the hit ${row.row_table} ${row.origin_store}/${String(row.origin_seq)}; rebuild the index`,
+    );
+  }
   return Object.freeze({
+    date: quote.row_date,
+    kind: quote.kind,
     origin: Object.freeze({ originSeq: Number(row.origin_seq), originStore: String(row.origin_store) }),
     score: Number(row.score),
     table: String(row.row_table),
+    text: quote.body,
   });
 }
 
-/** Run a scored query and answer its rows as a frozen result. */
-function answer(database: Database, sql: string, bindings: readonly (string | number | Float32Array)[]): IndexSearchResult {
+/** Run a scored query and answer its rows, each with its text, kind and date, as a frozen result. */
+function answer(database: Database, schema: string, sql: string, bindings: readonly (string | number | Float32Array)[]): IndexSearchResult {
   const rows = database.query<ScoredRow, (string | number | Float32Array)[]>(sql).all(...bindings);
-  return Object.freeze({ hits: Object.freeze(rows.map(toHit)) });
+  const quotes = quotedRows(database, schema, rows);
+  return Object.freeze({ hits: Object.freeze(rows.map((row) => toHit(row, quotes.get(keyOf(row))))) });
 }
 
 /**
  * Search the index for the request's words, answering at most its limit
- * of hits, each a table, an origin pair and a score, best first. Rejects
+ * of hits, best first, each an {@link IndexSearchHit}. Rejects
  * with an {@link IndexSearchRefusal} for an unknown mode, an empty
  * query, a limit that is not a whole number from 1 to {@link MAX_LIMIT},
- * a database holding no index, and a `vector` or `hybrid` request while
- * vector search is off, the message naming `fts`.
+ * a database holding no index or one of an older shape, a hit the index
+ * holds no text for, and a
+ * `vector` or `hybrid` request while vector search is off, the message
+ * naming `fts`.
  */
 export async function search(target: SearchTarget, request: IndexSearchRequest): Promise<IndexSearchResult> {
   const { limit, mode, query } = checkRequest(request);
@@ -289,13 +388,14 @@ export async function search(target: SearchTarget, request: IndexSearchRequest):
   const { database } = target;
   if (mode === 'fts') {
     indexDimension(database, schema);
-    return answer(database, scoredSql(ftsHits(schema), '-hit_order'), [ftsQuery(query), limit]);
+    refuseOldIndex(target);
+    return answer(database, schema, scoredSql(ftsHits(schema), '-hit_order'), [ftsQuery(query), limit]);
   }
   const embedder = requireVector(target, schema, mode);
+  refuseOldIndex(target);
   const vector = await queryVector(embedder, query);
   if (mode === 'vector') {
-    return answer(database, scoredSql(vectorHits(schema), '1.0 - hit_order'), [vector, limit]);
+    return answer(database, schema, scoredSql(vectorHits(schema), '1.0 - hit_order'), [vector, limit]);
   }
-  const fused = fusionSql({ fts: ftsHits(schema), vector: vectorHits(schema) }, limit);
-  return answer(database, fused, [ftsQuery(query), limit, vector, limit]);
+  return answer(database, schema, fusedSql(schema, limit), [ftsQuery(query), limit, vector, limit]);
 }

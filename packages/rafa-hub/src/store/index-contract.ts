@@ -16,8 +16,9 @@
  *
  * ## What it covers
  *
- *   - **rebuild**: the rows read, one full-text row each, the vector rows
- *     the capability allows, the project recorded, a new stamp each time.
+ *   - **rebuild**: the rows indexed, one full-text row each, the vector rows
+ *     the capability allows, the project recorded, a new stamp for each
+ *     rebuild asked for in full.
  *   - **`fts` search**: a word finds the rows holding it across tables,
  *     the limit holds, operators and quotes are plain words.
  *   - **`vector` and `hybrid` search, under both capability answers**: a
@@ -30,39 +31,61 @@
  *   - **A rebuild beside a push**: the store's identity is the one the
  *     push left, whatever the rebuild did, and the index's identity is a
  *     new one, since a rebuild builds its index beside the serving one and
- *     swaps it in.
+ *     swaps it in. The two cases that hold the index's identity to be new
+ *     ask for a full rebuild: one adds no row, and in the other the
+ *     rebuild may read the store before the push commits, when any other
+ *     may leave the serving index as it is.
  *   - **A second push** keeps the index attached and answering.
- *   - **What a search answers**: a table, an origin pair and a score per
- *     hit, in frozen records, and no row body.
+ *   - **What a search answers**: a table, an origin pair, a score, a text,
+ *     a kind and a date per hit, in frozen records, and the text of no
+ *     column the row is not quoted by.
+ *   - **What the index quotes** (`index-contract-quotes.ts`): a finding's
+ *     three columns, no row of an unquotable table, no security bug, no
+ *     row with no origin, and the text and collapse key of fixed rows.
+ *   - **The named builds** (`index-contract-builds.ts`): what a rebuild
+ *     adds to them and leaves as it was, the delta and its marks, the
+ *     rollback, the count kept and the build's name.
  *
  * ## What it is handed
  *
  * The connector is called as `connector(context, setup)`: the port's
  * `HubStoreContext`, then the {@link HubIndexSetup} the run's options
- * name, the embedder to embed with and whether the vector extension is
- * to be held off. A connector that cannot be told is handed the setup
- * and ignores it, so only the run that holds nothing off can pass it.
+ * name, the embedder to embed with, its embedding record and whether the
+ * vector extension is to be held off. A case may hand another embedder or
+ * record, and a context naming `keepBuilds`. A connector that cannot be
+ * told is handed the setup and ignores it, so only the run that holds
+ * nothing off can pass it.
  *
  * The suite reads no file: what it holds of a connector's storage it
  * reads through the options' {@link HubIndexProbe}, called with the
  * case's context. `storeIdentity()` answers one string for the rows the
  * store holds and `indexIdentity()` one for the index serving them, so
- * a rebuild is held to leave the first as it was and to change the
- * second. The SQLite connector's probe (`sqlite-index-probe.ts`) hashes
- * its store file and reads its index file's inode; a connector with no
- * files answers its own measure of the same two things. The options'
+ * a rebuild is held to leave the first as it was, and one that adds rows
+ * or is asked for in full to change the second. `buildIdentity(build)`
+ * answers one string for what the named build holds, whether or not it
+ * serves, so a build is held to stay as it was made. The SQLite
+ * connector's probe (`sqlite-index-probe.ts`) hashes its store file and
+ * the named build's file and reads its index file's inode; a connector
+ * with no files answers its own measure of the same things.
+ * `collapseKeys()` answers the key the serving index
+ * holds beside each row's text, which no search answers. The options'
  * {@link HubIndexLinkPlanter} plants the `ref_links` rows the `links`
  * cases walk, between two opens of the connector.
  *
  * ## The pushes it makes
  *
- * Real ones, as `contract.ts` builds them (`readTemplate` and `builders`
- * from it): a store is made under the temporary directory through
- * `@open-tomato/rafa/store`, exported, and every row is a copy of the
- * export's row with its key, `row_json` and origin pair set by the
- * case, then passed through `decodeWirePayload`. The `row_json` of each
- * row carries a word a search looks for, since a row's text columns are
- * what the index holds.
+ * Real ones, of quotable rows (`contract-quotables.ts`): a store is made
+ * under the temporary directory through `@open-tomato/rafa/store`,
+ * exported, and every row is a copy of the export's row with its quoted
+ * columns and origin pair set by the case, then passed through
+ * `decodeWirePayload`. Each row the cases of this file push is a finding
+ * or a change, and carries the words a search looks for in a quoted column
+ * (`what`, `summary`) and in no other, since the quoted columns are what an
+ * index may hold. The quote cases push the other tables too, and rows an
+ * index must leave out.
+ *
+ * Every case that pushes rows carries {@link CASE_TIMEOUT_MS}, since over
+ * Postgres it makes schemas and builds an index of its own.
  *
  * ## Each case's world
  *
@@ -71,10 +94,10 @@
  * whatever the case did. The helpers that read nothing of a connector's
  * storage live in `index-contract-helpers.ts`.
  */
-import type { WireTemplate } from './contract.js';
+import type { QuotableTemplate } from './contract-quotables.js';
 import type { HubConnector, HubIndex, HubStore, HubStoreContext } from './port.js';
 import type { WireRow, WirePayload } from '@open-tomato/rafa/store';
-import type { IndexEmbedder } from '@open-tomato/rafa-index';
+import type { EmbeddingRecord, IndexEmbedder } from '@open-tomato/rafa-index';
 
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -82,8 +105,10 @@ import { join } from 'node:path';
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 
-import { builders, readTemplate } from './contract.js';
-import { frozenWithKeys, holdsOnlyReferences, keyOf, keysOf, refusal, withText } from './index-contract-helpers.js';
+import { quotableBuilders, readQuotableTemplate } from './contract-quotables.js';
+import { hubIndexBuildCases, type BuildCaseOpening } from './index-contract-builds.js';
+import { frozenWithKeys, holdsOnlyHitFields, keyOf, keysOf, refusal, unquotedTexts } from './index-contract-helpers.js';
+import { hubIndexQuoteCases } from './index-contract-quotes.js';
 
 /** The two devices a case pushes as, each named by its store origin. */
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -96,8 +121,11 @@ const T0 = '2026-11-09T10:00:00.000Z';
 const PROJECT = 'index-contract-project';
 
 /** The tables the suite fills. */
-const COMMITS = 'commits';
-const SESSIONS = 'sessions';
+const FINDINGS = 'findings';
+const CHANGES = 'changes';
+
+/** The timeout of a case that pushes rows: over Postgres its schemas and builds pass bun's 5 s default on a slow runner. */
+const CASE_TIMEOUT_MS = 60_000;
 
 /** The words the rows carry, and the one no row holds. */
 const PARSER = 'parser';
@@ -119,6 +147,15 @@ export const INDEX_CONTRACT_EMBEDDER: IndexEmbedder = {
 };
 
 /**
+ * The record a connector is handed beside the suite's embedder, its
+ * dimension that of the embedder a case gives. One connector's setup
+ * hands it on when its connector takes a record.
+ */
+export function indexContractEmbeddingRecord(dimension: number): EmbeddingRecord {
+  return { model: 'index-contract-fixture', hash: 'fixture', dimension, precision: 'half' };
+}
+
+/**
  * How the suite reads a connector's storage, called with the case's
  * context after the connector opened over it. Each answer is an opaque
  * string the suite only compares with an earlier one.
@@ -126,8 +163,12 @@ export const INDEX_CONTRACT_EMBEDDER: IndexEmbedder = {
 export interface HubIndexProbe {
   /** The identity of the rows the store holds, which a rebuild must leave as it was. */
   readonly storeIdentity: (context: HubStoreContext) => Promise<string>;
-  /** The identity of the index serving, which a rebuild replaces with a new one. */
+  /** The identity of the index serving, which a rebuild that adds rows or is full replaces with a new one. */
   readonly indexIdentity: (context: HubStoreContext) => Promise<string>;
+  /** The collapse key of every row the serving index holds, by `table:store/seq`. */
+  readonly collapseKeys: (context: HubStoreContext) => Promise<Readonly<Record<string, string>>>;
+  /** The identity of the named build held, which nothing may change once it is made; rejects, naming it, for one not held. */
+  readonly buildIdentity: (context: HubStoreContext, build: string) => Promise<string>;
 }
 
 /** One `ref_links` row the `links` cases plant: from kind and id, then ref kind and text. */
@@ -143,7 +184,7 @@ export type HubIndexLinkPlanter = (context: HubStoreContext, links: readonly Hub
 export interface HubIndexContractOptions {
   /** The embedder vector search embeds with; {@link INDEX_CONTRACT_EMBEDDER} is the fixture. */
   readonly embedder: IndexEmbedder;
-  /** How the suite reads the store's and the index's identities. */
+  /** How the suite reads the identities of the store, the index and a build, and the keys the index holds. */
   readonly probe: HubIndexProbe;
   /** How the suite plants the `ref_links` rows the `links` cases walk. */
   readonly plantLinks: HubIndexLinkPlanter;
@@ -155,6 +196,8 @@ export interface HubIndexContractOptions {
 export interface HubIndexSetup {
   /** The embedder to embed with. */
   readonly embedder: IndexEmbedder;
+  /** The record the embedder's vectors are made under, for a connector that takes one. */
+  readonly embeddingRecord: EmbeddingRecord;
   /** Whether the vector extension is to be held off. */
   readonly holdExtensionOff: boolean;
 }
@@ -176,28 +219,31 @@ interface Connected {
 export function hubIndexContract(name: string, connector: HubIndexConnector, options: HubIndexContractOptions): void {
   const { embedder, plantLinks, probe } = options;
   const holdExtensionOff = options.holdExtensionOff === true;
-  const setup: HubIndexSetup = { embedder, holdExtensionOff };
+  const embeddingRecord = indexContractEmbeddingRecord(embedder.dimension);
+  const setup: HubIndexSetup = { embedder, embeddingRecord, holdExtensionOff };
 
   describe(`the hub index contract: ${name}`, () => {
-    let template: WireTemplate | undefined;
+    let template: QuotableTemplate | undefined;
     let directory = '';
     let opened: HubStore[] = [];
-    const { commit, payload, session } = builders(() => {
+    /** The template the rows are built from, read before the first case. */
+    const templateRead = (): QuotableTemplate => {
       if (template === undefined) throw new Error('hub index contract: the template was not read');
       return template;
-    });
+    };
+    const { change, finding, payload } = quotableBuilders(templateRead);
     /** The context the case's connector is opened over and its probe reads. */
     const context = (): HubStoreContext => ({ directory, now: () => new Date(T0) });
     const storeIdentity = (): Promise<string> => probe.storeIdentity(context());
     const indexIdentity = (): Promise<string> => probe.indexIdentity(context());
 
-    /** The rows a push carries: two commits and a session, each holding a word a search looks for. */
+    /** The rows a push carries: two findings and a change, each holding a word a search looks for. */
     const rows = (origin: string, first: number): Readonly<Record<string, readonly WireRow[]>> => ({
-      [COMMITS]: [
-        withText(commit(origin, first), 'subject', `${PARSER} rewrite`),
-        withText(commit(origin, first + 1), 'subject', `${CACHE} eviction`),
+      [FINDINGS]: [
+        finding(origin, first, { what: `${PARSER} rewrite` }),
+        finding(origin, first + 1, { what: `${CACHE} eviction` }),
       ],
-      [SESSIONS]: [withText(session(origin, first + 2), 'topic', `${PARSER} notes`)],
+      [CHANGES]: [change(origin, first + 2, { summary: `${PARSER} notes` })],
     });
 
     /** A payload of {@link rows} created by `origin`. */
@@ -206,11 +252,18 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
     /** The key of the row `origin` created as its `originSeq`th, in `table`. */
     const key = (table: string, origin: string, originSeq: number): string => `${table}:${origin}/${String(originSeq)}`;
 
-    /** Opens the connector over the case's directory, its store closed after the case. */
-    const connect = async (): Promise<Connected> => {
-      const hub = await connector(context(), setup);
+    /** Opens the connector over the case's directory, as `opening` changes the run's setup, its store closed after the case. */
+    const connect = async (opening: BuildCaseOpening = {}): Promise<Connected> => {
+      const { keepBuilds, ...given } = opening;
+      const hub = await connector({ ...context(), keepBuilds }, { ...setup, ...given });
       opened.push(hub.store);
       return hub;
+    };
+
+    /** Closes a store the case opened, which leaves the opened list, so the connector can be opened again. */
+    const disconnect = async (store: HubStore): Promise<void> => {
+      await store.close();
+      opened = opened.filter((held) => held !== store);
     };
 
     /** Opens the connector, pushes `first`'s rows as A and rebuilds, so a search finds them. */
@@ -228,14 +281,13 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
      */
     const connectWithLinks = async (links: readonly HubIndexLink[]): Promise<Connected> => {
       const first = await connect();
-      await first.store.close();
-      opened = opened.filter((store) => store !== first.store);
+      await disconnect(first.store);
       await plantLinks(context(), links);
       return connect();
     };
 
     beforeAll(() => {
-      template = readTemplate();
+      template = readQuotableTemplate();
     });
     beforeEach(() => {
       directory = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-hub-index-contract-')));
@@ -290,7 +342,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         expect(rebuilt.tables.length).toBeGreaterThan(0);
         expect(Object.isFrozen(rebuilt)).toBe(true);
         expect(Object.isFrozen(rebuilt.tables)).toBe(true);
-      });
+      }, CASE_TIMEOUT_MS);
 
       it('reads no row from a store holding none', async () => {
         const { index } = await connect();
@@ -300,15 +352,15 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         expect([rebuilt.rows, rebuilt.vectors]).toEqual([0, 0]);
       });
 
-      it('answers a new stamp each time it is run', async () => {
+      it('answers a new stamp each time it is run in full', async () => {
         const { index } = await connectWithRows();
 
         const first = await index.rebuild({ project: PROJECT });
-        const second = await index.rebuild({ project: PROJECT });
+        const second = await index.rebuild({ project: PROJECT, full: true });
 
         expect(second.stamp).not.toBe(first.stamp);
         expect(second.rows).toBe(first.rows);
-      });
+      }, CASE_TIMEOUT_MS);
 
       it('finds the rows a push added once the index is rebuilt', async () => {
         const { index, store } = await connectWithRows();
@@ -317,8 +369,8 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         await index.rebuild({ project: PROJECT });
         const found = await index.search({ mode: 'fts', query: CACHE });
 
-        expect(keysOf(found.hits)).toEqual([key(COMMITS, A, 2), key(COMMITS, B, 2)]);
-      });
+        expect(keysOf(found.hits)).toEqual([key(FINDINGS, A, 2), key(FINDINGS, B, 2)]);
+      }, CASE_TIMEOUT_MS);
     });
 
     describe('fts search', () => {
@@ -327,8 +379,8 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
 
         const found = await index.search({ mode: 'fts', query: PARSER });
 
-        expect(keysOf(found.hits)).toEqual([key(COMMITS, A, 1), key(SESSIONS, A, 3)]);
-      });
+        expect(keysOf(found.hits)).toEqual([key(CHANGES, A, 3), key(FINDINGS, A, 1)]);
+      }, CASE_TIMEOUT_MS);
 
       it('answers no hit for a word no row holds', async () => {
         const { index } = await connectWithRows();
@@ -336,7 +388,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const found = await index.search({ mode: 'fts', query: ABSENT });
 
         expect(found.hits).toEqual([]);
-      });
+      }, CASE_TIMEOUT_MS);
 
       it('answers best first, a higher score first, and at most the limit', async () => {
         const { index } = await connectWithRows();
@@ -347,7 +399,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         expect(all.hits.length).toBe(2);
         expect(all.hits[0]?.score ?? 0).toBeGreaterThanOrEqual(all.hits[1]?.score ?? 0);
         expect(one.hits.map(keyOf)).toEqual(all.hits.slice(0, 1).map(keyOf));
-      });
+      }, CASE_TIMEOUT_MS);
 
       it('requires every word of a query, and reads an operator as a word', async () => {
         const { index } = await connectWithRows();
@@ -356,19 +408,19 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const mismatched = await index.search({ mode: 'fts', query: `${PARSER} eviction` });
         const operator = await index.search({ mode: 'fts', query: `${PARSER} OR ${CACHE}` });
 
-        expect(both.hits.map(keyOf)).toEqual([key(COMMITS, A, 1)]);
+        expect(both.hits.map(keyOf)).toEqual([key(FINDINGS, A, 1)]);
         expect(mismatched.hits).toEqual([]);
         expect(operator.hits).toEqual([]);
-      });
+      }, CASE_TIMEOUT_MS);
 
       it('answers quotes, wildcards and emoji as plain words, never as a failure', async () => {
         const { index } = await connectWithRows();
 
-        const answers = await Promise.all(['"', `${PARSER}" OR ${CACHE}"`, '* NEAR(', '🙂', '\'; DROP TABLE commits; --']
+        const answers = await Promise.all(['"', `${PARSER}" OR ${CACHE}"`, '* NEAR(', '🙂', '\'; DROP TABLE findings; --']
           .map((query) => index.search({ mode: 'fts', query })));
 
         expect(answers.map((answer) => answer.hits)).toEqual([[], [], [], [], []]);
-      });
+      }, CASE_TIMEOUT_MS);
 
       it('refuses an empty query and a limit that is no whole number above zero', async () => {
         const { index } = await connectWithRows();
@@ -380,7 +432,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         ]);
 
         expect(refused.every((message) => message.length > 0)).toBe(true);
-      });
+      }, CASE_TIMEOUT_MS);
     });
 
     if (holdExtensionOff) {
@@ -397,7 +449,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
           const refused = await refusal(index.search({ mode: 'vector', query: PARSER }));
 
           expect(refused).toContain('fts');
-        });
+        }, CASE_TIMEOUT_MS);
 
         it('refuses a hybrid search naming fts', async () => {
           const { index } = await connectWithRows();
@@ -405,15 +457,15 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
           const refused = await refusal(index.search({ mode: 'hybrid', query: PARSER }));
 
           expect(refused).toContain('fts');
-        });
+        }, CASE_TIMEOUT_MS);
 
         it('answers the same query in fts mode, as the control', async () => {
           const { index } = await connectWithRows();
 
           const found = await index.search({ mode: 'fts', query: PARSER });
 
-          expect(keysOf(found.hits)).toEqual([key(COMMITS, A, 1), key(SESSIONS, A, 3)]);
-        });
+          expect(keysOf(found.hits)).toEqual([key(CHANGES, A, 3), key(FINDINGS, A, 1)]);
+        }, CASE_TIMEOUT_MS);
 
         it('rebuilds with no vector row, answering why, and refuses a vector-scoped rebuild naming fts', async () => {
           const { index, store } = await connect();
@@ -427,7 +479,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
           expect(rebuilt.why).not.toBeNull();
           expect(refused).toContain('fts');
           expect(await indexIdentity()).not.toBe(before);
-        });
+        }, CASE_TIMEOUT_MS);
       });
     } else {
       describe('vector search on', () => {
@@ -444,17 +496,17 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
           const rebuilt = await index.rebuild({ project: PROJECT });
 
           expect([rebuilt.rows, rebuilt.vectors, rebuilt.vector, rebuilt.why]).toEqual([3, 3, true, null]);
-        });
+        }, CASE_TIMEOUT_MS);
 
         it('answers a vector search with every row, nearest first, a score of at most one', async () => {
           const { index } = await connectWithRows();
 
           const found = await index.search({ mode: 'vector', query: 'a' });
 
-          expect(keysOf(found.hits)).toEqual([key(COMMITS, A, 1), key(COMMITS, A, 2), key(SESSIONS, A, 3)]);
+          expect(keysOf(found.hits)).toEqual([key(CHANGES, A, 3), key(FINDINGS, A, 1), key(FINDINGS, A, 2)]);
           expect(found.hits.every((hit) => hit.score <= 1)).toBe(true);
           expect(found.hits.map((hit) => hit.score)).toEqual([...found.hits.map((hit) => hit.score)].sort((left, right) => right - left));
-        });
+        }, CASE_TIMEOUT_MS);
 
         it('answers at most the limit of a vector search', async () => {
           const { index } = await connectWithRows();
@@ -462,16 +514,16 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
           const found = await index.search({ limit: 2, mode: 'vector', query: 'a' });
 
           expect(found.hits.length).toBe(2);
-        });
+        }, CASE_TIMEOUT_MS);
 
         it('answers a hybrid search ranking the rows both searches find first', async () => {
           const { index } = await connectWithRows();
 
           const found = await index.search({ mode: 'hybrid', query: CACHE });
 
-          expect(found.hits.map(keyOf)[0]).toBe(key(COMMITS, A, 2));
-          expect(keysOf(found.hits)).toEqual([key(COMMITS, A, 1), key(COMMITS, A, 2), key(SESSIONS, A, 3)]);
-        });
+          expect(found.hits.map(keyOf)[0]).toBe(key(FINDINGS, A, 2));
+          expect(keysOf(found.hits)).toEqual([key(CHANGES, A, 3), key(FINDINGS, A, 1), key(FINDINGS, A, 2)]);
+        }, CASE_TIMEOUT_MS);
 
         it('answers a hybrid search for a word no row holds from the vector half alone', async () => {
           const { index } = await connectWithRows();
@@ -479,7 +531,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
           const found = await index.search({ mode: 'hybrid', query: ABSENT });
 
           expect(found.hits.length).toBeGreaterThan(0);
-        });
+        }, CASE_TIMEOUT_MS);
       });
     }
 
@@ -554,7 +606,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const indexBefore = await indexIdentity();
 
         const pushing = store.push({ device: B, payload: pushOf(B) });
-        const rebuilding = index.rebuild({ project: PROJECT });
+        const rebuilding = index.rebuild({ project: PROJECT, full: true });
         const pushed = await pushing;
         const storeAfterPush = await storeIdentity();
         const rebuilt = await rebuilding;
@@ -563,18 +615,18 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         expect(rebuilt.project).toBe(PROJECT);
         expect(await storeIdentity()).toBe(storeAfterPush);
         expect(await indexIdentity()).not.toBe(indexBefore);
-      });
+      }, CASE_TIMEOUT_MS);
 
       it('leaves the store\'s identity unchanged by a rebuild run alone', async () => {
         const { index } = await connectWithRows();
         const storeBefore = await storeIdentity();
         const indexBefore = await indexIdentity();
 
-        await index.rebuild({ project: PROJECT });
+        await index.rebuild({ project: PROJECT, full: true });
 
         expect(await storeIdentity()).toBe(storeBefore);
         expect(await indexIdentity()).not.toBe(indexBefore);
-      });
+      }, CASE_TIMEOUT_MS);
 
       it('holds the rows of both once a rebuild is run after them', async () => {
         const { index, store } = await connectWithRows();
@@ -587,13 +639,13 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const status = await store.status();
 
         expect(keysOf(found.hits)).toEqual([
-          key(COMMITS, A, 1),
-          key(COMMITS, B, 1),
-          key(SESSIONS, A, 3),
-          key(SESSIONS, B, 3),
+          key(CHANGES, A, 3),
+          key(CHANGES, B, 3),
+          key(FINDINGS, A, 1),
+          key(FINDINGS, B, 1),
         ]);
-        expect(status.rows[COMMITS]).toBe(4);
-      });
+        expect(status.rows[FINDINGS]).toBe(4);
+      }, CASE_TIMEOUT_MS);
     });
 
     describe('a second push', () => {
@@ -606,7 +658,7 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
 
         expect(second.added).toBe(3);
         expect(keysOf(answered.hits)).toEqual(keysOf(first.hits));
-      });
+      }, CASE_TIMEOUT_MS);
 
       it('keeps the index answering after a push that adds nothing', async () => {
         const { index, store } = await connectWithRows();
@@ -615,8 +667,8 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const answered = await index.search({ mode: 'fts', query: CACHE });
 
         expect(again.added).toBe(0);
-        expect(keysOf(answered.hits)).toEqual([key(COMMITS, A, 2)]);
-      });
+        expect(keysOf(answered.hits)).toEqual([key(FINDINGS, A, 2)]);
+      }, CASE_TIMEOUT_MS);
 
       it('answers both pushes\' rows from the index once it is rebuilt', async () => {
         const { index, store } = await connectWithRows();
@@ -625,22 +677,27 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         await index.rebuild({ project: PROJECT });
         const answered = await index.search({ mode: 'fts', query: CACHE });
 
-        expect(keysOf(answered.hits)).toEqual([key(COMMITS, A, 2), key(COMMITS, B, 2)]);
-      });
+        expect(keysOf(answered.hits)).toEqual([key(FINDINGS, A, 2), key(FINDINGS, B, 2)]);
+      }, CASE_TIMEOUT_MS);
     });
 
     describe('what a search answers', () => {
-      it('holds only a table, an origin pair and a score per hit, in frozen records, for fts', async () => {
+      it('holds only a table, an origin pair, a score, a text, a kind and a date per hit, in frozen records, for fts', async () => {
         const { index } = await connectWithRows();
 
         const found = await index.search({ mode: 'fts', query: PARSER });
 
         expect(found.hits.length).toBe(2);
-        expect(holdsOnlyReferences(found)).toBe(true);
-      });
+        expect(holdsOnlyHitFields(found)).toBe(true);
+      }, CASE_TIMEOUT_MS);
 
-      it('holds no row body: no sha, subject or topic text is in the answer', async () => {
+      it('holds the text of no unquoted column of a row it answers, in any mode', async () => {
         const { index } = await connectWithRows();
+        const { [CHANGES]: changes = [], [FINDINGS]: findings = [] } = rows(A, 1);
+        const unquoted = [
+          ...findings.flatMap((row) => unquotedTexts(row, ['what', 'cause', 'resolution'])),
+          ...changes.flatMap((row) => unquotedTexts(row, ['summary'])),
+        ];
 
         const answers = [await index.search({ mode: 'fts', query: PARSER })];
         if (!holdExtensionOff) {
@@ -648,10 +705,11 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         }
         const text = JSON.stringify(answers);
 
-        for (const body of [PARSER, 'rewrite', 'notes', 'eviction', 'row_json']) {
-          expect(text).not.toContain(body);
-        }
-      });
+        // Controls: the quoted texts are in the answers, and the unquoted ones looked for are the rows' own.
+        expect([`${PARSER} rewrite`, `${PARSER} notes`].filter((quoted) => !text.includes(quoted))).toEqual([]);
+        expect(unquoted).toEqual(expect.arrayContaining(['fixture task', 'fixture trigger', 'fixture-artifact']));
+        expect(unquoted.filter((value) => text.includes(value))).toEqual([]);
+      }, CASE_TIMEOUT_MS);
 
       it('names a row by the origin pair it was created with, whoever pushed it', async () => {
         const { index, store } = await connect();
@@ -661,10 +719,10 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
         const found = await index.search({ mode: 'fts', query: CACHE });
 
         expect(found.hits.map((hit) => hit.origin)).toEqual([{ originSeq: 2, originStore: A }]);
-      });
+      }, CASE_TIMEOUT_MS);
 
       if (!holdExtensionOff) {
-        it('holds only a table, an origin pair and a score per hit for vector and hybrid too', async () => {
+        it('holds only a table, an origin pair, a score, a text, a kind and a date per hit for vector and hybrid too', async () => {
           const { index } = await connectWithRows();
 
           const vector = await index.search({ mode: 'vector', query: 'a' });
@@ -672,10 +730,32 @@ export function hubIndexContract(name: string, connector: HubIndexConnector, opt
 
           expect(vector.hits.length).toBeGreaterThan(0);
           expect(hybrid.hits.length).toBeGreaterThan(0);
-          expect(holdsOnlyReferences(vector)).toBe(true);
-          expect(holdsOnlyReferences(hybrid)).toBe(true);
-        });
+          expect(holdsOnlyHitFields(vector)).toBe(true);
+          expect(holdsOnlyHitFields(hybrid)).toBe(true);
+        }, CASE_TIMEOUT_MS);
       }
+    });
+
+    hubIndexQuoteCases({
+      collapseKeys: () => probe.collapseKeys(context()),
+      connect,
+      holdExtensionOff,
+      project: PROJECT,
+      template: templateRead,
+      timeoutMs: CASE_TIMEOUT_MS,
+    });
+
+    hubIndexBuildCases({
+      buildIdentity: (build) => probe.buildIdentity(context(), build),
+      connect,
+      disconnect,
+      embedder,
+      embeddingRecord,
+      holdExtensionOff,
+      indexIdentity,
+      project: PROJECT,
+      template: templateRead,
+      timeoutMs: CASE_TIMEOUT_MS,
     });
   });
 }

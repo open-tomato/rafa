@@ -13,11 +13,12 @@
  * Two full config texts, `PROJECT_TEXT` and `USER_TEXT`, name every
  * setting at a value that differs from the other's — `version` and
  * `release.strategy` are the exceptions, since each accepts one value,
- * and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private`, which only
- * `USER_TEXT` names, since a project's file giving it is refused. Loading them
+ * and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private` and `device.name`,
+ * which only `USER_TEXT` names, since a project's file giving either is
+ * refused. Loading them
  * together through `loadConfig` and reading `PROJECT_VALUES` back off
  * every setting, every source labelled `local` (a project's
- * `.rafa/config.yaml` is its local layer) but that one's, `user`, is
+ * `.rafa/config.yaml` is its local layer) but those two's, `user`, is
  * what shows the project
  * file outranks the user's key by key rather than by accident; the
  * paired control loads the user file alone, under the same home, and
@@ -38,7 +39,7 @@
  * ones `config.test.ts` proves the readers accept and refuse; what this
  * table adds is that `loadConfig` passes them through unchanged, prefixed
  * with the real path of the scratch project file it read. The accepting
- * control of {@link USER_SCOPE_ONLY}'s row is read from the user scope's
+ * control of each {@link USER_SCOPE_ONLY} row is read from the user scope's
  * file instead, sourced `user`: in a project's file it is refused.
  */
 import type {
@@ -139,11 +140,16 @@ async function refusal(run: () => Promise<unknown>): Promise<ConfigError> {
 const ALL_SETTINGS = Object.keys(CONFIG_DEFAULTS) as ConfigSetting[];
 
 /**
- * The setting a project's file is refused for, read from the user scope
- * alone; see the module note. Its value in {@link PROJECT_VALUES} is the
- * user's, answered by `user`.
+ * The settings a project's file is refused for, read here from the user
+ * scope; see the module note. Each one's value in {@link PROJECT_VALUES} is
+ * the user's, answered by `user`.
  */
-const USER_SCOPE_ONLY: ConfigSetting = 'trustLinkHostsPrivate';
+const USER_SCOPE_ONLY: readonly ConfigSetting[] = ['trustLinkHostsPrivate', 'deviceName'];
+
+/** The sources of {@link USER_SCOPE_ONLY} where the user scope's file names them. */
+const USER_SCOPE_SOURCES: Partial<Record<ConfigSetting, ConfigSource>> = Object.fromEntries(
+  USER_SCOPE_ONLY.map((setting) => [setting, 'user']),
+);
 
 /** Every setting answered by `rest`, except those `named` answers. */
 function sourcesWith(
@@ -163,6 +169,7 @@ const PROJECT_TEXT = [
   '  sync: file',
   '  syncSkew: pull-projected',
   '  syncMerge: merge',
+  '  syncRefs: all',
   'hub:',
   '  url: https://project-hub.example.org',
   '  tokenSecret: project-hub-token',
@@ -183,8 +190,15 @@ const PROJECT_TEXT = [
   '  promote:',
   '    after: 4',
   '    minConfidence: 0.8',
+  '  hypothesis:',
+  '    retractAfter: 7',
+  '    retractUnit: loops',
   'output:',
   '  mode: json',
+  '  renderer: plain',
+  '  motion: none',
+  '  timestamps: datetime',
+  '  language: es',
   'prerequisites:',
   '  required:',
   '    - tool: bun',
@@ -298,6 +312,7 @@ const PROJECT_TEXT = [
   '  acceptStaleRefs: true',
   '  acceptVersionCollision: true',
   '  selfUpdateDuringLoop: true',
+  '  movesWarnOnly: true',
   'status:',
   '  notice: false',
   'tiers:',
@@ -318,6 +333,9 @@ const PROJECT_TEXT = [
   'naming:',
   '  branch: "project/{stub}"',
   'templates: [escalation]',
+  'moves:',
+  '  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.0.0 }',
+  'writtenFor: 0.60.0',
   'tests:',
   '  fullSuiteTriggers: ["project/*.toml"]',
   '  integration: ["project/**/*.e2e.ts"]',
@@ -357,6 +375,7 @@ const PROJECT_VALUES: RafaConfig = {
   effortSync: 'file',
   effortSyncSkew: 'pull-projected',
   effortSyncMerge: 'merge',
+  effortSyncRefs: 'all',
   hubUrl: 'https://project-hub.example.org',
   hubTokenSecret: 'project-hub-token',
   hubTimeout: '5s',
@@ -370,7 +389,13 @@ const PROJECT_VALUES: RafaConfig = {
   learningBlessMinConfidence: 0.6,
   learningPromoteAfter: 4,
   learningPromoteMinConfidence: 0.8,
+  learningHypothesisRetractAfter: 7,
+  learningHypothesisRetractUnit: 'loops',
   outputMode: 'json',
+  outputRenderer: 'plain',
+  outputMotion: 'none',
+  outputTimestamps: 'datetime',
+  outputLanguage: 'es',
   prerequisitesRequired: [
     { kind: 'tool', name: 'bun', probe: 'bun --version' },
     { kind: 'env', name: 'GITHUB_TOKEN', probe: null },
@@ -458,6 +483,7 @@ const PROJECT_VALUES: RafaConfig = {
   dangerousAcceptStaleRefs: true,
   dangerousAcceptVersionCollision: true,
   dangerousSelfUpdateDuringLoop: true,
+  dangerousMovesWarnOnly: true,
   statusNotice: false,
   tiersRafa: 'off',
   tiersSkills: new Map<string, TierPin>([['documentation', 'project'], ['react-query', false]]),
@@ -472,6 +498,8 @@ const PROJECT_VALUES: RafaConfig = {
   mergeDuplicates: 'allow',
   namingBranch: 'project/{stub}',
   templates: ['escalation'],
+  moves: [{ old: 'docs/setup', new: 'docs/guides', kind: 'path', validFrom: '0.1.0', validTo: '0.2.0', owner: 'ada', expires: '1.0.0', stage: null }],
+  writtenFor: '0.60.0',
   testsFullSuiteTriggers: ['project/*.toml'],
   testsIntegration: ['project/**/*.e2e.ts'],
   testsContract: ['project/**/*.pact.ts'],
@@ -493,6 +521,7 @@ const PROJECT_VALUES: RafaConfig = {
   stretchChecksWait: '40m',
   stretchChecksCeiling: '2h',
   ciWaitTimeout: '45m',
+  deviceName: 'laptop',
 };
 
 /** A user-scope file naming every setting at a value other than the project's. */
@@ -504,6 +533,7 @@ const USER_TEXT = [
   '  sync: git',
   '  syncSkew: refuse',
   '  syncMerge: ff-only',
+  '  syncRefs: tracked',
   'hub:',
   '  url: http://user-hub.example.org:7373',
   '  tokenSecret: user-hub-token',
@@ -524,8 +554,15 @@ const USER_TEXT = [
   '  promote:',
   '    after: 2',
   '    minConfidence: 0.9',
+  '  hypothesis:',
+  '    retractAfter: disabled',
+  '    retractUnit: loops',
   'output:',
   '  mode: text',
+  '  renderer: ink',
+  '  motion: full',
+  '  timestamps: time',
+  '  language: pt',
   'prerequisites:',
   '  required:',
   '    - service: https://example.com/health',
@@ -634,6 +671,7 @@ const USER_TEXT = [
   '  acceptStaleRefs: false',
   '  acceptVersionCollision: false',
   '  selfUpdateDuringLoop: false',
+  '  movesWarnOnly: false',
   'status:',
   '  notice: true',
   'tiers:',
@@ -649,6 +687,9 @@ const USER_TEXT = [
   'naming:',
   '  branch: "user/{stub}"',
   'templates: []',
+  'moves:',
+  '  - { old: user.key, new: user.newKey, kind: config-key, validFrom: 1.0.0, validTo: 1.1.0, owner: grace, expires: 2.0.0, stage: refuse }',
+  'writtenFor: 0.50.0',
   'tests:',
   '  fullSuiteTriggers: []',
   '  integration: ["user/**/*.e2e.ts"]',
@@ -677,6 +718,8 @@ const USER_TEXT = [
   '  checksCeiling: 45m',
   'ci:',
   '  waitTimeout: 2h',
+  'device:',
+  '  name: laptop',
   '',
 ].join('\n');
 
@@ -688,6 +731,7 @@ const USER_VALUES: RafaConfig = {
   effortSync: 'git',
   effortSyncSkew: 'refuse',
   effortSyncMerge: 'ff-only',
+  effortSyncRefs: 'tracked',
   hubUrl: 'http://user-hub.example.org:7373',
   hubTokenSecret: 'user-hub-token',
   hubTimeout: '20s',
@@ -701,7 +745,13 @@ const USER_VALUES: RafaConfig = {
   learningBlessMinConfidence: 0.4,
   learningPromoteAfter: 2,
   learningPromoteMinConfidence: 0.9,
+  learningHypothesisRetractAfter: 'disabled',
+  learningHypothesisRetractUnit: 'loops',
   outputMode: 'text',
+  outputRenderer: 'ink',
+  outputMotion: 'full',
+  outputTimestamps: 'time',
+  outputLanguage: 'pt',
   prerequisitesRequired: [
     { kind: 'service', name: 'https://example.com/health', probe: null },
   ],
@@ -779,6 +829,7 @@ const USER_VALUES: RafaConfig = {
   dangerousAcceptStaleRefs: false,
   dangerousAcceptVersionCollision: false,
   dangerousSelfUpdateDuringLoop: false,
+  dangerousMovesWarnOnly: false,
   statusNotice: true,
   tiersRafa: 'on',
   tiersSkills: new Map([['documentation', 'user']]),
@@ -789,6 +840,8 @@ const USER_VALUES: RafaConfig = {
   mergeDuplicates: 'error',
   namingBranch: 'user/{stub}',
   templates: [],
+  moves: [{ old: 'user.key', new: 'user.newKey', kind: 'config-key', validFrom: '1.0.0', validTo: '1.1.0', owner: 'grace', expires: '2.0.0', stage: 'refuse' }],
+  writtenFor: '0.50.0',
   testsFullSuiteTriggers: [],
   testsIntegration: ['user/**/*.e2e.ts'],
   testsContract: ['user/**/*.pact.ts'],
@@ -810,6 +863,7 @@ const USER_VALUES: RafaConfig = {
   stretchChecksWait: '90s',
   stretchChecksCeiling: '45m',
   ciWaitTimeout: '2h',
+  deviceName: 'laptop',
 };
 
 /** Command-line values, one per setting a flag can name, distinct from both files. */
@@ -831,7 +885,7 @@ describe('loadConfig across the whole schema', () => {
     const resolved = await loadConfig(roots, {}, quiet);
 
     expect(resolved.config).toEqual(PROJECT_VALUES);
-    expect(resolved.sources).toEqual(sourcesWith({ [USER_SCOPE_ONLY]: 'user' }, 'local'));
+    expect(resolved.sources).toEqual(sourcesWith(USER_SCOPE_SOURCES, 'local'));
 
     // The control: the same home with no project file to outrank it
     // answers the user's own values, so the project's above was a real
@@ -867,14 +921,14 @@ describe('loadConfig across the whole schema', () => {
       outputMode: 'cli',
       settingSources: 'cli',
       taskSkills: 'cli',
-      [USER_SCOPE_ONLY]: 'user',
+      ...USER_SCOPE_SOURCES,
     }, 'local'));
 
     // The control: the same roots with no flag answer the project's
     // values for every setting the flag named above.
     const unflagged = await loadConfig(roots, {}, quiet);
     expect(unflagged.config).toEqual(PROJECT_VALUES);
-    expect(unflagged.sources).toEqual(sourcesWith({ [USER_SCOPE_ONLY]: 'user' }, 'local'));
+    expect(unflagged.sources).toEqual(sourcesWith(USER_SCOPE_SOURCES, 'local'));
   });
 });
 
@@ -932,6 +986,11 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'effort.syncMerge', 'effort:\n  syncMerge: rebase',
     'effort.syncMerge is "rebase", expected one of: ff-only, merge',
     'effort:\n  syncMerge: merge', 'effortSyncMerge', 'merge',
+  ],
+  [
+    'effort.syncRefs', 'effort:\n  syncRefs: public',
+    'effort.syncRefs is "public", expected one of: tracked, all',
+    'effort:\n  syncRefs: all', 'effortSyncRefs', 'all',
   ],
   [
     'hub.url', 'hub:\n  url: https://token@hub.example.org',
@@ -997,8 +1056,34 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'learning:\n  promote:\n    minConfidence: 0.8', 'learningPromoteMinConfidence', 0.8,
   ],
   [
+    'learning.hypothesis.retractAfter', 'learning:\n  hypothesis:\n    retractAfter: 0',
+    'learning.hypothesis.retractAfter is 0, expected a count, a whole number of 1 or more, or disabled',
+    'learning:\n  hypothesis:\n    retractAfter: disabled', 'learningHypothesisRetractAfter', 'disabled',
+  ],
+  [
+    'learning.hypothesis.retractUnit', 'learning:\n  hypothesis:\n    retractUnit: stretches',
+    'learning.hypothesis.retractUnit is "stretches", expected loops: no stretch add-on exists to count stretches',
+    'learning:\n  hypothesis:\n    retractUnit: loops', 'learningHypothesisRetractUnit', 'loops',
+  ],
+  [
     'output.mode', 'output:\n  mode: tui', 'output.mode is "tui", expected one of: text, json, events',
     'output:\n  mode: json', 'outputMode', 'json',
+  ],
+  [
+    'output.renderer', 'output:\n  renderer: rust', 'output.renderer is "rust", expected one of: auto, ink, plain',
+    'output:\n  renderer: plain', 'outputRenderer', 'plain',
+  ],
+  [
+    'output.motion', 'output:\n  motion: slow', 'output.motion is "slow", expected one of: full, none',
+    'output:\n  motion: none', 'outputMotion', 'none',
+  ],
+  [
+    'output.timestamps', 'output:\n  timestamps: epoch', 'output.timestamps is "epoch", expected one of: time, datetime',
+    'output:\n  timestamps: datetime', 'outputTimestamps', 'datetime',
+  ],
+  [
+    'output.language', 'output:\n  language: 4', 'output.language is 4, expected a language code',
+    'output:\n  language: es', 'outputLanguage', 'es',
   ],
   [
     'prerequisites.required', 'prerequisites:\n  required:\n    - tool: bun\n      env: X',
@@ -1366,6 +1451,11 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'dangerous:\n  selfUpdateDuringLoop: true', 'dangerousSelfUpdateDuringLoop', true,
   ],
   [
+    'dangerous.movesWarnOnly', 'dangerous:\n  movesWarnOnly: "true"',
+    'dangerous.movesWarnOnly is "true", expected true or false',
+    'dangerous:\n  movesWarnOnly: true', 'dangerousMovesWarnOnly', true,
+  ],
+  [
     'status.notice', 'status:\n  notice: "false"',
     'status.notice is "false", expected true or false',
     'status:\n  notice: false', 'statusNotice', false,
@@ -1414,6 +1504,17 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'templates', 'templates: [escalation, ""]',
     'templates[1] is "", expected a template name',
     'templates: [escalation]', 'templates', ['escalation'],
+  ],
+  [
+    'moves', 'moves:\n  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.2.0 }',
+    'moves[0] cannot be used: moves[0].expires is "1.2.0", expected a major version, X.0.0 with X of 1 or more',
+    'moves:\n  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.0.0 }', 'moves',
+    [{ old: 'docs/setup', new: 'docs/guides', kind: 'path', validFrom: '0.1.0', validTo: '0.2.0', owner: 'ada', expires: '1.0.0', stage: null }],
+  ],
+  [
+    'writtenFor', 'writtenFor: latest',
+    'writtenFor is "latest", expected a version such as 1.2.0',
+    'writtenFor: 0.60.0', 'writtenFor', '0.60.0',
   ],
   [
     'tests.fullSuiteTriggers', 'tests:\n  fullSuiteTriggers: [""]',
@@ -1520,6 +1621,11 @@ const SECTION_CASES: readonly [string, string, string, string, ConfigSetting, un
     'ci.waitTimeout is "0m", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
     'ci:\n  waitTimeout: 45m', 'ciWaitTimeout', '45m',
   ],
+  [
+    'device.name', 'device:\n  name: 42',
+    'device.name is 42, expected a device name, such as laptop',
+    'device:\n  name: laptop', 'deviceName', 'laptop',
+  ],
 ];
 
 describe('each section, an unusable value refused by name beside an accepting control', () => {
@@ -1541,7 +1647,7 @@ describe('each section, an unusable value refused by name beside an accepting co
   it.each(SECTION_CASES)(
     'accepts a usable %s into the config, sourced from the local file',
     async (_label, _unusable, _problem, usable, setting, expected) => {
-      const userScope = setting === USER_SCOPE_ONLY;
+      const userScope = USER_SCOPE_ONLY.includes(setting);
       const roots = userScope
         ? scopes(null, `${usable}\n`)
         : scopes(`${usable}\n`, null);
@@ -1785,7 +1891,7 @@ describe('every registered setting, resolved through loadConfig', () => {
     const neither = await loadConfig({ root: freshDir('no-project'), home: freshDir('no-home') }, {}, quiet);
 
     for (const name of SETTING_NAMES) {
-      const projectSource = name === USER_SCOPE_ONLY
+      const projectSource = USER_SCOPE_ONLY.includes(name)
         ? 'user'
         : 'local';
       expect({ name, value: both.config[name], source: both.sources[name] })
@@ -1855,6 +1961,82 @@ async function withCwd<T>(dir: string, run: () => Promise<T>): Promise<T> {
     process.chdir(before);
   }
 }
+
+/** A usable `moves` entry as a file writes it, with `change` laid over it. */
+function moveItem(change: Readonly<Record<string, string>> = {}): Record<string, string> {
+  return {
+    old: 'docs/setup',
+    new: 'docs/guides',
+    kind: 'path',
+    validFrom: '1.0.0',
+    validTo: '1.4.0',
+    owner: 'ada',
+    expires: '2.0.0',
+    ...change,
+  };
+}
+
+/** A project whose `rafa.config.ts` takes its `moves` from `moves.json` beside it, holding `items`. */
+function movesProject(items: readonly unknown[]): { roots: ConfigRoots; path: string } {
+  const roots = scopes(null, null);
+  writeAt(join(roots.root, 'moves.json'), JSON.stringify(items));
+  const path = writeAt(
+    join(roots.root, 'rafa.config.ts'),
+    'import type { Config } from \'@open-tomato/rafa/config\';\n\n'
+      + 'import moves from \'./moves.json\';\n\n'
+      + 'export default [{ moves }] satisfies Config;\n',
+  );
+  return { roots, path };
+}
+
+describe('a project\'s record of moves', () => {
+  it('is loaded from a JSON file rafa.config.ts imports', async () => {
+    const { roots, path } = movesProject([moveItem(), moveItem({ old: 'docs.dir', new: 'docs.folder', kind: 'config-key' })]);
+    const resolved = await withCwd(roots.root, () => loadConfig(roots, {}, quiet));
+
+    expect<unknown>(resolved.config.moves).toEqual([
+      { ...moveItem(), stage: null },
+      { ...moveItem({ old: 'docs.dir', new: 'docs.folder', kind: 'config-key' }), stage: null },
+    ]);
+    expect(resolved.provenance.moves).toEqual({ file: path, entry: 0 });
+  });
+
+  it('refuses the file naming the place of every bad entry, the usable ones not named', async () => {
+    const { roots, path } = movesProject([
+      moveItem(),
+      moveItem({ old: 'docs/a', expires: '1.5.0' }),
+      moveItem({ old: 'docs/b' }),
+      moveItem({ old: 'docs/c', owner: '' }),
+    ]);
+    const error = await withCwd(roots.root, () => refusal(() => loadConfig(roots, {}, quiet)));
+
+    expect(error.problems).toEqual([
+      `${path}: moves[1] cannot be used: moves[1].expires is "1.5.0", expected a major version, X.0.0 with X of 1 or more`,
+      `${path}: moves[3] cannot be used: moves[3].owner is "", expected a non-empty string`,
+    ]);
+  });
+
+  it('is the project\'s whole when both scopes give one, the user\'s entries not joined', async () => {
+    const roots = scopes(
+      `moves: ${JSON.stringify([moveItem()])}\n`,
+      `moves: ${JSON.stringify([moveItem({ old: 'docs/user' })])}\n`,
+    );
+    const resolved = await loadConfig(roots, {}, quiet);
+
+    expect(resolved.config.moves.map((move) => move.old)).toEqual(['docs/setup']);
+  });
+
+  it('warns about a key no entry reads, naming its place and the keys one does', async () => {
+    const roots = scopes(`moves: ${JSON.stringify([moveItem({ reason: 'clearer' })])}\n`, null);
+    const { lines, warn } = sink();
+    const resolved = await loadConfig(roots, {}, warn);
+
+    expect(resolved.config.moves).toHaveLength(1);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('"moves[0].reason"');
+    expect(lines[0]).toContain('known keys under moves[0]: old, new, kind, validFrom, validTo, owner, expires, stage');
+  });
+});
 
 describe('loadConfig over a project whose rafa.config.ts holds only types', () => {
   it('reads naming.branch from the TS file over pr.base from a user YAML file', async () => {

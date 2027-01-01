@@ -25,9 +25,19 @@
  * refusal is checked first, so a second result is refused as one
  * whatever its payload.
  *
+ * ## A typed message
+ *
+ * `say`, which the source has no equal of, writes a message as a `log`
+ * event at `info`: its summary as `message`, the string a reader of the
+ * stream matched on before messages were typed, and its name and data
+ * under `fields`. A message marked `event` is written as a named event
+ * instead. No kind of event is new, so a reader that knows neither key
+ * reads the line as before. The message's `text` is never called, and
+ * `detail`, `live` and `settled` change nothing: every message is written.
+ *
  * ## What else the copy changes
  *
- * The `ts` of a `log` or `result` event the adapter builds is read from
+ * The `ts` of an event the adapter builds is read from
  * `now`, which defaults to the system clock; the source reads the clock
  * itself, and the seam lets a test hold a line to its exact bytes. An
  * event handed to `emit` is written as it is, its own `ts` included. The
@@ -35,7 +45,7 @@
  * and the output answered is frozen.
  */
 import type { OutputStream } from '@open-tomato/rafa/core/output';
-import type { CliEvent, CliEventLog, Output } from '@open-tomato/rafa/ports';
+import type { CliEvent, CliEventLog, Message, Output } from '@open-tomato/rafa/ports';
 
 /** What a second terminal result is refused with. */
 const SECOND_RESULT_REFUSAL
@@ -45,7 +55,7 @@ const SECOND_RESULT_REFUSAL
 export interface CreateJsonOutputOptions {
   /** Where every event is written, one per line. */
   stream: OutputStream;
-  /** The clock a built `log` or `result` event is stamped from. Defaults to the system clock. */
+  /** The clock an event the adapter builds is stamped from. Defaults to the system clock. */
   now?: () => Date;
 }
 
@@ -96,5 +106,14 @@ export function createJsonOutput({
     writeEvent({ type: 'result', ok: true, data: payload, ts: now().toISOString() });
   };
 
-  return Object.freeze({ info, warn, error, debug, emit, result });
+  const say = ({ name, summary, data, event }: Message): void => {
+    const ts = now().toISOString();
+    if (event === true) {
+      writeEvent({ type: 'event', name, summary, data, ts });
+      return;
+    }
+    writeEvent({ type: 'log', level: 'info', message: summary, fields: { name, data }, ts });
+  };
+
+  return Object.freeze({ info, warn, error, debug, emit, result, say });
 }

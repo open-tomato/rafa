@@ -36,9 +36,11 @@ import type { GhRunner } from '@open-tomato/rafa-board';
 import type { PullRequests } from '@open-tomato/rafa-pr';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { createGhRunner } from '@open-tomato/rafa-board';
 import { ghPullRequestsIn } from '@open-tomato/rafa-pr';
+
+import { loopPullRequestDrafted } from '../output/messages.js';
 
 import { DECISION_STOP_EXIT, LoopEnd } from './continue-exits.js';
 import { emitLoopEvent } from './loop-events.js';
@@ -113,7 +115,7 @@ export async function markForcedDraft(
 ): Promise<boolean> {
   const drafted = await convertToDraft(number, seams.gh);
   await writeSection(number, tasks, seams.pulls);
-  if (drafted) activeOutput().info(`📝 Pull request #${number} is a draft, listing the ${tasks.length} passed-over task(s) in its body.`);
+  if (drafted) sayTo(activeOutput(), loopPullRequestDrafted({ number, count: tasks.length }));
   return drafted;
 }
 

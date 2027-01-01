@@ -1,8 +1,8 @@
 /**
  * The store's own identity row: reading what `store_meta` records,
  * minting a new origin into it on a writing open that needs one,
- * settling on that mint which ids `store_replaced` holds, and rotating
- * the store's generation on every writing open and on every rebuild
+ * settling on that mint which ids `store_replaced` holds and whether
+ * `hub_adoption` keeps its rows, and rotating the store's generation on every writing open and on every rebuild
  * that keeps the store's origin.
  *
  * ## What a writing open writes
@@ -101,6 +101,21 @@
  * since an id that cannot be kept is not reported as kept. A mint an
  * older runtime made recorded nothing, and neither did any mint from
  * before the table: those ids are in no store.
+ *
+ * ## The hubs a mint leaves the store joined to
+ *
+ * `hub_adoption` (`hub-adoption.ts`) says which hubs this store was
+ * joined to, and it follows the claims, in the same transaction. A mint
+ * for `file`, `generation` or both is the device's own store, moved or
+ * put back from a backup, and keeps every row. A mint with `host` or
+ * `path` among its reasons found a copy, which is another store and has
+ * to be joined to a hub itself, so the table is emptied. An `unminted`
+ * mint and a write that keeps the origin leave it as it was. Only a
+ * write empties it: until a copy's first write, a read of the copy still
+ * answers the original's rows.
+ *
+ * The clear is here and not beside the table's reader and writer, which
+ * open the store through `sqlite.ts` and so import this module.
  *
  * ## Device and inode as SQLite integers
  *
@@ -245,7 +260,7 @@ export type IdentityOutcome =
   | { readonly action: 'none' }
   /** A write to the store its origin was minted for: only a new generation written. */
   | { readonly action: 'keep'; readonly storeId: string }
-  /** A write that recorded the new origin `storeId` and a new generation, and settled `store_replaced`. */
+  /** A write that recorded the new origin `storeId` and a new generation, and settled `store_replaced` and `hub_adoption`. */
   | { readonly action: 'mint'; readonly storeId: string; readonly reasons: readonly MintReason[] }
   /** A write that was due a mint and wrote nothing, knowing no project. */
   | { readonly action: 'no-project'; readonly reasons: readonly MintReason[] };
@@ -277,6 +292,18 @@ export function toStoredInteger(value: bigint): bigint {
 /** The unsigned value {@link toStoredInteger} stored as `text`. */
 export function fromStoredInteger(text: string): bigint {
   return BigInt.asUintN(STORED_INTEGER_BITS, BigInt(text));
+}
+
+/** Whether `db` holds a table named `table`. */
+function hasTable(db: Database, table: string): boolean {
+  return db.query<{ n: number }, [string]>(
+    'SELECT count(*) AS n FROM sqlite_master WHERE type = \'table\' AND name = ?',
+  ).get(table)?.n === 1;
+}
+
+/** Whether `db` holds a `store_meta` table. */
+function hasStoreMetaTable(db: Database): boolean {
+  return hasTable(db, 'store_meta');
 }
 
 /**
@@ -385,15 +412,26 @@ function writeStoreMeta(
 }
 
 /**
- * Settles `store_replaced` for a mint at `mintedAt`, for `reasons`, over
- * the row `outgoing` (null for an unminted store). A mint with `host` or
- * `path` among its reasons found a copy: the table is emptied and the
- * outgoing id is not recorded. Any other mint over a row kept the host
- * and the path: the outgoing id is recorded with `mintedAt`. An unminted
- * store has no outgoing id and nothing is written. Begins no
- * transaction, so each write commits or rolls back with the caller's.
+ * Removes every row of `hub_adoption` from the store `db` holds and
+ * keeps the table. Writes nothing to a store without the table, which
+ * was joined to no hub. Begins no transaction.
  */
-function settleReplacedIds(
+function clearHubAdoptions(db: Database): void {
+  if (!hasTable(db, 'hub_adoption')) return;
+  db.run('DELETE FROM hub_adoption');
+}
+
+/**
+ * Settles `store_replaced` and `hub_adoption` for a mint at `mintedAt`,
+ * for `reasons`, over the row `outgoing` (null for an unminted store). A
+ * mint with `host` or `path` among its reasons found a copy: both tables
+ * are emptied and the outgoing id is not recorded. Any other mint over a
+ * row kept the host and the path: the outgoing id is recorded with
+ * `mintedAt` and the adoptions stay. An unminted store has no outgoing
+ * id and nothing is written. Begins no transaction, so each write
+ * commits or rolls back with the caller's.
+ */
+function settleClaimsAndAdoptions(
   db: Database,
   outgoing: StoreMeta | null,
   reasons: readonly MintReason[],
@@ -401,6 +439,7 @@ function settleReplacedIds(
 ): void {
   if (reasons.some((reason) => COPY_REASONS.includes(reason))) {
     clearReplacedStoreIds(db);
+    clearHubAdoptions(db);
     return;
   }
   if (outgoing === null) return;
@@ -415,7 +454,8 @@ function settleReplacedIds(
  * due a mint only while this open waited, the one read now. A mint also
  * settles `store_replaced` over the row read under the lock, the id it
  * is about to write over: recorded when the mint keeps the host and the
- * path, the table emptied when either moved ({@link settleReplacedIds}).
+ * path, the table emptied, and `hub_adoption` with it, when either moved
+ * ({@link settleClaimsAndAdoptions}).
  * The rows are written before the side record and both before the
  * commit, so a side record that fails to write rolls them back with it.
  */
@@ -440,7 +480,7 @@ function settleUnderLock(
   const project = prefetched ?? projectFor(facts.storePath, current, seams);
   if (project === null) return { action: 'no-project', reasons: decision.reasons };
   const mintedAt = seams.now?.() ?? new Date();
-  settleReplacedIds(db, current, decision.reasons, mintedAt);
+  settleClaimsAndAdoptions(db, current, decision.reasons, mintedAt);
   const storeId = writeStoreMeta(db, facts, project, generation, mintedAt, seams);
   writeStoreGeneration(facts.storePath, generation);
   return { action: 'mint', storeId, reasons: decision.reasons };
@@ -453,8 +493,8 @@ function settleUnderLock(
  * unminted store or a copy, and a new generation written to the row and
  * the side record either way. A mint over a recorded origin also
  * settles `store_replaced`: the outgoing id recorded when the host and
- * the path were kept, the table emptied when either moved. See the
- * module note.
+ * the path were kept, the table emptied when either moved, and
+ * `hub_adoption` emptied with it. See the module note.
  */
 export function settleStoreIdentity(
   db: Database,
@@ -497,13 +537,6 @@ export type CarryOutcome =
    * its `store_meta` has no `generation` column, so none was written.
    */
   | { readonly action: 'carried'; readonly storeId: string; readonly generation: string | null };
-
-/** Whether `db` holds a `store_meta` table. */
-function hasStoreMetaTable(db: Database): boolean {
-  return db.query<{ n: number }, []>(
-    'SELECT count(*) AS n FROM sqlite_master WHERE type = \'table\' AND name = \'store_meta\'',
-  ).get()?.n === 1;
-}
 
 /**
  * What a write to the live file would decide: keep `storeId`, or one of

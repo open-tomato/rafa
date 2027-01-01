@@ -22,7 +22,7 @@
  *     there is no line to pass it to;
  *   - `--checks-wait` with no value, or with one that is no wait
  *     duration ({@link readChecksWait}, `./item-checks.ts`);
- *   - a linked worktree, before any config is read (`refuseLinkedWorktree`,
+ *   - a linked worktree, before any config is read (`refuseItemWorktree`,
  *     `./item-resume.ts`), naming the main checkout and the line to run there;
  *   - a config `loadConfig` refuses, a `stretch.checksWait` that is no
  *     wait duration among it;
@@ -82,8 +82,8 @@
  * Once the stretch base is read, `--resume` runs `resumeItem` of
  * `./item-resume.ts` instead of the steps above: no plan create, no loop
  * line, no running-loop refusal and no `loop wait`. It reads the pull
- * request from the last `rafa· pr #<n> opened` line of the item's log
- * and runs the merge half on it, skipping the merge of one merged
+ * request from the events file of the plan's newest session, else from the
+ * item's log, and runs the merge half on it, skipping the merge of one merged
  * already. The refusals it adds are that module's.
  *
  * ## The checks wait
@@ -115,7 +115,8 @@
  * as `PLAN-rafa-<issue>-<slug>.md`, the slug being the issue title's,
  * which only the planning step reads. It starts no session, so `spends`
  * is declared `unless --dry-run`. With `--resume` the lines are
- * `resumeDryRunLines`: the read of the log and the merge half's lines,
+ * `resumeEventsDryRunLine` and `resumeDryRunLines`: the reads of the
+ * events file and the log, and the merge half's lines,
  * and none of the steps above.
  *
  * ## Exit codes
@@ -152,6 +153,7 @@ import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
 import { isPidAlive, readSessions } from '@open-tomato/rafa/core/loop';
+import { lendTerminal } from '@open-tomato/rafa/core/output';
 import { plansDirAt, stubOfPlanFile } from '@open-tomato/rafa/core/plan';
 import { runShellProbe } from '@open-tomato/rafa/preflight/run';
 import { namedSecrets } from '@open-tomato/rafa/triage/filed-text';
@@ -163,7 +165,7 @@ import { STRETCH_RULES_ENV } from '../plan/stretch-rules.js';
 
 import { CHECKS_WAIT_FLAG, checksBoundOf, checksCeilingOf, readChecksWait } from './item-checks.js';
 import { afterLoopWait, mergeDryRunLines } from './item-merge.js';
-import { refuseLinkedWorktree, resumeDryRunLines, resumeItem } from './item-resume.js';
+import { refuseItemWorktree, resumeDryRunLines, resumeEventsDryRunLine, resumeItem } from './item-resume.js';
 import { startSteps } from './item-start-steps.js';
 import { PR_BASE_KEY, STRETCH_BRANCH_PREFIX } from './start.js';
 
@@ -556,7 +558,7 @@ interface ResumeStepInput {
   readonly checksCeiling: ChecksBound;
 }
 
-/** `--resume`: the merge half on the pull request the item's log names, or its lines under `--dry-run`; see the module note. */
+/** `--resume`: the merge half on the pull request the item's loop opened, or its lines under `--dry-run`; see the module note. */
 async function resumeStep(context: RafaContext, step: ResumeStepInput, seams: StretchItemSeams): Promise<void> {
   const info = (text: string): void => context.output.info(text);
   const { root, n, issue } = step;
@@ -565,7 +567,8 @@ async function resumeStep(context: RafaContext, step: ResumeStepInput, seams: St
     ? ', dry run: each step is printed and none is run'
     : ''}`);
   if (step.dryRun) {
-    for (const text of resumeDryRunLines(seams.rafa, root, n, log, step.checksBound, step.checksCeiling)) info(text);
+    const lines = resumeDryRunLines(seams.rafa, root, n, log, step.checksBound, step.checksCeiling);
+    for (const text of [resumeEventsDryRunLine(root, issue), ...lines]) info(text);
     info(`dry run: would resume #${String(issue)} for ${STRETCH_BRANCH_PREFIX}${String(n)}; nothing was run`);
     return;
   }
@@ -589,7 +592,7 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
   const project = requireProject(context, COMMAND_NAME);
   const { root } = project;
   const names = ['wait', 'resume', REFRESH_FLAG, CHECKS_WAIT_FLAG, 'dry-run'];
-  refuseLinkedWorktree(createGitRunner(root), { root, issue: line.issue, flags: context.flags, names });
+  refuseItemWorktree(createGitRunner(root), { root, issue: line.issue, flags: context.flags, names });
   const warn = (text: string): void => context.output.warn(text);
   const config = await resolveProjectConfig(project, COMMAND_NAME, warn);
   const n = requireStretchBase(config.prBase);
@@ -650,14 +653,16 @@ export async function runStretchItem(context: RafaContext, seams: StretchItemSea
   await waitStep(context, { root, n, issue: line.issue, stub, record, log, recheckConfig, checksBound, checksCeiling, plans }, seams);
 }
 
-/** Runs `argv` on this terminal; null when it could not start. */
+/** Runs `argv` on this terminal, lent to it while rafa draws there; null when it could not start. */
 export async function spawnOnTerminal(argv: readonly string[], cwd: string, env: Readonly<Record<string, string>>): Promise<number | null> {
-  try {
-    const child = Bun.spawn([...argv], { cwd, env: { ...env }, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
-    return await child.exited;
-  } catch {
-    return null;
-  }
+  return lendTerminal(async () => {
+    try {
+      const child = Bun.spawn([...argv], { cwd, env: { ...env }, stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' });
+      return await child.exited;
+    } catch {
+      return null;
+    }
+  });
 }
 
 /**
@@ -729,7 +734,8 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       + ' `--output=json` adds one `stretch-item-closed` event carrying every reading.'
       + ' A loop that opened no pull request has its reason printed, merges nothing and exits with'
       + ' `loop wait`\'s code. With `--resume` instead of `--wait` it starts no planning session and no loop: it'
-      + ' finishes an item whose loop has ended from the last `rafa· pr #<n> opened` line of its log, skipping'
+      + ' finishes an item whose loop has ended from the last `pr` event of its loop\'s events file, or the last'
+      + ' `rafa· pr #<n> opened` line of its log when that file names none, skipping'
       + ' the merge of a pull request merged already, and refuses an issue the ledger holds; `--refresh` is refused'
       + ' beside it.'
       + ' The wait for the checks runs for up to `stretch.checksWait` (20m when no config names it),'
@@ -753,7 +759,7 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       },
       {
         name: 'resume',
-        description: 'Finish an item whose loop has ended: read its pull request from the item\'s log, merge it unless it is'
+        description: 'Finish an item whose loop has ended: read its pull request from its loop\'s events file or its log, merge it unless it is'
           + ' merged already, wait for CI, append the ledger line and print the pit-stop readings. Refused beside `--wait`.',
         type: 'boolean',
       },
@@ -776,7 +782,7 @@ export function createStretchItemCommand(seams?: StretchItemSeams): RafaCommand 
       { cmd: 'rafa stretch item 812 --dry-run', note: 'Prints the plan create line and the detached loop line.' },
       { cmd: 'rafa stretch item 812 --wait', note: 'Plans #812, starts its loop, waits on it and on its pull request\'s checks, and merges it.' },
       { cmd: 'rafa stretch item 812 --wait --refresh', note: 'Plans #812 with `plan create --refresh`, rebuilding a copy of an amended issue.' },
-      { cmd: 'rafa stretch item 812 --resume', note: 'Finishes #812 once its loop has ended, from the pull request its log names.' },
+      { cmd: 'rafa stretch item 812 --resume', note: 'Finishes #812 once its loop has ended, from the pull request its loop opened.' },
       { cmd: 'rafa stretch item 812 --resume --checks-wait=40m', note: 'Finishes #812, waiting up to 40 minutes for its first check to start.' },
     ],
     outputs: ['text', 'json'],

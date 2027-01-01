@@ -165,7 +165,7 @@ describe('fusionSql over the index tables', () => {
     const opened = openWithVector(':memory:', { state: createLoaderState() });
     expect(opened.vector).toBe(true);
     const { database } = opened;
-    createIndexSchema(database, { dimension: 2, project: 'fixture-project', stamp: '20261108T230000Z' }, opened);
+    createIndexSchema(database, 2, opened);
     const rows: readonly (readonly [string, number, string, string])[] = [
       ['store-a', 1, 'rebuild rebuild rebuild', '[0,1]'],
       ['store-a', 2, 'rebuild the index beside the store and then some more words', '[1,0]'],

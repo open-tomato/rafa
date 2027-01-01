@@ -342,7 +342,7 @@ describe('what it prints in native mode', () => {
     const run = await ran({ config: NATIVE_CONFIG });
 
     expect(run.asked).toEqual([]);
-    expect(at(run.lines, freedHeaderLine([20], 1))).toBeGreaterThan(at(run.lines, 'prune deleted remote branches: done'));
+    expect(at(run.lines, freedHeaderLine([20], 1))).toBeGreaterThan(at(run.lines, '✓ prune deleted remote branches'));
     expect(at(run.lines, `${INDENT}#12 Sign-in page`)).toBe(at(run.lines, freedHeaderLine([20], 1)) + 1);
     expect(run.lines.some((line) => line.includes('#13'))).toBe(false);
     expect(run.lines.some((line) => line.includes(SPEC_BLOCKED_LABEL))).toBe(false);

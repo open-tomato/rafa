@@ -260,6 +260,15 @@ describe('runPreWrapUpStep over a non-empty checks.loop', () => {
     expect(outcome.red).toBe(false);
   });
 
+  it('runs a changed package outside the Owns: folders too under [related], and says which', async () => {
+    const { context, seen } = contextWith({ loop: ['related'], diff: ['src/b/x.ts', 'src/c/x.ts'] });
+    const seams = { ...context.seams, readWorkspaceFolders: () => ({ state: 'read' as const, folders: ['src/c'] }) };
+    await runPreWrapUpStep({ ...context, seams }, baseline());
+
+    expect(seen.runs[0]?.paths).toEqual(expect.arrayContaining(['src/b/b.test.ts', 'src/c/c.contract.test.ts']));
+    expect(lines).toContain('🧩 pre-wrap-up step: also running the tests of changed packages outside the epic\'s Owns: folders: src/c.');
+  });
+
   it('joins the tests.alwaysRun files to a path list [related] is in, and not to one it is out of', async () => {
     const related = contextWith({ loop: ['related'], alwaysRun: [SWEEP] });
     await runPreWrapUpStep(related.context, baseline());

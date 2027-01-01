@@ -8,12 +8,13 @@
  */
 import type { CapturedRun, PlantedProject } from '../../tests/cli-capture.js';
 
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
+import { deviceRecordPath, mintDeviceRecord } from '@open-tomato/rafa/device/record';
 import { withSqliteStore, sqliteStorePath } from '@open-tomato/rafa/store/sqlite';
 
 import { eventsOf, dispatchInProject, plantProject, plantProjectConfig } from '../../tests/cli-capture.js';
@@ -31,7 +32,7 @@ const EFFORT_SUBJECT = { name: 'effort', summary: 'the effort store' };
 
 const NOW = new Date('2026-09-28T10:15:00.000Z');
 
-const USAGE_LINE = 'Usage: rafa effort dashboard [--days=<n>] [--recent=<n>] [--loops=<n>] [--by=effort|model|agent]';
+const USAGE_LINE = 'Usage: rafa effort dashboard [--days=<n>] [--recent=<n>] [--loops=<n>] [--by=effort|model|agent|device]';
 
 /** A project of a case's own, with a home beside it. */
 function plant(): PlantedProject {
@@ -72,7 +73,7 @@ describe('rafa effort dashboard, its refusals', () => {
     const run = await dashboard(plant(), ['--by=x']);
 
     expect(run.exitCode).toBe(1);
-    expect(run.stderr + run.stdout).toContain('❌ rafa effort dashboard: --by value is not a grouping: x (one of effort, model, agent)');
+    expect(run.stderr + run.stdout).toContain('❌ rafa effort dashboard: --by value is not a grouping: x (one of effort, model, agent, device)');
     expect(run.stderr + run.stdout).toContain(USAGE_LINE);
   });
 
@@ -100,7 +101,7 @@ describe('rafa effort dashboard, over a config the loop cannot run on', () => {
     const run = await dashboard(project, ['--output=json']);
 
     expect(run.exitCode).toBe(1);
-    expect(run.stdout + run.stderr).toContain('❌ rafa effort dashboard: ');
+    expect(run.stdout + run.stderr).toContain('"message":"rafa effort dashboard: ');
     expect(eventsOf(run.stdout).some((event) => event.type === 'result' && event.ok === true)).toBe(false);
   });
 });
@@ -124,6 +125,11 @@ describe('rafa effort dashboard, over a project with no store', () => {
       tasks: { total: 0, done: 0, blocked: 0, open: 0 },
       longest: { byTask: null, byProgress: null, bySession: null },
       loops: [],
+      deviceId: null,
+      deviceName: null,
+      deviceNames: [],
+      deviceNote: 'only the loops running on this device are listed',
+      deviceProblem: null,
     });
     expect(data.trend).toMatchObject({ anchor: null, baseline: null, recent: null, metrics: [], days: [] });
     expect(data.loops).toMatchObject({ days: 14, loops: null, by: null, rows: [] });
@@ -172,6 +178,21 @@ function storeSession(root: string, sessionId: string, start: string, minutes: n
   });
 }
 
+const LAPTOP = '1a2b3c4d-0000-4000-8000-000000000001';
+const STUDIO = '5e6f7a8b-0000-4000-8000-000000000002';
+
+/** Gives `sessionId` to `store-b`, linked to the studio, as a merge of the studio's store does. */
+function plantStudioSession(root: string, sessionId: string): void {
+  const seenAt = '2026-09-28T09:00:00.000Z';
+  withSqliteStore(sqliteStorePath(root), 'write', true, (db) => {
+    db.run(
+      'INSERT INTO store_devices (store_id, device_id, first_seen_at, origin_store, origin_seq) VALUES (?, ?, ?, ?, ?)',
+      ['store-b', STUDIO, seenAt, 'store-b', 1],
+    );
+    db.run('UPDATE sessions SET origin_store = ?, origin_seq = ? WHERE session_id = ?', ['store-b', 1, sessionId]);
+  });
+}
+
 describe('rafa effort dashboard, over a project with a store and a running loop', () => {
   /** A demo project whose running record names this process, so its pid probe finds it alive. */
   function plantRunningDemo(): PlantedProject {
@@ -202,6 +223,61 @@ describe('rafa effort dashboard, over a project with a store and a running loop'
     const status = data.status as { loops: { byTask: unknown }[] };
     expect(loops.rows.map((row) => row.key)).toEqual(['feat/newer']);
     expect(status.loops[0]?.byTask).toMatchObject({ secondsPerTask: 600, sessions: 2 });
+  });
+
+  /** Mints the device record of `project`'s home: the laptop. */
+  function mintLaptop(project: PlantedProject): void {
+    mintDeviceRecord(project.home, { hostname: () => 'laptop.local', hostId: () => 'host-of-laptop', newId: () => LAPTOP });
+  }
+
+  it('names this device on the status and its running loop, and lists every device in the loops', async () => {
+    const project = plantRunningDemo();
+    mintLaptop(project);
+    plantStudioSession(project.root, 'newer-1');
+
+    const data = resultData(await dashboard(project, ['--output=json']));
+
+    const own = { deviceId: LAPTOP, deviceName: 'laptop', deviceNames: [] };
+    const status = data.status as { loops: object[] };
+    const loops = data.loops as { rows: { key: string; devices: { deviceId: string | null }[] }[] };
+    expect(status).toMatchObject({ ...own, deviceNote: 'only the loops running on this device are listed' });
+    expect(status.loops).toHaveLength(1);
+    expect(status.loops[0]).toMatchObject(own);
+    expect(loops.rows.find((row) => row.key === 'feat/newer')?.devices.map(({ deviceId }) => deviceId)).toEqual([STUDIO]);
+  });
+
+  it('writes the name device.name sets, in text', async () => {
+    const project = plantRunningDemo();
+    mintLaptop(project);
+    plantProjectConfig(project.home, 'device:\n  name: attic\n');
+
+    const run = await dashboard(project, []);
+
+    expect(run.stdout).toContain('  device attic; only the loops running on this device are listed');
+  });
+
+  it('reads unknown with no device record, and mints none', async () => {
+    const project = plantRunningDemo();
+
+    const text = await dashboard(project, []);
+    const data = resultData(await dashboard(project, ['--output=json']));
+
+    expect(text.stdout).toContain('  device unknown; only the loops running on this device are listed');
+    expect((data.status as { loops: object[] }).loops[0]).toMatchObject({ deviceId: null, deviceName: null, deviceNames: [] });
+    expect(existsSync(deviceRecordPath(project.home))).toBe(false);
+  });
+
+  it('says why a device record it cannot read names no device, and still prints the dashboard', async () => {
+    const project = plantRunningDemo();
+    mintLaptop(project);
+    writeFileSync(deviceRecordPath(project.home), 'not json');
+
+    const run = await dashboard(project, []);
+
+    expect(run.exitCode).toBe(0);
+    expect(run.stdout).toContain('  device unknown;');
+    expect(run.stdout).toContain(`  note: ${deviceRecordPath(project.home)}`);
+    expect(run.stdout).toContain('TOTALS');
   });
 
   it('counts the stored sessions in the totals widget', async () => {

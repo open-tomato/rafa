@@ -87,13 +87,16 @@ plus a plain `Error`, never a `CommandExit`.
 
 **The demo's `?source=live` switch.** The demo page draws the seeded mock
 unless the URL says `?source=live`, and no capture sets it. Live reads the
-API under `/api/atlas`, which the demo server mounts only when the project
-root holds a store and a replica. A run whose root holds no store (a worktree
-with no `ATLAS_PROJECT_ROOT`) mounts no API, and each card shows its error
-state with the build line
-(`rafa module exec @open-tomato/rafa-atlas build`) to run. A solo developer
-runs `ATLAS_PROJECT_ROOT=<main checkout> bun run --cwd addons/atlas/demo dev`
-from a worktree, then opens `?source=live`.
+API under `/api/atlas`, which the demo server mounts only when the root it
+reads holds a store and a replica. That root is the state root `resolveScope`
+answers for the repository the demo sits in, so a linked worktree that defers
+its state reads the main checkout's with nothing set, and an island reads its
+own; `ATLAS_PROJECT_ROOT` wins over it, and a repository that is no rafa
+project is its own root. With no store or no replica the server mounts no API,
+prints why (for a missing replica, with the build line, `rafa module exec
+@open-tomato/rafa-atlas build`), and each card shows its error state. A solo
+developer runs `bun run --cwd addons/atlas/demo dev` from either checkout,
+then opens `?source=live`.
 
 **The layers come from the tracked config.** `rafa.config.ts` holds the
 `atlas` section: `layers`, the import flow card's columns, each a name and the

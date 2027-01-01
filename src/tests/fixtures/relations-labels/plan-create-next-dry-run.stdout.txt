@@ -3,4 +3,4 @@
    ⏭  #101 done: the issue is closed
 ▶ Next on the roadmap: issue #102
 🔎 --dry-run: would plan from issue #102 "Epic member, ready". Nothing was written.
-👉 Next: create the plan for #102 — rafa plan create --next
+↳ next: rafa plan create --next — create the plan for #102

@@ -128,7 +128,7 @@ describe('the state the settle step answers', () => {
     const invocation = actionInvocation(state);
 
     expect(invocation).toEqual({ action: 'settle', command: 'release settle', argv: [] });
-    expect(proposalLine(state, invocation)).toBe('👉 settle the fragments on `main` into 0.26.0 — rafa release settle');
+    expect(proposalLine(state, invocation)).toBe('↳ next: rafa release settle — settle the fragments on `main` into 0.26.0');
     expect(nextQuestion(state)).toBe('Settle the fragments on `main` into 0.26.0? [y/N] ');
   });
 });

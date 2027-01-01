@@ -22,6 +22,8 @@ export default [
       // The declarations each code package's `tsc --build` writes, which
       // `eslint .` from the root otherwise lints after a `check-types` run.
       '**/.tsbuild/**',
+      // The bundle and declarations `@open-tomato/terminal` publishes.
+      'packages/terminal/dist/**',
       // The Atlas libraries' build outputs (`charts`, `ui`): the bundles,
       // the built Storybooks and the visual suites' per-machine baselines.
       'addons/atlas/*/dist/**',

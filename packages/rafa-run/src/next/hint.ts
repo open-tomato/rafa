@@ -12,6 +12,11 @@
  * {@link nextQuestion} and {@link commandWords} live here for that
  * reason and `src/commands/next.ts` takes them from here.
  *
+ * The question is written once, as {@link nextRunQuestion}: the question
+ * `next.run` of the port (`packages/rafa/src/ports/question.ts`), which
+ * the ending asks (`./ending.ts`). {@link nextQuestion} is its plain text,
+ * for `rafa next`, whose chain puts it through a line prompter.
+ *
  * ## One reading, and no chain
  *
  * The state is read ONCE. `rafa next` reads it again after every
@@ -38,15 +43,20 @@
  *    {@link NextStepHint.line} with `kind` `question` and prints
  *    nothing: a `[y/N]` written to a stream nobody reads an answer
  *    from is a line that lies about what happens next. The caller
- *    puts it through the prompter it already asks its own questions
- *    with, and carries {@link NextStepHint.state} into
- *    `runAction` on a yes.
+ *    asks {@link nextRunQuestion} of {@link NextStepHint.state}, and
+ *    carries that state into `runAction` on a yes.
  *  - Without one — a loop task, a pipe, a CI step — there is no
  *    question to put, so the hint is the rafa COMMAND that does it,
- *    printed through the caller's output: {@link hintLine}, the
- *    proposal and the words a person types after `rafa`. That line
+ *    said through the caller's output as the message
+ *    {@link hintMessage}, whose summary is {@link hintLine}: the
+ *    command a person types, then the proposal as why. That line
  *    is what a non-terminal run leaves behind for whoever reads the
- *    log.
+ *    log. Its `rafa …` words are marked `command`, for an output that
+ *    draws. In json mode the record holds the summary alone, with no
+ *    name or data under `fields`: a program reading the stream gets the
+ *    bytes it got before the line was a message ({@link hintOutput}).
+ *    {@link sayNextCommand} says it, here and in `./ending.ts`, whose
+ *    asker may find nobody to ask after the terminal was read as there.
  *
  * Either way it names a rafa command and never a tool: every action of
  * the table IS a registered command (`./actions.ts`), and the states
@@ -75,7 +85,10 @@
  * ending it with an exit code over a line it was going to print would
  * report a failure that did not happen. The same reasoning silences
  * the composition's config warnings — the command that is ending read
- * the same config and has warned already.
+ * the same config and has warned already. {@link silenced} is the output
+ * the composition is handed for that, and it drops a typed message as it
+ * drops a line, one marked `event` included. No seam hands that output
+ * back, so it is exported for its test alone.
  *
  * It is swallowed in two places, and both are needed:
  * {@link readWithin} answers null for a reading that rejected, since
@@ -104,9 +117,10 @@ import type { NextInvocation } from './actions.js';
 import type { NextSourceSeams } from './sources.js';
 import type { NextState } from './state.js';
 import type { RafaContext } from '@open-tomato/rafa/core/command';
-import type { Output } from '@open-tomato/rafa/ports';
+import type { Message, Output, Question } from '@open-tomato/rafa/ports';
 
 import { HINT_FLAG } from '@open-tomato/rafa/core/command';
+import { line, marked, nextLine, plainLine, sayTo } from '@open-tomato/rafa/core/output';
 
 import { actionInvocation } from './actions.js';
 import { openNextRelations } from './relations-mode.js';
@@ -115,12 +129,6 @@ import { readNextState } from './state.js';
 
 /** How long the reading may take before the hint gives up and says nothing. */
 export const HINT_TIMEOUT_MS = 2_000;
-
-/** The mark the printed hint opens with, as `rafa next`'s proposal line does. */
-const HINT_MARK = '👉';
-
-/** The word the printed hint names what follows with. */
-const HINT_LEAD = 'Next:';
 
 /** The command and the words it runs with, as a person types them after `rafa`. */
 export function commandWords(invocation: NextInvocation): string {
@@ -132,14 +140,38 @@ function capitalised(text: string): string {
   return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
 }
 
-/** The question one proposal is put as, spelled `[y/N]` and ending in a space to type after. */
-export function nextQuestion(state: NextState): string {
-  return `${capitalised(state.proposal)}? [y/N] `;
+/**
+ * The question `next.run`: whether to run the step `state` proposes. It
+ * has no flag, since the command printed when nobody answers is the way
+ * to say yes without a terminal.
+ */
+export function nextRunQuestion(state: NextState): Question {
+  return Object.freeze<Question>({
+    id: 'next.run',
+    kind: 'confirm',
+    text: line(`${capitalised(state.proposal)}? `, marked('choice', '[y/N]'), ' '),
+  });
 }
 
-/** The line a run with no terminal is left with: what follows, and the command that does it. */
+/** The plain text of {@link nextRunQuestion}, spelled `[y/N]` and ending in a space to type after. */
+export function nextQuestion(state: NextState): string {
+  return plainLine(nextRunQuestion(state).text);
+}
+
+/** What the hint's message holds: the action proposed, and the command that does it. */
+export type HintData = { readonly action: string; readonly proposal: string; readonly command: string };
+
+/** The message a run with no terminal is left with: the command to run, marked as one, and what it does. */
+export function hintMessage(state: NextState, invocation: NextInvocation): Message<'next.hint', HintData> {
+  const { action, proposal } = state;
+  const command = `rafa ${commandWords(invocation)}`;
+  const drawn = nextLine(command, proposal);
+  return { name: 'next.hint', data: { action, proposal, command }, summary: plainLine(drawn), text: () => drawn };
+}
+
+/** The line {@link hintMessage} prints, as plain words. */
 export function hintLine(state: NextState, invocation: NextInvocation): string {
-  return `${HINT_MARK} ${HINT_LEAD} ${state.proposal} — rafa ${commandWords(invocation)}`;
+  return hintMessage(state, invocation).summary;
 }
 
 /**
@@ -188,7 +220,7 @@ function afterDelay(ms: number): Promise<void> {
 }
 
 /** An output writing nothing, which the composition is handed; see the module note. */
-function silenced(): Output {
+export function silenced(): Output {
   return Object.freeze({
     info: () => undefined,
     warn: () => undefined,
@@ -196,7 +228,25 @@ function silenced(): Output {
     debug: () => undefined,
     emit: () => undefined,
     result: () => undefined,
+    say: () => undefined,
   });
+}
+
+/**
+ * What the hint is said through: the caller's output, and in json mode the
+ * same one without its `say`, so `sayTo` writes the summary as a plain line.
+ */
+function hintOutput({ output, outputMode }: RafaContext): Output {
+  return outputMode === 'json'
+    ? { ...output, say: undefined }
+    : output;
+}
+
+/** Says the command that runs the step `state` proposes, once, and answers the hint that names it as said. */
+export function sayNextCommand(context: RafaContext, state: NextState, invocation: NextInvocation): NextStepHint {
+  const message = hintMessage(state, invocation);
+  sayTo(hintOutput(context), message);
+  return Object.freeze({ kind: 'command', state, invocation, line: message.summary });
 }
 
 /** The one state, read over sources opened in the configured relationships mode (`./relations-mode.ts`). */
@@ -247,9 +297,7 @@ export async function nextStepHint(
       return Object.freeze({ kind: 'question', state, invocation, line: nextQuestion(state) });
     }
 
-    const line = hintLine(state, invocation);
-    context.output.info(line);
-    return Object.freeze({ kind: 'command', state, invocation, line });
+    return sayNextCommand(context, state, invocation);
   } catch {
     return null;
   }

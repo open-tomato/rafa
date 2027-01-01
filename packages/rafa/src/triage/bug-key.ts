@@ -93,6 +93,16 @@ const FOLDER_PREFIX = /[^\s'"`()[\]{}<>,;|]*\//g;
 /** A number: a run of digits. */
 const NUMBER = /\d+/g;
 
+/**
+ * The version of the collapse rule, {@link strippedText}. It goes up, in
+ * the same commit, whenever that function answers another key for any
+ * text, whichever of its patterns, their order or {@link oneLine} made the
+ * difference. A search index stores the keys it was built with, so a
+ * reader holding keys of another version must work them out again rather
+ * than compare them with new ones.
+ */
+export const COLLAPSE_RULE_VERSION = 1;
+
 /** `text` with its commit hashes, folder prefixes and numbers taken out, on one line; see the module note. */
 export function strippedText(text: string): string {
   const taken = text

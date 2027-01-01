@@ -157,6 +157,7 @@ describe('the service strategy and the hub contact against a real hub speaking a
       '  provider: none',
       'effort:',
       '  sync: service',
+      '  syncRefs: all',
       'hub:',
       `  url: ${hubUrl}`,
       `  tokenSecret: ${secretName}`,

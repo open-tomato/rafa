@@ -6,7 +6,7 @@
  * The spec's `exports` map names this module's build as the `./ports`
  * subpath, declared in phase 0 and filled in phase 1. Phase 1 puts one
  * adapter per port under `src/adapters/` and lets an add-on register
- * more by name; core imports an add-on only from a `path` source the
+ * more by name; core imports an add-on only from a `path` or `npm` source the
  * config's `allowList:` names (`packages/rafa/src/modules/load.ts`). What those adapters
  * implement is declared here first, so a service (the orchestrator's
  * worker pool, a Drizzle-backed store) can type an implementation
@@ -76,6 +76,11 @@
  *     `src/output.ts` at `18f94c843fff1bce65ed2245f8712ed9b64a2d51`
  *     (both 2026-06-25), where it is named `CliOutput`. The source's
  *     `text` and `json` factories are the two adapters phase 1 ports.
+ *     Its `say` is rafa's own and absent from the source. It is optional,
+ *     so an output written before it still satisfies the port, whose
+ *     version stays 1. The {@link Message} it takes and the {@link Line}
+ *     a message is drawn as are declared in `./message.ts` and
+ *     re-exported here.
  *   - {@link Planner}: no spec gives it a signature. The phase 1 table
  *     names its core adapter as today's `plan.ts`, so the request and the
  *     answer are read off what `rafa plan` takes and leaves behind.
@@ -90,6 +95,10 @@
  *     read off what the `file` strategy needs: the directory
  *     `rafa effort copy` writes into, and the `effort.sqlite` and
  *     `--dry-run` that `rafa effort import` hands the merge.
+ *
+ * {@link Question} and the types around it, declared in `./question.ts`
+ * and re-exported here, belong to no port: they are what a command asks
+ * and what answering comes to.
  *
  * ## Property signatures
  *
@@ -108,17 +117,31 @@
  *     rest without naming it. `decisions`, {@link MergeDecision} and the
  *     {@link MergeRule} names are the learning library's, one rule per
  *     row of the spec's merge table plus the record no existing trigger
- *     shares.
+ *     shares and the one that converts a hypothesis.
  *   - {@link PlanRequest} and {@link GeneratedPlan} carry what `rafa
  *     plan` has today. The webhook adapter phase 6 adds lands a plan on a
  *     branch, which may widen the answer.
  */
 import type { BlessedBundle, MergeResult, SyncPayload } from './learning.js';
 import type { LogLevel } from './log-level.js';
+import type { Message } from './message.js';
+import type { UnansweredQuestion } from './question.js';
 import type { SpecReviewReading } from './spec-review.js';
 import type { MergeResult as StoreMergeResult } from '../effort/store/merge-store.js';
 
 export type { LogLevel } from './log-level.js';
+export type { Line, LineMark, LinePart, LineTone, Message } from './message.js';
+export type {
+  AnswerEffect,
+  Answers,
+  AnswerValue,
+  AskOutcome,
+  Choice,
+  Dependency,
+  Question,
+  Questionnaire,
+  UnansweredQuestion,
+} from './question.js';
 export type {
   BlessedBundle,
   InstinctRecord,
@@ -566,21 +589,28 @@ export interface CliEventLog {
   type: 'log';
   level: 'debug' | 'info' | 'warn' | 'error';
   message: string;
-  /** What a logger knew beyond the message: module, action, code, hint and the like. */
+  /**
+   * What the writer knew beyond the message: a logger's module, action, code, hint and the like,
+   * or the `name` and `data` of a typed message.
+   */
   fields?: Readonly<Record<string, unknown>>;
   ts: string;
 }
 
 /**
  * The command's outcome: its data when it succeeded, its error when not.
+ * A failed command that says what it had finished carries that as `data`
+ * beside `error`.
  *
  * `error.code` is the dispatcher's own code (`command_exit`,
- * `no_project`, …) and `error.message` the failure's words. The four
+ * `no_project`, …) and `error.message` the failure's words. Four
  * optional members say what the failure was beside them (#952): `cause`
  * is a `<family>:<leaf>` cause code on every failure the dispatcher
  * writes; `hint` is a coded error's next step, when it has one; `module`
  * and `action` name where a coded error was thrown, or the command that
- * ran for an uncoded failure of one.
+ * ran for an uncoded failure of one. The fifth, `question`, is there when
+ * the command refused because nobody answered a question: its id and the
+ * flag that answers it.
  */
 export interface CliEventResult {
   type: 'result';
@@ -593,6 +623,7 @@ export interface CliEventResult {
     hint?: string;
     module?: string;
     action?: string;
+    question?: UnansweredQuestion;
   };
   ts: string;
 }
@@ -631,6 +662,12 @@ export interface Output {
   emit: (event: CliEvent) => void;
   /** The command's answer. */
   result: (payload: unknown) => void;
+  /**
+   * One typed message, rendered as the adapter renders messages. A module
+   * says one with `sayTo` (`packages/rafa/src/core/output/say.ts`), which
+   * falls back to `info` or `emit` on an output without this.
+   */
+  say?: (message: Message) => void;
 }
 
 // ---------------------------------------------------------------------

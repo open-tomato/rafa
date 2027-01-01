@@ -108,8 +108,16 @@
       "value": false,
       "source": "default"
     },
+    "dangerousMovesWarnOnly": {
+      "value": false,
+      "source": "default"
+    },
     "dangerousSelfUpdateDuringLoop": {
       "value": false,
+      "source": "default"
+    },
+    "deviceName": {
+      "value": null,
       "source": "default"
     },
     "effortBusyTimeoutMs": {
@@ -122,6 +130,10 @@
     },
     "effortSyncMerge": {
       "value": "ff-only",
+      "source": "default"
+    },
+    "effortSyncRefs": {
+      "value": "tracked",
       "source": "default"
     },
     "effortSyncSkew": {
@@ -200,6 +212,14 @@
       "value": 0.5,
       "source": "default"
     },
+    "learningHypothesisRetractAfter": {
+      "value": 5,
+      "source": "default"
+    },
+    "learningHypothesisRetractUnit": {
+      "value": "loops",
+      "source": "default"
+    },
     "learningPromoteAfter": {
       "value": 3,
       "source": "default"
@@ -272,13 +292,33 @@
       "value": [],
       "source": "default"
     },
+    "moves": {
+      "value": [],
+      "source": "default"
+    },
     "namingBranch": {
       "value": "feat/{stub}",
+      "source": "default"
+    },
+    "outputLanguage": {
+      "value": "en",
       "source": "default"
     },
     "outputMode": {
       "value": "json",
       "source": "user"
+    },
+    "outputMotion": {
+      "value": "full",
+      "source": "default"
+    },
+    "outputRenderer": {
+      "value": "auto",
+      "source": "default"
+    },
+    "outputTimestamps": {
+      "value": "time",
+      "source": "default"
     },
     "planDir": {
       "value": ".rafa/plans",
@@ -513,6 +553,10 @@
     "version": {
       "value": 1,
       "source": "local"
+    },
+    "writtenFor": {
+      "value": null,
+      "source": "default"
     }
   },
   "path": null,
@@ -520,7 +564,7 @@
   "userPath": null,
   "userLocalPath": "<home>/.rafa/config.yaml",
   "warnings": [
-    "rafa config: unknown key \"unknownParityKey\" in <project>/.rafa/config.yaml has no effect in this version (known keys: version, store, effort, hub, plan, specs, tracker, learning, output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)"
+    "rafa config: unknown key \"unknownParityKey\" in <project>/.rafa/config.yaml has no effect in this version (known keys: version, store, effort, hub, plan, specs, tracker, learning, output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, moves, writtenFor, tests, checks, features, collaborate, hints, stretch, ci, device)"
   ],
   "extras": [],
   "localExtras": [
@@ -532,6 +576,6 @@
   "userExtras": [],
   "userLocalExtras": [],
   "printedWarnings": [
-    "rafa config: unknown key \"unknownParityKey\" in <project>/.rafa/config.yaml has no effect in this version (known keys: version, store, effort, hub, plan, specs, tracker, learning, output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)"
+    "rafa config: unknown key \"unknownParityKey\" in <project>/.rafa/config.yaml has no effect in this version (known keys: version, store, effort, hub, plan, specs, tracker, learning, output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, moves, writtenFor, tests, checks, features, collaborate, hints, stretch, ci, device)"
   ]
 }

@@ -20,6 +20,7 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'bun:test';
 
+import { runWithTerminalHost } from '@open-tomato/rafa/core/output';
 import {
   createReleasePublishCommand,
   readRegistry,
@@ -30,6 +31,7 @@ import {
 import { DEFAULT_REGISTRY } from '@open-tomato/rafa-release/commands/release/tag-follow-ups';
 
 import { dispatchInProject, eventsOf, plantProject } from '../../../cli-capture.js';
+import { recordingHost } from '../../../terminal-host.js';
 
 /** A temporary directory of this file's own. */
 const tempBase = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-release-publish-')));
@@ -460,5 +462,47 @@ describe('the command declaration', () => {
     expect(command.flags.map((flag) => flag.name)).toEqual(['tag', 'dry-run']);
     expect(command.spends).toBeUndefined();
     expect(command.examples.length).toBeGreaterThan(0);
+  });
+});
+
+describe('rafa release publish beside a terminal host', () => {
+  /** How many of `fake`'s calls were of each kind. */
+  function counts(fake: FakeRunner): { readonly npm: number; readonly shell: number } {
+    return {
+      npm: fake.calls.filter((call) => call.kind === 'npm').length,
+      shell: fake.calls.filter((call) => call.kind === 'shell').length,
+    };
+  }
+
+  it('lends the terminal to each publish command in turn, and to no npm view', async () => {
+    const project = workspaceProject();
+    const fake = fakeRunner();
+    const { host, record } = recordingHost(() => counts(fake));
+
+    const drawn = await runWithTerminalHost(host, () => publish(project, [ROOT_TAG, PLUGIN_TAG], fake));
+
+    expect(record).toEqual({
+      echoed: [],
+      lent: [
+        { before: { npm: 1, shell: 0 }, after: { npm: 1, shell: 1 } },
+        { before: { npm: 2, shell: 1 }, after: { npm: 2, shell: 2 } },
+      ],
+    });
+
+    // With no host: the same calls, the streams inherited, and the same lines.
+    const alone = fakeRunner();
+    expect(await publish(project, [ROOT_TAG, PLUGIN_TAG], alone)).toEqual(drawn);
+    expect(alone.calls).toEqual(fake.calls);
+    expect(alone.calls.flatMap((call) => call.stdout ?? [])).toEqual(['inherit', 'inherit']);
+  });
+
+  it('takes the terminal back from a publish that fails, and ends with its exit code', async () => {
+    const fake = fakeRunner({}, [7]);
+    const { host, record } = recordingHost(() => counts(fake).shell);
+
+    const run = await runWithTerminalHost(host, () => publish(workspaceProject(), [ROOT_TAG, PLUGIN_TAG], fake));
+
+    expect(run.exitCode).toBe(7);
+    expect(record.lent).toEqual([{ before: 0, after: 1 }]);
   });
 });

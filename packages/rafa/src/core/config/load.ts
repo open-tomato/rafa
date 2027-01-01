@@ -64,7 +64,7 @@
  * exports is here once, as the same binding, no other name is here, and
  * no name here is on either of the other two barrels.
  */
-export type { ConfigRoots, LoadedConfig, ProjectScopeFiles } from './config-load.js';
+export type { ConfigRoots, LoadConfigOptions, LoadedConfig, ProjectScopeFiles } from './config-load.js';
 
 export {
   activeModuleConfigKeys,

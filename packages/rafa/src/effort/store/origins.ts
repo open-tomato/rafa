@@ -52,7 +52,10 @@
  * No reader filters on either column, so a row an older runtime
  * inserts, NULL in both, is read as every stamped row is. The partial
  * unique index `<table>_by_origin` covers only rows whose
- * `origin_store` is not NULL, so any number of such rows coexist.
+ * `origin_store` is not NULL, so any number of such rows coexist. One
+ * reader looks a row's origin up: `readSessionDevices` (`devices.ts`)
+ * answers the device of the store a session's `origin_store` names, and
+ * reads NULL there as the store that holds the row.
  *
  * A reader that answers rows in order and may run over a merged store
  * sorts by {@link ACROSS_STORES_ORDER}, which names both columns. `seq`
@@ -65,18 +68,20 @@
  * The tables a merge unions, each carrying `origin_store` and
  * `origin_seq`: since migration `row-origins` for the twelve tables
  * older than it, and from the migration that creates it for
- * `stale_docs`, `bug_routes` and `reading_supersedes`. A production
- * insert that writes a new row into one of them is stamped. Three
- * inserts carry rows that exist already and leave the pair as the row
- * holds it:
+ * `stale_docs`, `bug_routes`, `reading_supersedes`, `calibrations`,
+ * `consultations`, `devices` and `store_devices`. A production insert
+ * that writes a new row into one of them is stamped. Three inserts carry
+ * rows that exist already and leave the pair as the row holds it:
  * the copy in `fix-schema.ts`, column for column from the live store;
  * the union in `merge-union.ts`, which gives another store's row a new
  * local `seq` and keeps its origin; and the restore in
  * `fixture-extract.ts`, which builds a store from an extract's rows.
  * `origins.test.ts` reads every insert from source and spells both
  * lists. `schema_migrations`, `store_meta`, `store_replaced`, `merges`,
- * `merge_conflicts` and `held_rows` are the store's own bookkeeping and
- * carry no origin of their own.
+ * `merge_conflicts`, `held_rows`, `public_refs`, `push_held` and
+ * `hub_adoption` are the store's own bookkeeping and carry no origin of
+ * their own; the pair a `push_held` row holds is that of the row it
+ * names.
  */
 export const ORIGIN_TABLES = [
   'sessions',
@@ -94,6 +99,10 @@ export const ORIGIN_TABLES = [
   'stale_docs',
   'bug_routes',
   'reading_supersedes',
+  'calibrations',
+  'consultations',
+  'devices',
+  'store_devices',
 ] as const;
 
 /** One of the {@link ORIGIN_TABLES}. */

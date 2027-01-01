@@ -22,8 +22,8 @@
  * skipped the file would answer the defaults, never the file's values.
  * {@link FULL} names every setting at a value other than its default,
  * and a case holds it to that. A project's layer takes
- * {@link PROJECT_FULL}, FULL without `trust.linkHosts.private`, which a
- * project's file is refused for; a user layer takes FULL whole. The one case where a layer spells the
+ * {@link PROJECT_FULL}, FULL without `trust.linkHosts.private` and
+ * `device.name`, which a project's file is refused for; a user layer takes FULL whole. The one case where a layer spells the
  * default is there to pin the source record, which is the only thing
  * that can tell a file that was read from one that was skipped.
  *
@@ -130,7 +130,7 @@ const USER_MODULE_PATH = '/home/someone/.rafa/rafa.config.ts';
 /** The known-keys tail of a warning about a top-level unknown key. */
 const KNOWN = '(known keys: version, store, effort, hub, plan, specs, tracker, learning, '
   + 'output, prerequisites, tracking, modules, allowList, loop, pr, trust, board, '
-  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, tests, checks, features, collaborate, hints, stretch, ci)';
+  + 'roadmap, claims, triage, release, errors, bugs, logger, issues, cleanup, dangerous, status, tiers, routing, task, merge, naming, templates, moves, writtenFor, tests, checks, features, collaborate, hints, stretch, ci, device)';
 
 /** Every setting, in the order `CONFIG_DEFAULTS` holds them. */
 const SETTINGS: readonly ConfigSetting[] = [
@@ -140,6 +140,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'effortSync',
   'effortSyncSkew',
   'effortSyncMerge',
+  'effortSyncRefs',
   'hubUrl',
   'hubTokenSecret',
   'hubTimeout',
@@ -153,7 +154,13 @@ const SETTINGS: readonly ConfigSetting[] = [
   'learningBlessMinConfidence',
   'learningPromoteAfter',
   'learningPromoteMinConfidence',
+  'learningHypothesisRetractAfter',
+  'learningHypothesisRetractUnit',
   'outputMode',
+  'outputRenderer',
+  'outputMotion',
+  'outputTimestamps',
+  'outputLanguage',
   'prerequisitesRequired',
   'prerequisitesOptional',
   'trackingSpecs',
@@ -227,6 +234,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'dangerousAcceptStaleRefs',
   'dangerousAcceptVersionCollision',
   'dangerousSelfUpdateDuringLoop',
+  'dangerousMovesWarnOnly',
   'statusNotice',
   'tiersRafa',
   'tiersSkills',
@@ -237,6 +245,8 @@ const SETTINGS: readonly ConfigSetting[] = [
   'mergeDuplicates',
   'namingBranch',
   'templates',
+  'moves',
+  'writtenFor',
   'testsFullSuiteTriggers',
   'testsIntegration',
   'testsContract',
@@ -258,6 +268,7 @@ const SETTINGS: readonly ConfigSetting[] = [
   'stretchChecksWait',
   'stretchChecksCeiling',
   'ciWaitTimeout',
+  'deviceName',
 ];
 
 /** The block under "Config schema" in the phase 1 spec, as defaults. */
@@ -268,6 +279,7 @@ const DEFAULTS: RafaConfig = {
   effortSync: 'local',
   effortSyncSkew: 'refuse',
   effortSyncMerge: 'ff-only',
+  effortSyncRefs: 'tracked',
   hubUrl: null,
   hubTokenSecret: null,
   hubTimeout: '3s',
@@ -281,7 +293,13 @@ const DEFAULTS: RafaConfig = {
   learningBlessMinConfidence: 0.5,
   learningPromoteAfter: 3,
   learningPromoteMinConfidence: 0.6,
+  learningHypothesisRetractAfter: 5,
+  learningHypothesisRetractUnit: 'loops',
   outputMode: 'text',
+  outputRenderer: 'auto',
+  outputMotion: 'full',
+  outputTimestamps: 'time',
+  outputLanguage: 'en',
   prerequisitesRequired: [],
   prerequisitesOptional: [],
   trackingSpecs: false,
@@ -355,6 +373,7 @@ const DEFAULTS: RafaConfig = {
   dangerousAcceptStaleRefs: false,
   dangerousAcceptVersionCollision: false,
   dangerousSelfUpdateDuringLoop: false,
+  dangerousMovesWarnOnly: false,
   statusNotice: true,
   tiersRafa: 'on',
   tiersSkills: new Map(),
@@ -371,6 +390,8 @@ const DEFAULTS: RafaConfig = {
   mergeDuplicates: 'warn',
   namingBranch: 'feat/{stub}',
   templates: [],
+  moves: [],
+  writtenFor: null,
   testsFullSuiteTriggers: [],
   testsIntegration: [],
   testsContract: [],
@@ -392,6 +413,7 @@ const DEFAULTS: RafaConfig = {
   stretchChecksWait: '20m',
   stretchChecksCeiling: '90m',
   ciWaitTimeout: '20m',
+  deviceName: null,
 };
 
 /**
@@ -399,6 +421,15 @@ const DEFAULTS: RafaConfig = {
  * project's file is refused for; {@link PROJECT_FULL} is FULL without it.
  */
 const PRIVATE_LINE = '    private: [nas.home.arpa]';
+
+/** The line of {@link FULL} giving `device.name`, which a project's file is refused for as well. */
+const DEVICE_LINE = '  name: laptop';
+
+/** What answers those two settings where only a project's file is read. */
+const UNTRACKED_DEFAULTS: Partial<Record<ConfigSetting, ConfigSource>> = {
+  trustLinkHostsPrivate: 'default',
+  deviceName: 'default',
+};
 
 /**
  * A file naming every setting, each at a value other than its default
@@ -412,6 +443,7 @@ const FULL = [
   '  sync: file',
   '  syncSkew: pull-projected',
   '  syncMerge: merge',
+  '  syncRefs: all',
   'hub:',
   '  url: https://hub.example.org',
   '  tokenSecret: rafa-hub-token',
@@ -432,8 +464,15 @@ const FULL = [
   '  promote:',
   '    after: 4',
   '    minConfidence: 0.8',
+  '  hypothesis:',
+  '    retractAfter: 7',
+  '    retractUnit: loops',
   'output:',
   '  mode: json',
+  '  renderer: plain',
+  '  motion: none',
+  '  timestamps: datetime',
+  '  language: es',
   'prerequisites:',
   '  required:',
   '    - tool: bun',
@@ -548,6 +587,7 @@ const FULL = [
   '  acceptStaleRefs: true',
   '  acceptVersionCollision: true',
   '  selfUpdateDuringLoop: true',
+  '  movesWarnOnly: true',
   'status:',
   '  notice: false',
   'tiers:',
@@ -563,6 +603,9 @@ const FULL = [
   'naming:',
   '  branch: "work/{stub}"',
   'templates: [escalation]',
+  'moves:',
+  '  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.0.0 }',
+  'writtenFor: 0.60.0',
   'tests:',
   '  fullSuiteTriggers: [package.json, "test/preload.ts"]',
   '  integration: [e2e/*.flow.test.ts]',
@@ -591,12 +634,15 @@ const FULL = [
   '  checksCeiling: 2h',
   'ci:',
   '  waitTimeout: 45m',
+  'device:',
+  DEVICE_LINE,
   '',
 ].join('\n');
 
 /**
- * What {@link FULL} reads as. `version` and `release.strategy`, each
- * accepting one value, are the two at their default.
+ * What {@link FULL} reads as. `version`, `release.strategy` and
+ * `learning.hypothesis.retractUnit`, each accepting one value, are the
+ * three at their default.
  */
 const FULL_VALUES: RafaConfig = {
   version: 1,
@@ -605,6 +651,7 @@ const FULL_VALUES: RafaConfig = {
   effortSync: 'file',
   effortSyncSkew: 'pull-projected',
   effortSyncMerge: 'merge',
+  effortSyncRefs: 'all',
   hubUrl: 'https://hub.example.org',
   hubTokenSecret: 'rafa-hub-token',
   hubTimeout: '10s',
@@ -618,7 +665,13 @@ const FULL_VALUES: RafaConfig = {
   learningBlessMinConfidence: 0.6,
   learningPromoteAfter: 4,
   learningPromoteMinConfidence: 0.8,
+  learningHypothesisRetractAfter: 7,
+  learningHypothesisRetractUnit: 'loops',
   outputMode: 'json',
+  outputRenderer: 'plain',
+  outputMotion: 'none',
+  outputTimestamps: 'datetime',
+  outputLanguage: 'es',
   prerequisitesRequired: [
     { kind: 'tool', name: 'bun', probe: 'bun --version' },
     { kind: 'env', name: 'GITHUB_TOKEN', probe: null },
@@ -706,6 +759,7 @@ const FULL_VALUES: RafaConfig = {
   dangerousAcceptStaleRefs: true,
   dangerousAcceptVersionCollision: true,
   dangerousSelfUpdateDuringLoop: true,
+  dangerousMovesWarnOnly: true,
   statusNotice: false,
   tiersRafa: 'off',
   tiersSkills: new Map<string, TierPin>([['react-query', false], ['documentation', 'project']]),
@@ -716,6 +770,8 @@ const FULL_VALUES: RafaConfig = {
   mergeDuplicates: 'allow',
   namingBranch: 'work/{stub}',
   templates: ['escalation'],
+  moves: [{ old: 'docs/setup', new: 'docs/guides', kind: 'path', validFrom: '0.1.0', validTo: '0.2.0', owner: 'ada', expires: '1.0.0', stage: null }],
+  writtenFor: '0.60.0',
   testsFullSuiteTriggers: ['package.json', 'test/preload.ts'],
   testsIntegration: ['e2e/*.flow.test.ts'],
   testsContract: ['packages/*/src/*.contract.test.ts'],
@@ -737,6 +793,7 @@ const FULL_VALUES: RafaConfig = {
   stretchChecksWait: '40m',
   stretchChecksCeiling: '2h',
   ciWaitTimeout: '45m',
+  deviceName: 'laptop',
 };
 
 /**
@@ -754,14 +811,15 @@ const FULL_RESOLVED: RafaConfig = {
 
 /**
  * {@link FULL} as a project's file may give it: every setting but
- * `trust.linkHosts.private`, read from the untracked files alone.
+ * `trust.linkHosts.private` and `device.name`, read from the untracked
+ * files alone.
  */
 const PROJECT_FULL = FULL.split('\n')
-  .filter((line) => line !== PRIVATE_LINE)
+  .filter((line) => line !== PRIVATE_LINE && line !== DEVICE_LINE)
   .join('\n');
 
-/** What {@link PROJECT_FULL} resolves to: {@link FULL_RESOLVED} with the private hosts at their default. */
-const PROJECT_FULL_RESOLVED: RafaConfig = { ...FULL_RESOLVED, trustLinkHostsPrivate: [] };
+/** What {@link PROJECT_FULL} resolves to: {@link FULL_RESOLVED} with those two at their default. */
+const PROJECT_FULL_RESOLVED: RafaConfig = { ...FULL_RESOLVED, trustLinkHostsPrivate: [], deviceName: null };
 
 /** Parses `text` as a file labelled `path`, {@link PATH} unless named. */
 function fileOf(text: string, path = PATH) {
@@ -816,7 +874,7 @@ describe('CONFIG_DEFAULTS', () => {
       .filter((value) => Array.isArray(value));
 
     expect(Object.isFrozen(CONFIG_DEFAULTS)).toBe(true);
-    expect(lists).toHaveLength(27);
+    expect(lists).toHaveLength(28);
     expect(lists.filter((list) => !Object.isFrozen(list))).toEqual([]);
   });
 });
@@ -830,12 +888,12 @@ describe('parseConfigText', () => {
     expect(file.path).toBe(PATH);
   });
 
-  it('names every setting but the two with one value at a value other than its default', () => {
+  it('names every setting but the three with one value at a value other than its default', () => {
     const atDefault = SETTINGS.filter(
       (setting) => Bun.deepEquals(FULL_VALUES[setting], CONFIG_DEFAULTS[setting]),
     );
 
-    expect(atDefault).toEqual(['version', 'releaseStrategy']);
+    expect(atDefault).toEqual(['version', 'learningHypothesisRetractUnit', 'releaseStrategy']);
   });
 
   it.each([
@@ -1029,6 +1087,11 @@ describe('parseConfigText', () => {
         'effort:\n  syncMerge: merge', 'effortSyncMerge', 'merge',
       ],
       [
+        'effort.syncRefs', 'effort:\n  syncRefs: origin',
+        'effort.syncRefs is "origin", expected one of: tracked, all',
+        'effort:\n  syncRefs: all', 'effortSyncRefs', 'all',
+      ],
+      [
         'hub.url', 'hub:\n  url: hub.example.org',
         'hub.url is "hub.example.org", expected an http or https URL with no user name or password, such as https://hub.example.org',
         'hub:\n  url: http://localhost:7373', 'hubUrl', 'http://localhost:7373',
@@ -1092,8 +1155,34 @@ describe('parseConfigText', () => {
         'learning:\n  promote:\n    minConfidence: 0.8', 'learningPromoteMinConfidence', 0.8,
       ],
       [
+        'learning.hypothesis.retractAfter', 'learning:\n  hypothesis:\n    retractAfter: 0',
+        'learning.hypothesis.retractAfter is 0, expected a count, a whole number of 1 or more, or disabled',
+        'learning:\n  hypothesis:\n    retractAfter: disabled', 'learningHypothesisRetractAfter', 'disabled',
+      ],
+      [
+        'learning.hypothesis.retractUnit', 'learning:\n  hypothesis:\n    retractUnit: stretches',
+        'learning.hypothesis.retractUnit is "stretches", expected loops: no stretch add-on exists to count stretches',
+        'learning:\n  hypothesis:\n    retractUnit: loops', 'learningHypothesisRetractUnit', 'loops',
+      ],
+      [
         'output.mode', 'output:\n  mode: tui', 'output.mode is "tui", expected one of: text, json, events',
         'output:\n  mode: json', 'outputMode', 'json',
+      ],
+      [
+        'output.renderer', 'output:\n  renderer: rust', 'output.renderer is "rust", expected one of: auto, ink, plain',
+        'output:\n  renderer: plain', 'outputRenderer', 'plain',
+      ],
+      [
+        'output.motion', 'output:\n  motion: slow', 'output.motion is "slow", expected one of: full, none',
+        'output:\n  motion: none', 'outputMotion', 'none',
+      ],
+      [
+        'output.timestamps', 'output:\n  timestamps: epoch', 'output.timestamps is "epoch", expected one of: time, datetime',
+        'output:\n  timestamps: datetime', 'outputTimestamps', 'datetime',
+      ],
+      [
+        'output.language', 'output:\n  language: 4', 'output.language is 4, expected a language code',
+        'output:\n  language: es', 'outputLanguage', 'es',
       ],
       [
         'prerequisites.required', 'prerequisites:\n  required:\n    - tool: bun\n      env: X',
@@ -1462,6 +1551,11 @@ describe('parseConfigText', () => {
         'dangerous:\n  selfUpdateDuringLoop: true', 'dangerousSelfUpdateDuringLoop', true,
       ],
       [
+        'dangerous.movesWarnOnly', 'dangerous:\n  movesWarnOnly: 1',
+        'dangerous.movesWarnOnly is 1, expected true or false',
+        'dangerous:\n  movesWarnOnly: true', 'dangerousMovesWarnOnly', true,
+      ],
+      [
         'status.notice', 'status:\n  notice: no',
         'status.notice is "no", expected true or false',
         'status:\n  notice: false', 'statusNotice', false,
@@ -1510,6 +1604,17 @@ describe('parseConfigText', () => {
         'templates', 'templates: escalation',
         'templates is "escalation", expected a list of template names',
         'templates: [escalation]', 'templates', ['escalation'],
+      ],
+      [
+        'moves', 'moves: docs/setup',
+        'moves is "docs/setup", expected a list of moves',
+        'moves:\n  - { old: docs/setup, new: docs/guides, kind: path, validFrom: 0.1.0, validTo: 0.2.0, owner: ada, expires: 1.0.0 }', 'moves',
+        [{ old: 'docs/setup', new: 'docs/guides', kind: 'path', validFrom: '0.1.0', validTo: '0.2.0', owner: 'ada', expires: '1.0.0', stage: null }],
+      ],
+      [
+        'writtenFor', 'writtenFor: 0.60',
+        'writtenFor is 0.6, expected a version such as 1.2.0',
+        'writtenFor: 0.60.0', 'writtenFor', '0.60.0',
       ],
       [
         'tests.fullSuiteTriggers', 'tests:\n  fullSuiteTriggers: package.json',
@@ -1615,6 +1720,11 @@ describe('parseConfigText', () => {
         'ci.waitTimeout', 'ci:\n  waitTimeout: 1h30m',
         'ci.waitTimeout is "1h30m", expected a duration of whole seconds, minutes or hours above zero, such as 90s, 20m or 1h',
         'ci:\n  waitTimeout: 1h', 'ciWaitTimeout', '1h',
+      ],
+      [
+        'device.name', 'device:\n  name: [laptop]',
+        'device.name is a list, expected a device name, such as laptop',
+        'device:\n  name: laptop', 'deviceName', 'laptop',
       ],
     ];
 
@@ -1755,7 +1865,7 @@ describe('resolveConfig', () => {
     const resolved = resolveConfig({ file: fileOf(PROJECT_FULL) });
 
     expect(resolved.config).toEqual(PROJECT_FULL_RESOLVED);
-    expect(resolved.sources).toEqual(sourcesWith({ trustLinkHostsPrivate: 'default' }, 'file'));
+    expect(resolved.sources).toEqual(sourcesWith(UNTRACKED_DEFAULTS, 'file'));
     expect(resolved.path).toBe(PATH);
   });
 
@@ -1836,7 +1946,7 @@ describe('resolveConfig', () => {
       outputMode: 'cli',
       settingSources: 'cli',
       taskSkills: 'cli',
-      trustLinkHostsPrivate: 'default',
+      ...UNTRACKED_DEFAULTS,
     }, 'file'));
   });
 
@@ -2009,7 +2119,7 @@ describe('resolveConfig over four files, two per scope', () => {
     const resolved = resolveConfig({ local: fileOf(PROJECT_FULL) });
 
     expect(resolved.config).toEqual(PROJECT_FULL_RESOLVED);
-    expect(resolved.sources).toEqual(sourcesWith({ trustLinkHostsPrivate: 'default' }, 'local'));
+    expect(resolved.sources).toEqual(sourcesWith(UNTRACKED_DEFAULTS, 'local'));
     expect([resolved.path, resolved.localPath, resolved.userPath, resolved.userLocalPath]).toEqual([null, PATH, null, null]);
   });
 
@@ -2162,6 +2272,41 @@ describe('effort.syncSkew', () => {
     expect([unnamed.config.effortSyncSkew, unnamed.sources.effortSyncSkew]).toEqual(['refuse', 'default']);
     expect([named.config.effortSync, named.config.effortSyncSkew, named.sources.effortSyncSkew])
       .toEqual(['file', 'pull-projected', 'file']);
+  });
+});
+
+describe('effort.syncRefs', () => {
+  it('refuses 0, false and any other word, and accepts tracked and all by the same reader', () => {
+    expect(refusal(() => fileOf('effort:\n  syncRefs: 0\n')).problems).toEqual([
+      `${PATH}: effort.syncRefs is 0, expected one of: tracked, all`,
+    ]);
+    expect(refusal(() => fileOf('effort:\n  syncRefs: false\n')).problems).toEqual([
+      `${PATH}: effort.syncRefs is false, expected one of: tracked, all`,
+    ]);
+    expect(refusal(() => fileOf('effort:\n  syncRefs: none\n')).problems).toEqual([
+      `${PATH}: effort.syncRefs is "none", expected one of: tracked, all`,
+    ]);
+
+    const accepted = ['tracked', 'all'].map(
+      (mode) => fileOf(`effort:\n  syncRefs: ${mode}\n`).values.effortSyncRefs,
+    );
+    expect(accepted).toEqual(['tracked', 'all']);
+  });
+
+  it('is not a setting the command line can name', () => {
+    const cli = { effortSyncRefs: 'all' } as unknown as ConfigOverrides;
+    const resolved = resolveConfig({ cli });
+
+    expect([resolved.config.effortSyncRefs, resolved.sources.effortSyncRefs]).toEqual(['tracked', 'default']);
+  });
+
+  it('answers tracked when no layer names it, and is kept beside an effort.sync other than service', () => {
+    const unnamed = resolveConfig({ file: fileOf('effort:\n  sync: service\nhub:\n  url: https://hub.example.org\n') });
+    const named = resolveConfig({ file: fileOf('effort:\n  sync: file\n  syncRefs: all\n') });
+
+    expect([unnamed.config.effortSyncRefs, unnamed.sources.effortSyncRefs]).toEqual(['tracked', 'default']);
+    expect([named.config.effortSync, named.config.effortSyncRefs, named.sources.effortSyncRefs])
+      .toEqual(['file', 'all', 'file']);
   });
 });
 

@@ -1,5 +1,5 @@
 /**
- * The hub's config reader: the fifteen server keys `rafa-hub` reads from
+ * The hub's config reader: the sixteen server keys `rafa-hub` reads from
  * the config file the {@link HUB_CONFIG_ENV} environment variable names
  * (found, and loaded when written as `.ts`, by `config-file.ts`'s
  * `readHubConfig`), each with its default and its reader, resolved into
@@ -31,6 +31,9 @@
  * outside `hub`, read by `config-dangerous.ts` (whose TSDoc holds its
  * readings): `dangerous.hub.maxPayloadRows` (default `50000`,
  * `unlimited` for no cap), the most rows one push or pull page holds.
+ * The spec for #1463 adds one beside it, read there too:
+ * `dangerous.hub.index.keepBuilds` (default `3`, `unlimited` to keep
+ * every one), the most index builds kept for one project.
  * The client's keys (`hub.url`, `hub.tokenSecret`, `hub.timeout`) are
  * core's, read by `packages/rafa/src/config-schema-hub.ts` from a
  * project's `.rafa/config.yaml`; this file is the server's own and

@@ -43,8 +43,8 @@
  *
  * What reaches no body is still what the operator is owed, so the
  * `none` path prints ONE line naming it: the lines quoted, and the
- * reading that kept them off the board. It prints at info rather than
- * error level, because a configured `none` provider writing no body is
+ * reading that kept them off the board. It is a message rather than an
+ * error line, because a configured `none` provider writing no body is
  * the setting working and not a fault.
  *
  * ## A pull request opened after the finish
@@ -61,9 +61,11 @@
 import type { PrProviderReading, PullRequests } from '@open-tomato/rafa-pr';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { ghPullRequestsIn, resolvePrProvider } from '@open-tomato/rafa-pr';
 import { bodyWithRelease } from '@open-tomato/rafa-release';
+
+import { loopBodyAlreadyWritten, loopBodyNotWritten, loopBodyWritten } from '../output/messages.js';
 
 /** What one finish writes into the body, before it is written. */
 export interface BodyWrite {
@@ -196,16 +198,16 @@ function linesSubject(count: number): { readonly noun: string; readonly verb: st
 /** Says where the lines went, or that they went nowhere. */
 function announceBody(write: ReleaseBodyWrite, count: number): void {
   const out = activeOutput();
-  const { noun, verb } = linesSubject(count);
-  if (write.problem !== null) {
-    out.error(`   ${noun} ${verb} not in the pull request body: ${write.problem}`);
+  const { number, already, problem } = write;
+  // A write with no problem names the pull request it reached.
+  if (problem !== null || number === null) {
+    const { noun, verb } = linesSubject(count);
+    out.error(`   ${noun} ${verb} not in the pull request body: ${problem}`);
     return;
   }
-  if (write.already) {
-    out.info(`   Pull request #${write.number} already carries ${noun.toLowerCase()}.`);
-    return;
-  }
-  out.info(`   ${noun} ${verb} now in the body of pull request #${write.number}.`);
+  sayTo(out, already
+    ? loopBodyAlreadyWritten({ number, count })
+    : loopBodyWritten({ number, count }));
 }
 
 /**
@@ -234,7 +236,7 @@ export async function writeBodyWith(
   const reading = seams.readProvider(target.repoRoot);
   if (reading.provider !== 'gh') {
     const problem = noProviderProblem(reading);
-    activeOutput().info(`   No pull request body carries ${JSON.stringify(lines.join(' '))}: ${problem}.`);
+    sayTo(activeOutput(), loopBodyNotWritten({ lines, reason: problem }));
     return unwritten(null, problem);
   }
 

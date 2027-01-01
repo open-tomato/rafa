@@ -53,7 +53,19 @@
  * at its default from source `default`, and moved nothing else; the
  * `stretch` key `stretch.checksCeiling` added one `load-config.json`
  * entry, `stretchChecksCeiling` at its `90m` default from source
- * `default`, and moved nothing else.
+ * `default`, and moved nothing else; the core key `effort.syncRefs`
+ * added one `load-config.json` entry, its `tracked` default from source
+ * `default`, and moved nothing else; the core keys `output.renderer`,
+ * `output.motion`, `output.timestamps` and `output.language` added four
+ * `load-config.json` entries, each at its default from source `default`,
+ * and moved nothing else; the `device` section added one entry,
+ * `deviceName` at its null default from source `default`, and `device`
+ * after `ci` at the end of the known keys in all three fixtures, and
+ * moved nothing else; the core keys `moves`, `writtenFor` and
+ * `dangerous.movesWarnOnly` added three `load-config.json` entries, each
+ * at its default from source `default`, and `moves` and `writtenFor`
+ * after `templates` in the known keys in all three fixtures, and moved
+ * nothing else.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';

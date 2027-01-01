@@ -457,3 +457,54 @@ describe('fileFollowUps over a fixture store', () => {
     expect((await openBugs(spied))[0]?.body).toContain('- own-fallout: a test went red\n');
   });
 });
+
+describe('the messages of the follow-up issue', () => {
+  /** Sets an output that takes messages as the active one, answering each message's name and data. */
+  function captureSaid(): (readonly [string, unknown])[] {
+    const said: (readonly [string, unknown])[] = [];
+    setActiveOutput({
+      ...sinkOutput({}),
+      say: ({ name, data }) => {
+        said.push([name, data]);
+      },
+    });
+    return said;
+  }
+
+  const LINE = '- own-fallout: a test went red';
+  const title = followUpsTitle(STUB);
+
+  it('name the issue, its title and how many lines it was given, then that it holds them', async () => {
+    const said = captureSaid();
+    const { input, seams, spied } = fixture([row('a test went red')]);
+
+    await fileFollowUps(input, seams);
+    await fileFollowUps(input, { ...seams, readRows: () => [row('a test went red'), row('one'), row('two')] });
+    await fileFollowUps(input, seams);
+
+    const [open] = await openBugs(spied);
+    const issue = `local issue ${open?.ref.externalId}`;
+    expect(said).toEqual([
+      ['loop.follow-ups-opened', { issue, title, count: 1 }],
+      ['loop.follow-ups-added', { issue, title, count: 2 }],
+      ['loop.follow-ups-held', { issue, title }],
+    ]);
+  });
+
+  it('give the lines one by one when no tracker holds them, a named secret redacted in the data', async () => {
+    const said = captureSaid();
+    const secret = 'sk-demo-0123456789';
+    const { input, seams } = fixture([row('a test went red'), row(`it logs ${secret}`)], { edit: undefined });
+    const settings = { ...CONFIG, prerequisitesRequired: [{ kind: 'env' as const, name: 'DEMO_API_KEY', probe: null }] };
+
+    await fileFollowUps({ ...input, settings }, { ...seams, env: { DEMO_API_KEY: secret } });
+
+    expect(said.slice(0, 2)).toEqual([
+      ['loop.follow-ups-untracked', { title, reason: NO_EDITABLE_TRACKER }],
+      ['loop.follow-ups-line', { line: LINE }],
+    ]);
+    expect(said).toHaveLength(3);
+    expect(JSON.stringify(said[2])).toContain('it logs ');
+    expect(JSON.stringify(said)).not.toContain(secret);
+  });
+});

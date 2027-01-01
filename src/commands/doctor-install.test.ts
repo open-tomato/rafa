@@ -6,7 +6,8 @@
  *
  * Every case plants a project root and a home of its own under a
  * temporary directory, with no `.rafa/config.yaml`, so the config
- * resolves to the defaults and neither pre-init directory is named. The
+ * resolves to the defaults, neither pre-init directory is named and no
+ * version is pinned; a pin case writes the file. The
  * clean project is the control of every warning case: it reads no
  * warning at all, so a reader that always warned would fail there. How
  * each reading words its line is its own module's; these cases hold that
@@ -20,6 +21,7 @@ import { delimiter, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
+import { RAFA_VERSION } from '@open-tomato/rafa/core/command';
 import { LEGACY_EFFORT_STORE_DIR, STORE_FILE_NAMES } from '@open-tomato/rafa/store/legacy';
 import { EFFORT_STORE_DIR } from '@open-tomato/rafa/store/ndjson-files';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
@@ -48,8 +50,14 @@ function goodPath(): string {
 }
 
 /** The readings of the planted project under `path`. */
-async function read(path: string = goodPath()): Promise<InstallReadings> {
-  return readInstall({ env: { PATH: path } }, { root, home });
+async function read(path: string = goodPath(), installedVersion?: string): Promise<InstallReadings> {
+  return readInstall({ env: { PATH: path } }, { root, home }, { installedVersion });
+}
+
+/** Writes `line` as the whole config of the planted project. */
+function plantConfig(line: string): void {
+  mkdirSync(join(root, '.rafa'), { recursive: true });
+  writeFileSync(join(root, '.rafa', 'config.yaml'), `${line}\n`);
 }
 
 /** What {@link writeInstall} writes of `install` in `mode`, level by level. */
@@ -69,6 +77,7 @@ describe('readInstall', () => {
     expect(install.binPath.warning).toBeNull();
     expect(install.legacyStore?.warning).toBeNull();
     expect(install.preInitDirs?.warning).toBeNull();
+    expect(install.pin).toEqual({ pin: null, installed: RAFA_VERSION, warning: null });
     expect(install.previousCopies).toEqual({ count: 0, warning: null });
   });
 
@@ -94,6 +103,19 @@ describe('readInstall', () => {
   it('reads a PATH without ~/.rafa/bin as a bin-path warning', async () => {
     expect((await read(join(home, '.bun', 'bin'))).binPath.warning).not.toBeNull();
   });
+
+  it('reads a writtenFor of an older major as a pin warning, and one of the same major as none', async () => {
+    plantConfig('writtenFor: 0.60.0');
+
+    expect((await read(goodPath(), '1.0.0')).pin?.warning).toContain('writtenFor is 0.60.0');
+    expect((await read(goodPath(), '0.62.1')).pin).toEqual({ pin: '0.60.0', installed: '0.62.1', warning: null });
+  });
+
+  it('reads no pin, and throws nothing, for a config that cannot be loaded', async () => {
+    plantConfig('writtenFor: latest');
+
+    expect((await read(goodPath(), '1.0.0')).pin).toBeNull();
+  });
 });
 
 describe('writeInstall', () => {
@@ -105,6 +127,18 @@ describe('writeInstall', () => {
       warn: [],
     });
     expect(written(install, 'json')).toEqual({ info: [], warn: [] });
+  });
+
+  it('writes the pin warning in both modes, and nothing for a config that cannot be loaded', async () => {
+    plantConfig('writtenFor: 0.60.0');
+    const behind = await read(goodPath(), '1.0.0');
+    plantConfig('writtenFor: latest');
+    const unread = await read(goodPath(), '1.0.0');
+
+    expect(behind.pin?.warning).toBeString();
+    expect(written(behind, 'text').warn).toEqual([behind.pin?.warning ?? 'no pin warning']);
+    expect(written(behind, 'json').warn).toEqual([behind.pin?.warning ?? 'no pin warning']);
+    expect(written(unread, 'json').warn).toEqual([]);
   });
 
   it('writes every warning in both modes, the store problem first and the PATH warning last, with no info line', async () => {

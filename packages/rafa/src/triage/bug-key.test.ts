@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from 'bun:test';
 
-import { bugKeyOf, legacyBugKeyOf, strippedText } from './bug-key.js';
+import { bugKeyOf, COLLAPSE_RULE_VERSION, legacyBugKeyOf, strippedText } from './bug-key.js';
 
 const TRACKER = '/repo/.rafa/plans/PLAN_TRACKER-demo.md';
 const OTHER_TRACKER = '/elsewhere/.rafa/plans/PLAN_TRACKER-other.md';
@@ -122,6 +122,38 @@ describe('strippedText', () => {
 
   it('makes every run of whitespace one space, trimmed', () => {
     expect(strippedText('  one\n\ttwo   three ')).toBe('one two three');
+  });
+});
+
+/**
+ * Texts of each sort the collapse rule reads, by the key it answers for
+ * them at {@link COLLAPSE_RULE_VERSION}. An answer that has to change here
+ * takes the version up with it.
+ */
+const COLLAPSED: Readonly<Record<string, string>> = {
+  'at abc123 then': 'at abc then',
+  'at abc1234 then': 'at then',
+  'at 1A2B3C4D5E then': 'at then',
+  [`at ${'a1'.repeat(20)} then`]: 'at then',
+  [`at ${'a1'.repeat(20)}a then`]: `at ${'a'.repeat(21)} then`,
+  'defaced twice': 'twice',
+  'src/triage/a.ts fails': 'a.ts fails',
+  'read (/tmp/x/a.ts), "../b.ts" and `./c.ts`': 'read (a.ts), "b.ts" and `c.ts`',
+  'see https://example.test/docs/page here': 'see page here',
+  'the folder src/triage/ is empty': 'the folder is empty',
+  'a.ts:12:5 took 3.50ms': 'a.ts:: took .ms',
+  'sha256 of 1,024 rows': 'sha of , rows',
+  'Plain Words stay, case and all.': 'Plain Words stay, case and all.',
+  '  one\n\ttwo   three ': 'one two three',
+  '42 /tmp/ abc1234': '',
+  '': '',
+};
+
+describe('COLLAPSE_RULE_VERSION', () => {
+  it('is held together with the literal key of every fixture text: another answer takes another version', () => {
+    const answers = Object.fromEntries(Object.keys(COLLAPSED).map((text) => [text, strippedText(text)]));
+
+    expect({ version: COLLAPSE_RULE_VERSION, answers }).toEqual({ version: 1, answers: COLLAPSED });
   });
 });
 

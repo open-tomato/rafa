@@ -31,6 +31,7 @@ config-schema-bugs.d.ts
 config-schema-checks.d.ts
 config-schema-ci.d.ts
 config-schema-collaborate.d.ts
+config-schema-device.d.ts
 config-schema-errors.d.ts
 config-schema-features.d.ts
 config-schema-hints.d.ts
@@ -51,8 +52,10 @@ config/shape.d.ts
 config/templates.d.ts
 continue-criteria.md
 continue-decision-prompt.md
+core/command/ask.d.ts
 core/command/command.d.ts
 core/command/confirm.d.ts
+core/command/define.d.ts
 core/command/global-flags.d.ts
 core/command/index.d.ts
 core/command/lazy.d.ts
@@ -67,6 +70,8 @@ core/config/config-items.d.ts
 core/config/config-keys.d.ts
 core/config/config-load-module.d.ts
 core/config/config-load.d.ts
+core/config/config-lock.d.ts
+core/config/config-moves.d.ts
 core/config/config-origins.d.ts
 core/config/config-readers.d.ts
 core/config/config-schema.d.ts
@@ -76,6 +81,7 @@ core/config/core-section.d.ts
 core/config/dangerous.d.ts
 core/config/default-routing.d.ts
 core/config/index.d.ts
+core/config/learning-hypothesis.d.ts
 core/config/merge-method.d.ts
 core/config/scope.d.ts
 core/config/section.d.ts
@@ -94,6 +100,9 @@ core/loop/session-record-parse.d.ts
 core/loop/sessions.d.ts
 core/loop/suite-failure.d.ts
 core/output/active.d.ts
+core/output/host.d.ts
+core/output/line.d.ts
+core/output/say.d.ts
 core/output/stream.d.ts
 core/output/text.d.ts
 core/plan/block-reader.d.ts
@@ -120,6 +129,8 @@ effort/store/merge-rules.d.ts
 effort/store/merge-store.d.ts
 effort/store/merge-union.d.ts
 effort/store/migrate.d.ts
+effort/store/migration-lock.d.ts
+effort/store/migrations-legacy.d.ts
 effort/store/migrations.d.ts
 effort/store/ndjson-files.d.ts
 effort/store/origins.d.ts
@@ -148,6 +159,10 @@ index-<hash>.js
 index-<hash>.js
 index-<hash>.js
 index-<hash>.js
+index-<hash>.js
+index-<hash>.js
+index-<hash>.js
+index-<hash>.js
 index.js
 learning/index.js
 plan-prompt.md
@@ -161,7 +176,11 @@ ports/index.d.ts
 ports/index.js
 ports/learning.d.ts
 ports/log-level.d.ts
+ports/message.d.ts
+ports/question.d.ts
 ports/spec-review.d.ts
+project/lock.d.ts
+project/semantic-version.d.ts
 ready-<hash>.js
 release-templates/release-bot-fragment.yml
 release-templates/release-publish.yml
@@ -173,4 +192,10 @@ schema/tiers.d.ts
 templates/epic-guard.yml
 templates/epic.md
 templates/spec.md
+terminal/THIRD-PARTY-NOTICES.md
+terminal/devtools-<hash>.js
+terminal/index-<hash>.js
+terminal/index-<hash>.js
+terminal/index.js
+terminal/mount-<hash>.js
 utils/shell.d.ts

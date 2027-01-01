@@ -139,12 +139,14 @@ import { join, relative } from 'node:path';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { runsDir } from '@open-tomato/rafa/core/loop';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { failingFilesOf } from '@open-tomato/rafa/suite/failure-lines';
 import { outputFileFor } from '@open-tomato/rafa/suite/run';
 
+import { loopRetakeAfterTouched, loopRetakeLeft, loopRetakeRead, loopRetakeStarted } from '../output/messages.js';
 import { splitFailures } from '../suite/baseline.js';
 
+import { fileNotRunAlone, fileRunsAlone } from './check-lines.js';
 import { alwaysRunJunitFileFor, isCheckInterrupted, isStepInterrupted, junitFileFor, retakeOnErrors, verdictOf } from './suite-step.js';
 
 /** The most newly red files a step runs alone; the rest stay new failures. */
@@ -225,8 +227,9 @@ function aloneVerdict(retake: SuiteResult | null, baseline: SuiteBaseline | null
     : 'red';
 }
 
-/** Runs `file` alone as the `nth` retake of the step, or answers null with a warning when the run throws. */
-async function runAlone(context: SuiteStepContext, seams: Required<SuiteStepSeams>, kind: SessionStepKind, file: string, nth: number): Promise<SuiteResult | null> {
+/** Runs `file` alone as the `nth` retake of the step `label`, or answers null with a warning when the run throws. */
+async function runAlone(context: SuiteStepContext, seams: Required<SuiteStepSeams>, { kind, label }: Pick<Settling, 'kind' | 'label'>, file: string, nth: number): Promise<SuiteResult | null> {
+  fileRunsAlone(file, label);
   try {
     return await seams.runSuite({
       cwd: context.checkout,
@@ -234,6 +237,7 @@ async function runAlone(context: SuiteStepContext, seams: Required<SuiteStepSeam
       junitFile: aloneJunitFileFor(context.repoRoot, context.sessionId, kind, nth),
     });
   } catch (error) {
+    fileNotRunAlone(file);
     activeOutput().warn(`⚠️  Could not run ${file} alone (${messageOf(error)}); it stays a new failure.`);
     return null;
   }
@@ -277,9 +281,10 @@ function once(read: () => readonly string[] | null): () => ReadonlySet<string> {
 /** Says what the retakes of `taken` files read, and how many files past the cap were left as they were. */
 function announceRetakes(reading: AloneReading, taken: number, left: number): void {
   const unread = taken - reading.stepOnly.length - reading.redAlone.length - reading.afterTouched.length;
-  activeOutput().info(`   Run alone: ${reading.stepOnly.length} green (red only in the step), ${reading.redAlone.length} red again, ${unread} not read.`);
-  if (reading.afterTouched.length > 0) activeOutput().info(`   ${reading.afterTouched.length} file(s) green alone ran after files this change touches; they stay new failures.`);
-  if (left > 0) activeOutput().info(`   ${left} more newly red file(s) were not run alone (the cap is ${RETAKE_ALONE_MAX_FILES}); they stay new failures.`);
+  const out = activeOutput();
+  sayTo(out, loopRetakeRead({ green: reading.stepOnly.length, red: reading.redAlone.length, unread }));
+  if (reading.afterTouched.length > 0) sayTo(out, loopRetakeAfterTouched({ count: reading.afterTouched.length }));
+  if (left > 0) sayTo(out, loopRetakeLeft({ count: left, limit: RETAKE_ALONE_MAX_FILES }));
 }
 
 /**
@@ -288,7 +293,7 @@ function announceRetakes(reading: AloneReading, taken: number, left: number): vo
  * it did not read. See the module note.
  */
 export async function retakeRedAlone(context: SuiteStepContext, seams: Required<SuiteStepSeams>, settling: Settling, readTouched: () => readonly string[] | null): Promise<Settling> {
-  const { kind, label, result, baseline } = settling;
+  const { label, result, baseline } = settling;
   if (!context.settings.testsRetakeRedAlone) return settling;
   if (isStepInterrupted(context, result) || isCheckInterrupted(settling)) return settling;
   const { fresh } = verdictOf(result, baseline);
@@ -296,11 +301,11 @@ export async function retakeRedAlone(context: SuiteStepContext, seams: Required<
   if (files.length === 0) return settling;
 
   const taken = files.slice(0, RETAKE_ALONE_MAX_FILES);
-  activeOutput().info(`🔁 The ${label} read new failures in ${files.length} test file(s); running ${taken.length} alone, once each, to tell a file red on its own from one red only in the step's file order.`);
+  sayTo(activeOutput(), loopRetakeStarted({ label, files: files.length, taken: taken.length }));
   const step: StepRead = { fresh, result, touched: once(readTouched) };
   let reading: AloneReading = { stepOnly: [], redAlone: [], afterTouched: [], notRun: files.slice(RETAKE_ALONE_MAX_FILES), taken: taken.length, interrupted: false };
   for (const [index, file] of taken.entries()) {
-    const retake = await runAlone(context, seams, kind, file, index + 1);
+    const retake = await runAlone(context, seams, settling, file, index + 1);
     if (isStepInterrupted(context, retake ?? { exitCode: 0 })) return { ...settling, alone: { ...reading, interrupted: true } };
     reading = entered(reading, aloneVerdict(retake, baseline), file, step);
   }

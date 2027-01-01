@@ -8,7 +8,9 @@
  * injected, and no case reads this machine's host id or spawns git. One
  * group reads `store_replaced` after each kind of mint: the outgoing id
  * recorded where the host and the path were kept, the table emptied
- * where either moved.
+ * where either moved. The next reads `hub_adoption` after the same
+ * mints: kept where the host and the path were, emptied where either
+ * moved, and rolled back with `store_replaced` by a mint that fails.
  */
 import type { MintReason, ProjectIdentity } from './store-identity.js';
 import type { IdentityOutcome, StoreIdentitySeams, StoreMeta } from './store-meta.js';
@@ -604,6 +606,157 @@ describe('store_replaced through a mint', () => {
 
     expect(() => settleWrite(path, at(seams, FIRST_MOVE))).toThrow('no such table: store_replaced');
     expect(metaOf(path)?.storeId).toBe(meta.storeId);
+  });
+});
+
+/** Two adoptions as `hub_adoption` holds them, by hub id, one of them with no key name. */
+const ADOPTED: readonly Record<string, string | null>[] = [
+  { hub_id: 'hub-one', project: 'project-one', key_name: 'laptop', adopted_at: '2026-09-30T07:00:00.000Z' },
+  { hub_id: 'hub-two', project: 'project-two', key_name: null, adopted_at: '2026-09-30T07:30:00.000Z' },
+];
+
+/** Plants `ADOPTED` in the store at `path` on a connection of its own, which rotates no generation and mints nothing. */
+function plantAdoptions(path: string): void {
+  const db = new Database(path, { readwrite: true });
+  try {
+    ADOPTED.forEach((row) => {
+      db.query('INSERT INTO hub_adoption (hub_id, project, key_name, adopted_at) VALUES (?, ?, ?, ?)')
+        .run(...Object.values(row));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** Every row of `hub_adoption` in the file at `path`, by hub id, read on a connection of its own. */
+function adoptionsOf(path: string): Record<string, string | null>[] {
+  const db = new Database(path, { readonly: true });
+  try {
+    return db.query<Record<string, string | null>, []>('SELECT * FROM hub_adoption ORDER BY hub_id').all();
+  } finally {
+    db.close();
+  }
+}
+
+/** A store as {@link movedStore} leaves it, `host-a-store-1` replaced, that holds `ADOPTED` as well. */
+function adoptedStore(name: string, seams: StoreIdentitySeams): { path: string; replaced: readonly ReplacedStoreId[] } {
+  const moved = movedStore(name, seams);
+  plantAdoptions(moved.path);
+  return moved;
+}
+
+/** Seams whose generation the side record refuses, so a mint throws after it wrote every row and before it commits. */
+function refusedBySideRecord(seams: StoreIdentitySeams): StoreIdentitySeams {
+  return { ...at(seams, SECOND_MOVE), newGeneration: () => 'gen-padded ' };
+}
+
+const SIDE_RECORD_REFUSAL = 'store generation must be non-empty, unpadded and on one line';
+
+describe('hub_adoption through a mint', () => {
+  it.each(SAME_PLACE_MINTS)('keeps every adoption on a mint for %s', (_title, reasons, arrange) => {
+    const { seams } = seamsOf();
+    const { path } = mintedStore('adoption-same-place', seams);
+    plantAdoptions(path);
+    arrange(path, seams);
+
+    const outcome = settleWrite(path, at(seams, FIRST_MOVE));
+
+    expect(outcome).toEqual({ action: 'mint', storeId: 'host-a-store-2', reasons });
+    expect(adoptionsOf(path)).toEqual([...ADOPTED]);
+  });
+
+  it('empties the table on a mint for the host alone, the same file written from another host', () => {
+    const { path } = adoptedStore('adoption-host', seamsOf('host-a').seams);
+    const before = adoptionsOf(path);
+
+    const outcome = settleWrite(path, at(seamsOf('host-b').seams, SECOND_MOVE));
+
+    expect(before).toEqual([...ADOPTED]);
+    expect(outcome).toEqual({ action: 'mint', storeId: 'host-b-store-1', reasons: ['host'] });
+    expect(adoptionsOf(path)).toEqual([]);
+    expect(replacedOf(path)).toEqual([]);
+  });
+
+  it('empties the table on a mint for the path alone, the file and its side record renamed elsewhere', () => {
+    const { seams } = seamsOf();
+    const { path } = adoptedStore('adoption-path', seams);
+    const elsewhere = freshPath('adoption-path-elsewhere');
+    renameSync(path, elsewhere);
+    renameSync(storeGenerationPath(path), storeGenerationPath(elsewhere));
+    const before = adoptionsOf(elsewhere);
+
+    const outcome = settleWrite(elsewhere, at(seams, SECOND_MOVE));
+
+    expect(before).toEqual([...ADOPTED]);
+    expect(outcome).toEqual({ action: 'mint', storeId: 'host-a-store-3', reasons: ['path'] });
+    expect(adoptionsOf(elsewhere)).toEqual([]);
+    expect(replacedOf(elsewhere)).toEqual([]);
+  });
+
+  it('empties the table of a copy at another path, whose mint names the file and the generation too, and the original keeps its own', () => {
+    const { seams } = seamsOf();
+    const original = adoptedStore('adoption-copy', seams);
+    const copy = freshPath('adoption-copy-target');
+    copyFileSync(original.path, copy);
+
+    const outcome = settleWrite(copy, at(seams, SECOND_MOVE));
+
+    expect(outcome).toEqual({ action: 'mint', storeId: 'host-a-store-3', reasons: ['path', 'file', 'generation'] });
+    expect(adoptionsOf(copy)).toEqual([]);
+    expect(adoptionsOf(original.path)).toEqual([...ADOPTED]);
+  });
+
+  it('keeps every adoption on a write that keeps the origin', () => {
+    const { seams } = seamsOf();
+    const { path } = adoptedStore('adoption-keep', seams);
+
+    const outcome = settleWrite(path, at(seams, SECOND_MOVE));
+
+    expect(outcome).toEqual({ action: 'keep', storeId: 'host-a-store-2' });
+    expect(adoptionsOf(path)).toEqual([...ADOPTED]);
+  });
+
+  it('leaves both tables as they were when a copy\'s mint fails after it wrote them, and empties both on the write that passes, the control', () => {
+    const { seams } = seamsOf();
+    const original = adoptedStore('adoption-copy-rollback', seams);
+    const copy = freshPath('adoption-copy-rollback-target');
+    copyFileSync(original.path, copy);
+
+    expect(() => settleWrite(copy, refusedBySideRecord(seams))).toThrow(SIDE_RECORD_REFUSAL);
+    const afterRefusal = [metaOf(copy)?.storeId, replacedOf(copy), adoptionsOf(copy)];
+    const passed = settleWrite(copy, at(seams, SECOND_MOVE));
+
+    expect(original.replaced).toHaveLength(1);
+    expect(afterRefusal).toEqual(['host-a-store-2', original.replaced, [...ADOPTED]]);
+    expect(passed.action).toBe('mint');
+    expect([replacedOf(copy), adoptionsOf(copy)]).toEqual([[], []]);
+  });
+
+  it('leaves both tables as they were when a mint in place fails after it wrote them', () => {
+    const { seams } = seamsOf();
+    const { path, replaced } = adoptedStore('adoption-place-rollback', seams);
+    moveInPlace(path);
+
+    expect(() => settleWrite(path, refusedBySideRecord(seams))).toThrow(SIDE_RECORD_REFUSAL);
+
+    expect(replaced).toHaveLength(1);
+    expect([replacedOf(path), adoptionsOf(path)]).toEqual([replaced, [...ADOPTED]]);
+  });
+
+  it('mints a copy whose table was dropped, which no open leaves, and does not make the table', () => {
+    const { seams } = seamsOf();
+    const { path } = mintedStore('adoption-no-table', seams);
+    const db = new Database(path, { readwrite: true });
+    try {
+      db.run('DROP TABLE hub_adoption');
+    } finally {
+      db.close();
+    }
+    const copy = freshPath('adoption-no-table-copy');
+    copyFileSync(path, copy);
+
+    expect(settleWrite(copy, seams).action).toBe('mint');
+    expect(() => adoptionsOf(copy)).toThrow('no such table: hub_adoption');
   });
 });
 

@@ -1221,6 +1221,9 @@ function closingPlant(closed: readonly number[]): GhPlant {
 /** What `--check` ends with when alpha, #60, is open with both its members closed. */
 const ALPHA_DONE_FAILURE = '❌ 1 epic\'s stored state disagrees with its computed one:\n  done, but epic #60 is still open';
 
+/** The same refusal as json holds it: no mark, and no indentation. */
+const ALPHA_DONE_FAILURE_PLAIN = '1 epic\'s stored state disagrees with its computed one:\ndone, but epic #60 is still open';
+
 describe('rafa issue list --roadmap --check', () => {
   it('passes the board whose epics agree, printing the bytes the line prints without it', async () => {
     const project = plantRoadmapCase();
@@ -1261,18 +1264,44 @@ describe('rafa issue list --roadmap --check', () => {
     ]);
   });
 
-  it('ends with the failure as the terminal error\'s message and no data in json mode', async () => {
+  it('ends with the Roadmap as data beside the failure as the terminal error in json mode', async () => {
     const project = plantRoadmapCase();
+    const plain = await run(['issue', 'list', '--roadmap', '--output=json'], project, roadmapCommand(closingPlant([62]), []));
+    const { data } = eventsOf(plain.stdout).at(-1) as { data: RoadmapListResult };
 
     const outcome = await run(['issue', 'list', '--roadmap', '--check', '--output=json'], project, roadmapCommand(closingPlant([62]), []));
     const events = eventsOf(outcome.stdout);
 
     expect(outcome.exitCode).toBe(1);
+    expect([data.roadmap, data.epics?.groups.map((group) => group.horizon)]).toEqual([ROADMAP, ['now']]);
     expect(events.map((event) => event.type)).toEqual(['start', 'log', 'result']);
     expect(events.at(-1)).toEqual({
       type: 'result',
       ok: false,
-      error: { code: 'command_exit', message: ALPHA_DONE_FAILURE, cause: 'cli:command-exit', module: 'issue', action: 'list' },
+      data,
+      error: { code: 'command_exit', message: ALPHA_DONE_FAILURE_PLAIN, cause: 'cli:command-exit', module: 'issue', action: 'list' },
+      ts: expect.any(String),
+    });
+  });
+
+  it('gives rafa roadmap --check the same data beside the same failure in json mode', async () => {
+    const project = plantRoadmapCase();
+    const seams = { gh: plantedGh(closingPlant([62]), []), git: plantedGit, terminalWidth: () => undefined };
+    const long = await run(['issue', 'list', '--roadmap', '--output=json'], project, createIssueListCommand(seams));
+    const { data } = eventsOf(long.stdout).at(-1) as { data: RoadmapListResult };
+
+    const outcome = await dispatchInProject(['roadmap', '--check', '--output=json'], [], [createRoadmapCommand(seams)], project);
+    const events = eventsOf(outcome.stdout);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toBe('');
+    expect(data.roadmap).toBe(ROADMAP);
+    expect(events.map((event) => event.type)).toEqual(['start', 'log', 'result']);
+    expect(events.at(-1)).toEqual({
+      type: 'result',
+      ok: false,
+      data,
+      error: { code: 'command_exit', message: ALPHA_DONE_FAILURE_PLAIN, cause: 'cli:command-exit', module: 'roadmap', action: 'roadmap' },
       ts: expect.any(String),
     });
   });

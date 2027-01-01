@@ -26,7 +26,8 @@ export type HubContactStep<Result> =
   /**
    * The hub or this rafa is behind the other's migrations; `problem` is
    * the line, written through `warn` once per contact. Under `sync()`
-   * also a missing token or a project the hub does not serve.
+   * also a missing token or a project the hub does not serve. In a
+   * locked checkout, also a hub that is not the one `rafa.lock` requires.
    */
   | { readonly outcome: 'refused'; readonly problem: string }
   /** The strategy refused or failed for another reason, written through `warn`. */
@@ -34,8 +35,8 @@ export type HubContactStep<Result> =
   /**
    * Not run: the push before it found the hub unreachable or speaking
    * another contract, the pull before it under `pull-then-push` did not
-   * answer, or under `sync()`'s dry run a push to a strategy with no dry
-   * run.
+   * answer, the hub id check ended the run, or under `sync()`'s dry run a
+   * push to a strategy with no dry run.
    */
   | { readonly outcome: 'skipped' };
 
@@ -88,8 +89,8 @@ export interface HubSyncOptions {
   readonly stop?: HubSyncStop | null;
 }
 
-/** Why a `sync()` run was refused, each the cause `rafa effort sync` exits 1 for. */
-export type HubRefusalCause = 'skew' | 'contract' | 'project' | 'token';
+/** Why a `sync()` run was refused, each the cause `rafa effort sync` exits 1 for; `hub` is another hub than `rafa.lock` requires. */
+export type HubRefusalCause = 'hub' | 'skew' | 'contract' | 'project' | 'token';
 
 /** A `sync()` run's refusal: its cause and the one line written for it. */
 export interface HubRefusal {

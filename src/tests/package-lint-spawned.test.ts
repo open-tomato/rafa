@@ -68,8 +68,8 @@ afterEach(() => {
 });
 
 describe('bunx eslint on one file from each workspace member', () => {
-  it('finds the thirteen workspace members', () => {
-    expect(memberDirs).toEqual(['rafa', 'rafa-board', 'rafa-effort', 'rafa-hub', 'rafa-hub-port', 'rafa-hub-postgres', 'rafa-index', 'rafa-inventory', 'rafa-pr', 'rafa-release', 'rafa-run', 'rafa-sync-service', 'side-quest']);
+  it('finds the fourteen workspace members', () => {
+    expect(memberDirs).toEqual(['rafa', 'rafa-board', 'rafa-effort', 'rafa-hub', 'rafa-hub-port', 'rafa-hub-postgres', 'rafa-index', 'rafa-inventory', 'rafa-pr', 'rafa-release', 'rafa-run', 'rafa-sync-service', 'side-quest', 'terminal']);
   });
 
   for (const name of memberDirs) {

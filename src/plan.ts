@@ -132,9 +132,13 @@
  * `commands/plan/create.ts` beside the board flags.
  *
  * The project root is a parameter, the root the dispatcher resolved
- * (`src/commands/wrap.ts`): `--spec` resolves against it, `plan.dir` and
- * `specs.dir` resolve under it unless absolute, `progress.txt` sits under
- * it, and its config is the project scope's.
+ * (`src/commands/wrap.ts`): `--spec`, `plan.dir` and `specs.dir` resolve
+ * under it unless absolute, `progress.txt` sits under it, and `gh`, `git`
+ * and the reference checks run in it. The state root follows it, another
+ * folder only in a worktree deferring its state: what of the three sits
+ * under `.rafa/` resolves there, as do the local config layer and the
+ * place and hop `--next` reads. A path the two place apart is handed on
+ * absolute (`handedPath`, `commands/plan/spec-route.ts`).
  *
  * The registry is a parameter, {@link CORE_ADAPTER_REGISTRY} unless one
  * is handed over, so `plan.test.ts` resolves a fixture planner under the
@@ -267,7 +271,7 @@ import { notePlanBundledEdits } from './commands/plan/bundled-check.js';
 import { createPlanClaimContext, resolveAndClaim } from './commands/plan/claim-route.js';
 import { recordPlanIssue } from './commands/plan/plan-record.js';
 import { generateOrExit, settleReview } from './commands/plan/review-gate.js';
-import { resolveCreateSpec } from './commands/plan/spec-route.js';
+import { handedPath, resolveCreateSpec } from './commands/plan/spec-route.js';
 import { enforceStoreRules } from './commands/plan/store-check.js';
 import { stretchRulesReader } from './commands/plan/stretch-rules.js';
 import { requireNoticesAnswered } from './notices/run.js';
@@ -651,13 +655,13 @@ export default async function plan(
     settingSources,
     routing,
     planDir,
-    specsDir,
     roadmapIssue,
     trustAuthors,
     boardRelationships,
     namingBranch,
     dangerousAcceptStaleRefs,
   } = config;
+  const specsDir = handedPath({ root: repoRoot, stateRoot }, config.specsDir);
   const flags = readGateFlags(args);
   const linkHosts = linkHostListsOf(config);
   // `RAFA_STRETCH_RULES`, read once however often the spec is resolved.
@@ -669,6 +673,7 @@ export default async function plan(
     resolve: (passOver) => resolveCreateSpec({
       args,
       repoRoot,
+      stateRoot,
       specsDir,
       roadmapIssue,
       trustedAuthors: trustAuthors,

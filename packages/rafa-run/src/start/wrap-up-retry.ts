@@ -72,6 +72,8 @@ import type { CapturingSpawner } from '@open-tomato/rafa/core/loop';
 import type { SessionServing , InstinctRecord } from '@open-tomato/rafa-inventory';
 import type { ReleasePreparation } from '@open-tomato/rafa-release';
 
+import { loopWrapUpRetried } from '../output/messages.js';
+
 import { buildWrapUpPrompt, runWrapUpSession } from './wrap-up.js';
 
 /** What a retry wrap-up prompt is built from. */
@@ -180,7 +182,7 @@ export function retryWrapUp(run: WrapUpRetryRun): Promise<string> {
     checkout: run.checkout,
     branch,
     provider,
-    succeeded: '\n✅ Retry wrap-up session ended; the loop checks for the pull request again.',
+    succeeded: loopWrapUpRetried(),
     ...(run.spawn === undefined
       ? {}
       : { spawn: run.spawn }),

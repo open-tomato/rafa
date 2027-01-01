@@ -126,7 +126,7 @@ describe('the connector\'s requirements page: config keys', () => {
     'hub.index.embedding.dimension',
     'hub.nothing.here',
     'hub.*',
-    'dangerous.hub.index.keepBuilds',
+    'dangerous.hub.index.nothing',
     'recall.nothing',
   ])('reads no %s, so the page could not name it', (key) => {
     expect(configReads(key)).toBe(false);

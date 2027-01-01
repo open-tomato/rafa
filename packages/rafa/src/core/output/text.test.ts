@@ -29,6 +29,7 @@
  */
 import type { OutputStream } from './stream.js';
 import type { CliEvent, Output } from '../../ports/index.js';
+import type { Message } from '../../ports/message.js';
 
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -37,6 +38,7 @@ import { fileURLToPath } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
+import { issueRef, line } from './line.js';
 import { createTextOutput } from './text.js';
 
 /** The timestamp every event here carries. The text adapter never prints it. */
@@ -243,6 +245,49 @@ describe('emit', () => {
     output.emit(event);
 
     expect(chunks).toEqual([...expected]);
+  });
+});
+
+describe('say', () => {
+  /** A message with no template, so its summary is its one line. */
+  const MERGED: Message = { name: 'pr.merged', data: { number: 13 }, summary: 'Merged #13 into main' };
+
+  /** {@link MERGED} as a milestone. */
+  const MERGED_EVENT: Message = { ...MERGED, event: true };
+
+  it.each([
+    ['a plain message', MERGED],
+    ['a message marked event', MERGED_EVENT],
+  ])('writes the summary of %s as one line with no prefix', (_name, message) => {
+    const { output, chunks } = textAt(0);
+
+    output.say?.(message);
+
+    expect(chunks.join('')).toBe('Merged #13 into main\n');
+  });
+
+  it.each([
+    ['a plain message', MERGED],
+    ['a message marked event', MERGED_EVENT],
+  ])('writes each line of the two-line template of %s, its marks dropped, and not the summary', (_name, message) => {
+    const { output, chunks } = textAt(0);
+
+    output.say?.({ ...message, text: () => [line(''), line('Done: ', issueRef(13, 'pr'), ' is in')] });
+
+    expect(chunks.join('')).toBe('\nDone: #13 is in\n');
+  });
+
+  it.each([
+    ['a plain message', 0, MERGED, ''],
+    ['a plain message', 1, MERGED, 'Merged #13 into main\n'],
+    ['a message marked event', 0, MERGED_EVENT, ''],
+    ['a message marked event', 1, MERGED_EVENT, 'Merged #13 into main\n'],
+  ])('writes %s marked detail only from verbosity 1, read at %p', (_name, verbosity, message, expected) => {
+    const { output, chunks } = textAt(verbosity);
+
+    output.say?.({ ...message, detail: true });
+
+    expect(chunks.join('')).toBe(expected);
   });
 });
 

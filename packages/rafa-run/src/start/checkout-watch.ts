@@ -99,6 +99,8 @@ import { CommandExit } from '@open-tomato/rafa/core/command';
 import { activeOutput } from '@open-tomato/rafa/core/output';
 import { updateTrackerLine, writeTrackerBlocker } from '@open-tomato/rafa/utils/tracker';
 
+import { milestoneText } from '../output/milestone.js';
+
 import { CHECKOUT_MOVED, guardCheckout, haltHeadline, readCheckout } from './checkout-guard.js';
 
 /** What the run's expectation is opened from: its directories and branch. */
@@ -158,7 +160,7 @@ const TASK_HALT_TAIL: Readonly<Record<'dispatch' | 'commit', string>> = Object.f
 /** Prints a halt's lines through the active output's `error`, a blank line above the headline. */
 function printHalt(lines: readonly string[]): void {
   const [headline, ...rest] = lines;
-  activeOutput().error(`\n${headline ?? ''}`);
+  activeOutput().error(milestoneText(`\n${headline ?? ''}`));
   for (const line of rest) activeOutput().error(line);
 }
 

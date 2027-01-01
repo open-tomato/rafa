@@ -76,7 +76,7 @@
  * drives a recorded runner and a scripted answer and none of them
  * reaches GitHub, spawns `gh` or waits on an answer.
  */
-import type { UnblockAsk, UnblockReport } from './unblock.js';
+import type { UnblockAsk, UnblockOutcome, UnblockReport } from './unblock.js';
 import type { GhRunner } from '../adapters/tracker/github.js';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
@@ -95,8 +95,8 @@ export interface MergeUnblockOptions {
   readonly gh: GhRunner;
   /** Asks the one question per issue, or null when there is nobody to ask. */
   readonly ask: UnblockAsk | null;
-  /** Where each issue that came to something ordinary says so. */
-  readonly info: (message: string) => void;
+  /** Where each issue that came to something ordinary says so, handed what it came to beside its sentence. */
+  readonly info: (message: string, outcome: UnblockOutcome) => void;
   /** Where a reading that came out badly says so. */
   readonly warn: (message: string) => void;
 }
@@ -139,7 +139,7 @@ export async function unblockAfterMerge(options: MergeUnblockOptions): Promise<U
   }
   for (const issue of report.issues) {
     if (isUnblockFailure(issue.status)) warn(unblockWarningLine(issue.message));
-    else info(issue.message);
+    else info(issue.message, issue);
   }
   if (report.unchecked !== null) warn(unblockWarningLine(report.unchecked));
   return report;

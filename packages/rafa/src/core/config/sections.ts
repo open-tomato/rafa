@@ -1,12 +1,13 @@
 /**
  * The barrel over the config's value readers: every name
- * `config-sections.ts`, `config-readers.ts`, `branch-template.ts` and
- * `merge-method.ts` export, and nothing else.
+ * `config-sections.ts`, `config-readers.ts`, `branch-template.ts`,
+ * `learning-hypothesis.ts` and `merge-method.ts` export, and nothing
+ * else.
  *
- * A file outside `packages/rafa/src/core/` imports this file and never the four behind
+ * A file outside `packages/rafa/src/core/` imports this file and never the five behind
  * it (`scripts/survey/core-barrels.ts` measures that, and
  * `src/tests/core-barrels.sweep.test.ts` holds it against the tree). A
- * file inside `packages/rafa/src/core/` imports the four directly and never this file.
+ * file inside `packages/rafa/src/core/` imports the five directly and never this file.
  *
  * ## Why the pair has a barrel of its own
  *
@@ -38,12 +39,15 @@
  * nothing, so it is a leaf too, and `packages/rafa/src/pr/types.ts` re-exports its
  * names from here.
  *
+ * `learning-hypothesis.ts` joined with the two `learning.hypothesis`
+ * readers and their types. It imports `config-sections.ts` alone.
+ *
  * ## What it exports
  *
  * Each name is spelled, types apart from values, as the entries
  * `src/index.ts` and `src/plan/index.ts` spell theirs.
  *
- * `sections.test.ts` holds the list to the four files: every name any
+ * `sections.test.ts` holds the list to the five files: every name any
  * of them exports is here once, as the same binding, and no name is here
  * that none of them exports.
  */
@@ -67,6 +71,9 @@ export type {
   LessonSwitch,
   Mapping,
   OutputMode,
+  OutputMotion,
+  OutputRenderer,
+  OutputTimestamps,
   PrProvider,
   Reader,
   Reading,
@@ -75,12 +82,14 @@ export type {
   SkillResolverName,
   StoreBackend,
   SyncMergeMode,
+  SyncRefsMode,
   SyncSkewMode,
   SyncStrategy,
   TierPin,
   TierSwitch,
   ValueAt,
 } from './config-sections.js';
+export type { RetractAfter, RetractUnit } from './learning-hypothesis.js';
 export type { MergeMethod } from './merge-method.js';
 
 export { branchGlob, DEFAULT_BASE_BRANCH, stubOfBranch } from './branch-template.js';
@@ -146,6 +155,9 @@ export {
   messageOf,
   oneOf,
   OUTPUT_MODES,
+  OUTPUT_MOTIONS,
+  OUTPUT_RENDERERS,
+  OUTPUT_TIMESTAMPS,
   PR_PROVIDERS,
   projectNumber,
   projectUrl,
@@ -160,6 +172,7 @@ export {
   STORE_BACKENDS,
   subsetOf,
   SYNC_MERGE_MODES,
+  SYNC_REFS_MODES,
   SYNC_SKEW_MODES,
   SYNC_STRATEGIES,
   text,
@@ -168,4 +181,5 @@ export {
   tierSwitch,
   usdAmount,
 } from './config-sections.js';
+export { RETRACT_DISABLED, RETRACT_UNITS, retractAfter, retractUnit } from './learning-hypothesis.js';
 export { isMergeMethod, MERGE_METHODS } from './merge-method.js';

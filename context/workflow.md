@@ -217,7 +217,8 @@ what `resolveChecks` (`packages/rafa-run/src/suite/checks.ts`) answers for it:
   as a `none` step, the lint and type checks still running after it
 - `stage` — After a stage's last task: `resolveChecks` over `checks.stage` and
   the stage's diff. `related` takes the tests under the `Owns:` folders the
-  stage changed, and an `integration` name takes the `tests.integration` tier
+  stage changed and of each changed workspace package outside them, which the
+  step names, and an `integration` name takes the `tests.integration` tier
   beside them; with no `Owns:` folder, `related` runs
   `bun test --changed=<since>` (scope `affected`, reason `fallback`). An empty
   `checks.stage`, the default, runs nothing and is recorded as a `none` step
@@ -249,7 +250,8 @@ entry with the scope the value gives it:
 - `tests=affected` (default): the entry as written; when it names `affected`,
   `bun test --changed=<base>` plus types and lint on the changed files
 - `tests=module`: the entry's `affected` read as `related`, so the tests under
-  each `Owns:` folder the task's diff touches. A trigger still widens it to
+  each `Owns:` folder the task's diff touches, and those of each changed
+  workspace package outside them, which the step names. A trigger still widens it to
   the full suite, and when no touched folder holds a test file it runs as
   `affected` again (reason `no-module-tests`, or `fallback` with no `Owns:`
   folder)
@@ -320,7 +322,8 @@ names: the person sets the stage check, and no key or tool holds it past
 their choice. #874 recorded the stage step's full-suite run as contradicting
 this section and the code; the stage entry replaces it. Under the
 `escalation` template's `[related, integration]` the step runs the tests under
-the `Owns:` folders the stage changed plus the `tests.integration` tier, or,
+the `Owns:` folders the stage changed, those of a changed workspace package
+outside them, plus the `tests.integration` tier, or,
 with no `Owns:` folder, `bun test --changed=<since>` with the
 `tests.alwaysRun` files (scope `affected`, reason `fallback`), joining the
 always-run files so they still pass the slow-sweep share guard. The step
@@ -483,15 +486,20 @@ config (`rafa.config.ts` or `.mjs`) from its own working tree.
 (or in a directory you configure); without it, the checkout IS the project
 root, and you run the loop where you already are.
 
-**A worktree with its own `.rafa/config.yaml` is an island.** `rafa init` in
-a worktree writes that file, and the worktree then keeps a `.rafa/` of its
-own: its plans, specs and effort stay there, and no other checkout reads
-them. `.rafa/` is gitignored, so nothing carries an island's records back to
-the main checkout by itself; `rafa effort import` merges an island's effort
-data into the project's store. A worktree with no `config.yaml` of its own,
-whose found folder holds a module config, reads the main checkout's `.rafa/`
-(at the same relative folder, when that folder holds a module config), so it
-is not an island.
+**A worktree with its own `.rafa/config.yaml` is an island.** It keeps a
+`.rafa/` of its own: its plans, specs and effort stay there, and no other
+checkout reads them. `rafa init --root=<the worktree's folder>` makes one on
+purpose, by writing that file. `rafa init` without `--root`, `--yes` and a root
+picked at the prompt included, is refused in a linked worktree that has no such
+file while the main checkout holds a rafa config at the same relative folder:
+it exits 1 with nothing written, names that config, and prints the `rafa init`
+line to run in the main checkout. A rerun in an island goes on as before, and
+so does `rafa init` when the main checkout holds no rafa config. `.rafa/` is
+gitignored, so nothing carries an island's records back to the main checkout by
+itself; `rafa effort import` merges an island's effort data into the project's
+store. A worktree with no `config.yaml` of its own, whose found folder holds a
+module config, reads the main checkout's `.rafa/` (at the same relative folder,
+when that folder holds a module config), so it is not an island.
 
 **The base is read one way, by the start and by the wrap-up.** It is
 `pr.base` when the config sets it (`rafa config set pr.base=<branch>`), else

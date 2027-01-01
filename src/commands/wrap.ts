@@ -32,12 +32,14 @@
  * worktree deferring its state. They are the directories `start`, `plan`,
  * `effort collect` and `effort report` act on, in place of the git root
  * of the working directory each took before. `start` reads both
- * (`src/start.ts`); `plan` reads `root` alone; `effort collect` and
- * `effort report` act on the state root alone, handed it as their one
- * root through {@link onStateRoot}, since the store, the session logs of
- * the main checkout and its worktrees, and the config they select it by
- * are the project's state. In a main checkout the two roots are one
- * folder. A wrapped command runs inside a project, so
+ * (`src/start.ts`), and so does `plan` (`src/plan.ts`). `effort collect` and
+ * `effort report` act on the state root, handed it as their root through
+ * {@link onStateRoot}, since the store and the session logs of the main
+ * checkout and its worktrees are the project's state, and take the
+ * checkout after it: the module config file (`rafa.config.ts`) is read
+ * there and the modules it names resolve against it, so a branch's own
+ * keys count in a linked worktree. In a main checkout the two roots are
+ * one folder. A wrapped command runs inside a project, so
  * its declaration leaves `needsProject` unset. Run with a context holding
  * no project, it rejects before the function is called.
  *
@@ -69,9 +71,15 @@ const OUTPUT_FLAG = 'output';
  */
 export type PhaseZeroCommand = (args: string[], root: string, stateRoot: string) => Promise<void>;
 
-/** `command`, which takes one root, handed the project's state root as that root; see the module note. */
-export function onStateRoot(command: (args: string[], root: string) => Promise<void>): PhaseZeroCommand {
-  return async (args, ...roots) => command(args, roots[1]);
+/**
+ * A phase 0 command acting on the project's state root: the words of its
+ * line, the state root, then the checkout its config and modules are read from.
+ */
+export type StateRootCommand = (args: string[], stateRoot: string, checkout: string) => Promise<void>;
+
+/** `command` handed the project's state root as its root, and the checkout after it; see the module note. */
+export function onStateRoot(command: StateRootCommand): PhaseZeroCommand {
+  return async (args, root, stateRoot) => command(args, stateRoot, root);
 }
 
 /** Everything a `RafaCommand` declares but `run`. */

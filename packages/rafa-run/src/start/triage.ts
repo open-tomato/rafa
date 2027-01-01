@@ -66,7 +66,7 @@
  * A `stale_docs` entry is no bug and reaches no tracker
  * (`triage/stale-docs.ts`), so it never counts towards resolving the
  * chain: a report holding only such entries is triaged, and resolves
- * nothing. Each entry is printed as one note, through `info`, naming
+ * nothing. Each entry is printed as one note, a message, naming
  * `stale_docs[<index>]`, where the stale line is and what no longer
  * matches, as stored with nothing filed.
  *
@@ -187,7 +187,7 @@
  * opens a line `findNextTask` could answer as a task.
  *
  * Every line goes through the active output (`core/output/active.ts`):
- * what was written, filed or commented on through `info`, and everything
+ * what was written, filed or commented on as a message, and everything
  * that was not through `warn`, as is an append that left a stale copy.
  *
  * ## A filed bug, onto the project
@@ -249,7 +249,7 @@ import { CommandExit } from '@open-tomato/rafa/core/command';
 import { CORE_SECTION } from '@open-tomato/rafa/core/config';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { createGitRunner } from '@open-tomato/rafa/core/git';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { unresolvedTracker } from '@open-tomato/rafa/ports/unresolved-tracker';
 import { parseReport } from '@open-tomato/rafa/report/parse';
 import { isMachineFault } from '@open-tomato/rafa/store/machine-fault';
@@ -274,6 +274,7 @@ import {
   triageReport,
 } from '@open-tomato/rafa-pr';
 
+import { loopTriageNote, loopTriageTracker } from '../output/messages.js';
 import { baselinePathFor, readBaseline } from '../suite/baseline.js';
 
 import { emitLoopEvent } from './loop-events.js';
@@ -668,11 +669,8 @@ async function resolvePublicTracker(
       config: options.config,
       context: { repoRoot: options.repoRoot },
     });
-    const passed = attempts.filter((attempt) => !attempt.ok).map((attempt) => `\`${attempt.kind}\``);
-    const fallback = passed.length === 0
-      ? ''
-      : `, having passed over ${passed.join(', ')}`;
-    activeOutput().info(`${INDENT}${LINE_PREFIX}public bugs of this run go to the \`${tracker.kind}\` tracker${fallback}.`);
+    const passedOver = attempts.filter((attempt) => !attempt.ok).map((attempt) => attempt.kind);
+    sayTo(activeOutput(), loopTriageTracker({ tracker: tracker.kind, passedOver }));
     return tracker;
   } catch (error) {
     const reason = messageOf(error);
@@ -916,7 +914,7 @@ export function createStartTriage(options: StartTriageOptions): StartTriage {
     const unstored = storeBugRoutes(options.repoRoot, dispatch, routes, options.seams);
     const named = inheritedByIndex(result, report, run.failures, local, redact);
     const { notes, warnings } = describeStartTriage(result, named);
-    for (const note of notes) activeOutput().info(`${INDENT}${note}`);
+    for (const note of notes) sayTo(activeOutput(), loopTriageNote({ note }));
     for (const warning of warnings) activeOutput().warn(`${INDENT}${warning}`);
     for (const warning of unstored) activeOutput().warn(`${INDENT}${LINE_PREFIX}${redact(warning)}`);
     for (const failure of named.values()) emitLoopEvent({ kind: 'inherited', file: failure.file, name: failure.name });

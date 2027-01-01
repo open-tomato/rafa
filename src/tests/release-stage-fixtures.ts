@@ -309,6 +309,9 @@ export function stubPulls(script: Script, calls: string[], bodies: string[]): Pu
     failedLog: () => unreached('failedLog'),
     workflowCount: () => unreached('workflowCount'),
     listMerged: () => unreached('listMerged'),
+    listMergedWithCloses: () => unreached('listMergedWithCloses'),
+    commitOids: () => unreached('commitOids'),
+    listHeads: () => unreached('listHeads'),
     changedFiles: () => unreached('changedFiles'),
     reviews: () => unreached('reviews'),
   };

@@ -50,6 +50,8 @@ import { activeOutput } from '@open-tomato/rafa/core/output';
 import { BUDGET_FLAG } from '@open-tomato/rafa/core/plan';
 import { updateTrackerLine, writeTrackerBlocker } from '@open-tomato/rafa/utils/tracker';
 
+import { milestoneText } from '../output/milestone.js';
+
 /** The blocker text a task that ran out of its budget is marked with. */
 export const BUDGET_EXCEEDED = 'budget exceeded';
 
@@ -101,6 +103,6 @@ export function markBudgetExit(options: BudgetExitOptions): void {
   }
 
   const amount = budgetAmount(dispatch.flags);
-  activeOutput().error(`\n⛔ Task stopped on its budget (${BUDGET_FLAG} ${amount}): ${BUDGET_EXCEEDED}. Marked as blocked.`);
+  activeOutput().error(milestoneText(`\n⛔ Task stopped on its budget (${BUDGET_FLAG} ${amount}): ${BUDGET_EXCEEDED}. Marked as blocked.`));
   activeOutput().error('   Raise its budget= or split it, then run again to retry.');
 }

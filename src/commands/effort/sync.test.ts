@@ -311,7 +311,7 @@ describe('rafa effort sync --dry-run', () => {
 });
 
 describe('the exit codes of rafa effort sync', () => {
-  it.each(['skew', 'contract', 'project', 'token'] as const)('exits 1 for a %s refusal, writing its line once and no hub line', async (cause) => {
+  it.each(['hub', 'skew', 'contract', 'project', 'token'] as const)('exits 1 for a %s refusal, writing its line once and no hub line', async (cause) => {
     const line = `effort sync: refused for ${cause}`;
     const reading: HubSyncReading = {
       ...AT,
@@ -655,7 +655,7 @@ async function seed(at: Device, url: string): Promise<void> {
   await createServiceSync({
     repoRoot: at.project.root,
     backend: 'sqlite',
-    hub: { url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000 },
+    hub: { url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000, syncRefs: 'all' },
     readSecret: () => Promise.resolve(TOKEN),
   }).push({ to: null });
 }
@@ -676,7 +676,7 @@ function serviceContact(url: string, options: ServiceOptions = {}): (input: Sync
     const create = ({ repoRoot }: { readonly repoRoot: string }): Sync => createServiceSync({
       repoRoot,
       backend: 'sqlite',
-      hub: { url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000, ...options.project === undefined
+      hub: { url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000, syncRefs: 'all', ...options.project === undefined
         ? {}
         : { project: options.project } },
       readSecret: () => Promise.resolve(token),
@@ -805,7 +805,7 @@ describe('rafa effort sync --dry-run over a fake hub, a conflict recorded', () =
     const pulled = await createServiceSync({
       repoRoot: at.project.root,
       backend: 'sqlite',
-      hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000 },
+      hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: 2000, syncRefs: 'all' },
       readSecret: () => Promise.resolve(TOKEN),
     }).pull({ from: null, dryRun: false });
     expect(pulled).toMatchObject({ status: 'pulled', merge: { rowsInConflict: 1 } });

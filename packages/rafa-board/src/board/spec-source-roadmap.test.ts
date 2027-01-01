@@ -369,6 +369,7 @@ function nextRun(options: {
   readonly output?: ReturnType<typeof sinkOutput>;
   readonly followHop?: boolean;
   readonly claimAhead?: boolean;
+  readonly stateRoot?: string;
 }): Promise<SpecSourceResolution> {
   return resolveSpecSource({
     request: {
@@ -384,6 +385,9 @@ function nextRun(options: {
     refresh: false,
     dryRun: options.dryRun ?? false,
     repoRoot: root,
+    ...options.stateRoot === undefined
+      ? {}
+      : { stateRoot: options.stateRoot },
     specsDir: SPECS_DIR,
     findSpec: () => 'never',
     issues: (options.issues ?? plantedIssues(boardIssues())).read,
@@ -1404,6 +1408,22 @@ describe('pickRoadmapIssue under --roadmap', () => {
     const resolution = await nextRun({ roadmap: ROADMAP, issues: plantedIssues(board), followHop: true, seams: hopSeams(board).seams });
 
     expect(specOf(resolution).issue).toBe(HOP_TARGET);
+  });
+
+  it('reads the place and the hop under the state root when one is named, and the snapshot under the checkout', async () => {
+    const board = hopBoard();
+    const stateRoot = root;
+    awayOnHop(hopRecord());
+    root = mkdtempSync(join(parent, 'checkout-'));
+
+    const followed = await nextRun({ stateRoot, issues: plantedIssues(board), followHop: true, seams: hopSeams(board).seams });
+    const placed = await nextRun({ stateRoot, issues: plantedIssues(board), seams: hopSeams(board).seams });
+    // The control: the checkout alone holds neither file, so the default roadmap is walked.
+    const unnamed = await nextRun({ issues: plantedIssues(board), followHop: true, seams: hopSeams(board).seams });
+
+    expect([followed, placed, unnamed].map((resolution) => specOf(resolution).issue)).toEqual([HOP_TARGET, 42, 20]);
+    expect(exists(snapshotAt(HOP_TARGET))).toBe(true);
+    expect(existsSync(join(stateRoot, snapshotAt(HOP_TARGET)))).toBe(false);
   });
 
   it('carries the readiness gate\'s refusal of C through, writing nothing', async () => {

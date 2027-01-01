@@ -127,6 +127,40 @@ describe('loggedRule', () => {
     expect(rulesOf(rivalled, flagging)).toEqual(['flagged']);
   });
 
+  test('keeps a hypothesis\'s merge rule beside a live record of its action, there and elsewhere', () => {
+    const held = [record('first', FIRST), record('second', SECOND)];
+    const made = record('made', FIRST, { hypothesis: { run: 'backfill-1' } });
+    const result = pushed(held, [made]);
+
+    expect(result.decisions[0]!.produced.map((each) => each.id)).toEqual(['first', 'made']);
+    expect(rulesOf(held, result)).toEqual(['new-trigger']);
+    // The control: the same record as a live lesson joins the group.
+    expect(rulesOf(held, pushed(held, [record('made', FIRST)]))).toEqual(['same-action-group']);
+  });
+
+  test('reads a lesson\'s own record past a hypothesis taking its action on its trigger', () => {
+    const made = record('a-made', FIRST, { confidence: 0.3, hypothesis: { run: 'backfill-1' } });
+    const alone = pushed([made], [record('first', FIRST)]);
+    const grouped = [made, record('second', SECOND)];
+    const joining = pushed(grouped, [record('first', FIRST)]);
+
+    expect(rulesOf([made], alone)).toEqual(['new-trigger']);
+    expect(rulesOf(grouped, joining)).toEqual(['same-action-group']);
+    // `merge` lists live records first; the reading does not lean on it.
+    const [decision] = joining.decisions;
+    const reversed = { ...decision!, produced: [...decision!.produced].reverse() };
+    expect(reversed.produced.map((each) => each.id)).toEqual(['a-made', 'first']);
+    expect(loggedRule(reversed, heldAfterPush(grouped, joining))).toBe('same-action-group');
+  });
+
+  test('keeps hypothesis-converted whatever group the action is in', () => {
+    const held = [record('second', SECOND), record('made', FIRST, { hypothesis: { run: 'backfill-1' } })];
+    const payload = { source_id: 'session-new', instincts: [record('first', FIRST)] };
+    const result = merge(held, payload, NOW, { taskReports: new Set(['first']) });
+
+    expect(rulesOf(held, result)).toEqual(['hypothesis-converted']);
+  });
+
   test('reads the whole push, so two new wordings in one payload each log same-action-group', () => {
     const held = [record('elsewhere', FIRST, { action: RIVAL })];
     const result = pushed(held, [record('second', SECOND), record('third', THIRD)]);
@@ -146,6 +180,23 @@ describe('heldAfterPush', () => {
     expect(after.map((each) => each.id)).toEqual(['elsewhere', 'first']);
     expect(after[0]).toBe(untouched);
     expect(after[1]!.sources).toEqual(['session-again', 'session-first', 'session-new']);
+  });
+
+  test('counts no set-aside record as an action, and holds a retracted one as the merge left it', () => {
+    const held = [
+      record('first', FIRST),
+      record('made', FIRST, { action: RIVAL, hypothesis: { run: 'backfill-1' } }),
+      record('due', SECOND, { hypothesis: { run: 'backfill-1' } }),
+    ];
+    const payload = { source_id: 'session-new', instincts: [record('third', THIRD), record('again', FIRST)] };
+    const result = merge(held, payload, NOW, { elapsed: new Map([['due', 3], ['made', 2]]), retractAfter: 3 });
+
+    expect(heldAfterPush(held, result).map((each) => [each.id, each.status])).toEqual([
+      ['due', 'retracted'],
+      ['third', 'active'],
+      ['again', 'active'],
+      ['made', 'active'],
+    ]);
   });
 
   test('reads a record pushed flagged alone on its trigger as active, as the files read back', () => {

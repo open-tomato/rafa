@@ -47,6 +47,8 @@ import {
   encodeWirePayload,
   exportWirePayload,
   materialiseWirePayload,
+  readWirePayload,
+  readWireStore,
   WIRE_CONTRACT_VERSION,
   WIRE_FORMAT,
   WIRE_VERSION,
@@ -296,6 +298,176 @@ describe('exportWirePayload', () => {
     });
 
     expect(() => exportWirePayload({ path })).toThrow('holds a BLOB');
+  });
+});
+
+describe('the include option of exportWirePayload', () => {
+  /** The `seq`s the payload carries for `table`, in the order it carries them. */
+  const seqsOf = (payload: WirePayload, table: string): readonly unknown[] => rowsOf(payload, table).map((row) => row.seq);
+
+  /** A store of five findings and one commit. */
+  const plantFive = (name: string): string => plantStore(name, (db) => {
+    plantSender(db);
+    plantFinding(db, SENDER, 'a4');
+    plantFinding(db, SENDER, 'a5');
+  });
+
+  it('answers a named row beside those past the cursor, whole and in seq order, whatever order names it', () => {
+    const path = plantFive('include');
+    const whole = rowsOf(exportWirePayload({ path }), 'findings');
+
+    const payload = exportWirePayload({ path, cursor: { findings: 3, commits: 1 }, include: { findings: [3, 1] } });
+
+    expect(rowsOf(payload, 'findings')).toEqual(whole.filter((row) => row.seq !== 2));
+    expect(seqsOf(payload, 'findings')).toEqual([1, 3, 4, 5]);
+    expect(seqsOf(payload, 'commits')).toEqual([]);
+  });
+
+  it('answers once a row named twice and a row both named and past the cursor', () => {
+    const path = plantFive('include-once');
+
+    const payload = exportWirePayload({ path, cursor: { findings: 3 }, include: { findings: [1, 1, 4] } });
+
+    expect(seqsOf(payload, 'findings')).toEqual([1, 4, 5]);
+  });
+
+  it.each([
+    ['rows past it', { findings: 3, commits: 0 }],
+    ['no row past it', { findings: 5, commits: 1 }],
+    ['a cursor past the last row', { findings: 9, commits: 9 }],
+  ])('answers the cursor the same export gives without it, with %s', (_label, cursor) => {
+    const path = plantFive('include-cursor');
+
+    const payload = exportWirePayload({ path, cursor, include: { findings: [1], commits: [1] } });
+
+    expect(seqsOf(payload, 'findings')).toContain(1);
+    expect(payload.cursor).toEqual(exportWirePayload({ path, cursor }).cursor);
+  });
+
+  it('leaves out a seq no row has', () => {
+    const path = plantFive('include-absent');
+    withStore(path, (db) => db.run('DELETE FROM findings WHERE seq = 2'));
+
+    const payload = exportWirePayload({ path, cursor: { findings: 5 }, include: { findings: [0, 1, 2, 99], sessions: [1] } });
+
+    expect(seqsOf(payload, 'findings')).toEqual([1]);
+    expect(seqsOf(payload, 'sessions')).toEqual([]);
+    expect(payload.cursor.findings).toBe(5);
+  });
+
+  it('refuses an integer past what JSON carries exactly in a named row', () => {
+    const path = plantStore('include-unsafe', (db) => {
+      db.query('INSERT INTO blockers (seq, origin_store, origin_seq, id, session_id, task_line, what, outcome, collected_at) VALUES (1, \'o\', ?, \'x\', \'s\', \'t\', \'w\', \'done\', ?)')
+        .run(2n ** 53n + 1n, COLLECTED_AT);
+    });
+    const cursor = { blockers: 1 };
+
+    expect(() => exportWirePayload({ path, cursor, include: { blockers: [1] } })).toThrow('past the whole numbers JSON carries exactly');
+    expect(() => exportWirePayload({ path, cursor })).not.toThrow();
+  });
+
+  it('answers nothing for a merged table the store does not hold', () => {
+    const beforeStaleDocs = SQLITE_MIGRATIONS.slice(0, ALL_IDS.indexOf('row-origins') + 1);
+    const path = plantStore('include-older', plantSender, beforeStaleDocs);
+
+    const payload = exportWirePayload({ path, include: { stale_docs: [1] } });
+
+    expect(payload).toEqual(exportWirePayload({ path }));
+    expect('stale_docs' in payload.tables).toBe(false);
+  });
+
+  it('names more rows than a statement takes bound parameters', () => {
+    const path = plantFive('include-many');
+    const seqs = Array.from({ length: 300_000 }, (_, index) => index + 1);
+
+    expect(seqsOf(exportWirePayload({ path, cursor: { findings: 5 }, include: { findings: seqs } }), 'findings')).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('answers without the option only the rows past the cursor, as an include naming no row does', () => {
+    const path = plantFive('include-none');
+    const cursor = { findings: 3 };
+
+    const without = exportWirePayload({ path, cursor });
+
+    expect(seqsOf(without, 'findings')).toEqual([4, 5]);
+    expect(seqsOf(without, 'commits')).toEqual([1]);
+    expect(Object.keys(without)).toEqual(['format', 'version', 'migrations', 'tables', 'cursor']);
+    expect(without.cursor).toEqual({ ...Object.fromEntries(MERGED.map((table) => [table, 0])), findings: 5, commits: 1 });
+    expect(exportWirePayload({ path, cursor, include: {} })).toEqual(without);
+    expect(exportWirePayload({ path, cursor, include: { findings: [] } })).toEqual(without);
+  });
+
+  it.each([
+    ['an unknown table', { no_such_table: [1] }, 'include names "no_such_table", which is no merged table'],
+    ['a table that is not merged', { push_held: [1] }, 'include names "push_held", which is no merged table'],
+    ['a list in place of the tables', [1], 'include is not an object'],
+    ['seqs that are not a list', { findings: 1 }, 'include.findings is not a list'],
+    ['a negative seq', { findings: [1, -1] }, 'include.findings holds -1, expected a whole number of 0 or more'],
+    ['a string seq', { findings: ['1'] }, 'include.findings holds "1", expected a whole number of 0 or more'],
+  ])('refuses %s', (_label, include, message) => {
+    const path = plantStore('bad-include', plantSender);
+    const error = thrownBy(() => exportWirePayload({ path, include: include as unknown as Record<string, number[]> }));
+
+    expect(error).toBeInstanceOf(WireFormatError);
+    expect((error as Error).message).toContain(message);
+  });
+});
+
+describe('readWireStore and readWirePayload', () => {
+  it('refuses a path with no file before it reads, and makes none', () => {
+    const path = join(freshDir('reader-absent'), 'effort.sqlite');
+
+    expect(() => readWireStore(path, () => {
+      throw new Error('read ran');
+    })).toThrow(WireExportRefusal);
+    expect(existsSync(path)).toBe(false);
+  });
+
+  it('refuses a write over the handle', () => {
+    const path = plantStore('reader-write', plantSender);
+
+    expect(() => readWireStore(path, (db) => db.run('DELETE FROM findings'))).toThrow('readonly');
+    expect(readRows(path, 'SELECT seq FROM findings')).toHaveLength(3);
+  });
+
+  it('shuts out another writer from the first reading to the last, and closes the store after', () => {
+    const path = plantStore('reader-snapshot', plantSender);
+    const other = new Database(path, { readwrite: true });
+    try {
+      const attempt = readWireStore(path, (db) => {
+        db.query('SELECT count(*) FROM findings').get();
+        return thrownBy(() => other.run('DELETE FROM findings'));
+      });
+
+      expect(String(attempt)).toContain('database is locked');
+      // Control: the same write lands once the reading is over.
+      other.run('DELETE FROM findings');
+      expect(readRows(path, 'SELECT seq FROM findings')).toEqual([]);
+    } finally {
+      other.close();
+    }
+  });
+
+  it('answers the export\'s payload over a handle whose other readings are plain numbers', () => {
+    const path = plantStore('reader-payload', plantSender);
+    const options = { path, cursor: { findings: 2 }, include: { findings: [1] } };
+
+    const [count, payload] = readWireStore(path, (db) => [
+      db.query<{ n: number }, []>('SELECT count(*) AS n FROM findings').get()?.n,
+      readWirePayload(db, options),
+    ] as const);
+
+    expect(count).toBe(3);
+    expect(payload).toEqual(exportWirePayload(options));
+  });
+
+  it('refuses a cursor and an include an export refuses', () => {
+    const path = plantStore('reader-refused', plantSender);
+    const reading = (options: Record<string, unknown>): unknown => thrownBy(() => readWireStore(path, (db) => readWirePayload(db, { path, ...options })));
+
+    expect(reading({ cursor: { push_held: 1 } })).toBeInstanceOf(WireFormatError);
+    expect(reading({ include: { push_held: [1] } })).toBeInstanceOf(WireFormatError);
+    expect(reading({})).toBeNull();
   });
 });
 
@@ -549,6 +721,75 @@ describe('materialiseWirePayload', () => {
 
     expect(made).toHaveLength(1);
     expect(readdirSync(options.tempDir)).toEqual([]);
+  });
+});
+
+/** An answered and a refused receipt, every column that each outcome can fill holding a value. */
+function plantReceipts(db: Database): void {
+  const insert = db.query(
+    'INSERT INTO consultations (seq, reader, session_id, task_line, asked_at, question_hash, scope, mode_asked,'
+      + ' mode_answered, build, degraded, hits, withheld, flagged, outcome, refusal, origin_store, origin_seq)'
+      + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const hits = JSON.stringify([{ table: 'findings', originStore: SENDER, originSeq: 1, matched: ['fts', 'vector'] }]);
+  const answered = [
+    1, 'door', 'session-answered', 'Add it', COLLECTED_AT, 'a'.repeat(64), 'all', 'hybrid',
+    'fts', 'build-1', 'vector, hub', hits, 2, 1, 'answered', null, SENDER, 1,
+  ];
+  const refused = [
+    2, 'recall', 'none', null, COLLECTED_AT, 'b'.repeat(64), 'project-1', 'vector',
+    null, null, null, '[]', 0, 0, 'refused', 'set hub.url to ask every project', SENDER, 2,
+  ];
+  insert.run(...answered);
+  insert.run(...refused);
+}
+
+describe('a consultation receipt over the wire', () => {
+  it('is exported and materialised with every column unchanged, answered and refused', () => {
+    const select = 'SELECT * FROM consultations ORDER BY seq';
+    const sender = plantStore('receipts', plantReceipts);
+    const sent = readRows<Record<string, unknown>>(sender, select);
+
+    const payload = exportWirePayload({ path: sender });
+    const built = materialiseWirePayload(decodeWirePayload(encodeWirePayload(payload)), scratchOptions('receipts-build'));
+    try {
+      expect(sent.map((row) => row['outcome'])).toEqual(['answered', 'refused']);
+      expect(rowsOf(payload, 'consultations')).toStrictEqual(sent as unknown as WireRow[]);
+      expect(readRows<Record<string, unknown>>(built.path, select)).toStrictEqual(sent);
+    } finally {
+      built.release();
+    }
+  });
+});
+
+/**
+ * Two rows of each device table: one as the sender wrote it, one merged in
+ * from the receiver, whose `seq` and `origin_seq` differ.
+ */
+function plantDevices(db: Database): void {
+  const names = db.query('INSERT INTO devices (seq, device_id, name, first_seen_at, origin_store, origin_seq) VALUES (?, ?, ?, ?, ?, ?)');
+  names.run(1, 'device-one', 'laptop', COLLECTED_AT, SENDER, 1);
+  names.run(2, 'device-two', 'studio \u00e9', NOW.toISOString(), RECEIVER, 7);
+  const links = db.query('INSERT INTO store_devices (seq, store_id, device_id, first_seen_at, origin_store, origin_seq) VALUES (?, ?, ?, ?, ?, ?)');
+  links.run(1, SENDER, 'device-one', COLLECTED_AT, SENDER, 1);
+  links.run(2, RECEIVER, 'device-two', NOW.toISOString(), RECEIVER, 7);
+}
+
+describe('device rows over the wire', () => {
+  it.each(['devices', 'store_devices'])('are exported and materialised with every column unchanged: %s', (table) => {
+    const select = `SELECT * FROM ${table} ORDER BY seq`;
+    const sender = plantStore('devices', plantDevices);
+    const sent = readRows<Record<string, unknown>>(sender, select);
+
+    const payload = exportWirePayload({ path: sender });
+    const built = materialiseWirePayload(decodeWirePayload(encodeWirePayload(payload)), scratchOptions('devices-build'));
+    try {
+      expect(sent).toHaveLength(2);
+      expect(rowsOf(payload, table)).toStrictEqual(sent as unknown as WireRow[]);
+      expect(readRows<Record<string, unknown>>(built.path, select)).toStrictEqual(sent);
+    } finally {
+      built.release();
+    }
   });
 });
 

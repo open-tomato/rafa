@@ -26,6 +26,11 @@
  * as not read beside the merged case whose tracker holds a design note,
  * and the plan that names no spec sends no files read beside the one
  * that names a spec and sends it for the pull request the log names.
+ *
+ * The events file: a case may plant session records and events files under
+ * `.rafa/runs/`, always beside the log naming {@link PR}, so a run that
+ * reads {@link EVENTS_PR} is seen to have read the events file and a run
+ * that reads {@link PR} the log.
  */
 import type { StretchItemSeams } from './item.js';
 import type { CapturedRun, PlantedProject } from '../../tests/cli-capture.js';
@@ -37,14 +42,17 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, w
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
+import { eventsFileOf } from '@open-tomato/rafa-run';
 import { afterAll, describe, expect, it } from 'bun:test';
+
+import { sessionFilePath } from '@open-tomato/rafa/core/loop';
 
 import { createFakeRunsGh } from '../../ci/runs-fake.js';
 import { appendItem, itemsPath, readItems } from '../../stretch/items.js';
 import { dispatchInProject, plantProject } from '../../tests/cli-capture.js';
 
 import { mergeDryRunLines } from './item-merge.js';
-import { readLogPullRequest, resumeDryRunLines } from './item-resume.js';
+import { readLogPullRequest, resumeDryRunLines, resumeEventsDryRunLine } from './item-resume.js';
 import { createStretchItemCommand, itemLogPath, STRETCH_ITEM_USAGE } from './item.js';
 
 const scope = realpathSync(mkdtempSync(join(tmpdir(), 'rafa-stretch-item-resume-')));
@@ -548,6 +556,178 @@ describe('rafa stretch item --resume --wait', () => {
     expect(outcome.stderr).toContain('pass one of them');
     expect(outcome.stderr).toContain(`Usage: ${STRETCH_ITEM_USAGE}`);
     expect(STRETCH_ITEM_USAGE).toBe('rafa stretch item <issue> [--wait | --resume] [--refresh] [--checks-wait=<duration>] [--dry-run]');
+    expectNothingRun(planted);
+  });
+});
+
+/** The pull request the planted events files name, which the log never does. */
+const EVENTS_PR = 41;
+
+/** One session planted under `.rafa/runs/`: its record, and its events file unless `events` is left out. */
+interface PlantedSession {
+  readonly id: string;
+  readonly startedAt: string;
+  /** The record's `planStub`; {@link STUB} when left out. */
+  readonly stub?: string;
+  /** The events file's lines, each a name and its data. */
+  readonly events?: readonly (readonly [name: string, data: Readonly<Record<string, unknown>>])[];
+}
+
+/** Writes the record of `session`, and its events file, and answers that file's path. */
+function plantSession(planted: Case, session: PlantedSession): string {
+  const { root } = planted.project;
+  const { id: sessionId, startedAt } = session;
+  const record = {
+    sessionId, planStub: session.stub ?? STUB, plan: PLAN, branch: 'feat/rafa-812-pit-readings', pid: 1, startedAt, state: 'done', task: null,
+  };
+  const recordPath = sessionFilePath(root, sessionId);
+  mkdirSync(dirname(recordPath), { recursive: true });
+  writeFileSync(recordPath, JSON.stringify(record));
+  const file = eventsFileOf(root, { sessionId });
+  if (session.events !== undefined) {
+    const lines = session.events.map(([name, data]) => `${JSON.stringify({ name, summary: name, data, ts: startedAt })}\n`);
+    writeFileSync(file, lines.join(''));
+  }
+  return file;
+}
+
+/** The words of the one warning a session record or an events file that cannot be read prints. */
+const UNREAD_WARNING = `the events file of ${STUB}'s newest session could not be read`;
+
+/** Asserts the run read `number` from `file` and finished the item with it, printing {@link UNREAD_WARNING} `warnings` times. */
+function expectReadFrom(planted: Case, outcome: CapturedRun, number: number, file: string, warnings = 0): void {
+  expect(`${outcome.stdout}${outcome.stderr}`.split(UNREAD_WARNING)).toHaveLength(warnings + 1);
+  expect(outcome.exitCode).toBe(0);
+  expect(outcome.stdout.split('\n').filter((line) => line.startsWith('read #'))).toEqual([`read #${String(number)} from ${file}`]);
+  expect(planted.rafaCalls[0]).toEqual(['rafa', 'pr', 'merge', String(number), '--yes']);
+  expect(readItems(planted.project.root, 4).items.map((item) => item.pullRequest)).toEqual([number]);
+}
+
+const OLDER = '2026-10-07T07:00:00.000Z';
+const NEWER = '2026-10-07T08:00:00.000Z';
+
+describe('rafa stretch item --resume, the pull request its events file names', () => {
+  it('takes the last pr event over the log\'s pr line, naming the events file', async () => {
+    const planted = plant();
+    const file = plantSession(planted, {
+      id: 's-1', startedAt: NEWER, events: [['pr', { number: 40 }], ['pr', { number: EVENTS_PR }], ['done', { number: 7 }]],
+    });
+
+    expectReadFrom(planted, await run(planted), EVENTS_PR, file);
+  });
+
+  it('takes it for an item with no log at all', async () => {
+    const planted = plant({ log: null });
+    const file = plantSession(planted, { id: 's-1', startedAt: NEWER, events: [['pr', { number: EVENTS_PR }]] });
+
+    expectReadFrom(planted, await run(planted), EVENTS_PR, file);
+  });
+
+  it('takes the newest session of the stub by its start, whatever the ids\' order', async () => {
+    const planted = plant();
+    plantSession(planted, { id: 'z-older', startedAt: OLDER, events: [['pr', { number: 39 }]] });
+    const file = plantSession(planted, { id: 'a-newer', startedAt: NEWER, events: [['pr', { number: EVENTS_PR }]] });
+
+    expectReadFrom(planted, await run(planted), EVENTS_PR, file);
+  });
+
+  it('passes over a newer session of another stub', async () => {
+    const planted = plant();
+    const file = plantSession(planted, { id: 's-1', startedAt: OLDER, events: [['pr', { number: EVENTS_PR }]] });
+    plantSession(planted, { id: 's-2', startedAt: NEWER, stub: 'rafa-813-other', events: [['pr', { number: 39 }]] });
+
+    expectReadFrom(planted, await run(planted), EVENTS_PR, file);
+  });
+
+  it('says the line as a message whose data holds the number and the file, under --output=json', async () => {
+    const planted = plant();
+    const file = plantSession(planted, { id: 's-1', startedAt: NEWER, events: [['pr', { number: EVENTS_PR }]] });
+
+    const outcome = await run(planted, ['812', '--resume', '--output=json']);
+
+    const records = outcome.stdout.split('\n').filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as Record<string, unknown>);
+    expect(records.filter((record) => String(record['message']).startsWith('read #'))).toEqual([
+      expect.objectContaining({
+        type: 'log',
+        level: 'info',
+        message: `read #41 from ${file}`,
+        fields: { name: 'stretch.pull-request-read', data: { number: EVENTS_PR, file } },
+      }),
+    ]);
+  });
+});
+
+describe('rafa stretch item --resume, the log read when no events file names a pull request', () => {
+  it('reads the log with no session of the stub', async () => {
+    const planted = plant();
+    plantSession(planted, { id: 's-1', startedAt: NEWER, stub: 'rafa-813-other', events: [['pr', { number: EVENTS_PR }]] });
+
+    expectReadFrom(planted, await run(planted), PR, planted.log);
+  });
+
+  it('reads the log when the newest session has no events file, though an older one names a pull request', async () => {
+    const planted = plant();
+    plantSession(planted, { id: 's-1', startedAt: OLDER, events: [['pr', { number: EVENTS_PR }]] });
+    plantSession(planted, { id: 's-2', startedAt: NEWER });
+
+    expectReadFrom(planted, await run(planted), PR, planted.log);
+  });
+
+  it.each([
+    ['no pr event', [['done', { number: EVENTS_PR }]]],
+    ['a pr event with no number', [['pr', {}]]],
+    ['a pr event whose number is a string', [['pr', { number: '41' }]]],
+    ['a pr event whose number is zero', [['pr', { number: 0 }]]],
+    ['a pr event whose number is negative', [['pr', { number: -41 }]]],
+    ['a pr event whose number is no whole one', [['pr', { number: 41.5 }]]],
+  ] as const)('reads the log when the events file holds %s', async (_name, events) => {
+    const planted = plant();
+    plantSession(planted, { id: 's-1', startedAt: NEWER, events });
+
+    expectReadFrom(planted, await run(planted), PR, planted.log);
+  });
+
+  it('warns once and reads the log when a session record cannot be read', async () => {
+    const planted = plant();
+    const broken = sessionFilePath(planted.project.root, 's-1');
+    mkdirSync(dirname(broken), { recursive: true });
+    writeFileSync(broken, 'no record');
+
+    const outcome = await run(planted);
+
+    expectReadFrom(planted, outcome, PR, planted.log, 1);
+    expect(outcome.stdout).toContain(broken);
+    expect(outcome.stdout).toContain(`Reading ${planted.log} instead.`);
+  });
+
+  it('refuses in the log\'s words when neither names one, and runs nothing', async () => {
+    const planted = plant({ log: null });
+    plantSession(planted, { id: 's-1', startedAt: NEWER, events: [['no-pr', { reason: 'nothing to push' }]] });
+
+    const outcome = await run(planted);
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.stderr).toContain(`❌ rafa stretch item: there is no log at ${planted.log}, so there is no pull request to resume #812 from.`
+      + ' Nothing was run.');
+    expectNothingRun(planted);
+  });
+});
+
+describe('rafa stretch item --resume --dry-run, its two sources', () => {
+  it('names the events file and then the log, reading neither', async () => {
+    const planted = plant();
+    plantSession(planted, { id: 's-1', startedAt: NEWER, events: [['pr', { number: EVENTS_PR }]] });
+
+    const outcome = await run(planted, ['812', '--resume', '--dry-run']);
+
+    expect(outcome.exitCode).toBe(0);
+    const events = join(planted.project.root, '.rafa', 'runs', '<session-id>.events.ndjson');
+    const line = resumeEventsDryRunLine(planted.project.root, 812);
+    expect(line).toBe(`read the pull request from ${events}`
+      + '  (the newest session of #812\'s plan; the log below is read when it names none)');
+    expectInOrder(outcome.stdout, [line, `read the pull request from ${planted.log}`, 'rafa pr merge <pr> --yes']);
+    expect(outcome.stdout).not.toContain('#41');
     expectNothingRun(planted);
   });
 });

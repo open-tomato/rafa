@@ -295,7 +295,7 @@ describe('rafa next --roadmap --yes over a halt, spawned', () => {
         `👉 go back home to epic #${String(EPIC_A)} on board #${String(BOARD_A)}`,
         BACK_HOME_A,
         `📍 #${String(FILLER)} not ready: it carries no spec:ready label.`,
-        `👉 check the spec of #${String(FILLER)} and mark it ready — rafa issue ready ${String(FILLER)}`,
+        `↳ next: rafa issue ready ${String(FILLER)} — check the spec of #${String(FILLER)} and mark it ready`,
         '⏹ --yes allows sync, wait, unblock, plan, home, and this step is ready,'
           + ' so nothing ran; no --yes list allows it, so drop --yes to be asked.',
       ].join('\n') + '\n';

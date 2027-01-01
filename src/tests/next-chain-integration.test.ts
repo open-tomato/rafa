@@ -416,7 +416,7 @@ describe('rafa next --yes, over the same repository, at each ceiling this suite 
     expect(record.events.includes('plan create')).toBe(false);
     expect(record.events.includes('loop start')).toBe(false);
 
-    expect(stdout).toContain(`👉 merge #${PR_NUMBER} into \`${BASE}\``);
+    expect(stdout).toContain(`↳ next: rafa pr merge ${PR_NUMBER} --yes — merge #${PR_NUMBER} into \`${BASE}\``);
     expect(stdout).toContain(`--${YES_FLAG} allows sync, wait, unblock, plan, and this step is merge, so nothing ran`);
 
     expect(snapshotOf(scratch)).toEqual(before);

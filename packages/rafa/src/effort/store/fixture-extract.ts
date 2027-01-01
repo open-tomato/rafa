@@ -44,9 +44,11 @@
  *     kept: over a copy of this project's store on 2026-09-29 those
  *     were `main`, `cli`, `system`, the record types and the effort
  *     levels. A value that does not parse is replaced whole.
- *   - Every other string is replaced: row, session and store ids, shas,
- *     task text, finding prose, causes, resolutions, file paths,
- *     `tracker_ref` values, artifact strings, host ids and remotes.
+ *   - Every other string is replaced: row, session, store and device
+ *     ids, shas, task text, finding prose, causes, resolutions, file
+ *     paths, `tracker_ref` values, artifact strings, host ids, remotes
+ *     and the names of devices. A name such as `laptop` has the shape of
+ *     a closed word, so `devices.name` must not join {@link KEPT_COLUMNS}.
  *
  * A BLOB throws: no table holds one, and there is no placeholder for it.
  *
@@ -188,6 +190,8 @@ export const KEPT_COLUMNS: Readonly<Record<string, ShapeCheck>> = {
   'bug_routes.said': isWord,
   'bug_routes.kind': isWord,
   'bug_routes.route': isWord,
+  'calibrations.regime': isWord,
+  'consultations.outcome': isWord,
   'dispatches.resolver': isWord,
   'schema_migrations.id': isWord,
   'schema_migrations.sha256': (value) => SHA256_HEX.test(value),
@@ -203,6 +207,8 @@ export const JSON_COLUMNS: ReadonlySet<string> = new Set([
   'dispatches.lessons_offered',
   'task_reports.skills_used',
   'plan_ci.failing',
+  'calibrations.worst_mismatches',
+  'consultations.hits',
   'merge_conflicts.incoming',
 ]);
 

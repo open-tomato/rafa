@@ -13,22 +13,41 @@ module's note is the long form.
 | --- | --- |
 | `src/cli/core/` | `assembleContext.ts`, copied from open-tomato's `cli-core` with `types.ts` and `parseArgs.ts`, which are core's in `packages/rafa/src/core/command/` |
 | `packages/rafa/src/core/command/parseArgs.ts` | `parseArgs`, the words of a line read into positional words and flags, and `ParseArgsSpec`; read through its own subpath, `@open-tomato/rafa/core/command/parseArgs`, and not the command barrel |
-| `packages/rafa/src/core/command/command.ts` | `RafaCommand`, `RafaContext`, `CommandExit`, and the shape check `commandProblem` |
+| `packages/rafa/src/core/command/command.ts` | `RafaCommand`, `RafaContext`, `CommandExit` with its `answered` and its `question`, the `UnansweredQuestion` a refusal for want of an answer names, the `ExitAnswer` a refusal carries (the answer the command finished, and whether its report is drawn ahead of the refusal), and the shape check `commandProblem` |
+| `packages/rafa/src/core/command/define.ts` | `defineCommand`, the command over a `CommandDefinition` whose `run` returns an `Answer` and whose `report` draws the lines of a result, with the `ReportView` and `Answer` types; `facts` and `report` are called only when text draws words, and json and events hand the result to the output |
+| `packages/rafa/src/core/command/ask.ts` | `askThrough`, which settles each question of a `Questionnaire` by the answer given ahead, then the `Asker`, then ends `unanswered` naming it; `defineQuestionnaire`, which refuses a `dependsOn` that names no earlier question; `effectsOfChange`, what a changed answer does to each later one: `kept`, `ask-again` or `removed`; `linePromptAsker`, the asker over a line `Prompter`, for `confirm` questions alone and `unanswered` with no terminal; and `activeAsker` with `runWithAsker`, the asker of the async scope a command runs in, else the line prompter over stdin and stderr |
+| `packages/rafa/src/core/command/confirm.ts` | `createLinePrompter`, the `Prompter` that reads one whole line at a time from a stream, with no raw mode, so it works on a pipe; `lazyPrompter`, which opens it at the first question and closes it after each; `linePromptAsker` in `ask.ts` is the asker over it |
 | `packages/rafa/src/cli/registry.ts` | subjects, core commands, aliases, and the `module/<name>` mounts; core's since pass 4c, moved from `src/cli/` with its test |
 | `packages/rafa/src/core/command/lazy.ts` | `CommandDeclaration`, a `RafaCommand` less `run`, and `lazyCommand(declaration, load, feature)`, the declaration under a `run` that imports the command's module, holds its default export to a command of the same subject and action and delegates to it; a rejected import or a wrong export exits 1 with `feature "<feature>": command "<spelling>" failed to load: <reason>` |
 | `packages/rafa/src/core/command/registry-types.ts` | the registry's contract, `CommandRegistry` and the five shapes it names, and `CommandFeature`, the name, subjects and commands one feature contributes, all seven re-exported by `packages/rafa/src/cli/registry.ts` |
 | `src/cli/route.ts` | a line read into a command, a help request, a version request or a refusal, with no side effect |
 | `src/cli/modules.ts` | module command entries imported and mounted, one warning per file skipped |
 | `src/cli/dispatch.ts` | one invocation: the context, the async scope a command runs in with its active output, its logger, the running command recorded while it runs (`packages/rafa/src/core/command/running.ts`) and its `dangerous` phrases, the events, the deprecation line and the exit code |
-| `src/cli/help.ts` | `renderHelp`, the three help levels rendered from the registry, reading `GLOBAL_FLAGS` from core's `core/command/global-flags.ts` through the command barrel |
+| `src/cli/deprecation.ts` | the deprecation line of a command, an alias or a flag, and the line with each deprecated flag read as its `use`; `dispatch.ts` writes the lines and exports the names again |
+| `src/cli/render/run-in-terminal.ts` | `runInTerminal`, which opens the terminal a command or help is drawn on, runs the command with its output, language and host, and closes it however the command ends; it also chooses the asker every command runs with (`runWithAsker`): the opened terminal's renderer, else in text mode a renderer for questions alone that `openQuestions` opens at the first question, else the prompts; one that fails to open or close is one debug line |
+| `src/cli/render/open-terminal.ts` | `openTerminal`, which answers the terminal a text command, or help, is drawn on or null for the plain output: null unless stdout is a terminal and `output.renderer` is not `plain`, reading the project's `output.*` keys first (the defaults outside a project); it loads the renderer and makes it with the kind, motion, streams, stdin and environment, and a renderer that does not load or does not open writes one debug line from verbosity 2; `openQuestions` answers the renderer for questions alone, drawn on stderr, or null for the prompts: null unless stdout is no terminal while stdin and stderr are, and it reads the same keys |
+| `src/cli/render/renderer-asker.ts` | `rendererAsker`, the `Asker` that draws a questionnaire through the renderer, handing it core's `effectsOfChange`; it prints one line once asking ended (the question with its answer, a chain's title with its answers, or `cancelled`), and leaves the questions to the prompts when the renderer has nobody to ask and stdin is a terminal |
+| `src/cli/render/load-terminal.ts` | `loadTerminal`, the renderer's module: the file beside the running one at `./terminal/index.js` when it exists, else `@open-tomato/terminal` by its name; a module that throws as it loads, or holds no `createRenderer` function, answers null, and it never throws |
+| `src/cli/render/terminal-output.ts` | `createTerminalOutput`, the `Output` that draws each call through the renderer: a message's rows as `print`, `live` or `settle`, and `info`, `warn`, `error`, `debug`, `emit` and `result` as the text output words them |
+| `src/cli/render/compat.ts` | the type test that holds core's `Line`, `Question`, `Questionnaire` and `AskOutcome` and the renderer's assignable in both directions, and the key sets of the two `Question` and the two `Dependency` types equal, so `bun run check-types` stops when one side gains a required field the other lacks, or a `Question` or `Dependency` gains any field; it holds types alone and nothing imports it |
+| `src/cli/help.ts` | `renderHelpLines`, the three help levels rendered from the registry as `Line`s, a heading marked `title` and a command `command`, and `renderHelp`, their plain text; its words (the headings, tagline, spend legend, usage notes, deprecation sentence, `required` and `default`) are the `help.` keys of `src/output/messages.en.ts`, read through a translator, while the placeholders, type names and colons stay here and a command's own summary and description print as declared; it reads `GLOBAL_FLAGS` from core's `core/command/global-flags.ts` through the command barrel |
+| `src/output/messages.en.ts` | the English words of the output catalogue, one `MESSAGES_EN` object keyed by name, its `help.` keys the words of help that `src/cli/help.ts` reads; counted by the translation report of `src/` (see "The translation reports") |
+| `src/output/messages.ts` | the loop's and `rafa stretch item --resume`'s messages, one function per message, each answering the typed message `sayTo` takes; it has no `help.` key |
+| `scripts/output/i18n-count.ts` | what a translation report counts in one file: the calls that speak (`said`), the summaries and descriptions of declarations (`declared`), the keys of a catalogue and the language and package a path belongs to; it reads the parsed syntax, never the text |
+| `scripts/output/i18n-report.ts` | `bun scripts/output/i18n-report.ts --write`, which writes each `I18N.md` the tree gives that is missing or stale, and removes one a package with no catalogue left behind; the sweep `src/tests/i18n-report.sweep.test.ts` holds them to the tree |
+| `src/cli/draw-help.ts` | `drawHelp`, the dispatcher's help branch: the rows of `renderHelpLines` drawn through `runInTerminal` when stdout is a terminal and an opener is handed in, else `renderHelp`'s string as it is, and nothing outside text mode; it holds `renderUsage` and the type `HelpRenderer`, which `dispatch.ts` exports again |
+| `src/cli/help-layout.ts` | the wrap at `HELP_WIDTH`, 80 columns, and the two-column rows and tables of help; widths are counted on plain text, and a marked spelling that wraps keeps its mark on both rows |
 | `packages/rafa/src/core/command/global-flags.ts` | `GLOBAL_FLAGS`, the four flags every command reads as the root help lists them, and `GlobalFlag`, the shape of one; core's because `packages/rafa-board/src/refs/verify.ts`, a board file, reads them beside the help |
 | `packages/rafa/src/core/command/shared-flags.ts` | the flags commands of several features declare, spelled once: `HINT_FLAG`, `'hint'`, and `HINT_FLAG_SPEC`, the `--no-hint` flag the six commands that end with a hint declare by identity (`pr merge`, `pr wait`, `pr triage`, `plan create`, `issue ready`, `loop start`), and `DEFAULT_CI_TIMEOUT_MIN`, 20, the minutes the loop's `--ci-timeout` and `pr wait`'s `--timeout` default to, here because a declarations file imports no module under `src/` |
 | `packages/rafa/src/core/command/version.ts` | `RAFA_VERSION`, the `package.json` version the build inlines, and `versionLine`, the `rafa <version>` line |
 | `packages/rafa/src/cli/describe.ts` | `describeRegistry`, the schema 2 roster built from the registry, module-provided actions included; core's since pass 4c; its test, `describe.test.ts`, stays under the root's `src/cli/` on the moved file's subpath |
 | `src/cli/feature-load-probe.ts` | the probe `src/cli/feature-load-cli.test.ts` spawns fresh: with no argument it registers core's sections, adapters and services, builds `createRosterRegistry()`, renders every help level and `describeRegistry`, and prints the modules `require.cache` holds under the repository root as `{ loaded, featureActions }`; `--run=<subject> <action>` runs that command's `run` over no project and no argument and prints the thrown message beside them as `refusal`; `--project=<dir> --home=<dir>` loads that project's modules and prints the adapter kinds before and after activation, building no roster |
-| `src/cli/testdata/help/` | the frozen text of `rafa --help`, `rafa loop --help`, `rafa loop start --help`, `rafa loop wait --help`, `rafa next --help`, `rafa issue ready --help`, `rafa issue edit --help`, `rafa issue unblock --help`, `rafa release tag --help` and `rafa stretch base --help` |
-| `src/cli/prompt/` | the prompt kit: `terminal.ts` the keys read, raw mode and SIGINT handling, and `text.ts`, `select.ts`, `multi-select.ts` and `page.ts` the four prompts for text input, single selection, multi-selection and paged lists in raw mode on standard error; `confirm.ts`, the confirmation prompt, is `packages/rafa/src/core/command/confirm.ts` |
-| `packages/rafa/src/modules/load.ts` | the modules `allowList:` names, loaded from their `modules:` sources: manifests checked, adapters registered, command entries handed on |
+| `src/cli/testdata/help/` | the frozen text of `rafa --help`, `rafa loop --help`, `rafa loop start --help`, `rafa loop wait --help`, `rafa next --help`, `rafa issue ready --help`, `rafa issue edit --help`, `rafa issue unblock --help`, `rafa release tag --help`, `rafa stretch base --help` and `rafa stretch item --help` |
+| `src/cli/prompt/asker.ts` | `createPromptAsker`, the `Asker` that puts each question of a questionnaire to the prompt of its kind, one after another; `declined` on Escape and `unanswered` with no terminal |
+| `src/cli/prompt/` | the prompt kit: `terminal.ts` the keys read, raw mode and SIGINT handling, and `text.ts`, `select.ts`, `multi-select.ts`, `confirm.ts` and `page.ts` the five prompts for text input, single selection, multi-selection, a yes or a no taken from one key, and paged lists in raw mode on standard error; `asker.ts` holds `createPromptAsker`, the `Asker` that puts each of the four kinds of question to its prompt, `declined` on Escape and `unanswered` with no terminal; the line prompter, which reads a line typed and no raw key, is `packages/rafa/src/core/command/confirm.ts` |
+| `packages/rafa/src/modules/load.ts` | the modules `allowList:` names, loaded from their `modules:` sources: a `path` directory, or an `npm` package found by `npm-source.ts` in the project's `node_modules` (a `github` source is refused): manifests checked, adapters registered, command entries handed on |
+| `packages/rafa/src/modules/npm-source.ts` | `findNpmSource`, the folder of a package the project installed itself, searched under the project root and then each parent folder; refused for a name npm would not install, a package found in none of them, or a real path outside the project. rafa installs nothing |
+| `packages/rafa/src/modules/running-entries.ts` | `registerRunningEntries`, which makes `@open-tomato/rafa` and its runtime subpaths answer with the running rafa for an enabled `npm` module, once per process through `Bun.plugin` |
 | `src/commands/module/` | `module list`, what each configured module came to, and `module exec`, the `exec` action mounted modules are reached through |
 | `src/commands/agent/` | `agent vendor`, a rafa-tier or `~/.claude/agents` definition copied into the project with a source header, naming its tier; `agent list`, the agents the inventory holds, with `--source` (aliased `--tier`), `--state` and `--hidden-from-loop` filters and `-i` browse; `agent show`, one definition whole through the show view; and `agent search`, the agents that answer a question through the same runner as skill search |
 | `src/commands/skill/` | `skill check`, the checker over a skills directory, with `--fix` and `--project`; `skill list`, the skills the inventory holds, with `--source` (aliased `--tier`), `--state` and `--hidden-from-loop` filters and `-i` browse; `skill show`, one skill whole through the show view; `skill search`, the skills that answer a question; `skill demote`, the demotion pass of `packages/rafa-inventory/src/demote/` over one directory; and `skill backfill`, the plan, the proposal pass and the apply of `packages/rafa-inventory/src/backfill/` over one directory |
@@ -36,7 +55,7 @@ module's note is the long form.
 | `src/commands/instinct/instinct-records.ts` | what only `instinct list` and `instinct show` use: the id lookup and the project a command context carries |
 | `packages/rafa-inventory/src/schema/scope-records.ts` | the two instinct scopes read as records: which files in a scope are records, what one file reads as, `readScope` and `readScopes`; read by both commands, the local Learning adapter and the skills report |
 | `packages/rafa-release/src/commands/release/` | `release status`, the version `release.versionFile` declares, the latest release tag by semantic version precedence, the versions `release.changelog` calls released that carry no tag, the change notes pending for the current plan and the fragments waiting on `origin/<pr.base>` as last fetched with their settle forecast (`status-fragments.ts`) and the publishable workspace packages with their versions, waiting counts and newest tags (`status-packages.ts`) and the audit of the changelog's released history (`packages/rafa-release/src/release/audit.ts`) and the count of open stale-docs lines on the tracker the chain lands on (`status-stale-docs.ts`; `none` at zero, `?` when unread, never the exit code), writing nothing; `release settle`, below; `release tag [--push]`, which puts `v<version>` for the root and `<name>@<version>` for each publishable workspace package (`tag-units.ts`) on the commit of the release branch that set that unit's version, once every unit is decided, skipping a unit a tag already names and a unit never released (`0.0.0`, no changelog file, no tag of its own) and, when every unit is skipped, exiting 0 with one `Tagged:` line per unit, no usage line and a result carrying `nothing` under `--output=json`, and prints the push and publish lines rather than running them, a package's publish in its folder, the publish line replaced under `release.publish: ci` by a sentence naming `.github/workflows/release-publish.yml` and json's `publish: "ci"` on the unit; with `--push` it pushes each tag to the remote the release branch tracks (`origin` when it tracks none) through `packages/rafa-release/src/release/tag-push.ts` and drops its push line, and a push that fails exits 1 with git's words and keeps the local tags |
-| `packages/rafa-release/src/commands/release/settle.ts` | `rafa release settle [--dry-run]`: fetches `origin/<pr.base>` (`main` when unset) and works in the scratch worktree `withSettleWorktree` adds and removes (`packages/rafa-release/src/release/settle-worktree.ts`), so the caller's checkout and index are never touched. `--dry-run` answers `readSettle` at the worktree's `HEAD` and writes nothing; otherwise `release.settle` picks `settleByPush` or `settleByPr`, the latter resolving the `gh` provider first through core's service registry (`pullRequestsIn`), as every `pr` action does (exit 2 without one), and `tagSettle` applies `release.tag`. Every run prints the strategy, the base commit and version, the fragments in fold order (path, level, title, the package after the title when the fragment names one, add date and commit) and, for a fold that answered, one `Version: <base> → <next>` line per unit it moves (the root's first, a package's naming it before its versions: `Version: @scope/plugin 0.1.0 → 0.2.0`), then one line for the delivery and one for the tags, which name every tag the step wrote, one per unit, then the ending of `settle-endings.ts`: a `Next:` block naming `git merge --ff-only origin/<branch>` and `rafa release tag --push` after a push, `rafa pr wait <n>` before them after a pull request, `rafa release settle` after a dry run that folds, each placed at the checkout holding the branch (a `git switch <branch>` step first when none does), or `Nothing to tag either: every unit keeps its version.` after nothing to settle; a refusal gets none. Exit 0 for a dry run that folded or found nothing, a delivery that landed, a push another settle superseded and nothing to settle; exit 1 for an unfetchable or unreadable base, a fragment that does not parse or names a package the workspace at the base lacks or a private one (none is folded), a strategy that threw, an unbuilt commit, a refused or protected push, a failed pull request step and a failed tag after a landed push, the reading printed above the refusal either way. In json mode a run exiting 0 gives the reading, the delivery, the tag, the project refresh and the ending's steps as a `next` list of `{ command, why, case, skill }` as the terminal result's data. With `board.project.number` set, a push that left the base without the folded fragments is followed by the project refresh of `settle-project.ts`: the issues closed by the pull requests that added them, read off `associatedPullRequests` through `gh api graphql`, each line a warning that keeps the exit code. Assembles no `git` or `gh` argv of its own, starts no session and declares no `spends` |
+| `packages/rafa-release/src/commands/release/settle.ts` | `rafa release settle [--dry-run]`: fetches `origin/<pr.base>` (`main` when unset) and works in the scratch worktree `withSettleWorktree` adds and removes (`packages/rafa-release/src/release/settle-worktree.ts`), so the caller's checkout and index are never touched. `--dry-run` answers `readSettle` at the worktree's `HEAD` and writes nothing; otherwise `release.settle` picks `settleByPush` or `settleByPr`, the latter resolving the `gh` provider first through core's service registry (`pullRequestsIn`), as every `pr` action does (exit 2 without one), and `tagSettle` applies `release.tag`. Every run prints the strategy, the base commit and version, the fragments in fold order (path, level, title, the package after the title when the fragment names one, add date and commit) and, for a fold that answered, one `Version: <base> → <next>` line per unit it moves (the root's first, a package's naming it before its versions: `Version: @scope/plugin 0.1.0 → 0.2.0`), then one line for the delivery and one for the tags, which name every tag the step wrote, one per unit, then the ending of `settle-endings.ts`: a `Next:` block naming `git merge --ff-only origin/<branch>` and `rafa release tag --push` after a push, `rafa pr wait <n>` before them after a pull request, `rafa release settle` after a dry run that folds, each placed at the checkout holding the branch (a `git switch <branch>` step first when none does), or `Nothing to tag either: every unit keeps its version.` after nothing to settle; a refusal gets none. Exit 0 for a dry run that folded or found nothing, a delivery that landed, a push another settle superseded and nothing to settle; exit 1 for an unfetchable or unreadable base, a fragment that does not parse or names a package the workspace at the base lacks or a private one (none is folded), a strategy that threw, an unbuilt commit, a refused or protected push, a failed pull request step and a failed tag after a landed push, the reading printed above the refusal either way. Text is `settleReport` (`packages/rafa-release/src/output/settle-report.ts`) over the result's typed fields. In json mode the terminal result's data is the base's `ref` and `branch`, the reading, the delivery, the tag, the project refresh and the ending's steps as a `next` list of `{ command, why, case, skill }`, with the `case` and `skill` of the nothing sentence as `closing`; a run that ended on a refusal after its reading carries the same data beside its `error`, and one refused ahead of it, such as an unfetchable base, has none. The data's `lines`, the text as strings, is deprecated and stays for one release. With `board.project.number` set, a push that left the base without the folded fragments is followed by the project refresh of `settle-project.ts`: the issues closed by the pull requests that added them, read off `associatedPullRequests` through `gh api graphql`, each line a warning that keeps the exit code, after the report and before a refusal in text and ahead of the result in json. Assembles no `git` or `gh` argv of its own, starts no session and declares no `spends` |
 | `packages/rafa-release/src/commands/release/declarations.ts` | the seven `release` commands as `CommandDeclaration`s, each command less its `run`, which `createReleaseStatusCommand`, `createReleaseSettleCommand`, `createReleaseTagCommand`, `createReleasePublishCommand`, `createReleaseWorkflowsCommand`, `createReleaseFragmentCommand` and `createReleaseListCommand` spread under their own; `RELEASE_SUBJECT`, the subject's routing word and roster line; and the flags a declaration spells that a module reads too: `RELEASE_STATUS_PLAN_FLAG` (`status.ts`), `RELEASE_SETTLE_DRY_RUN_FLAG` (`settle.ts`), `RELEASE_TAG_PUSH_FLAG` (`tag.ts`), `RELEASE_PUBLISH_TAG_FLAG` and `RELEASE_PUBLISH_DRY_RUN_FLAG` (`publish.ts`), `RELEASE_WORKFLOWS_WRITE_FLAG` (`workflows.ts`) and the five `RELEASE_FRAGMENT_*_FLAG`s (`fragment.ts`). It imports types from `@open-tomato/rafa/core/command` alone and no module under `src/`, which `declarations.test.ts` reads off its source |
 | `packages/rafa-release/src/commands/release/index.ts` | `RELEASE_FEATURE`, the `CommandFeature` named `release`: `RELEASE_SUBJECT` and its seven commands in roster order, each made by `lazyCommand` over its declaration and a dynamic import of its module, so importing it loads no command module; `index.test.ts` (the unit half) reads each `lazyCommand` call off the source and holds its loader to its declaration's module, and `index-integration.test.ts` holds each command's spelling and loaded module to its declaration. The roster registers it (`BUNDLED_FEATURES`, `src/commands/index.ts`) unless `features.release` is `false`, and `src/commands/index.test.ts` holds the `release` subject and the very commands it declares to be the registry's |
 | `packages/rafa-release/src/commands/release/list.ts` | `rafa release list`, one row per unit that releases on its own, the root first and then each publishable workspace package, with its version, the fragments waiting for it on `origin/<pr.base>` as last fetched and its newest tag (`v<version>` for the root, `<name>@<version>` for a package, `untagged` for none), read through `release status`'s readers (`readVersionFile`, `readWaiting`, `readPackages` and `readTags`) so the two commands print a package the same way; a reading that failed leaves its column `?` with the reason on a line under the rows, and the command still exits 0; `--output=json` carries the rows and the rendered lines in the terminal result event; the refusals left are a stray word and a config `loadConfig` refuses, both exit 1; writing nothing |
@@ -60,7 +79,7 @@ module's note is the long form.
 | `src/commands/index.ts` | the roster: `CORE_SUBJECTS` and `CORE_COMMANDS`, core's own subjects and commands; `ROSTER_SUBJECTS`, every subject in roster order, each feature subject the one its declaration file exports; `BUNDLED_FEATURES`, `BOARD_FEATURE`, `PR_FEATURE`, `RUN_FEATURE` and `RELEASE_FEATURE`; `createRosterRegistry({ off })`, one registry of `CORE_COMMANDS` followed by the commands of every feature `off` does not name, the subjects no kept command declares dropped and a name that is no bundled feature's refused; and `CORE_REGISTRY`, `createRosterRegistry()` |
 | `src/commands/wrap.ts` | `wrapPhaseZeroCommand`: a phase 0 command behind a declaration |
 | `packages/rafa/src/commands/plan/plan-files.ts` | what `plan list`, `plan show`, `plan validate`, `plan risk` and `plan needs` share that reads a command's context, arguments or flags: the project it was handed, the config that project resolves (`resolveProjectConfig`), the plans directory by that config (`resolvePlansDir`), the argument refusals and `readSwitch`, which refuses a word the parser read into a flag taking no value. The task counts, the file names, an issue as a line and `rejectedPath` are its library half, `packages/rafa/src/core/plan/plan-files.ts`, which imports nothing under `src/commands/` |
-| `src/commands/plan/risk.ts` | `rafa plan risk [<plan>] [--strict]`: the reading of `packages/rafa-pr/src/plan/risk.ts` over one plan, in code and starting no session, so it declares no `spends`. The plan resolves against the project root as `loop start --plan=` resolves it, and with none named is the default plan `loop start` falls back to; a plan named that is no file, no default plan, two plans and `--strict` typed ahead of the plan (which the parser reads as its value) are refused with exit code 1. The config gives `loop.settingSources` and the account settings; git and `gh` run at the project root; the environment is `RafaContext.env`, of which only the keys are read. Text mode prints `renderRiskText` a line at a time; json mode gives the `RiskReport` as the terminal result's data. Exit code 0 whatever it finds; 1 under `--strict` when any finding is `high`, where text mode prints the whole report first and json mode writes each `high` as an `error` log event, since a failed result carries no data. Every code span of an open task line is read as a command, so a span that only names one reports it: the rafa-69 plan's own `git push --force` fixture task reads `high` `destructive`, by design. An open task's sentence that asks its session for a whole-suite run (the phrase "full suite" or "whole suite", or a code span running `bun test` with no path; `bun test src/plan/` and `bun test --changed=<base>` are not one) is a `long-run` `note` from `packages/rafa-inventory/src/plan/risk/long-runs.ts`, naming the line and the fix, `tests=full` on the task; a `note`, so `--strict` exits 0 on it |
+| `src/commands/plan/risk.ts` | `rafa plan risk [<plan>] [--strict]`: the reading of `packages/rafa-pr/src/plan/risk.ts` over one plan, in code and starting no session, so it declares no `spends`. The plan resolves against the project root as `loop start --plan=` resolves it, and with none named is the default plan `loop start` falls back to; a plan named that is no file, no default plan, two plans and `--strict` typed ahead of the plan (which the parser reads as its value) are refused with exit code 1. The config gives `loop.settingSources` and the account settings; git and `gh` run at the project root; the environment is `RafaContext.env`, of which only the keys are read. Text mode prints `renderRiskText` a line at a time; json mode gives the `RiskReport` as the terminal result's data. Exit code 0 whatever it finds; 1 under `--strict` when any finding is `high`, where text mode prints the whole report first and json mode writes each `high` as an `error` log event, since the refusal hands over no answer and its result carries no data. Every code span of an open task line is read as a command, so a span that only names one reports it: the rafa-69 plan's own `git push --force` fixture task reads `high` `destructive`, by design. An open task's sentence that asks its session for a whole-suite run (the phrase "full suite" or "whole suite", or a code span running `bun test` with no path; `bun test src/plan/` and `bun test --changed=<base>` are not one) is a `long-run` `note` from `packages/rafa-inventory/src/plan/risk/long-runs.ts`, naming the line and the fix, `tests=full` on the task; a `note`, so `--strict` exits 0 on it |
 | `src/commands/plan/needs.ts` | `rafa plan needs [<plan> | --spec=<file> | --issue=<n>] [--missing] [--source=<source>]`: the reading of `src/plan/needs.ts` over one plan or one spec, in code and starting no session, so it declares no `spends`. A plan resolves as `plan risk` resolves its own, the default plan when none is named. `--spec` and `--issue` go through `resolveCreateSpec` (`spec-route.ts`) handed no offer, so a spec is found and an issue checked and snapshotted under `specs.dir` exactly as `plan create` does, and an issue `plan create` refuses is refused with the same code. With `--issue`, the stretch rules `RAFA_STRETCH_RULES` names are read as `plan create` reads them, and `--spec` reads neither the value nor the file. The inventory is built as `skill list` builds it, `PATH` read off `RafaContext.env`. `--missing` keeps what `isUnmet` reports and the stacks not met, prints nothing at all when nothing is kept, and exits 1 when anything is, json mode writing each kept row as an `error` log event first; `--source` keeps the agents and skills one source holds, so it drops every MCP server, program, missing item and stack row, and refuses only a value written as no source. A plan beside `--spec` or `--issue`, `--spec` beside `--issue`, `--missing` typed ahead of the plan, a plan that is no file, no default plan and a config `loadConfig` refuses are exit code 1. Exit code 0 otherwise, whatever it finds |
 | `src/commands/plan/ready-offer.ts` | the offer `plan create --issue` and `plan create --next` make on an issue carrying no `spec:ready` label: `rafa issue ready`'s run over the issue the route already read, made only where there is a terminal, and never under `--dry-run`. `runIssueReady` is reached through a dynamic import of `../issue/ready.js` made when the offer runs, so loading `plan create` loads no `issue` command module |
 | `src/commands/plan/blocked-offer.ts` | the offer `plan create --next` makes past a blocked line: `Plan #<n> instead? [y/N]` over the line `packages/rafa-board/src/board/blocked-line.ts` found, made only where there is a terminal, and never under `--dry-run` |
@@ -108,12 +127,15 @@ module's note is the long form.
 | `packages/rafa-pr/src/commands/pr/merge-freed.ts` | what `pr merge` reads after its clean-up in the unblock reading's place under `board.relationships: native`: the board's repository by `gh repo view`, one native board listing, and the port's `freedBy` over it for the issues the merged pull request closes, printed under a line opening `board.relationships is native` with no question and no write, every failure a warning naming the reading |
 | `packages/rafa-pr/src/commands/pr/merge-project.ts` | the project refresh `pr merge` runs after its board reading, ahead of the follow-ups, in both `board.relationships` modes: with `board.project.number` set, the issues the merged pull request closes and the issues those were blocking (read off one board listing through the relations port's `blockersOf`, plus the issues the unblock reading considered), refreshed together through `refreshProjectItems`; nothing sent with the number unset or a body closing no issue, and every failure a warning naming `rafa board sync` |
 | `packages/rafa-pr/src/commands/pr/merge-refuse.ts` | what `pr merge` (`packages/rafa-pr/src/commands/pr/merge.ts`) reads off git before it asks anything: `refuseFromGit` reads `git status --porcelain`, `git ls-tree -r --name-only` over the head commit and `origin/<base>` when the tree has an untracked path, `git worktree list --porcelain` and `git rev-parse --show-toplevel` at the project root, runs the loop worktree step (`./merge-loop-worktree.ts`) and lists the worktrees again after it freed one, then hands those readings with the pull request and its checks to `readMergeRefusal` (`packages/rafa-pr/src/pr/merge.ts`) and refuses with exit 1 on its answer or on a git reading that failed, or else prints one line naming the untracked paths it leaves in place |
-| `packages/rafa-pr/src/commands/pr/merge-cleanup.ts` | what `pr merge` runs after the provider merged: the `ls-remote` and `show-ref` probes of both branches, the clean-up steps walked and each reported, the exit-1 refusal naming the rest to paste at the first that failed, the line saying what is ready, and the follow-ups read off `package.json`, the runtime directory and the settle dry run (`readSettle`) over `origin/<base>` where `release.enabled` reads on, printed under `Follow-ups:`; that dry run's reading, `settleWaitingOn`, is `packages/rafa-pr/src/pr/settle-waiting.ts`'s, the library half of this file, which `rafa next`'s settle step reads too |
+| `packages/rafa-pr/src/commands/pr/merge-cleanup.ts` | what `pr merge` runs after the provider merged: the `ls-remote` and `show-ref` probes of both branches, the clean-up steps walked and each reported, the exit-1 refusal naming the rest to paste at the first that failed (`CleanUpRefusal`, which holds the steps that ran), the line saying what is ready, and the follow-ups read off `package.json`, the runtime directory and the settle dry run (`readSettle`) over `origin/<base>` where `release.enabled` reads on, printed under `Follow-ups:`; that dry run's reading, `settleWaitingOn`, is `packages/rafa-pr/src/pr/settle-waiting.ts`'s, the library half of this file, which `rafa next`'s settle step reads too |
+| `packages/rafa-pr/src/commands/pr/merge-say.ts` | where the lines of `pr merge` go: every helper of it takes `info`, one string at a time, with an optional `say` beside it, and reports through `sayMerge`, which gives `say` the typed message when there is one and `info` its summary otherwise; `reportTo` makes the pair over the command's output, with `warn`, which stays a string. The messages are the functions of `packages/rafa-pr/src/output/messages.ts`, exported as `@open-tomato/rafa-pr/output` with their words in `messages.en.ts`: one message per line printed, so under `--output=json` each `log` record of the merge but a warning carries its message's `name` and `data` in `fields` beside today's `message` |
+| `packages/rafa-pr/src/commands/pr/merge-result.ts` | what `pr merge` answers with, `PrMergeResult`, built as the merge goes: `stoppedMerge` is the answer of a declined merge, `recordMerge` keeps the result once the provider has merged and takes what each later step came to, and `carryingResult` rethrows a `CommandExit` thrown after the merge with its own exit code, message, cause and question and with that result as its `answered`, never drawn. So a failed clean-up writes under `--output=json` its `error` with `data` beside it: `merged: true`, and `steps` naming each step that ran, the failed one last with `ok: false`. A refusal ahead of the merge has no `data` |
 | `packages/rafa-pr/src/commands/pr/merge-guard.ts` | the release guard's step in `pr merge`, called from `runMerge` after `readMergeRefusal` and before the question, only where `release.enabled` reads on: `readMergeGuard` (`packages/rafa-release/src/release/guard-merge.ts`) fetches the base and the head from `origin` and reads the guard over `origin/<head>`, and `guardReaction` picks what to do. `clean` prints its lines, the forecast among them; `missing` and `stale` follow `pr.versionCollision` (`allow` silent, `report` warns, `ask` asks `Merge #<n> with its release guard reading <answer>? [y/N]` before `Merge? [y/N]`, `refuse` refuses with exit 1); a `collision` refuses with exit 1 unless `dangerous.acceptVersionCollision` is true, when it warns the guard's lines and merges, the setting named by the loader's one pass line for the key, which ends `; a release guard reading collision merges anyway` (`MERGE_DANGEROUS_PHRASES` in `declarations.ts`, the `dangerous` field of `pr merge`); a guard that could not read warns and never refuses. `--yes` does not answer the guard's question, and without a terminal `ask` refuses with exit 1. A refusal names the answer and the setting first, so a `stale` or `collision` one still ends with `rafa pr triage <n> --resolve`. `PrMergeResult.guard` carries the answer, the reaction and the lines, null where the release does not run |
 | `packages/rafa-pr/src/commands/pr/merge-followups.ts` | what `pr merge` names after a clean-up that finished: `rafa self-update` while the project's `package.json` names rafa's own package and the version is not installed under the home, and `rafa release settle` — always last, so it is the merge's last line ahead of the ending hint — while the settle dry run folds the fragments waiting on the base into a version (`<n> fragments wait on <base> and fold into <version>`); a base holding only `level: none` fragments names nothing. It no longer names `rafa release tag`, which settle's own tag step names where it leaves the tag to the operator; `versionTag` is `packages/rafa-release/src/release/version-tag.ts`'s and `SettleWaiting`, what the dry run folded, is `packages/rafa-pr/src/pr/settle-waiting.ts`'s: the two library halves of this file |
 | `packages/rafa-pr/src/commands/pr/pr-context.ts` | what the ten `pr` actions share: the usage lines, the line readers, the provider check and its exit-2 refusal, and the pull request `<n>` or the branch names |
 | `packages/rafa-pr/src/commands/pr/last-triage.ts` | the `<!-- rafa:pr-triage v1 -->` comment and its `rafa:triage` block as one record, which `pr show` ends with; the marker, the block and the writer that posts and edits the comment are `packages/rafa-pr/src/pr/triage/comment.ts`'s |
-| `src/commands/init.ts` | `rafa init`: the root chosen by `--root`, `--yes` or a prompt, the project scope (`.rafa/`, `.rafa/config.yaml` and `specs/`, `plans/`, `runs/`, `effort/`, `instincts/` directories under it), the user scope (`~/.rafa/` and its `config.yaml` and `instincts/`), and the `.gitignore` entry, written by `src/project/scaffold.ts` |
+| `src/commands/init.ts` | `rafa init`: the root chosen by `--root`, `--yes` or a prompt, the project scope (`.rafa/`, `.rafa/config.yaml` and `specs/`, `plans/`, `runs/`, `effort/`, `instincts/` directories under it), the user scope (`~/.rafa/` and its `config.yaml` and `instincts/`), and the `.gitignore` entry, written by `src/project/scaffold.ts`. A root taken by `--yes` or the prompt is refused with exit code 1, before anything is written, where `src/commands/init-worktree.ts` finds an island nobody asked for |
+| `src/commands/init-worktree.ts` | the worktree refusal of `rafa init` (`deferringWorktreeRefusal`): a root in a linked worktree that holds no `.rafa/config.yaml`, while the same relative folder of the main checkout holds a rafa config, is refused naming that config, the line to run in the main checkout and `rafa init --root=<folder>`, which makes the island on purpose. A root `--root` names is never refused here, nor is a rerun in an island; a git that cannot answer is a refusal too |
 | `src/commands/init-board.ts` | the board step `rafa init` ends with: `--board`, `--no-board` and the one question with its public-repository line, over `packages/rafa-board/src/board/setup.ts`. When `board.relationships` is set it runs the relationships move step: it reads the board listing in the configured mode and finds the other mode's marks (in `labels` mode every `parent` and `blockedBy` list, in `native` mode every `epic:` label on a non-epic and every `spec:blocked` label), prints every write that would move them (from `labels` to `native` each epic's members become sub-issues and each `Blocked by:` line becomes blocked-by, the reverse moves back), asks once whether to run them, writes nothing on a no, and removes the old mode's marks on a second question asked only after every write succeeded, finding nothing on a rerun. Then the epic guard step: `--epic-guard`, `--no-epic-guard` and its own question, writing `.github/workflows/epic-guard.yml` through `packages/rafa-board/src/board/epic-guard.ts`; under `board.relationships: native` the guard step reads, asks and writes nothing (`native` status), and `--epic-guard` is refused with the warning `EPIC_GUARD_NATIVE_REFUSAL` naming the mode, exit 0 |
 | `src/commands/init-release.ts` | the release step `rafa init` takes once the scopes are written: `--release`, `--no-release` and the one question, written as `release.enabled` through `packages/rafa-release/src/release/setting.ts` |
 | `src/commands/doctor.ts` | `rafa doctor [--plan=<file>] [--deep]`: the `rafa <version>` line it opens with, the preflight `loop start` checks, checked for the config and a plan with no run started, the config rows over `src/commands/doctor-config.ts` once the config is loaded, the workspace row over `src/commands/doctor-workspace.ts` straight after them, the risk total of a plan `--plan` names over `packages/rafa-run/src/start/risk-total.ts`, the GitHub board readings over `src/commands/doctor-board.ts`, the project rows over `src/commands/doctor-project.ts`, the cleanup row over `src/commands/doctor-cleanup.ts`, the references row over `packages/rafa-board/src/commands/doctor-refs.ts`, the release row over `src/commands/doctor-release.ts`, the stretch row over `src/commands/doctor-stretch.ts` when `pr.base` names a `stretch/*` branch, the skill tier rows over `src/commands/doctor-tiers.ts`, the `effort store schema` row over `src/commands/doctor-effort-schema.ts`, the `effort sync` row over `src/commands/doctor-effort-sync.ts`, the `tsc` row over `src/commands/doctor-tsc.ts`, and the install warnings over `src/commands/doctor-install.ts`; under `--deep` it hands each deep section module its seams and prints their readings |
@@ -145,7 +167,7 @@ module's note is the long form.
 | `src/status/seen.ts` | the local reading `takeSeenSnapshot` takes at the start of every command and writes for the next, held in `<stateRoot>/.rafa/status-seen.json`, through `readSeenFile` and `writeSeenFile` |
 | `src/status/notice.ts` | the since-last-command notice: `compareSeen` finds what changed between two snapshots (`idleWorktrees`, `mergedBranches`, `stoppedSessions`, `blockedSessions`), and `noticeLine` answers the one stderr line naming `rafa status` or `rafa cleanup` |
 | `src/status/hook.ts` | the since-last-command notice as the dispatcher's command hook: `before` compares snapshots and returns the line, `after` writes the current snapshot so the next command finds what this one did |
-| `src/commands/status.ts` | `rafa status`: where the project stands in six sections — branch and plan, loops, pull request, board, claims, housekeeping — read by the six readers of `src/status/sections.ts` and worded by `src/status/render.ts`. It is all code: it starts no Claude session and declares no `spends`. Before the sections it pulls through a hub contact's `status()` kind and, when the pull answered, prints the hub line at `info` (`hub: reachable, contract <n>, project <name>; pulled <n> rows`, ending `; <m> rows held back`); an offline, refusal or token line the contact wrote stands in its place, and under `local` or `file` nothing is printed. The six sections are run in order and the pull request, board and the claims' stage labels are read through `gh` under a short deadline with no fetch. Under the Claims line sits one line per claim branch on `origin` as last fetched, naming its issue, the store that owns the claim (and the store a pending handover is offered to), each marked ` (this store)` when it is this device's store and the json row's `mine` (or `handingToMine`) true, the stage label on the issue and whether it is stale. A section that could not be read is one `warn` line saying why. Under the Board line, only when a position file exists or an open issue carries `type:roadmap`, sit the place line, while away from home the away line, and `waiting on #C (owner review)` while a `.rafa/hop.json` record in state `waiting` names a pull request still open whose owner gate lets no merge through (`src/status/place-line.ts`), then each fallback notice `resolvePlace` gave but the absent-file one as an indented `warn` line; the board listing is read once for both the place and the walk. A project with neither prints what it did before boards. Everything else is `info`. Exit code 1 only for a config `loadConfig` refuses; 2 for a positional word; 0 otherwise |
+| `src/commands/status.ts` | `rafa status`: where the project stands in six sections — branch and plan, loops, pull request, board, claims, housekeeping — read by the six readers of `src/status/sections.ts` and worded by `src/status/render.ts`. It is all code: it starts no Claude session and declares no `spends`. Before the sections it pulls through a hub contact's `status()` kind and, when the pull answered, prints the hub line at `info` (`hub: reachable, contract <n>, project <name>; pulled <n> rows`, then `; <m> rows held back`, ending on the adoption state `readAdoptionState` answers: `; adopted`, `; unadopted under a lock` or `; no lock`, or `; adoption not read: <why>`); the JSON data carries that state as `adoption`, also when no hub answered; an offline, refusal or token line the contact wrote stands in its place, and under `local` or `file` nothing is printed. The six sections are run in order and the pull request, board and the claims' stage labels are read through `gh` under a short deadline with no fetch. Under the Claims line sits one line per claim branch on `origin` as last fetched, naming its issue, the store that owns the claim (and the store a pending handover is offered to), each marked ` (this store)` when it is this device's store and the json row's `mine` (or `handingToMine`) true, the stage label on the issue and whether it is stale. A section that could not be read is one `warn` line saying why. Under the Board line, only when a position file exists or an open issue carries `type:roadmap`, sit the place line, while away from home the away line, and `waiting on #C (owner review)` while a `.rafa/hop.json` record in state `waiting` names a pull request still open whose owner gate lets no merge through (`src/status/place-line.ts`), then each fallback notice `resolvePlace` gave but the absent-file one as an indented `warn` line; the board listing is read once for both the place and the walk. A project with neither prints what it did before boards. Everything else is `info`. Exit code 1 only for a config `loadConfig` refuses; 2 for a positional word; 0 otherwise |
 | `src/commands/cleanup.ts` | `rafa cleanup [--dry-run]`: the reading of `packages/rafa-run/src/cleanup/` (`git fetch --prune` first, `pr.base`, the three `cleanup.*` settings, `loop.worktreeDir` for the loop's worktrees, `release.fragments` and `release.changelog` for the commits a merged branch holds past its pull request's head, git run in the directory the command runs from, the provider `resolvePrProvider` resolves at the project root, or none) shown in six groups, the fifth the run records `packages/rafa-run/src/cleanup/runs.ts` lists under the project root's `.rafa/runs/` (one row per record naming its plan and start date; never a running or paused run, nor the newest of a plan), the sixth, `Only on origin`, the unmerged branches `packages/rafa-run/src/cleanup/remote-only.ts` reads on `origin` with no local copy (each row its copy count; with no provider, or one that cannot be read, the group lists nothing and a note says why), in code and starting no session, so it declares no `spends`. With a terminal the groups are one grouped `multiSelect`, each row the line `./cleanup-render.ts` prints and ticked as the reading ticks it, every run record ticked and no `Only on origin` row, which the person ticks one by one or as a group with `a`; the checklist draws ten lines at a time (`DEFAULT_PAGE_SIZE`), so that last group comes into view once the highlight reaches it; only the ticked Not-pushed rows that `deletedNotPushed` (`packages/rafa-run/src/cleanup/steps.ts`) names, the ones a step would delete, then ask a second `[y/N]` naming its commit count; a row a ticked worktree holds, or an untickable one holds (its `heldBy`), is asked nothing and reported as `not removed:`, and `Delete <n> local branches and <o> branches on origin, remove <m> worktrees and remove <r> run records? [y/N]` (`cleanupQuestion`, the deletes on `origin` counted apart from the local ones and named even when there are none) asks before `packages/rafa-run/src/cleanup/steps.ts` runs the steps, a ticked `Only on origin` row's step the one `git push origin --delete <name>`, confirmed by that question alone, and a run record's step removing the record and its events file. Removing records lowers the count the `loop start` drift check reads its every-second-run cadence from (`packages/rafa-run/src/start/preflight-drift.ts` counts the records left under `.rafa/runs/`), so the next due run after a cleanup is counted from what is left. The questions go through a line `Prompter` opened only after the checklist answers, so the two readers never share standard input. `--dry-run` asks the same checklist and second questions, then prints each step's command line in place of the final question. Without a terminal, or with `--output=json`, it prints the six groups (the json data being `cleanupData`, its `runs` the run records and its `remoteOnly` the branches only on `origin`), asks nothing and removes nothing, `--dry-run` included. Exit code 0 for every run that removed what was answered or nothing; 1 for an argument, a value typed after `--dry-run`, a config `loadConfig` refuses, a repository git cannot read, and a step that did not run clean |
 | `src/commands/doctor-readings.ts` | the readings interfaces of `rafa doctor`, types only: `DoctorPreflight`, `DoctorStartTier`, the json `data` `DoctorResult` and the `BoardReadings` rows, imported by `src/commands/doctor.ts` and `src/commands/doctor-render.ts` |
 | `src/commands/doctor-render.ts` | the lines of `rafa doctor`'s plan section: the head, a line per check, the start-only items a resume passed over, the PREREQUISITES steps nothing checks, and the verdict |
@@ -157,9 +179,10 @@ module's note is the long form.
 | `src/commands/doctor-effort-schema.ts` | the `effort store schema` row of `rafa doctor`: the store every other command would open, read through `readSchemaReport` (`packages/rafa/src/effort/store/schema-report.ts`) and never brought forward; `fail` where `rafa effort schema --check` fails, with the refusal `doctor` exits 1 with, `warn` for each unknown additive migration and, in the project's own store alone, each `applied_by` holding `+dev:`, `ok` otherwise |
 | `src/commands/doctor-effort-sync.ts` | the `effort sync` row of `rafa doctor`, over the reading of `packages/rafa-effort/src/effort/sync/doctor-reading.ts`: `renderDoctorEffortSync` gives `Effort sync: ok, <strategy>`, ` (module)` added for a strategy a module serves, or `Effort sync: fail, <strategy>` with each line of the problem indented under it, and `effortSyncRefusal` the text `doctor` exits 1 with for a failing row, `SyncModuleMissing`'s `modules:` and `allowList:` lines included for `git`, `service` and `p2p` |
 | `src/commands/doctor-tsc.ts` | the `tsc` row of `rafa doctor`, read only for a project root holding a `tsconfig.json`: `readDoctorTsc` runs `<root>/node_modules/.bin/tsc --version` in the root under the context's environment, `ok` with the version it prints, `fail` on an exit of 126 or 127 (`CANNOT_START_CODES`, the type step's `cannot start`) naming the interpreter `scriptInterpreter` reads off its first line, and `warn` for a missing tsc, any other failing exit or a spawn that throws; `writeDoctorTsc` writes the row, `ok` at `info` in text mode alone and the others as warnings in both modes, and answers `tscRefusal`, the text `doctor` exits 1 with for a failing row, which `loop start` also exits 1 with on a `cannot-start` reading (`refuseTscCannotStart`, `src/commands/loop/start.ts`) |
-| `packages/rafa-effort/src/effort/sync/doctor-reading.ts` | whether the strategy `effort.sync` names has an adapter: `readDoctorEffortSync` selects it through `selectSync` (`packages/rafa-effort/src/effort/sync/select.ts`) over `CORE_ADAPTER_REGISTRY` for a kind the composition root registers and over the registry `loadModules` answers for any other; `ok` naming the strategy and whether core or a module serves it, `fail` with the problem and whether it is `SyncModuleMissing`'s, never a throw; read by `src/commands/doctor-effort-sync.ts` and `src/commands/doctor.ts` for the row and by `packages/rafa-run/src/start/preflight-sync.ts` for the `loop start` refusal, it imports nothing under `src/commands/` |
+| `packages/rafa-effort/src/effort/sync/doctor-reading.ts` | whether the strategy `effort.sync` names has an adapter: `readDoctorEffortSync` selects it through `selectProjectSync` (`packages/rafa-effort/src/effort/sync/select.ts`) over `CORE_ADAPTER_REGISTRY` for a kind the composition root registers and over the registry `loadModules` answers for any other; `ok` naming the strategy and whether core or a module serves it, `fail` with the problem and whether it is `SyncModuleMissing`'s, never a throw; read by `src/commands/doctor-effort-sync.ts` and `src/commands/doctor.ts` for the row and by `packages/rafa-run/src/start/preflight-sync.ts` for the `loop start` refusal, it imports nothing under `src/commands/` |
 | `src/commands/doctor-description.ts` | the help description of `rafa doctor`, moved out of `src/commands/doctor.ts` to keep that module under the 800-line cap; text alone |
-| `src/commands/doctor-install.ts` | the install readings `rafa doctor` reads before its preflight and warns by after it: `~/.rafa/bin` on `PATH`, a store left under `.ralph/effort/`, a pre-init `plan.dir` or `specs.dir`, and the previous copies under `specs.dir` |
+| `src/commands/moves/propose.ts` | `rafa moves propose [<base>]` (`src/moves/propose.ts` reads the renames): one suggested `moves` entry per file or folder git sees renamed since the merge base of `<base>`, or `pr.base` when left out, with HEAD; the versions come from the project's version or `0.0.0`, `owner` is left empty, and it prints and writes nothing beyond the entries; the fill-in rules are in `context/moves.md`, ### `rafa moves propose` |
+| `src/commands/doctor-install.ts` | the install readings `rafa doctor` reads before its preflight and warns by after it: `~/.rafa/bin` on `PATH`, a store left under `.ralph/effort/`, a pre-init `plan.dir` or `specs.dir`, a `writtenFor` whose major is lower than the installed rafa's (`src/moves/pin.ts`; the rule and the words are in `context/moves.md`, ### The pin), and the previous copies under `specs.dir` |
 | `src/commands/doctor-board.ts` | the GitHub board readings of `rafa doctor`: the one `gh` runner opened for a `gh` provider and none for another (`boardRunner`), the board rows over `packages/rafa-board/src/board/status.ts`, the blocked issues and the epic labels in `labels` mode or the relationships row in their place in `native` mode (`board.relationships`, handed in by `rafa doctor`), the other mode's marks when a config layer sets `board.relationships` (`modeSet`), and the boards, read over it in that order (`readDoctorBoard`, all four null with no runner, `relations` left out in `labels` mode, `marks` left out with the key unset), the board listing made once in that mode, or in the native fields whenever the key is set, and handed to the epic labels (or the relationships), the marks and the boards, their lines joined in that order (`renderDoctorBoard`), and the json result's `relations` key, left out in `labels` mode, and `marks` key, left out with the key unset (`relationsResultOf`) |
 | `src/commands/doctor-relations.ts` | the relationships row of `rafa doctor`, `native` mode only: over the shared native listing and one `gh repo view --json nameWithOwner`, the `native` adapter's `blockersOf` for every open issue and `membersOf` for every epic, naming each whose `blockedBy` or `subIssues` list `gh` answered short of GitHub's `totalCount` under `Relationships:`; one line counting a board whose lists all read whole, nothing for one with no blocker and no sub-issue, and one line naming a listing or repository read that failed |
 | `src/commands/doctor-epics.ts` | the epic labels row of `rafa doctor`, `labels` mode only: one board listing over `packages/rafa-board/src/board/roadmap-board.ts`, the `several-epic-labels` and `orphan-label` problems of `readEpicProblems` (`packages/rafa-board/src/board/epic-problems.ts`) kept and worded by `epicProblemMessage`, no orphan reported when the listing came back full, and the `Epic labels:` lines, none for a board carrying no `epic:` label |
@@ -172,22 +195,26 @@ module's note is the long form.
 | `packages/rafa/src/runtime/live-loops.ts` | `liveLoopsOf(stateRoot, isAlive)`: the loops recorded under `<stateRoot>/.rafa/runs/` that read `running` or `paused` with their pid alive, oldest first. Read by `rafa self-update`, by the install's `liveLoops` seam (over `InstallSeams.stateRoot`, else the repo root, when left out, so both callers share the rule), and by the follow-ups of `rafa pr merge`; it lives in core, under `packages/rafa/src/runtime/`, so that module never imports from `src/commands/`. It reads only the records under the state root handed in: a loop running in a linked worktree records itself under the main checkout |
 | `src/commands/update/current.ts` | `rafa update current [--dry-run] [--yes]` (#714): the project brought to the installed rafa when `rafa.lock` at the root records the same major and minor, or any older minor while both are below 1.0.0, or adopted when there is no lock; the missing `.rafa/` folders, the missing board labels on a `gh` board, the deprecations step (#718, empty) and the lock, read by `src/project/update-current.ts`, printed, then applied after one question or `--yes`; refusing with exit code 1 with no terminal and no `--yes`, for a newer minor or major or an older installed rafa (semver precedence, so a release candidate over its release is older), and for a label `gh` would not create once the rest is applied; exit code 2 for a `.rafa/` path holding something else, checked before asking, and for a folder or lock write that fails, naming the step and what stays written. The lock is the checkout's the command runs in (`checkoutLockRoot`), so in a linked worktree it lands on that branch, while `.rafa/` stays the main checkout's |
 | `src/commands/update/stub.ts` | `createUpdateStub`, the other `update` actions until their specs land (#713): `self`, `project`, `board`, `next` and `latest`, with `rafa` and `port` hidden spellings of `project`, each refusing with exit code 1 in one line naming its issue |
-| `src/commands/config/set.ts` | `rafa config set <key>=<value>`: the one word split at its first `=`, and the project's `.rafa/config.yaml`, the local layer read over `rafa.config.ts` or `rafa.config.mjs` key by key, edited whether or not a module file sits beside it, the module file never written; the YAML file edited through `withConfigSetting` (`src/config-set.ts`) with every comment kept and read back before it is written, and the key's old and new values printed, `(not set)` for a key the file did not set; a file already reading the value left byte-identical; exit code 1 with nothing written for a malformed argument and each `ConfigSetRefusal`, and, before the file is read, for the key `dangerous` and every `dangerous.*` key where `isAgentShell(context.env)` (`src/utils/agent-shell.ts`, `CLAUDECODE` non-empty) holds, the refusal naming the variable and the line to run in a terminal. Starts no session and declares no `spends` |
+| `src/commands/config/set.ts` | `rafa config set <key>=<value>`: the one word split at its first `=`, and the project's `.rafa/config.yaml`, the local layer read over `rafa.config.ts` or `rafa.config.mjs` key by key, edited whether or not a module file sits beside it, the module file never written; the YAML file edited through `withConfigSetting` (`src/config-set.ts`) with every comment kept and read back before it is written, and the key's old and new values printed, `(not set)` for a key the file did not set; a file already reading the value left byte-identical; exit code 1 with nothing written for a malformed argument and each `ConfigSetRefusal`, a `userScopeOnly` key such as `device.name` among them, and, before the file is read, for the key `dangerous` and every `dangerous.*` key where `isAgentShell(context.env)` (`src/utils/agent-shell.ts`, `CLAUDECODE` non-empty) holds, the refusal naming the variable and the line to run in a terminal. Starts no session and declares no `spends` |
 | `src/commands/config/show.ts` | `rafa config show [--resolved \| --sources]`: every setting the registry holds (`SETTING_NAMES`, `src/config-registry.ts`), read through `loadConfig` as every command reads it. With no flag or `--resolved`, every setting's merged value nested as a config file spells it, printed as YAML with each leaf written as JSON, a map setting one leaf; the merged value is not always the file's spelling (`loop.settingSources` resolves to a list a file spells as a comma-separated string), so the text is not always a file the reader accepts back. With `--sources`, one line per setting by its dotted key with its value, its layer (`local` for the project's `.rafa/config.yaml`, `project` for its module file, `user` for either of `~/.rafa/`'s, `default`, `template:<name>` for a config template a file's `templates` key named, `cli` for a command-line value) and, for a file, the file and the zero-based entry `provenance` records (`packages/rafa/src/core/config/config-origins.ts`), for a template the file that named it and the entry that set `templates`; a default names no file. Json mode gives `{ view: 'resolved', config }` or `{ view: 'sources', settings }`, each row its `key`, `value`, `layer`, `file` and `entry`, as the terminal result's data. Exit code 1 for an argument, both flags at once, a flag given a value and a config `loadConfig` refuses. Starts no session and declares no `spends` |
 | `src/commands/ci/status.ts` | `rafa ci status --branch=<branch> [--workflow=<name>] [--wait [--timeout=<duration>]]`: every run of the branch's head commit read by `readHeadRuns` (`src/ci/runs.ts`), the head being the branch's head on `origin` read by `readOriginHead` through one `git ls-remote origin refs/heads/<b>` per reading (the `headSha` of the branch's newest run only for a branch `origin` no longer holds, so a merged and deleted branch still reads by name), one line per workflow holding that workflow's newest run on the commit, or with `--workflow` that workflow's newest run on the head commit read by `readNewestRun`; a head with no run yet prints `no run of <sha> yet` and exits 3, never the verdict of the commit before the last push (#1759); for each `startup_failure` line its `gh run view <id> --json event,jobs` read by `readUncountedRuns` (`src/ci/status-reading.ts`), once per reading and per poll, so a `startup_failure` that started no job, of a `pull_request_target` workflow (every `Release bot fragment` run of stretches 119 and 120), is left out of the verdict and named `<workflow>: startup_failure, not counted (run <id>)`, while one whose job started or one on any other event, a broken `verify` file on a push among them, stays red (#1760); for each counted red line (a finished run whose conclusion is not `success`, `skipped` or `neutral`) its `gh run view <id> --log-failed` read by `readFailedCases` (`src/ci/failed-cases.ts`), all through one `GhRunner` and one `GitRunner` made at the project root, the seams its tests replace with the fakes in `src/ci/runs-fake.ts`; prints a headline with the verdict, the worst of the counted lines (`red`, `running`, `green`, `none`; `running` for a head with no counted run yet), and the 7-character commit, then each workflow's run and state and the failed cases by file and case, a dropped log (`log not found`) still red with its cases null. With `--wait` it reads the runs again through `pollCi` (`packages/rafa/src/pr/ci-poll.ts`) every `CI_POLL_INTERVAL_MS`, the head on `origin` read again each poll, until a counted run of the head is there and the newest run of every workflow has completed, each poll line saying `no run of <sha> yet` until then, for up to `--timeout` or else the `ci.waitTimeout` config key (`packages/rafa/src/config-schema-ci.ts`, `20m` when no layer names it), both a wait duration such as `90s`, `20m` or `1h`, then makes the one-shot reading of the last poll's runs and prints it with its exit code; a wait that reached its bound adds a line naming the bound, what set it and each workflow still going, or that no run of the head had started, and keeps the reading's exit code, 3 or 1 when an ended workflow is red. `--timeout` without `--wait` is refused. Exit code 0 green, 1 red, 2 no run, 3 not finished or no run of the head yet, and 4 for a line it refuses, a config the wait cannot read, every `gh` failure, a workflow `gh` does not know included, and a `git ls-remote` that fails, so no failure to read passes for red. Json mode writes the reading as a `ci-status` event on every verdict, with the wait as `wait` under `--wait`, and as the terminal result's data when green. Starts no session and declares no `spends` |
 | `src/commands/ci/rerun.ts` | `rafa ci rerun --branch=<branch> [--workflow=<name>] [--dry-run]`: the head commit's runs read as `ci status` reads them, by `readHeadRuns` (`src/ci/runs.ts`) and each workflow's newest run on the commit (`newestPerWorkflow`), or with `--workflow` that workflow's newest run on the head commit read by `readNewestRun` with `--commit` and `--workflow` together, so a run of an older commit is never rerun; each run `verdictOf` reads red (its newest attempt finished with a conclusion other than `success`, `skipped` or `neutral`) has its failed jobs rerun by `gh run rerun <id> --failed`, one after another, and a running or green run, an earlier rerun still going included, is left alone, since `gh run list` answers a run's newest attempt. A run `ci status` does not count, read by the same `readUncountedRuns` (`src/ci/status-reading.ts`), is left alone too, on a line `<workflow>: startup_failure, not counted (run <id>): left alone.`, so a head whose failed runs are `verify` and a no-job `Release bot fragment` reruns `verify` alone, and one whose `verify` is green says nothing is left to rerun (#1760). `--dry-run` reads the same runs, prints them under a headline saying nothing was started and sends no `gh run rerun`. All `gh` calls go through one `GhRunner` made at the project root, the seam its tests replace. Exit code 0 once every rerun it needed is started, none needed and no run included, and 4 for a line it refuses and for every `gh` failure, naming the reruns started before a refused one. Json mode writes the reading, with the ids rerun, as the terminal result's data. Starts no session and declares no `spends` |
-| `src/commands/stretch/start.ts` | `rafa stretch start [--n=<n>] [--remote-control] [--role=<role>] [--dry-run]` (#816): opens stretch `--n`, else the next one (`nextStretch`, `src/stretch/folder.ts`). Refused with exit code 1, before any step, while a stretch of the project is live (`liveStretches`) or a loop of it runs (`readSessions`, `running` or `paused`), for a package with no operators (`findOperators`), for `claude` not on PATH outside `--dry-run`, and for a `pr.base` edit `withConfigSetting` refuses. Then, each printed as the line it runs: `git fetch origin <default>` (`origin/HEAD`'s target, else `main`); `git push origin origin/<default>:refs/heads/stretch/<n>` unless `git ls-remote` finds the branch there; the `pr.base` the project file held recorded in `.rafa/stretch/<n>/stretch.json` (`StretchRecord`, kept when one is there); `rafa config set pr.base=stretch/<n>`; the operators copied once (`copyOperators`, printed as `cp -R`) and the version line; the tmux lines of `src/stretch/launch.ts`, then `tmux switch-client` inside tmux, `tmux attach` on a terminal, or the attach line. Without tmux it prints the two `--role` lines for other terminals and starts the engineer here. `--role` starts that one operator session in this terminal with none of the refusals, the watchtower and analyst first waiting for the engineer's `agent.json`; `claude`'s exit code is the command's. `--dry-run` prints every step in order and runs none, the readings that decide them still read. Exit code 2 for a reading or step that failed, naming the steps already done. Every effect is a `StretchStartSeams` field. Declares `spends` unless `--dry-run` |
-| `src/commands/stretch/item.ts` | `rafa stretch item <issue> [--wait \| --resume] [--refresh] [--checks-wait=<duration>] [--dry-run]`: plans and runs a loop on the integration branch the `pr.base` names, which must be a `stretch/*` branch. Refused with exit code 1 if `pr.base` names the default branch. Runs `plan create --issue` without `--accept-refs`, with `RAFA_STRETCH_RULES` set to the absolute path of `.rafa/stretch/<n>/rules.md` when that file exists, printing the file it appends on that run and under `--dry-run`, and naming it as not appended on a kept plan, and with `--refresh` on the `plan create` line when the line gives it (named as not passed on a kept plan), then starts the loop as a detached child with `--as-worktree --no-ci-wait` and `RAFA_OUTPUT=events`, logging to `.rafa/stretch/<n>/loop-<issue>.log`. With `--wait`, waits on the loop through `rafa loop wait`. Once the loop has a pull request, waits for GitHub to compute its mergeability and for its checks to pass, for up to the `stretch.checksWait` config key (default `20m`, `packages/rafa/src/config-schema-stretch.ts`) or `--checks-wait=<duration>` over it while no check has started, and once one has, while any runs, up to the `stretch.checksCeiling` key (default `90m`, never shorter than the first bound), all whole digits then `s`, `m` or `h` read through core's `waitDurationMs` (`src/commands/stretch/item-checks.ts`); a wait that reaches either bound is refused with exit code 1 naming the bound and what set it, the dry run's checks line quotes both bounds and what set each, and a malformed `--checks-wait` is refused with exit code 1 before anything runs. Then it merges it with `rafa pr merge <pr> --yes`, that merge allowed only into a `stretch/*` base, then waits for the run on the merge commit to end, appends the ledger line, runs `rafa effort collect` (its line printed as it starts, its exit code and seconds after) and prints the pit-stop readings: CI on the integration branch, the open bugs, the bugs filed since the last item, the `Effort:` line, a `Recheck` line per bug filed since, the review notes (the `Design note for review` and `Out of lane` bullets of the plan's tracker in `plan.dir`) and the lane check (the merged pull request's changed files, read with one `gh pr view <pr> --json files`, that the `## Lane` of the spec the plan names does not name) and the `Base:` line, where the default branch stands against the pushed `stretch/<n>` since the `startedAt` of `stretch.json` (`src/stretch/pit-readings.ts`, `src/stretch/pit-review.ts`, `src/stretch/pit-base.ts`); under `--output=json` it also emits one `stretch-item-closed` event whose data carries every reading, `reviewNotes`, `lane` and `baseReading` included. With `--resume`, refused beside `--wait` and beside `--refresh`, starts no plan and no loop: `src/commands/stretch/item-resume.ts` reads the pull request from the item log's last `rafa· pr #<n> opened` line, refuses an issue the ledger holds, an issue with no plan or two, and a log naming no pull request, then merges an open pull request as `--wait` does, or skips the merge of one merged already, before the CI wait, the ledger line and the pit-stop readings. Before the loop step, `src/commands/stretch/item-start-steps.ts` reads the `[start]` items of the plan's `PREREQUISITES-<stub>.md` through `parsePrerequisites`: `--dry-run` lists each with its probe and what `--wait` does with it, running no probe; `--wait` probes each in file order, runs nothing for one that passes, runs a failing one only when its text holds exactly one `rafa effort copy --to=.rafa/scratch/<name>` or `bun src/rafa.ts effort copy --to=.rafa/scratch/<name>` (a fixed argument list, the `rafa` form with the item's own program words) and probes it again, a probe still failing or a copy ending non-zero stopping the item with exit code 2, and stops the item with exit code 1, printing the item and running nothing, on any other failing `[start]` item or one with no probe. With `--dry-run` prints every step and runs none. Exit code 0 for all steps successful; 1 for every refusal, a base, a line, a `--checks-wait` or a checks wait's bound refused included; a `loop wait` that ends non-zero, or a loop that opened no pull request, exits with `loop wait`'s code, or 2 when that wait exited 0 with no pull request; 2 for a reading or step that failed, such as checks that could not be read; a `plan create` or `pr merge` line that ends non-zero ends the item with its own code. The pit stop's open-bug count reads `openIssues('bug')`; its `Filed since <time>: <n>.` line reads its own listing, `filedIssues('bug', since)`, in any state, so a bug closed since it was filed is still listed, one line each, `#<n> <title>: <first line>`, under `Filed by this item's loop (<stub>): <n>.` for a bug whose `## Plan` names the item's stub and `Filed by other sessions: <n>.` for the rest, dated by the `createdAt` its `FiledIssue` carries (`src/stretch/pit-readings.ts`), so no `gh issue view` is sent per bug. A bug whose time does not parse makes that line `Filed since the last item: not read: no filing time for #<n>`. Every effect is a `StretchItemSeams` field. Declares `spends` unless `--dry-run` |
+| `src/commands/stretch/start.ts` | `rafa stretch start [--n=<n>] [--remote-control] [--role=<role>] [--dry-run]` (#816): opens stretch `--n`, else the next one (`nextStretch`, `src/stretch/folder.ts`). Refused with exit code 1 before any config is read, `--role` and `--dry-run` included, in a linked worktree with no `.rafa/config.yaml` of its own (`refuseDeferringWorktree`, `src/commands/stretch/linked-worktree.ts`), naming the main checkout and the line to run there. Refused with exit code 1, before any step, while a stretch of the project is live (`liveStretches`) or a loop of it runs (`readSessions`, `running` or `paused`), for a package with no operators (`findOperators`), for `claude` not on PATH outside `--dry-run`, and for a `pr.base` edit `withConfigSetting` refuses. Then, each printed as the line it runs: `git fetch origin <default>` (`origin/HEAD`'s target, else `main`); `git push origin origin/<default>:refs/heads/stretch/<n>` unless `git ls-remote` finds the branch there; the `pr.base` the project file held recorded in `.rafa/stretch/<n>/stretch.json` (`StretchRecord`, kept when one is there); `rafa config set pr.base=stretch/<n>`; the operators copied once (`copyOperators`, printed as `cp -R`) and the version line; the tmux lines of `src/stretch/launch.ts`, then `tmux switch-client` inside tmux, `tmux attach` on a terminal, or the attach line. Without tmux it prints the two `--role` lines for other terminals and starts the engineer here. `--role` starts that one operator session in this terminal with none of the refusals, the watchtower and analyst first waiting for the engineer's `agent.json`; `claude`'s exit code is the command's. `--dry-run` prints every step in order and runs none, the readings that decide them still read. Exit code 2 for a reading or step that failed, naming the steps already done. Every effect is a `StretchStartSeams` field. Declares `spends` unless `--dry-run` |
+| `src/commands/stretch/item.ts` | `rafa stretch item <issue> [--wait \| --resume] [--refresh] [--checks-wait=<duration>] [--dry-run]`: plans and runs a loop on the integration branch the `pr.base` names, which must be a `stretch/*` branch. Refused with exit code 1 if `pr.base` names the default branch. Runs `plan create --issue` without `--accept-refs`, with `RAFA_STRETCH_RULES` set to the absolute path of `.rafa/stretch/<n>/rules.md` when that file exists, printing the file it appends on that run and under `--dry-run`, and naming it as not appended on a kept plan, and with `--refresh` on the `plan create` line when the line gives it (named as not passed on a kept plan), then starts the loop as a detached child with `--as-worktree --no-ci-wait` and `RAFA_OUTPUT=events`, logging to `.rafa/stretch/<n>/loop-<issue>.log`. With `--wait`, waits on the loop through `rafa loop wait`. Once the loop has a pull request, waits for GitHub to compute its mergeability and for its checks to pass, for up to the `stretch.checksWait` config key (default `20m`, `packages/rafa/src/config-schema-stretch.ts`) or `--checks-wait=<duration>` over it while no check has started, and once one has, while any runs, up to the `stretch.checksCeiling` key (default `90m`, never shorter than the first bound), all whole digits then `s`, `m` or `h` read through core's `waitDurationMs` (`src/commands/stretch/item-checks.ts`); a wait that reaches either bound is refused with exit code 1 naming the bound and what set it, the dry run's checks line quotes both bounds and what set each, and a malformed `--checks-wait` is refused with exit code 1 before anything runs. Then it merges it with `rafa pr merge <pr> --yes`, that merge allowed only into a `stretch/*` base, then waits for the run on the merge commit to end, appends the ledger line, runs `rafa effort collect` (its line printed as it starts, its exit code and seconds after) and prints the pit-stop readings: CI on the integration branch, the open bugs, the bugs filed since the last item, the `Effort:` line, a `Recheck` line per bug filed since, the review notes (the `Design note for review` and `Out of lane` bullets of the plan's tracker in `plan.dir`) and the lane check (the merged pull request's changed files, read with one `gh pr view <pr> --json files`, that the `## Lane` of the spec the plan names does not name) and the `Base:` line, where the default branch stands against the pushed `stretch/<n>` since the `startedAt` of `stretch.json` (`src/stretch/pit-readings.ts`, `src/stretch/pit-review.ts`, `src/stretch/pit-base.ts`); under `--output=json` it also emits one `stretch-item-closed` event whose data carries every reading, `reviewNotes`, `lane` and `baseReading` included. With `--resume`, refused beside `--wait` and beside `--refresh`, starts no plan and no loop: `src/commands/stretch/item-resume.ts` reads the pull request from the last `pr` event in the events file of the newest session of the item's plan, else from the item log's last `rafa· pr #<n> opened` line, prints which file it read, refuses an issue the ledger holds, an issue with no plan or two, and an item neither file names a pull request for, then merges an open pull request as `--wait` does, or skips the merge of one merged already, before the CI wait, the ledger line and the pit-stop readings. Before the loop step, `src/commands/stretch/item-start-steps.ts` reads the `[start]` items of the plan's `PREREQUISITES-<stub>.md` through `parsePrerequisites`: `--dry-run` lists each with its probe and what `--wait` does with it, running no probe; `--wait` probes each in file order, runs nothing for one that passes, runs a failing one only when its text holds exactly one `rafa effort copy --to=.rafa/scratch/<name>` or `bun src/rafa.ts effort copy --to=.rafa/scratch/<name>` (a fixed argument list, the `rafa` form with the item's own program words) and probes it again, a probe still failing or a copy ending non-zero stopping the item with exit code 2, and stops the item with exit code 1, printing the item and running nothing, on any other failing `[start]` item or one with no probe. With `--dry-run` prints every step and runs none. Exit code 0 for all steps successful; 1 for every refusal, a base, a line, a `--checks-wait` or a checks wait's bound refused included; a `loop wait` that ends non-zero, or a loop that opened no pull request, exits with `loop wait`'s code, or 2 when that wait exited 0 with no pull request; 2 for a reading or step that failed, such as checks that could not be read; a `plan create` or `pr merge` line that ends non-zero ends the item with its own code. The pit stop's open-bug count reads `openIssues('bug')`; its `Filed since <time>: <n>.` line reads its own listing, `filedIssues('bug', since)`, in any state, so a bug closed since it was filed is still listed, one line each, `#<n> <title>: <first line>`, under `Filed by this item's loop (<stub>): <n>.` for a bug whose `## Plan` names the item's stub and `Filed by other sessions: <n>.` for the rest, dated by the `createdAt` its `FiledIssue` carries (`src/stretch/pit-readings.ts`), so no `gh issue view` is sent per bug. A bug whose time does not parse makes that line `Filed since the last item: not read: no filing time for #<n>`. Every effect is a `StretchItemSeams` field. Declares `spends` unless `--dry-run` |
 | `src/commands/stretch/base.ts` | `rafa stretch base --merge [--dry-run]` (#1770): merges the default branch `stretch.json` records into the `stretch/<n>` branch `pr.base` names, in the main checkout, and pushes it. `--merge` is required. Refused with exit code 1, before anything is merged, for a run outside the main checkout (`mainCheckoutOf` against the git top level of the directory the line runs in), a `pr.base` that names no `stretch/<n>` branch, a `stretch.json` that is missing or does not read, a checked-out branch other than `stretch/<n>`, a dirty checkout (untracked files included), a local branch that lacks commits `origin/stretch/<n>` holds, and a conflict, naming the files. The base reading (`readBase`, `src/stretch/pit-base.ts`) is printed first; a branch that holds the default branch already ends there with exit code 0, warning of commits not pushed. Then `git merge --no-edit origin/<default>`, the gates (`bun test --changed=<sha before the merge>`, `bunx tsc --noEmit`, `bunx eslint` over the TypeScript files the merge changed) and `git push origin stretch/<n>`. A red gate (exit code 1), a gate that could not start and a refused push (exit code 2) are undone with `git reset --keep <sha before the merge>`, with nothing pushed; `--keep` rather than `--hard`, so an edit made while the gates ran is not lost. A checkout that moved meanwhile is neither undone nor pushed, with exit code 2. `--dry-run` makes every check, the two fetches among them, and prints the merge, the gates and the push without running them. Every effect is a `StretchBaseSeams` field. Starts no session and declares no `spends` |
-| `src/commands/stretch/end.ts` | `rafa stretch end [--dry-run]`: opens the pull request from `stretch/<n>` to the default branch through the `pr open` logic, its body being `report.md` with every ledger item's `Closes` lines appended. Refused with exit code 1 when there is no `report.md`, and with exit code 2 where `pr.provider` is not `gh`. A second run while that pull request is open rewrites `.rafa/stretch/<n>/pr-body.md`, reads the open pull request's body and replaces it only when the two differ (line endings and the trailing newline left out), printing `body updated` or `body unchanged`; a pull request already open from `stretch/<n>` is printed, not opened again. Once that pull request has merged, puts back the `pr.base` recorded in `.rafa/stretch/<n>/stretch.json` through `src/config-set.ts`. With `--dry-run` prints every step and runs none. Exit code 0 for all steps successful; 1 for a refusal, including a body of the open pull request that could not be read or updated (with `pr-body.md` already written), 2 for provider or merge failure. Every effect is a `StretchEndSeams` field. Starts no session and declares no `spends` |
-| `src/commands/bug/codes.ts` | `rafa bug codes [--suggest=<text> [--no-proposals]] [--family=<family>] [--check]` (#949): the cause codes a bug can carry, rafa's own (`packages/rafa/src/errors/rafa-codes.ts`) and then the project's `errors.codes`, read through `resolveProjectConfig`. With no flag prints each family alphabetically with its count and description, `(project)` for a family only the project declares, its codes under it, and a closing line naming `<family>:new-context` and `unknown:new-context`. `--family` narrows to one family, refused with exit code 1 and the families that exist when nobody declares it. `--suggest` ranks the closest codes through `suggestWithProposals` (`src/errors/match.ts`), which ranks the list's codes and the open bugs' proposals together, at most five, and says so with exit code 0 when none matches. `--suggest` reads the tracker for proposals too: the chain is resolved through `resolveTracker` with the `IssueSeams` `createCodesCommand` takes (`DEFAULT_ISSUE_SEAMS` for the registered command) and a `gh` runner killed after `PROPOSALS_GH_TIMEOUT_MS`, 60 seconds; the landed tracker's `openIssues('bug')` bodies are read with `parseBugRecord`, and each `Proposed cause` is ranked beside the codes through `suggestWithProposals`, its text line `  <code>  <percent>  proposed by <issue name>`. A chain landing nowhere or a listing that throws is a `warn` entry of a child of the active logger (module `bug`, action `codes`) and the codes print without proposals, exit code 0. `--no-proposals` skips the read, so no tracker is resolved and no `gh` runs, and is refused with exit code 1 without `--suggest`. `--check` prints the pairs `nearDuplicates` finds and exits 1 when there is one; beside `--suggest` it is refused with exit code 1. In json mode the `CodesReport` is the result, and when `--check` finds a pair it is written first as a `bug-codes-alike` event, since the refusal's terminal event carries no data. Writes nothing, starts no session and declares no `spends`. `context/error-codes.md` is the page for the list |
+| `src/commands/stretch/end.ts` | `rafa stretch end [--dry-run]`: opens the pull request from `stretch/<n>` to the default branch through the `pr open` logic, its body being `report.md` with every ledger item's `Closes` lines appended. Refused with exit code 1 when there is no `report.md` and, before any config is read, in a linked worktree with no `.rafa/config.yaml` of its own, as `stretch start` is, and with exit code 2 where `pr.provider` is not `gh`. A second run while that pull request is open rewrites `.rafa/stretch/<n>/pr-body.md`, reads the open pull request's body and replaces it only when the two differ (line endings and the trailing newline left out), printing `body updated` or `body unchanged`; a pull request already open from `stretch/<n>` is printed, not opened again. Once that pull request has merged, puts back the `pr.base` recorded in `.rafa/stretch/<n>/stretch.json` through `src/config-set.ts`. With `--dry-run` prints every step and runs none. Exit code 0 for all steps successful; 1 for a refusal, including a body of the open pull request that could not be read or updated (with `pr-body.md` already written), 2 for provider or merge failure. Every effect is a `StretchEndSeams` field. Starts no session and declares no `spends` |
+| `src/commands/bug/codes.ts` | `rafa bug codes [--suggest=<text> [--no-proposals]] [--family=<family>] [--check]` (#949): the cause codes a bug can carry, rafa's own (`packages/rafa/src/errors/rafa-codes.ts`) and then the project's `errors.codes`, read through `resolveProjectConfig`. With no flag prints each family alphabetically with its count and description, `(project)` for a family only the project declares, its codes under it, and a closing line naming `<family>:new-context` and `unknown:new-context`. `--family` narrows to one family, refused with exit code 1 and the families that exist when nobody declares it. `--suggest` ranks the closest codes through `suggestWithProposals` (`src/errors/match.ts`), which ranks the list's codes and the open bugs' proposals together, at most five, and says so with exit code 0 when none matches. `--suggest` reads the tracker for proposals too: the chain is resolved through `resolveTracker` with the `IssueSeams` `createCodesCommand` takes (`DEFAULT_ISSUE_SEAMS` for the registered command) and a `gh` runner killed after `PROPOSALS_GH_TIMEOUT_MS`, 60 seconds; the landed tracker's `openIssues('bug')` bodies are read with `parseBugRecord`, and each `Proposed cause` is ranked beside the codes through `suggestWithProposals`, its text line `  <code>  <percent>  proposed by <issue name>`. A chain landing nowhere or a listing that throws is a `warn` entry of a child of the active logger (module `bug`, action `codes`) and the codes print without proposals, exit code 0. `--no-proposals` skips the read, so no tracker is resolved and no `gh` runs, and is refused with exit code 1 without `--suggest`. `--check` prints the pairs `nearDuplicates` finds and exits 1 when there is one; beside `--suggest` it is refused with exit code 1. In json mode the `CodesReport` is the result, and when `--check` finds a pair it is written first as a `bug-codes-alike` event, since the refusal hands over no answer and its terminal event carries no data. Writes nothing, starts no session and declares no `spends`. `context/error-codes.md` is the page for the list |
 | `src/commands/bug/recheck.ts` | `rafa bug recheck [<n>…] [--all] [--comment]` (#953): reruns the test each bug's `Rerun` section names and judges each bug `reproduces`, `gone`, `flaky`, `stale`, `manual` or `skipped`. Refused with exit code 1, before any tracker is resolved, for no number and no `--all`, a number beside `--all`, a word that is no whole number from 1, and a value given to `--all` or `--comment`. A chain that landed past `tracker.default` exits 1 before any issue is read; with `--all` the bugs are `openIssues('bug')`, and a tracker with no listing, or one that throws, exits 1; a numbered bug that cannot be read is a `skipped` row. The `Rerun` value is read strictly through `readTestReference` (`src/bugs/test-reference.ts`) as `bun test <file> [-t "<case>"]`; anything else is `manual` with the record's `Reproduce` text, a file outside the checkout `manual`, a file not there `stale`. A bug filed on another platform (its Environment or title naming only other platforms) is a `skipped` row reading `not rechecked here (filed on <platform>)`, before any author is read (`filedOnOf`). Off the `local` tracker, the author (`editable(ref).author`) is weighed once per login by `readBoardTrust` over `ghBoardTrust`, and an untrusted one is a `skipped` row naming `trustRefusalClause`'s reason. `recheckBug` (`./recheck-run.ts`) then runs it through `runSuite` with no shell, `1 + bugs.recheck.runs` times at most under `bugs.recheck.timeoutSeconds`, in `suiteEnv(process.env)` with every variable `namedSecrets` names left out and listed. `--comment` posts `recheckComment`, redacted through `localPathRedactor` and `redactSecrets`, on every `gone` and `flaky` bug and closes none; a comment that throws is a warning. The per-bug judge is `judgeBugs` in `src/commands/bug/recheck-judge.ts`, which the pit stop of `rafa stretch item` calls too, over the bugs filed since the last item. In json mode the `RecheckReport` (`./recheck-report.ts`) is the result's data. Exits 0 whatever the verdicts, starts no session and declares no `spends` |
+| `src/commands/effort/calibrate.ts` | `rafa effort calibrate <method> --epoch=<from>..<to> [--regime=loop \| hand \| both] [--record]`: how often a backfill method's links were right over an epoch rafa observed, per regime, and with `--record` one `calibrations` row per measured regime. `<method>` is `commit-issue` alone (`METHODS`). `--epoch` is required, each end a date covering its UTC day or a timestamp with its offset, and the start not after the end; `--regime` defaults to `both`; `--record` takes no value. Exit code 1, before the store is opened, for an unknown method, a missing or malformed `--epoch`, a bad `--regime`, a `--record` given a value, and a config `loadConfig` refuses. Exit code 2 for a `store: ndjson` project, which is pointed at `rafa effort move --to=sqlite`, and for a store whose root commit is another project's. Exit code 1 for no store file, no session starting inside the epoch, a store refused by its schema or a development build, `--record` while a loop is running or paused, and a `gh` provider whose reads fail. Exit code 0 otherwise, `pr.provider: none` included, where both regimes print uncalibrated and nothing is recorded. Starts no session and declares no `spends`; the gold is described in its own section below the module table |
 | `src/commands/docs/plan.ts` | `rafa docs plan`: one plan written from the open lines of the stale-docs issues, read once through `readOpenStaleDocLines` (`packages/rafa-release/src/docs/open-lines.ts`) on the tracker the chain lands on, the config read once through `resolveProjectConfig` for `plan.dir` and the chain. It writes `<plan.dir>/PLAN-rafa-<n>-doc-update.md`, `<n>` the lowest issue number an open line came from: `# Plan: chore(doc-update)`, a `rafa:plan` block with `stub`, `issue` and `release: none`, one stage, one `{agent=doc-updater}` task per open line under `Repair the stale doc line at`, and the plan stamp. The pure `renderDocUpdatePlan` renders it, every line escaped by `escapeBlockerText` (`packages/rafa/src/utils/tracker.ts`), so no line opens a second task, a heading, a fence or a comment, and a brace group a line holds stays in the task's text ahead of the plan's own declaration. It refuses with exit code 1, writing nothing, for a word on the line, a config `loadConfig` refuses, a chain landing nowhere, a tracker that cannot list or whose listing failed, no open line, and a plan file already there, written with `wx` so it is never overwritten. In json mode the `DocsPlanResult` is the result. Starts no session and declares no `spends` |
+| `src/commands/hub/login.ts` | `rafa hub login <url>` (#1493): gets a key for a hub and keeps it on this machine, once for every project. Runs outside a project too (`needsProject: false`). In order: the address (`http` or `https`, with no user name, password, query or fragment; a refusal does not repeat it), a terminal to answer on, the secret store's trial and a hubs file that reads, one `warn` line for plain `http` that is not loopback, then the hub is asked how it lets a person make a key. Under its basic login the user name, the password with no echo and the questions of `login-questions.ts`, and the hub makes the key; under OAuth and on a hub without key routes a key is pasted, with no echo. The key is stored under `rafa-hub@<host>[:<port>][<path>]`, `/v1/status` is asked with it for the hub's id, and the entry is written to `~/.rafa/hubs.json`. When the hub's id was known at another address, the message `hub.login.moved` names both. Every refusal is exit code 1 on one line; one after the hub made a key names the key to delete there and puts the secret store back as it was. In json mode `hubId`, `url`, `tokenSecret` and `keyName` are the result. Beside it: `login-client.ts` the calls to the hub, `no-echo.ts` the prompt that shows nothing typed, `secrets.ts` the one import of the secret store's module, `messages.en.ts` the words. Starts no session and declares no `spends` |
+| `src/commands/hub/lock.ts` | `rafa hub lock [--check]` (#1493): writes the `hub` and `project` sections of `rafa.lock` in one write, for the maintainer to commit, and ends on `git add rafa.lock`. `hub` holds the id `/v1/status` answers, the project's id (`hub.project`, or else the root commit) and `adoption: required`; `project` holds the settings marked `hubReads` with their digest, read from the project's own two config files and never the user scope's, since the file is committed. The hub asked is the lock's when it names one, or else the one at `hub.url`, or else the one hub this machine knows (`hub-choice.ts`). Exit code 1 on one line, writing nothing: several known hubs with no `hub.url`, no key, a hub that cannot be reached or answers no id, a hub with another id than the lock's, naming both, and a hub that does not list the project, which also reads as a key that does not open it. A hub listing no projects or `default` alone serves one project, and is not refused for that. `--check` asks no hub and reads neither the hubs file nor the secret store: exit code 1 with no `hub` section, or with a `project` section the config no longer gives, naming the keys and no value. In json mode `outcome`, `path`, `hubId`, `project`, `keys`, `digest` and `loginNeeded` are the result. `refusal.ts` beside it words the refusals of the `hub` commands. Starts no session and declares no `spends` |
+| `src/commands/hub/adopt.ts` | `rafa hub adopt [--dry-run]` (#1493): joins the project's effort store to the hub a sync reaches (`selectProjectSync`): under a `rafa.lock` the hub it names, or else the one at `hub.url`. Refused first, with exit code 1, no store made and no row sent: `effort.sync` other than `service`, `store: ndjson`, a repository with no commit, no `service` module, no key, a hub that cannot be reached, answers no id or is not the lock's, a project it does not list, and a key that may not pull, as one at `read`. The status says no level, so the last is asked with a pull that names no device, which the hub answers `403` or `400` and never a row (`pullAccess`, `login-client.ts`). The key's lines name the `rafa-hub keys grant` to run. Then a store is made when there is none, and `adoptHub` (`packages/rafa-effort/src/effort/sync/hub-adopt.ts`) pulls, sorts, pushes and records; a step that fails is exit code 1 naming the step, with no record written, and a second run starts over. The shared and held rows are one typed message per table, `hub.adopt.table`, and one for the totals, `hub.adopt.total`. `--dry-run` counts the store as it stands and writes, pulls and pushes nothing. `--output=json` carries the outcome, the ids, the address, the key's name, the counts and what the pull did. Starts no session |
 | `src/commands/next.ts` | `rafa next [--dry-run] [--roadmap [--claim-ahead]] [--yes[=<action ids>]]`: reads the project once — the running loops, the branch and its base, the plans and their trackers, the open pull request and its checks, the roadmap walked from the current place (`ghNextBoard`, `packages/rafa-run/src/next/sources.ts`: the default board with no position file, else the place's board, or its epic's lines alone) — and prints where it stands on one line and the one thing to do about it on the next, then runs that action and reads again, until the answer is no, an action fails, there is nothing to run, or a loop has started. Exit code 0 for every ending (dry-run, nothing-to-run, declined, unasked, loop-started, unchanged, capped); 1 for a line it refuses and for a `sync` that would not fast-forward; 2 for a `--yes` list that is refused and for a repository whose `pr.provider` is not `gh`; or whatever an action threw. The `--dry-run` flag prints the two lines and stops. The `--yes` flag takes an optional comma-list of action ids, allowing those steps unasked and stopping at the first action the list leaves out. A list may name the eleven ids of `YES_ACTIONS` (`src/next/ceiling.ts`): `sync`, `resume`, `wait`, `triage`, `merge`, `settle`, `start`, `plan`, `unblock`, `hop` and `home`; bare `--yes` allows `sync`, `wait`, `unblock`, `plan` and `home`. Once a `merge` or `merge-unchecked` action has run, the settle step (`readSettleAfterMerge`, `packages/rafa-run/src/next/settle-step.ts`) reads the settle dry run over `origin/<base>` that `pr merge`'s own follow-up is decided by (`settleWaitingOn`, composed as `OpenedNextSources.settle`) and, while the waiting fragments fold into a version, puts state `fragments-waiting` with action `settle` — `rafa release settle` with no words — as one more turn; it is asked like `merge`, bare `--yes` leaving it out since it pushes to the base, so it runs unasked only under a list naming `settle`, and the next turn is compared with the merge's state, so a merge that moved nothing still stops `unchanged`. A reading that throws is warned about and the chain goes on without the step. `hop` and `home` (`ROADMAP_ACTIONS`) are proposed only by the hop rows, and the stop lines (`src/next/lines.ts`) leave them out of the lists they print unless the run was typed with `--roadmap`, so a plain run prints what it printed before they were ids. The `--roadmap` flag opens the sources with `roadmap` (`openNextSources`: the board's hop reading, and `NextSources.roadmap` holding the owner gate `packages/rafa-run/src/next/owner-gate.ts` composes), passes `--roadmap` last among the words of the `plan`, `start` and `resume` actions (`ROADMAP_PASSED_ACTIONS`, `packages/rafa-run/src/next/actions.ts`), and, once a loop action has run while a hop is away, puts the `home` step (`readHomeAfterLoop`, `packages/rafa-run/src/next/state.ts`) as one more asked or allowed turn before the chain stops `loop-started`; without the flag none of these happens and no key is added. The `--claim-ahead` flag, read beside it (`readClaimAhead`, `src/next/lines.ts`), adds `--claim-ahead` after `--roadmap` to the `plan` action's words alone (`CLAIM_AHEAD_WORD`), and a line giving it without `--roadmap` is refused with exit 1. A list naming an id of the always-asked set `ALWAYS_ASKED`, `ready` or `merge-unchecked`, is refused with exit 2. `rafa next` asks no question of its own before `merge-unchecked`: it closes its prompter and hands the question to `pr merge <n> --skip-checks`. The state table has rows indexed by id (a `NextAnswerId`), each holding `state.action` and `state.problems`, read afresh each turn; a pull request reporting no checks and not conflicting is row `pr-no-checks`, whose action is `merge-unchecked`. Each run step is recorded with its state id, the action it proposed, the command that ran it (or null for `sync`, `hop` and `home`, which run in-process), whether `rafa next` asked about it, and whether it ran. Under `--roadmap` the report also carries `hops`, what each `hop` and `home` action that ran wrote, in order; the key is left out without the flag. The report is the data of a json-mode terminal result. It declares no `--no-hint`, so the flag is refused with exit 2 `cli:unknown-flag`. |
 | `packages/rafa-run/src/commands/switch.ts` | `rafa switch <n | -> [--no-rehome]`: this checkout's place moved to a board or an epic by its number, or back to the previous place, decided off one board listing and written to `.rafa/position.json` through `packages/rafa/src/project/position.ts`, starting from the place `packages/rafa-board/src/board/place.ts` resolves |
 | `packages/rafa-board/src/adapters/tracker/github-open-issues.ts` | the `openIssues` reading of the `github` Tracker adapter: one `gh issue list --state open` narrowed by the `type:` label and asking for `OPEN_LIST_FIELDS`, so each row carries its title, body and `createdAt` in the one call. A row whose `createdAt` is missing or unparseable answers null, and the listing goes on; a row whose title or body is not a string fails it. Up to `OPEN_ISSUES_LIMIT` rows, newest first as `gh` lists them. `github.ts` hands it its own runner and row readers. The pit stop's open-bug count reads it as `openIssues('bug')`; its filed-since line reads `filedIssues` (`github-filed-issues.ts`) instead, so a bug closed after filing stays listed there |
 | `packages/rafa-board/src/adapters/tracker/github-filed-issues.ts` | the `filedIssues` reading of the `github` Tracker adapter: one `gh issue list --state all` narrowed by the `type:` label and by a `--search` of `created:>=<since>`, `since` written to the second in UTC, asking for `OPEN_LIST_FIELDS` up to `OPEN_ISSUES_LIMIT` rows, newest first, so an issue closed since its filing is listed beside the open ones. A row whose `createdAt` is missing or unparseable fails the listing, naming the row, as one whose title or body is not a string does; a `since` that is no valid `Date` and a type the port does not name are refused before anything is sent. `github.ts` hands it the readers it hands `openIssues` |
-| `src/rafa.ts` | the entry: core's config sections, adapters and services registered through the three roots (`src/config-registry.ts`, `src/adapter-registry.ts`, `src/service-registry.ts`), then `process.argv` dispatched through `createRosterRegistry({ off: modules.disabledFeatures })`, built after `loadInvocationModules`, with `renderHelp`, and the exit code set |
+| `src/rafa.ts` | the entry: core's config sections, adapters and services registered through the three roots (`src/config-registry.ts`, `src/adapter-registry.ts`, `src/service-registry.ts`), then `process.argv` dispatched through `createRosterRegistry({ off: modules.disabledFeatures })`, built after `loadInvocationModules`, with `renderHelp` and `renderHelpLines`, and the exit code set |
 | `packages/rafa-run/src/suite/checks.ts` | `resolveChecks`, the pure resolver of one check-point entry (`checks.task`, `checks.stage`, `checks.loop`) over the six check names into one `CheckRun`: an empty entry runs no check, and a `full` or a trigger widens the run |
 | `src/config/templates.ts` | `CONFIG_TEMPLATES`, `TEMPLATE_NAMES` and `templateEntry`: the `escalation` template a file adopts with `templates:`, reached by core only through the hook `src/config-registry.ts` sets |
 | `packages/rafa-run/src/start/suite-task-step.ts` | `runTaskStep`, the suite step the runner takes after each task commits, with `checkRunsOf` for the pre-wrap-up step; `start/suite-step.ts` re-exports `runTaskStep` only and imports `checkRunsOf` from here for its own use |
@@ -219,9 +246,11 @@ of the user scope's two files, `default` for a setting no file names, and
 
 Over the four sits the project's private file, `.rafa/config.local.yaml`,
 which rafa's `.gitignore` tracking block (`src/project/gitignore.ts`) keeps
-ignored under every `tracking` flag. It holds `trust.linkHosts.private` alone, the hosts no tracked file
-may name: that key is refused in the project's `.rafa/config.yaml` and its
-module file, and any other key in the private file is refused naming it.
+ignored under every `tracking` flag. It holds the settings marked
+`userScopeOnly` alone: `trust.linkHosts.private`, the hosts no tracked file
+may name, and `device.name`, this machine's name. Each is refused in the
+project's `.rafa/config.yaml` and its module file, and any other key in the
+private file is refused naming it.
 Its value outranks the user scope's and reports `local`, with the private
 file named (`config-keys.ts`, `config-load.ts`).
 
@@ -297,8 +326,9 @@ and nothing else; every later write keeps the record.
 The owner gate reading: The gate (`packages/rafa-run/src/next/owner-gate.ts`,
 read once per turn by `pr-owner-review`) composes `readOwnerApproval`
 (`packages/rafa-pr/src/pr/owner-approval.ts`) over the home board (the
-position's `home`, or the default board when there is no position file), every
-open `type:roadmap` board and their `Owner:` and `Owns:` lines, and CODEOWNERS.
+position's `home`, read under the state root, or the default board when there
+is no position file), every open `type:roadmap` board and their `Owner:` and
+`Owns:` lines, and the checkout's own CODEOWNERS.
 The gate answers `not-gated`, `approved`, `waiting`, `unresolved` or `unknown`;
 `waiting` and `unresolved` hold the merge back, and a failed reading is read as
 `unknown`, which also holds it back.
@@ -405,6 +435,52 @@ New; it replaces no earlier text. What a row or an action added to
   run from its first turn. A driven test of a handed-over action sets
   `isTerminal` to true.
 
+### `rafa effort calibrate`: the gold and the squash merge
+
+New; it replaces no earlier text. `calibrate` scores a backfill method against
+the pull requests that brought its commits in, so the gold is the provider's
+and not the store's. The method reads only a commit's subject, body and branch
+(`packages/rafa-effort/src/effort/backfill/commit-issue.ts`), and the gold is
+read in `readGold` (`packages/rafa-effort/src/effort/backfill/gold.ts`), handed
+the provider's two reads by `src/commands/effort/calibrate.ts`.
+
+- **The provider is asked first.** `resolvePrProvider` names the provider from
+  the config's `pr.provider` and the `origin` remote. Only `gh` is read, through
+  `ghPullRequestsIn`. For `none` nothing is read: every commit of the epoch is
+  unmeasured, and both regimes print uncalibrated with the reason `no-provider`.
+- **The merged pull requests come in one list**, each with its merge commit and
+  its closing references, and without their commits. GitHub refuses a list of
+  500 that asks for them.
+- **A stored commit that is a pull request's merge commit belongs to it.** That
+  is the whole of a squash merge, and of a rebase merge, which has one parent.
+- **A stored merge commit with two parents or more** has its pull request's own
+  commit list read, one call each, and those commits belong to it too. A commit
+  two pull requests bring in belongs to the one whose merge commit it is, and
+  otherwise to the lowest number.
+- **A commit's issues are its pull request's.** They are the same-repository
+  references the provider gives, joined with the issues the body closes by
+  keyword, read by `closedIssuesIn` from `rafa-board` and passed in.
+- **The regime is the pull request's.** It is `loop` when the head branch names
+  a plan a loop ran and the head is no fork's, and `hand` for any other.
+- **A commit no pull request brought in has no gold.** It is counted as
+  unmeasured and sits in neither regime. A regime with no measured commit is
+  uncalibrated with the reason `no-commits`.
+- **A failed read refuses.** The provider's own reason is printed and nothing is
+  measured, since a list left unread would turn its commits unmeasured in
+  silence. Exit code 1.
+
+**Why a squash-merging repository reads a low precision.** A squash merge leaves
+one commit on the default branch, whose subject carries the pull request's own
+number: `rafa-1792: … (#1852)`. The method reads `#n` as an issue and does not
+tell an issue from a pull request, so from that subject it answers 1792 and
+1852. The gold holds only 1792, the issue the pull request closes, since 1852 is
+the pull request itself. So 1852 is a false positive on every such commit, and
+precision falls for a repository that squash-merges while recall is untouched:
+the true link is still found. That is the method's known fault, recorded in the
+module note of `commit-issue.ts`, and a calibration exists to measure it rather
+than to hide it. `rafa effort backfill` does not exist yet (#1436); it is named
+here only as the later reader of the calibration row.
+
 ### The core roster
 
 - **Core commands are a static list** in `src/commands/index.ts`, because
@@ -420,6 +496,12 @@ New; it replaces no earlier text. What a row or an action added to
   `release` (`packages/rafa-release/src/commands/release/`) the `release`
   subject, and `run` (`packages/rafa-run/src/commands/claim/`) the `claim`
   subject. Its folder is `claim`, but its switch is `features.run`.
+- **`hub` is core's subject, with three actions.** Its folder is
+  `src/commands/hub/`, and its three commands run in roster order as
+  `src/commands/index.ts` lists them: `login`, `lock` and `adopt`. `login`
+  declares `needsProject: false`, so it runs outside a project; `lock` and
+  `adopt` run inside one. None declares `spends`, so the README's "Before you
+  run it" table has no row for them.
 - **`lazyCommand` refuses by name.** A declaration's `load` imports the
   command's module only when the command runs, and a second run imports
   it again, the module loader's cache answering. A load that rejects, or a
@@ -562,20 +644,20 @@ New; it replaces no earlier text. What a row or an action added to
   `issue ready`, `issue unblock`, `issue check` and `issue edit`;
   `pr current`, `pr show`, `pr view`, `pr open`, `pr retarget`,
   `pr close`, `pr list`, `pr wait`, `pr merge` and `pr triage`;
-  `effort collect`, `effort report`, `effort dashboard`, `effort fix-schema`, `effort copy`, `effort schema`, `effort migrate`, `effort merge`, `effort import`, `effort move`, `effort sync`, `module list`, `module exec`,
+  `effort collect`, `effort report`, `effort dashboard`, `effort fix-schema`, `effort copy`, `effort schema`, `effort migrate`, `effort merge`, `effort import`, `effort move`, `effort sync`, `effort calibrate`, `module list`, `module exec`,
   `agent vendor`, `agent list`, `agent show`, `agent search`, `skill check`,
   `skill list`, `skill show`, `skill search`, `skill demote`, `skill backfill`, `instinct check`, `instinct list`,
-  `instinct show`, `instinct flag`, `instinct promote`, `instinct groups`, `instinct pairs`, `release status`, `release settle`, `release tag`, `release publish`, `release workflows`, `release list`, `board list`, `board sync`, `epic show`, aliased
+  `instinct show`, `instinct flag`, `instinct promote`, `instinct groups`, `instinct pairs`, `release status`, `release settle`, `release tag`, `release publish`, `release workflows`, `release fragment`, `release list`, `board list`, `board sync`, `epic show`, aliased
   `epic` for good; `epic new`, `epic defer`, `epic promote`, `epic move`, `epic close`, `epic cancel`, `claim release`,
   `claim hand`, `claim accept`, `claim take`, `update current` with the
   stubs `update self`, `update project`, `update board`, `update next`,
   `update latest` and the hidden `update rafa` and `update port`,
-  `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `roadmap`, `switch`, `next`, `init`,
+  `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `hub login`, `hub lock`, `hub adopt`, `moves propose`, `roadmap`, `switch`, `next`, `init`,
   `doctor`, `status`, `cleanup`, `self-update` and
   `describe`. The subjects are `plan`, `loop`, `issue`, `pr`, `effort`,
   `module`, `agent`, `skill`, `instinct`, `release`, `board`, `epic`,
-  `claim`, `update`, `config`, `ci`, `stretch`, `bug` and `docs`: a
-  subject is declared with its first action, never ahead of it.
+  `claim`, `update`, `config`, `ci`, `stretch`, `bug`, `docs`, `hub` and
+  `moves`: a subject is declared with its first action, never ahead of it.
   `skill index` is in the command tree and is registered by none of it
   yet, so no roster names it.
   The module note of `src/commands/index.ts` says so in the words
@@ -922,9 +1004,10 @@ New; it replaces no earlier text. What a row or an action added to
   without the global `--output` flag, then the two roots of the project
   the dispatcher resolved, `root` and `stateRoot` (`ProjectFound`), and
   nothing else, so it keeps its own parser and acts on them where it took
-  the git root before: `loop start` reads both, `plan create` reads
-  `root`, and `effort collect` and `effort report` act on `stateRoot`
-  alone (`onStateRoot`). Each word `parseArgs` reads as `--output` ahead of a `--`
+  the git root before: `loop start` and `plan create` read both, and
+  `effort collect` and `effort report` act on `stateRoot`, handed first
+  (`onStateRoot`), and read the module config and its modules from `root`,
+  handed after it. Each word `parseArgs` reads as `--output` ahead of a `--`
   is dropped, a value typed as the next word included, so
   `rafa effort report --output=json` never reaches a parser refusing the
   words it does not read. A declared `default` or flag alias fills the
@@ -934,11 +1017,11 @@ New; it replaces no earlier text. What a row or an action added to
   `agent vendor`, `agent list`, `agent show`, `agent search`, `skill check`, `skill list`, `skill show`,
   `skill search`, `skill demote`, `skill backfill`, `instinct check`, `instinct list`, `instinct show`,
   `instinct flag`, `instinct promote`, `instinct groups`, `instinct pairs`, the `release` commands, `board list`, the `epic` commands, the
-  `claim` commands, the `update` commands, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `next`, `roadmap`, `switch` and the `pr` actions wrap none:
+  `claim` commands, the `update` commands, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `hub login`, `hub lock`, `hub adopt`, `next`, `roadmap`, `switch` and the `pr` actions wrap none:
   `describe` reads the registry off its context, and `init`, `doctor`, `status`, `cleanup`,
   `self-update`, each plan reader, each `loop` session action, each `issue` action, each remaining
   `effort` command, `module list`, `module exec`, each `agent`, `skill`, `instinct`, `release`, `epic`,
-  `claim`, `update` and `pr` action, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `board list`, `next`, `roadmap`, `switch` their `args` and `flags`.
+  `claim`, `update` and `pr` action, `config set`, `config show`, `ci status`, `ci rerun`, `stretch start`, `stretch item`, `stretch base`, `stretch end`, `bug codes`, `bug recheck`, `docs plan`, `hub login`, `hub lock`, `hub adopt`, `board list`, `next`, `roadmap`, `switch` their `args` and `flags`.
 - **Where a wrapped command writes**: through the active output, in every module
   it prints from. For `loop start` those are `src/start.ts`,
   `packages/rafa-run/src/start/run-config.ts`,
@@ -974,7 +1057,8 @@ New; it replaces no earlier text. What a row or an action added to
   emits one `step` event named by its sentence, and a session's stdout,
   whether task, wrap-up or CI repair, arrives as one `info` `log` event
   per line. Text mode emits no step and echoes a session's bytes as
-  before. Both read the mode the dispatcher sets beside the active
+  before; where rafa draws on the terminal, a captured session's stdout and
+  stderr go line by line above what is drawn. Both read the mode the dispatcher sets beside the active
   output. `src/tests/loop-output.test.ts` spawns `loop start` in both
   modes.
 - **A wrap-up without a pull request ends by `pr.provider`.**
@@ -988,8 +1072,8 @@ New; it replaces no earlier text. What a row or an action added to
   code 1, its message ending with `DELIVERY_BLOCKED_TAIL`.
 - **What json mode gives for the others**: `effort report` gives the
   report as the terminal result's `data`, the document phase 0's `--json`
-  printed with the task report tallies, the preflight halts and the
-  budgeted sessions added, or under `--skills` the `SkillsReport`
+  printed with the task report tallies, the preflight halts, the
+  budgeted sessions and the devices added, or under `--skills` the `SkillsReport`
   (`packages/rafa-effort/src/effort/report-skills.ts`), or under `--trend` the
   `TrendReport` (`packages/rafa-effort/src/effort/report-trend.ts`), and
   writes no table line. `effort dashboard` gives the `Dashboard`
@@ -997,6 +1081,30 @@ New; it replaces no earlier text. What a row or an action added to
   `status`, `trend`, `loops`, `skills` and `totals`, beside `generatedAt`. `plan
   create` and `effort collect` write each line as a `log` event of its level and
   give no result.
+- **The device columns, the drift note and the device fields.**
+  `effort report` puts a `devices` column on every group and on the total
+  row, each written `N (label, label)` (`2 (laptop, studio)`), or `-` for a
+  group no session ran in. A label is the device's name when it has one
+  recorded name, the newest with `*` when it has several (`studio*`),
+  `laptop·<8 characters>` when another device of the report has the same
+  name, the first 8 characters of the id when it has no name, and `unknown`
+  for a session whose device is not known. Devices are told apart by their
+  id alone, so two sharing a name stay two. The json gives each group and the
+  totals a `devices` list of `deviceId`, `deviceName`, `deviceNames` and
+  `sessions`, and each budgeted session `deviceId`, `deviceName` and
+  `deviceNames`. An unreadable device record adds one `note` line, and
+  `deviceProblem` in json. `--by=device` belongs to `--trend`, refused
+  without it: `effort report --trend --by=device` splits each loop row into
+  one sub-row per device, labelled as above. When the listed loops ran on more
+  than one device, the drift table gets the note `note: the listed loops ran
+  on <n> devices, and a faster machine lowers minutes per task`, and json's
+  `loops.deviceNote` holds that text, or null when they ran on one device.
+  `effort dashboard` names this device on its status block, `device <label>;
+  only the loops running on this device are listed`, its json the status
+  widget's `deviceId`, `deviceName`, `deviceNames`, `deviceNote` and
+  `deviceProblem`; each live loop carries the first three. It takes the same
+  `--by=device`. With no device record the label is `unknown`, and nothing is
+  minted.
 - **The plan readers start no session, and read the configured
   directory.** `plan list` and `plan show` read the directory
   `resolvePlansDir` (`packages/rafa/src/commands/plan/plan-files.ts`) answers:
@@ -1014,10 +1122,9 @@ New; it replaces no earlier text. What a row or an action added to
   `plansDirAt`, or the config's warnings are written twice. A config
   `loadConfig` refuses is refused with exit code 1, and a line handing
   the wrong number of arguments is refused before the config is read.
-  The sweep guard in `src/tests/default-plan-dirs.sweep.test.ts` still spells
-  its forbidden tokens with a trailing slash, so the slashless spelling
-  of either swept directory passes it in a tracked file; widening those
-  tokens is a separate change.
+  The sweep guard in `src/tests/default-plan-dirs.sweep.test.ts` reads the
+  old names from rafa's record of moves (`src/moves/rafa-moves.json`) and
+  refuses each in a tracked file, with a trailing slash and without one.
   `plan list` names each `PLAN-<stub>.md`, its tasks counted from its
   `PLAN_TRACKER-<stub>.md` when there is one; with `--open` it keeps only
   the plans `openPlans` keeps, those with a task still open or with
@@ -1135,7 +1242,11 @@ New; it replaces no earlier text. What a row or an action added to
   (`src/commands/plan/stretch-rules.ts`) is appended after the notes
   under "Stretch rules", a change in it rebuilding the snapshot as a
   notes change does, and is named on the line after the snapshot and on
-  the `--dry-run` line. `--next=<n>` reads roadmap issue `n`. A bare
+  the `--dry-run` line. In a linked worktree that defers its state, a
+  `specs.dir` or a typed `--spec` under `.rafa/` is the main checkout's
+  (`handedPath`, `spec-route.ts`), printed absolute, and the position and
+  hop files below are read there; `gh`, git and the reference checks run
+  in the worktree. `--next=<n>` reads roadmap issue `n`. A bare
   `--next` starts from the current place (`pickRoadmapIssue`,
   `packages/rafa-board/src/board/spec-source-roadmap.ts`): with no position file, the
   default board — the issue `roadmap.issue` names, else the
@@ -1354,6 +1465,14 @@ New; it replaces no earlier text. What a row or an action added to
   digest (`applyTracking`); then `~/.rafa/`,
   its `config.yaml` and `instincts/`. Each is written only when missing,
   so a rerun changes no byte and ends with the line `Nothing changed.`
+  Its summary out, it mints `~/.rafa/device.json` on a machine with none
+  (`packages/rafa/src/device/recording.ts`): a random device id (a UUID),
+  the name the hostname gives with its domain suffix removed, and the host
+  id `readHostId` answers. It then says one line, `device name: <name>
+  (used for effort synchronization; change it by setting device.name in your
+  user config)`, the first 8 characters of the id standing in where the
+  hostname gives no name. A rerun mints nothing, since the record is there.
+  A record it cannot read or write is a warning.
   It warns when `~/.rafa/bin` is not ahead of `~/.bun/bin` on its
   context's `PATH` (`packages/rafa/src/project/bin-path.ts`). It also warns, and never
   copies, when a plan under `plan.dir` routes to an agent that resolves
@@ -1634,9 +1753,11 @@ New; it replaces no earlier text. What a row or an action added to
   (`src/commands/doctor-effort-sync.ts`), `Effort sync: ok, <strategy>`,
   ` (module)` added for a strategy a loaded module serves, or
   `Effort sync: fail, <strategy>` with the problem indented under it:
-  `selectSync` resolves `effort.sync` (`local` when unset) through core's
+  `selectProjectSync` resolves `effort.sync` (`local` when unset) through core's
   registry for `local` and `file` and through the modules the config loads for
-  any other kind, touching nothing on disk. A kind no adapter serves fails it,
+  any other kind, writing nothing and asking no hub. A checkout whose
+  `rafa.lock` has a `hub` section fails it when this machine has no address for
+  that hub, naming `rafa hub login <url>`. A kind no adapter serves fails it,
   and `doctor` then exits 1 with
   `rafa doctor: effort sync: effort.sync is "<kind>", ...`, which for `git`,
   `service` and `p2p` names the `modules:` and `allowList:` lines that load a
@@ -1673,10 +1794,24 @@ New; it replaces no earlier text. What a row or an action added to
   `release` (`{ enabled: false }` where the release is off), the `--deep`
   sections as its `deep`, null without the flag, and a halt gives the
   `command_exit` error and no `data`.
+- **The device row of `rafa doctor`** (`src/commands/doctor-device.ts`)
+  reads `~/.rafa/device.json` before its preflight and writes its warning
+  after, and never mints a record. Its states are `none`, which prints
+  nothing; `ok`; `other-host`, when the record's host id is not the one
+  `readHostId` answers; and `unreadable`, when the file cannot be read as a
+  record. `other-host` warns `rafa doctor: <path> names another host than
+  this one`, and says the repair: delete the file, and the next `rafa effort
+  collect` mints another, with a new device id. The cause is either a copied
+  `~/.rafa/` or a host renamed on a machine whose host id comes from its
+  hostname, and the warning cannot tell them apart. `unreadable` warns with
+  the problem and that no device is recorded until the file is repaired or
+  deleted. Neither changes the exit code. Json mode gives the reading as
+  `device`, with `state`, `deviceId` (null when there is no readable record)
+  and `warning`.
 - **`status` reads where the project stands in six sections**
   (`src/commands/status.ts`, `src/status/sections.ts`, `src/status/render.ts`).
   First it pulls through a hub contact's `status()` kind and, when the pull
-  answered, prints the hub line at `info`; the offline, refusal or token
+  answered, prints the hub line at `info`, ending on the adoption state; the offline, refusal or token
   line the contact wrote stands in its place, nothing is printed under
   `local` or `file`, and none of them changes the exit code. Each section is read in order: branch and plan (git at the project root,
   the plans directory named by the config, the task counts and stub if a
@@ -1698,11 +1833,13 @@ New; it replaces no earlier text. What a row or an action added to
   line, so nothing changes the exit code. Exit code 1 only for a config
   `loadConfig` refuses; 2 for a positional word, since it takes none;
   0 otherwise, whether it read everything or not. Text mode prints each line
-  the level it names; json mode gives the six sections as data, each with
-  `read` (true or false) and its reading or the problem.
+  the level it names; json mode gives the six sections and `adoption` as
+  data, each with `read` (true or false) and its reading or the problem.
   `createStatusHook` reads the project's config (with warnings dropped) and
-  calls `createStatusCommand` by default, so a command can run with seams for
-  the sections and the whole hook. No test needs a command factory seam.
+  takes its reading with `takeSeenSnapshot` by default, each through a seam
+  `StatusHookSeams` names, so a test can stand in for either. It does not call
+  `createStatusCommand`, which only `src/commands/status.ts` and its test
+  reach. No test needs a command factory seam.
 - **`self-update` installs the checkout it runs in**
   (`src/commands/self-update.ts`), as `bun run snapshot` does: both call
   `installRuntime` (`packages/rafa-run/src/runtime/install.ts`), the script from
@@ -2115,8 +2252,9 @@ New; it replaces no earlier text. What a row or an action added to
   more than one action is `flagged`, and no blessed set, so a promoted
   lesson stays in. The library's `sameActionGroups`
   (`packages/rafa-inventory/src/learning/groups.ts`) groups them by
-  `action_hash` across triggers, `flagged` members left out, and only a
-  group of two or more members is listed, in the library's order. Each
+  `action_hash` across triggers, `flagged`, hypothesis and `retracted`
+  members left out, and only a group of two or more members is listed, in
+  the library's order. Each
   group prints its action hash, its pooled confidence and how many
   distinct sources its members hold, with each distinct trigger (by
   `triggerKey`, in member order) beneath; a scope with none prints one
@@ -2821,7 +2959,11 @@ New; it replaces no earlier text. What a row or an action added to
   the empty string: `❌ RAFA_EFFORT_DIR is set (<dir>); a loop records to
   the project's own store. Unset it and run again.`, ahead of `--runtime`
   so no runtime is handed a run bound for a copy;
-  then, before anything else is read, for a `--runtime` with no value, a
+  then, still ahead of `--runtime`, for an effort store not joined to the hub
+  `rafa.lock` requires, in one line that ends on `rafa hub login <url>` and
+  `rafa hub adopt`, and for a `rafa.lock` that cannot be read, in the lock's
+  own words (`start/adoption-refusal.ts`);
+  then, before the config is read, for a `--runtime` with no value, a
   version with no `cli.js` under `~/.rafa/runtime/`, a path that is neither
   a file nor a directory holding `cli.js`, a runtime inside the `src/` of
   the working directory or of the project root, as typed or with its links
@@ -2830,8 +2972,9 @@ New; it replaces no earlier text. What a row or an action added to
   file that does not exist, a default branch, a session record refusing
   the run, session records that cannot be read or written, and a
   preflight that halts before any session: an `effort.sync` naming a
-  kind no adapter serves, checked first and worded as `rafa doctor`'s
-  `effort sync` row words it (`start/preflight-sync.ts`), an `agent=` of a
+  kind no adapter serves, or a `rafa.lock` naming a hub this machine has no
+  address for, each under an opening line of its own, checked first and worded
+  as `rafa doctor`'s `effort sync` row words it (`start/preflight-sync.ts`), an `agent=` of a
   still-to-run task that no scope `loop.settingSources` loads defines, checked
   ahead of every probe, a claim on the issue the plan's stub names that this
   device does not own, named with its owner, or that it left unpushed on
@@ -2971,14 +3114,37 @@ New; it replaces no earlier text. What a row or an action added to
   `needsProject: false`.
 - **A command runs inside a project** unless it declares
   `needsProject: false`, as `module exec`, `skill check`,
-  `instinct check`, `init` and `describe` do; the dispatcher resolves
+  `instinct check`, `hub login`, `init` and `describe` do; the dispatcher resolves
   none for such a command. `commandProblem` refuses a `needsProject` that
   is no boolean. Open spec #276 would change which commands need a
   project; until it lands, every command not declaring
   `needsProject: false` is refused outside one.
 - **A command refuses by throwing `CommandExit(code, message)`.** It
   calls no `process.exit`. The dispatcher never reads `process.exitCode`,
-  so a command that sets it and returns ends as a success.
+  so a command that sets it and returns ends as a success. A refusal for
+  want of an answer also carries `question`, the `{ id, flag }` of the
+  question nobody answered (see "Questions").
+- **A command with a report is `defineCommand`'s** (`define.ts`). Its
+  `run` returns `{ result, facts }`, an `Answer`, and its `report(result,
+  view)` returns the lines a person reads, top to bottom. The author
+  writes no json branch: text draws the report, and json and events hand
+  `result` to the output. A result never holds rendered text. A command
+  with several shapes of answer uses a union for the result. A command
+  with no report stays a plain `RafaCommand` whose `run` writes as it
+  goes.
+- **`facts` is the display context of a report**: the titles, hashes and
+  branch names a template wants and the result does not carry. `facts` is
+  awaited and read only when text draws words, so json and events never
+  pay for it, and a failure while it is read reaches the caller before any
+  line is said. It is separate from the machine context steps pass each
+  other (#119). A union result's facts say which shape the answer is.
+- **`answered` is what a refusal finished before it refused.** A
+  `CommandExit` may carry one `ExitAnswer`: the `answer` the command would
+  have returned, and `draw`. With `draw` true, text draws the answer's
+  report ahead of the refusal, then throws the same error; json and events
+  throw it without drawing. In json the answer's `result` is the failed
+  result's `data`, beside its `error` (see "One invocation"). A refusal given
+  none has `answered` null.
 - **`hidden` keeps an action out of every roster and every refusal's
   list of actions**, and it still dispatches.
 - **`dangerous` names what the command does under a `dangerous.*` key**: a
@@ -3069,7 +3235,8 @@ answers, described under "Loading modules".
 
 `src/rafa.ts` calls `loadInvocationModules` before it dispatches, with
 `process.cwd()` and the home. It resolves the project as the dispatcher
-does, reads its config with the unknown-key warnings dropped, since a
+does, reads its config, `rafa.config.ts` from the checkout and
+`.rafa/config.yaml` from the state root, with the unknown-key warnings dropped, since a
 command reading the config warns once, and hands `loadModules` the
 config's `modules:` and `allowList:`, with the bundled features whose
 `features.<name>` resolved `false`, which it answers back as
@@ -3085,10 +3252,29 @@ refused config list no module action and say nothing of why.
 - **A source's name** is its `package.json` `name` for `path`, the package
   for `npm`, and `owner/repo` for `github`; `allowList:` matches it. A
   relative `path` resolves against the project root, or the home when the
-  user scope's config gave `modules:`.
-- **`npm` and `github` are refused** by name,
-  `npm source "<name>" is refused: phase 1 loads path sources alone, ...`.
-- **Every `path` source is validated**, enabled or not, with
+  user scope's config gave `modules:`. In a linked worktree that is the
+  worktree, even for a source the main checkout's `.rafa/config.yaml` names.
+- **An `npm` source is a package the project installed itself.** rafa
+  installs and fetches none. `findNpmSource`
+  (`packages/rafa/src/modules/npm-source.ts`) looks for
+  `node_modules/<name>/package.json` under the project root, then under each
+  parent folder, and the first one found is the answer. It is refused,
+  `npm source "<name>" is refused: <reason>`, when the name is no npm package
+  name, when no folder holds the package, when its real path is outside the
+  project, and when the user scope's config gave `modules:`
+  (`ModuleSettings.scope`). A `package.json` holding another `name` is refused
+  naming both.
+- **An `npm` module gets the running rafa.** Before an enabled one is loaded,
+  `registerRunningEntries` (`packages/rafa/src/modules/running-entries.ts`)
+  makes `@open-tomato/rafa` and its runtime subpaths answer with the running
+  rafa and never the project's copy. It lasts for the whole process, so a
+  `path` module imported later gets the same entries, and a test loading an
+  `npm` module in its own process hands `ModuleLoadSeams.registerEntries`. A
+  disabled module, and one refused before its entries are imported, register
+  nothing.
+- **`github` is refused** by name,
+  `github source "<name>" is refused: phase 1 loads path sources alone, ...`.
+- **Every `path` source is validated**, and every `npm` package found, enabled or not, with
   `validateManifest` (`packages/rafa/src/modules/manifest.ts`). An enabled one with no
   problem has each `tracker`, `store`, `planner`, `output`, `sync` and
   `logger` entry imported, its default export the adapter's `create`, registered
@@ -3101,7 +3287,7 @@ refused config list no module action and say nothing of why.
 - **States**: `loaded`, `refused`, or `disabled` off `allowList:`. Each
   problem of an enabled module is one warning,
   `module "<name>": <problem>`, where a problem read off the manifest
-  opens with the absolute `<directory>/package.json` path (`readPathSource`
+  opens with the absolute `<directory>/package.json` path (`readModuleDirectory`
   in `packages/rafa/src/modules/load.ts`), written after the start event ahead of the
   command-entry warnings (`DispatchOptions.warnings`); a disabled module
   warns nothing. A second source giving a name is refused, and an
@@ -3155,10 +3341,13 @@ refused config list no module action and say nothing of why.
 
 `dispatch(argv, { registry })` answers `{ exitCode, result }` and sets
 no exit code: its caller ends the process. The streams, the environment,
-the clock, the importer, the help renderer, the working directory, the
-home, the warnings read before the invocation and the command hook
+the clock, the importer, the two help renderers, the working directory, the
+home, the warnings read before the invocation, the command hook
 (`commandHook`, called around a command that runs inside a project in
-text mode; see `src/cli/dispatch.ts`'s module note) are options.
+text mode; see `src/cli/dispatch.ts`'s module note) and the opener of the
+terminal (`openTerminal`, called in text mode for a command that runs and
+for help drawn on a terminal; see `src/cli/render/run-in-terminal.ts` and
+`src/cli/draw-help.ts`) are options.
 
 - **A command runs inside a project, or not at all.** Once the spec of a
   command needing a project is read, `resolveScope` walks up from the
@@ -3193,9 +3382,10 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
   `hint` is written where it has one, and its `module` and `action` are the
   command's subject and action unless the error names its own. In text mode that
   line ends with the bracket and the hint line follows, as for any coded
-  failure. A help request, a routing refusal, `invalid_spec`, `unknown_flag`
-  and a command declaring `needsProject: false` read neither the working
-  directory nor the home.
+  failure. A routing refusal, `invalid_spec`, `unknown_flag` and a command
+  declaring `needsProject: false` read neither the working directory nor the
+  home. A help request reads them only to draw on a terminal, and a search
+  that finds no project or fails leaves the `output.*` defaults.
 
 - **A command refuses a flag it does not declare** (#1267;
   `src/cli/flag-refusal.ts`). A flag word on the line is accepted when
@@ -3227,28 +3417,43 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
 
 - **json mode writes one `start` event first and one terminal `result` last**,
   every line NDJSON. Text mode writes neither event. `writeEnding` in
-  `src/cli/ending.ts` writes a failed ending in the mode the invocation runs in.
-  In json mode the terminal `result` carries it, its `error` holding `code`,
-  `message` and the `cause`, `hint`, `module` and `action` members set out in
-  the result error codes bullet below, and nothing goes to stderr. In text mode
-  the stderr line is a `CommandExit` message as the command gave it, or `rafa:
-  <message>` for any other failure. A coded failure, one whose error or `cause`
-  chain holds a `RafaError` (`failureOf`, `src/errors/handler.ts`), ends that
-  line with its `cause` in brackets, `rafa: x [git:no-identity]`, and writes its
-  `hint` on a line below it, `  hint: <hint>`, when it has one. An uncoded
-  failure's line has no bracket and no hint line. Events mode writes the bracket
-  alone: its one `error` line through the events output ends with the `cause` in
-  brackets and has no hint line, and a failure with no stderr line writes `exit
-  code <n>` in its place, its bracket after it when it is coded. Nothing is
-  written for a success. No flag hides the hint line, since the writer reads
-  none. A result a command gave is written as the `text` adapter writes one.
+  `src/cli/ending.ts` writes a failed ending in the mode the invocation runs
+  in. In json mode the terminal `result` carries it, its `error` holding
+  `code`, `message` and the `cause`, `hint`, `module`, `action` and `question`
+  members set out in the result error codes bullet below, and nothing goes to stderr.
+  That `message` is plain (`plainMessage`): the `❌ ` is off the start of every
+  line, with the indentation after each line break, and the breaks stay. A
+  message that marks no line is unchanged. Stderr and the `rafa· error` line
+  keep the mark, so a json reader tells a refusal by `ok` and `code`. When
+  the `CommandExit` thrown carries an `answered`, the answer's `result` is the
+  event's `data` beside that `error`, never its `facts` nor the lines its
+  report draws; a failure with none, and any other throw, has no `data` key,
+  and a payload `result` took before a refusal is dropped. In text mode the
+  stderr line is a `CommandExit` message as the command gave it, or `rafa:
+  <message>` for any other failure. A coded failure, one whose error or
+  `cause` chain holds a `RafaError` (`failureOf`, `src/errors/handler.ts`),
+  ends that line with its `cause` in brackets, `rafa: x [git:no-identity]`,
+  and writes its `hint` on a line below it, `  hint: <hint>`, when it has one.
+  An uncoded failure's line has no bracket and no hint line. The message is
+  red when stderr is a terminal and `FORCE_COLOR` and `NO_COLOR` allow it; the
+  bracket and the hint line are not, and a stderr that is no terminal gets no
+  colour even under `FORCE_COLOR`. Events mode
+  writes the bracket alone: its one `error` line through the events output
+  ends with the `cause` in brackets and has no hint line, and a failure with
+  no stderr line writes `exit code <n>` in its place, its bracket after it
+  when it is coded. Nothing is written for a success. No flag hides the hint
+  line, since the writer reads none. In text mode a payload is written through
+  the `text` adapter for a success only, and never for a failure: a refused
+  command's `answered` result is data for a program, so text draws its report
+  (when `draw` is set) and writes no payload.
 - **events mode is given only to a command declaring `events` among its
   outputs**, which today is `loop start` alone; any other command reads
   `--output=events` or `RAFA_OUTPUT=events` as text
   (`assembleContext`'s `eventsAllowed`). Its adapter
   (`packages/rafa/src/adapters/output/events.ts`) prints one `rafa· ` line per
-  named `event` and one per error, and nothing else; a session's stdout goes
-  to `info` there, so it never reaches the screen. The loop's events are
+  named `event`, one per typed message marked `event` and one per error, and
+  nothing else; a session's stdout goes to `info` there, so it never reaches
+  the screen. The loop's events are
   `packages/rafa-run/src/start/loop-events.ts`'s, and `context/operators.md`
   lists their line shapes.
 - **The context's output** passes lines and `step`, `log` and named
@@ -3313,8 +3518,9 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
 - **The context's output gates `warn`, `error` and `debug`** on that
   logger: a line passes only when `activeLogger().enabled(<level>)`, so
   `logger.level: error` quiets every warning a command writes through its
-  output, in text and json mode alike. `info`, `emit` and `result` are
-  never gated: they are the command's own answer. The dispatcher's own
+  output, in text and json mode alike. `info`, `say`, `emit` and
+  `result` are never gated: a typed message is not a warning, and `info`,
+  `emit` and `result` are the command's own answer. The dispatcher's own
   lines, such as a thrown error's stack at `debug`, go to the base output
   and are not gated. The gate reads the logger when the line is written,
   so a line written from a callback outside the scope is gated by the
@@ -3347,14 +3553,247 @@ text mode; see `src/cli/dispatch.ts`'s module note) are options.
   failure or for a command that ran, the coded error's, else the command's
   subject and action. A refusal made before any command ran carries them only
   from a coded error (`unknown_flag` is one, and carries the command it
-  refused); an uncoded failure of a command that ran carries the command's own
+  refused); an uncoded failure of a command that ran carries the command's own.
+  `question` is there only when the `CommandExit` thrown carries one: the
+  `{ id, flag }` of the question nobody answered, `flag` null when none answers
+  it, and text and events mode write nothing of it
   (`CliEventResult`, `packages/rafa/src/ports/index.ts`).
-- **Help is text only.** `renderUsage`, one usage line per level, renders
-  it for a caller naming no renderer; `src/rafa.ts` hands in `renderHelp`.
+- **A text command, or help, draws on a terminal, when there is one.**
+  `runInTerminal` (`src/cli/render/run-in-terminal.ts`) runs after the
+  deprecation lines are written and the project is resolved, and before the
+  command runs; help is drawn through it too, as "Drawn or plain" under Help
+  says. It opens the terminal in text mode only, through the opener
+  `src/rafa.ts` hands in
+  (`openTerminal`, `src/cli/render/open-terminal.ts`). The opener answers null
+  before it reads any config when stdout is no terminal, so a pipe or a file
+  loads no renderer, and it answers null for `output.renderer: plain`. A
+  renderer that does not load or does not open leaves the command on the plain
+  text output, with one debug line (`context/logging.md`, "The renderer's debug
+  lines"). An open terminal gives the command its output
+  (`src/cli/render/terminal-output.ts`) and its language, `output.language`,
+  and the terminal host (`packages/rafa/src/core/output/host.ts`): a child that
+  is read writes through the host's `echo`, above what is drawn, and a child
+  that inherits the terminal runs inside its `lend`. The close is awaited
+  however the command ends, before the ending is written, so a failure's line
+  lands below the last drawn row. A close that throws leaves the ending as it
+  was, with one debug line, `terminal close: <message>`, on the plain output.
+- **Help is text mode only, and drawn on a terminal when there is one.**
+  `renderUsage`, one usage line per level, renders
+  it for a caller naming no renderer; `src/rafa.ts` hands in `renderHelp`,
+  and `renderHelpLines` for a terminal. `drawHelp` (`src/cli/draw-help.ts`)
+  opens the terminal the way a command's is opened, outside a project too,
+  and says the rows through it in `output.language`. A pipe, a caller that
+  hands in no opener or no `renderHelpLines`, and an opener that answers null
+  or throws all get `renderHelp`'s string.
 - **So is the version.** A version route writes `rafa <version>`
   (`packages/rafa/src/core/command/version.ts`) to stdout and ends 0; json mode
   writes its two events and no text, where `rafa describe` gives the same
   version as data.
+
+### Questions
+
+A question is a `Question` (`packages/rafa/src/ports/question.ts`): an
+`id`, the name its answer is stored under and the key a program sends;
+a `kind`, `confirm`, `select`, `multi-select` or `text`; its `text`, a
+`Line`; and a `flag`, the command-line flag that answers it ahead, such
+as `--yes`. A `Questionnaire` is the questions asked together, in order.
+`askThrough` (`packages/rafa/src/core/command/ask.ts`) asks one and ends
+`answered` with the answers, `declined` when a person turned it away, or
+`unanswered` with the question nobody answered.
+
+- **The order it is settled in.** Each question is settled by the first
+  of three that can: an answer given ahead, which a command fills from its
+  flags through the `ahead` option; then the asker the command runs with;
+  then nobody, which ends `unanswered` and names the question as the
+  questionnaire has it, flag included. The asker is not called when no
+  question is left to ask, so a chain answered ahead needs no terminal. An
+  answer given ahead that its kind does not take is a `CommandExit` of
+  code 1 that names the flag.
+- **`alwaysAsk`.** An id listed in `alwaysAsk` skips the first step: its
+  answer given ahead is dropped unread, so the question is asked, or ends
+  `unanswered` with nobody there. No question of #1795 uses it; only
+  `ask.test.ts` holds it.
+- **`dependsOn`.** A question names the earlier questions it depends on,
+  each as `{ on, onChange }`, and its `when` reads their answers to decide
+  whether it is asked. `defineQuestionnaire` refuses with a `TypeError` a
+  `dependsOn` that names no earlier question of the same questionnaire.
+  When an answer is about to change, `effectsOfChange` says what each later
+  answered question does, before the change is made:
+  - `kept`: its answer stands;
+  - `ask-again`: an entry of its `dependsOn` for the changed question says
+    `onChange: 'ask-again'`, so it is asked again;
+  - `removed`: its `when` answers false with the new answers. Its answer is
+    set aside, and the questions that depend on it are checked in turn.
+
+  A set-aside answer is not in the result: `answered` leaves out every
+  answer whose question no longer applies, so a chain closed while one is
+  set aside does not carry it.
+- **Which asker a command runs with.** `runInTerminal`
+  (`src/cli/render/run-in-terminal.ts`) runs each command inside
+  `runWithAsker`. With a terminal open in text mode, the asker is the
+  renderer's (`src/cli/render/renderer-asker.ts`). In text mode with none
+  open, it is a renderer for questions alone when its opener hands one in
+  that answers, else the prompts; every other run gets the prompts
+  (`createPromptAsker`, `src/cli/prompt/asker.ts`). `activeAsker()` reads
+  it inside the command's async scope. Outside every scope it is the line
+  prompter over stdin and stderr (`linePromptAsker`), which asks `confirm`
+  questions alone and ends `unanswered` with no terminal.
+- **What the three commands do with nobody to answer.**
+  - `pr merge` asks `pr.merge`, `Merge? [y/N]`, flag `--yes`
+    (`MERGE_QUESTION`, `packages/rafa-pr/src/commands/pr/merge.ts`). Nobody
+    is a refusal of code 1, whose `CommandExit` carries
+    `question: { id: 'pr.merge', flag: '--yes' }`, so json writes
+    `error.question` as that pair. Text writes the message on stderr.
+  - `issue ready` asks `issue.ready`, `Mark #<n> spec:ready? [y/N]`, flag
+    `--yes` (`issueReadyQuestion`,
+    `packages/rafa-board/src/commands/issue/ready.ts`). Nobody is no
+    refusal: nothing is written, the report is `unasked`, and its
+    `unanswered` holds `{ id: 'issue.ready', flag: '--yes' }`.
+  - `next.run` asks `next.run`, `<proposal>? [y/N]`, with no flag
+    (`nextRunQuestion`, `packages/rafa-run/src/next/hint.ts`). Nobody runs
+    nothing: the ending prints the `rafa next` command to type, and no
+    result names the question, so json is the ending command's own. The
+    line is `↳ next: <command> — <why>`, which `nextLine`
+    (`packages/rafa/src/core/output/line.ts`) builds for every line that
+    names one next command.
+- **How a command adds a question.** It declares the `Question`, asks
+  through `askThrough` with the flag's answer ahead, and reads the outcome.
+  A refusal for want of an answer names the question with `CommandExit`'s
+  `question`:
+
+```ts
+const CLEAN: Question = {
+  id: 'clean.delete',
+  kind: 'confirm',
+  text: line('Delete the merged branches? ', marked('choice', '[y/N]'), ' '),
+  flag: '--yes',
+};
+
+const outcome = await askThrough(activeAsker(), { questions: [CLEAN] }, {
+  ahead: yes ? { [CLEAN.id]: true } : {},
+});
+if (outcome.outcome === 'unanswered') {
+  throw new CommandExit(1, `${CLEAN.flag} answers the question`, {
+    question: { id: CLEAN.id, flag: CLEAN.flag ?? null },
+  });
+}
+return outcome.outcome === 'answered' && outcome.answers[CLEAN.id] === true;
+```
+
+- **The no-echo prompt is no question kind.** A password and a pasted key
+  go through `askNoEcho` (`src/commands/hub/no-echo.ts`), which `hub login`
+  alone calls. It draws its question once and then nothing: no character
+  typed or pasted, and no count of them. A paste arrives whole, and a line
+  break inside one ends it. Escape answers `null`, which the login reads as
+  declined; Enter answers the empty string, untrimmed, and the caller decides
+  what that means. Ctrl-C exits 130, and with no terminal it refuses before
+  it reads a key. It is a function of its own, not a `Question`, so a secret
+  never becomes an answer a caller may log. The five prompts of
+  `src/cli/prompt/` are unchanged.
+
+### Messages, reports and live lines
+
+Four moved surfaces say typed messages while they work: `rafa release settle`,
+`rafa pr merge`, the board's progress lines and the loop. A message is built
+in its package's `messages.ts`, its words are in `messages.en.ts`, and it is
+said with `sayTo(output, message)`, which falls back to `info(summary)` on an
+output with no `say`. Its `summary` is the line as it was before the move,
+`text` is what a terminal or a text reader draws, and `data` holds the values
+its sentence names. The line between a message and a log entry is in
+`context/logging.md`, "What goes where".
+
+- **`rafa release settle`.** Its text is `settleReport`
+  (`packages/rafa-release/src/output/settle-report.ts`), drawn from the result's
+  typed fields. The result's `lines`, the same words as strings, is deprecated
+  and stays in json for one release: the report never reads it, and
+  `settle-report.test.ts` holds the two to the same words.
+- **`rafa pr merge`.** Each clean-up step prints `✓ <step>` as it finishes, and
+  a step that fails ends the run with `❌ <step>: failed` and the tail to
+  paste. A failed clean-up exits 1 with the merge left alone. Its json terminal
+  result carries `data` beside `error`: `merged: true`, the `steps` that ran,
+  and the failed one last with `ok: false`. The `error.message` is plain text,
+  with no `❌`.
+- **Live lines.** A message with a `live` id redraws one row on a terminal, and
+  `settled` keeps it as a line. Off a terminal, and in json, it is said as any
+  other message, so a pipe reads its summary. The board's progress is one row
+  on a terminal (`context/board-project.md`, "Progress lines and events"), and
+  each line of piped text is a row of its own. `openLive` and `settleLive`
+  (`packages/rafa-run/src/output/live.ts`) draw on a terminal alone, so a pipe
+  reads the messages the loop says beside them, never their row.
+- **`nextLine`.** `nextLine(command, why?)` builds `↳ next: <command> — <why>`,
+  with the command marked, and light green on a terminal. It is defined in
+  `packages/rafa/src/core/output/line.ts`. The printed hint (`hintMessage` in
+  `packages/rafa-run/src/next/hint.ts`), the proposal of `rafa next` and the
+  closing gate of `epic-end.ts` all use it, and `plainLine` gives a pipe its
+  text. A proposal with no command keeps `👉`, and the `Next:` heading over
+  several steps is unchanged.
+
+### The output keys
+
+Four `output.*` keys shape what a text command prints. The opener reads
+`output.renderer`, `output.motion` and `output.language`, and only when stdout is
+a terminal, so a pipe reads none of them. `rafa loop start` reads
+`output.timestamps`, on a terminal and into a pipe alike. `output.mode`, which
+chooses text, json or events, is older than these and is not one of them.
+
+- **`output.renderer`**: `auto`, `ink` or `plain`, `auto` by default. `plain`
+  never loads the renderer. `ink` draws with Ink. `auto` draws on a real
+  terminal and prints plainly in CI and on a terminal that can only append text.
+- **`output.motion`**: `full` or `none`, `full` by default. `none` keeps a live
+  line still, with no spinner.
+- **`output.timestamps`**: `time` or `datetime`, `time` by default. It spells the
+  time in front of a loop's milestones: a task's start and end, a check's
+  verdict, the start and the verdict of the wait for CI, the opened pull request
+  and the halt. `time` prints `14:05:09`, and the run's first line has the date
+  once. `datetime` prints `2026-12-28 14:05:09` on each, for a run that crosses
+  midnight. The time is the machine's own, grey on a terminal but for `warn` and
+  `error` lines, and only text mode prints it: json and the events file have
+  `ts`. `packages/rafa-run/src/output/milestone.ts` puts it there.
+- **`output.language`**: a language code, `en` by default. It is read only when
+  a terminal opens, so the messages of any other stream are written as they
+  always were.
+
+The examples follow the reader's path: a person at a terminal, then the saved
+log, then a person watching a loop, then the edge cases. The config examples run
+from the lightest setting to the rarest.
+
+- **A person at a terminal, nothing configured.** The defaults hold: `auto`,
+  `full`, `time` and `en`. Each live line redraws in place and settles as a kept
+  line.
+- **A saved log, `rafa loop start > run.log`.** stdout is a file, so the opener
+  answers null before it reads any config. The lines are plain, with no colour
+  codes unless `FORCE_COLOR` asks for them, and Ink is never loaded.
+- **A person watching a loop.** A Claude session's own lines are written through
+  the host's `echo`, above the live line, while a terminal is open. Without one
+  they are written as bytes, as before.
+- **For no animation, `output.motion: none`.** It keeps a live line still, with
+  no spinner:
+
+  ```yaml
+  output:
+    motion: none        # the live line stays still, with no spinner
+  ```
+
+- **For a run that crosses midnight, `output.timestamps: datetime`.** Each
+  milestone has the date beside its time:
+
+  ```yaml
+  output:
+    timestamps: datetime    # 2026-12-28 14:05:09 on each milestone
+  ```
+
+- **A terminal that draws badly, `output.renderer: plain`.** Nothing is drawn
+  and the renderer is never loaded:
+
+  ```yaml
+  output:
+    renderer: plain     # print lines alone, with nothing drawn
+  ```
+
+- **A Claude session that takes the terminal.** A drawing renderer's `lend`
+  hides every live line while the session runs, the keyboard with them, and
+  draws them again below the session's text when it ends. The plain renderer
+  has no live line to hide.
 
 ### The spends declaration
 
@@ -3427,6 +3866,31 @@ the same process (#863).
   `rafa <subject> <action> --help` gives the usage line, the description,
   a `Spends:` block when it declares `spends`, the argument and flag
   tables, the examples, the outputs and `See also`.
+- **Help's fixed words are in the catalogue.**
+  The headings, the tagline, the spend legend, the notes beside the usage
+  lines, the deprecation sentence, `required` and `default` are the `help.`
+  keys of `src/output/messages.en.ts`. `renderHelpLines` reads them through
+  a translator, so they follow `output.language`; `HELP_TAGLINE` and
+  `SPENDS_LEGEND` stay English in every scope. A placeholder such as
+  `<subject>`, a type's name and the colon after a heading are syntax and
+  stay in `src/cli/help.ts`. A command's own summary and description are
+  declared with the command and print as declared, English in every
+  language, and the report counts them as declared, not as translatable
+  output (see "The translation reports").
+- **Two marks on the rows.** A heading is marked `title`, and a spelling
+  that names a command (a title line, a usage line, an example's command
+  whole, a roster entry, a `See also` entry) is marked `command`. The mark
+  is what a terminal draws, so a spelling that wraps keeps its mark on both
+  rows, and the plain text has none.
+- **Drawn or plain.** `drawHelp` (`src/cli/draw-help.ts`) draws the rows on
+  a terminal when stdout is a terminal and the caller hands in an opener.
+  `runInTerminal` opens the terminal, the rows are said through it in
+  `output.language`, and the terminal closes before `drawHelp` answers.
+  In every other case the `renderHelp` string goes to stdout as it is: a
+  pipe, a caller with no opener or no `renderHelpLines`, an opener that
+  answers null or throws, and every mode but text, where help writes
+  nothing. The plain string is English in every language, so piped help
+  keeps the bytes it had before the catalogue existed.
 - **Derived where the spec draws by hand.** The quick start is the first
   example of each subject's first visible action, then of each top-level
   command, so it reads `rafa effort collect` where the spec draws
@@ -3505,6 +3969,51 @@ the same process (#863).
   moved `rafa.txt` alone, by the one wrapped Subjects line (measured on
   2026-10-07).
 
+### The translation reports
+
+`I18N.md` says how much of a package's output can be translated. The
+root's covers `src/`, and `packages/<name>/I18N.md` covers that package.
+A package gets one when it holds a catalogue, a tracked file named
+`messages*.<language>.ts`, whether or not it has an `output` folder; a
+path under `addons/` belongs to none. The packages with a report now are
+`rafa`, `rafa-board`, `rafa-pr`, `rafa-release` and `rafa-run`, and a
+report whose package holds no catalogue is removed by `--write`. The
+list comes from the tree, never written down, and the text names no date
+and no commit.
+
+- **Two shares.** The Languages table gives each language's keys over
+  English's, a key being one per folder: the catalogues of one folder
+  count as one key whatever the language splits them into, and a key
+  English does not hold is left out. The package's share is
+  `said / (said + info lines + declared)`, rounded down, so 100% is all of
+  it. With nothing to count it reads `nothing to count yet`.
+- **Three counts.** `said` is the calls that speak through the translator,
+  by name: a call whose callee's last name is `defineCommand`, `say`,
+  `saying`, or `say` followed by a capital letter. A call inside the body
+  of a function with such a name is not counted, since that function's
+  callers are. `info lines` is the ratchet's stored count for the
+  package's files (`src/tests/testdata/info-lines.json`, see
+  `context/logging.md`, "The ratchet"). `declared` is the `summary` and
+  `description` properties of command, subject, argument and flag
+  declarations: one under a `defineCommand` call, in a variable typed as
+  one, or returned by a function typed as one. A message's `summary` is
+  not declared, and neither is an object a command builds in its `run`.
+- **The limit of the name rule.** The name decides alone. A `saying` that
+  only joins two strings counts, and a speaker named `tell` does not. The
+  words of help are read through `createTranslator`, which is not a
+  speaking name, so the `help.` keys sit in the Languages table and not in
+  `said`. The source is parsed as TypeScript, so a comment or a string that
+  spells a call counts for nothing.
+- **Writing them.** `bun scripts/output/i18n-report.ts --write` writes each
+  report that is missing or stale and removes one left behind. The info
+  lines are the ratchet's stored counts, so run
+  `bun scripts/output/info-lines.ts --write` first when an `info(` count
+  moved. The file lists come from `git ls-files`, so a new catalogue or
+  source is staged with `git add` before the command runs, or the report
+  does not see it. Then `bun test src/tests/i18n-report.sweep.test.ts`
+  holds each report to the tree. The runner's scoped step does not pick
+  that sweep by import, so it is run by hand.
+
 ### Describe
 
 - **One document, from the registry the line was routed through.**
@@ -3546,3 +4055,27 @@ the same process (#863).
   entry of its document lacks a summary, a description, an example or
   its outputs. A blank string counts as missing: `commandProblem` checks
   shape only, so the registry accepts an empty one.
+
+### `rafa-hub index`: the hub's own commands
+
+- **Three commands, none in rafa's registry.** `rafa-hub index builds`,
+  `rafa-hub index rollback <build> [--project=<id>]` and
+  `rafa-hub index rebuild [--full]` belong to the hub's binary, not to
+  `rafa`. `packages/rafa-hub/src/bin.ts` routes the word `index` to
+  `runIndex` in `cli-index.ts`, so `rafa describe`, the registry and the
+  help list none of them.
+- **Read as the server reads them.** Each reads the install record, then the
+  config `RAFA_HUB_CONFIG` names, opens the connector the same way and closes
+  it. It sends no signal to a running hub, which reads the build now current on
+  its next search.
+- **Exit codes.** 0 once the command did what it was asked. 1 with one line on
+  standard error for a refusal: an argument or flag it does not read, a config
+  or install record refused, a store that does not open, a build no project
+  holds or two hold, a `--project` not served, or a rollback the connector
+  refuses. A rebuild or a listing that fails for one project prints its line,
+  goes on to the next project, and exits 1.
+- **Lines.** `builds` prints one line per build, oldest first, `(current)` after
+  the name of the one searches read. `rollback` prints the build it now serves
+  and how long that lasts. `rebuild` prints one line per project: the build that
+  serves now, whether it was made in full, as a delta or not at all, and the
+  row and vector counts.

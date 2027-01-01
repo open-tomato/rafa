@@ -321,6 +321,14 @@ plugin:<name>`. The reader pins the Claude Code version it was written against
 `version` is one warning row, not a guess. The MCP reader pins its own
 (`MCP_CLI_VERSION`, `packages/rafa-inventory/src/inventory/mcp.ts`).
 
+Rafa modules are not discovered by a scan. The `modules:` config names each
+one: an `npm` source is a package the project installed with its own package
+manager, found by reading `node_modules/<name>/package.json` from the project
+root up through its parents (`packages/rafa/src/modules/npm-source.ts`), and
+rafa never installs or fetches it; a `path` source is a folder, such as the
+workspace copy a contributor in this repository names. Neither source gets a
+row in this inventory.
+
 Each inventory row carries these fields:
 
 | Field | Meaning |

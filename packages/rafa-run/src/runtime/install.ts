@@ -22,7 +22,8 @@
  *      unless it was forced, before building;
  *   5. warns, in one line, of every tracker with a task left it is
  *      installing beside;
- *   6. runs the build;
+ *   6. runs the build, with the terminal lent to it while rafa draws there
+ *      (`core/output/host.ts`), since a build may write to it;
  *   7. copies `dist/` into a staging directory beside
  *      `~/.rafa/runtime/<version>/` and renames it into place;
  *   8. links `~/.rafa/bin/rafa` at the copied `cli.js`, making the bin
@@ -154,6 +155,7 @@ import { basename, delimiter, dirname, join, relative, resolve } from 'node:path
 import { projectPath } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
+import { lendTerminal } from '@open-tomato/rafa/core/output';
 import { RAFA_PACKAGE_NAME } from '@open-tomato/rafa/core/runtime';
 import { RAFA_BIN_DIR } from '@open-tomato/rafa/project/bin-path';
 import { liveLoopsOf } from '@open-tomato/rafa/runtime/live-loops';
@@ -586,7 +588,7 @@ async function runInstall(seams: InstallSeams, options: InstallOptions): Promise
 
   if (open.length > 0) seams.warn(trackerWarningLine(open, relative(repoRoot, planDir) || '.'));
   log(`building ${repoRoot}`);
-  const code = inStage('build', () => seams.build(repoRoot));
+  const code = await inStageAsync('build', () => lendTerminal(async () => seams.build(repoRoot)));
   if (code !== 0) throw new StageFailure('build', `the build exited ${code}`);
   if (!existsSync(join(distDir, RUNTIME_ENTRY))) {
     throw new StageFailure('build', `the build exited 0 and left no ${join(distDir, RUNTIME_ENTRY)}`);

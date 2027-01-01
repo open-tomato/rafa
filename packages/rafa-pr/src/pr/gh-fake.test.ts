@@ -174,6 +174,19 @@ describe('gh pr list', () => {
       .toEqual([{ mergedAt: null, number: 9 }]);
   });
 
+  it('writes every state under --state all, a fork\'s pull request flagged and not dropped', async () => {
+    const fake = createFakePrGh();
+    fake.plant({ number: 3 });
+    fake.plant({ number: 5, state: 'CLOSED', isCrossRepository: true });
+    fake.plant({ number: 6, state: 'MERGED' });
+
+    expect(await json(fake, ['pr', 'list', '--state', 'all', '--json', 'isCrossRepository,number'])).toEqual([
+      { isCrossRepository: false, number: 6 },
+      { isCrossRepository: true, number: 5 },
+      { isCrossRepository: false, number: 3 },
+    ]);
+  });
+
   it('answers an empty array for a branch with no open pull request', async () => {
     const fake = withOnePull();
 
@@ -270,6 +283,8 @@ describe('gh pr merge', () => {
 
     expect(await fake.run(['pr', 'merge', '7', '--squash'])).toEqual({ ok: true, stdout: '', stderr: '' });
     expect(fake.pull(7)).toMatchObject({ state: 'MERGED', mergeable: 'UNKNOWN', mergeStateStatus: 'UNKNOWN' });
+    expect(await json(fake, ['pr', 'view', '7', '--json', 'mergeCommit']))
+      .toEqual({ mergeCommit: { oid: 'fffffffffffffffffffffffffffffffffffffff7' } });
     expect(await fake.run(['pr', 'merge', '7', '--squash']))
       .toEqual(failure('fake gh: pull request 7 is MERGED, and a merge is modelled for an open one alone\n'));
   });

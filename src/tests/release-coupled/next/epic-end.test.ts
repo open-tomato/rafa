@@ -82,7 +82,7 @@ describe('the lines', () => {
     const lines = epicEndLines(EPIC, { changelog: 'CHANGELOG.md', versions: [], problem: null });
 
     expect(lines).toEqual([
-      '👉 epic #80 Epics and boards has run dry: close it through its gate — rafa epic close 80',
+      '↳ next: rafa epic close 80 — epic #80 Epics and boards has run dry: close it through its gate',
       '🗺 list the board\'s epics with their state and progress — rafa roadmap',
     ]);
     expect(epicCloseCommand(EPIC)).toBe('rafa epic close 80');

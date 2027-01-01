@@ -331,7 +331,7 @@ describe('the chain', () => {
     expect(driven.asked).toEqual([`Merge #${PR} into \`${BASE}\`? [y/N] `]);
     expect(driven.lines).toEqual([
       `📍 #${PR} is open on \`feat/rafa-63\`, green and merges into \`${BASE}\`.`,
-      `👉 merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --${YES_FLAG}`,
+      `↳ next: rafa pr merge ${PR} --${YES_FLAG} — merge #${PR} into \`${BASE}\``,
       `📍 the roadmap, issue #${ROADMAP}, has no line left that is not done or taken (12 lines passed).`,
       '👉 open the next spec issue and add it to the roadmap',
     ]);
@@ -417,7 +417,7 @@ describe('the chain', () => {
 
     expect([driven.asked, driven.ran, driven.reads]).toEqual([[], [], 1]);
     expect(driven.report.stop).toBe('dry-run');
-    expect(driven.lines.at(-2)).toBe(`\u{1F449} merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --${YES_FLAG}`);
+    expect(driven.lines.at(-2)).toBe(`↳ next: rafa pr merge ${PR} --${YES_FLAG} — merge #${PR} into \`${BASE}\``);
     expect(driven.lines.at(-1)).toBe('⏹ There is no terminal to answer on, so nothing ran; run rafa next where'
       + ` you can answer, or type --${YES_FLAG}=sync,wait,unblock,plan to allow those steps unasked.`);
   });
@@ -443,7 +443,7 @@ describe('the chain', () => {
 
     expect([driven.asked, driven.ran, driven.reads]).toEqual([[], ['base-behind:sync'], 2]);
     expect(driven.report.stop).toBe('unasked');
-    expect(driven.lines.at(-2)).toBe(`👉 merge #${PR} into \`${BASE}\` — rafa pr merge ${PR} --${YES_FLAG}`);
+    expect(driven.lines.at(-2)).toBe(`↳ next: rafa pr merge ${PR} --${YES_FLAG} — merge #${PR} into \`${BASE}\``);
     expect(driven.lines.at(-1)).toBe(`⏹ --${YES_FLAG} allows sync, and this step is merge, so nothing ran;`
       + ` type --${YES_FLAG}=sync,merge to allow it, or drop --${YES_FLAG} to be asked.`);
   });
@@ -1023,7 +1023,7 @@ describe('the end of an epic', () => {
     const lines = epicEndLines(epic, { changelog: 'CHANGELOG.md', versions: ['0.2.0'], problem: null });
     expect(lines.length).toBe(3);
     expect(run.stdout).toBe([...head, ...lines, ''].join('\n'));
-    expect(lines[0]).toBe(`👉 epic #${String(DRY_EPIC)} Issue ${String(DRY_EPIC)} has run dry: close it through its gate — rafa epic close ${String(DRY_EPIC)}`);
+    expect(lines[0]).toBe(`↳ next: rafa epic close ${String(DRY_EPIC)} — epic #${String(DRY_EPIC)} Issue ${String(DRY_EPIC)} has run dry: close it through its gate`);
     expect(run.exitCode).toBe(0);
   });
 

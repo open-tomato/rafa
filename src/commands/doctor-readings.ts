@@ -10,12 +10,14 @@
 import type { DoctorBoardReadings } from './doctor-board.js';
 import type { DoctorCleanupReading } from './doctor-cleanup.js';
 import type { DeepReading } from './doctor-deep.js';
+import type { DoctorDeviceReading } from './doctor-device.js';
 import type { DoctorEffortSchemaReading } from './doctor-effort-schema.js';
 import type { PreviousCopiesReading } from './doctor-previous.js';
 import type { DoctorProjectReading } from './doctor-project.js';
 import type { DoctorReleaseReading } from './doctor-release.js';
 import type { DoctorTiersReading } from './doctor-tiers.js';
 import type { DoctorWorkspaceReading } from './doctor-workspace.js';
+import type { PinReading } from '../moves/pin.js';
 import type { PreInitDirsReading } from '../project/pre-init-dirs.js';
 import type { RafaConfig, ResolvedConfig } from '@open-tomato/rafa/core/config';
 import type { PrProvider } from '@open-tomato/rafa/core/config/sections';
@@ -93,8 +95,12 @@ export interface DoctorResult {
   readonly legacyStore: LegacyStoreReading | null;
   /** Which of `plan.dir` and `specs.dir` still name a pre-init directory; null for a config that could not be loaded. */
   readonly preInitDirs: PreInitDirsReading | null;
+  /** `writtenFor` against the installed rafa version (`../moves/pin.ts`); null for a config that could not be loaded. */
+  readonly pin: PinReading | null;
   /** How many previous copies `previous/` under `specs.dir` holds; null when they could not be counted. */
   readonly previousCopies: PreviousCopiesReading | null;
+  /** The device record as it reads on this machine (`./doctor-device.ts`); its state is `none` for a machine with no record. */
+  readonly device: DoctorDeviceReading;
   /** Every part of the GitHub board as it was read; null for a project with no GitHub board. */
   readonly board: DoctorBoardReadings['board'];
   /** Every open issue labelled `spec:blocked`, read; null for a project with no GitHub board or in `native` mode. */
@@ -135,4 +141,5 @@ export interface BoardReadings extends DoctorBoardReadings {
   readonly effortSchema: DoctorEffortSchemaReading;
   readonly effortSync: DoctorEffortSyncReading;
   readonly workspace: DoctorWorkspaceReading;
+  readonly device: DoctorDeviceReading;
 }

@@ -43,6 +43,7 @@ file: back into the package once its coupling is gone, or into the module it rea
 | `config-schema-triage.test.ts` | `src/config-registry.ts` |
 | `config-schema-wrap-up.test.ts` | `src/config-registry.ts` |
 | `core/command/version.test.ts` | `package.json`, the root manifest |
+| `core/config/config-load-lock.test.ts` | `src/config-registry.ts` |
 | `core/config/config-load-state-root.test.ts` | `src/config-registry.ts` |
 | `core/config/config-load-templates.test.ts` | `src/config-registry.ts` |
 | `core/config/config-load.test.ts` | `src/config-registry.ts` |
@@ -50,6 +51,7 @@ file: back into the package once its coupling is gone, or into the module it rea
 | `core/config/config.test.ts` | `src/config-registry.ts` |
 | `core/config/dangerous.test.ts` | `src/config-registry.ts` |
 | `core/config/section.test.ts` | `src/config-registry.ts` |
+| `core/loop/claude-host.test.ts` | nothing: written here (#1794), beside the older tests of the same file |
 | `core/loop/claude.test.ts` | nothing since `output-sinks.ts` moved into core as `packages/rafa/src/tests/output-sinks.ts` (#1349) |
 | `core/output/active.test.ts` | `src/adapters/output/json.ts` |
 | `core/output/index.test.ts` | `src/adapters/output/json.ts` |
@@ -65,11 +67,15 @@ file: back into the package once its coupling is gone, or into the module it rea
 | `effort/store/move.test.ts` | `src/project/scaffold.ts`, `src/tests/cli-capture.ts` |
 | `effort/store/origins.test.ts` | `packages/rafa-effort/src/effort/skill-facts.ts` |
 | `effort/store/preflight.test.ts` | `src/config-registry.ts`, and no longer `src/preflight/run.ts`, which moved into core as `packages/rafa/src/preflight/run.ts` (#808, pass 4f) |
+| `effort/store/repository-facts.sweep.test.ts` | `src/tests/sweep-timeout.ts` |
+| `effort/store/row-scope.sweep.test.ts` | `src/tests/sweep-timeout.ts` |
 | `effort/store/settings.test.ts` | `src/config-registry.ts` |
 | `effort/store/stale-docs.test.ts` | `src/tests/merged-stores.ts` |
 | `effort/store/store-sources.sweep.test.ts` | `src/tests/sweep-timeout.ts` |
 | `errors/rafa-codes.test.ts` | `src/cli/dispatch.ts`, `src/cli/route.ts`, `src/errors/match.ts`, `packages/rafa-inventory/src/schema/failure-strings.ts`, `packages/rafa-inventory/src/schema/skill.ts` |
 | `modules/load.test.ts` | `src/config-registry.ts` |
+| `modules/npm-source.integration.test.ts` | `src/rafa.ts`, `src/config-registry.ts`, `src/tests/cli-capture.ts` |
+| `modules/running-entries.test.ts` | `package.json`, the root manifest |
 | `next/hop-record.integration.test.ts` | `src/project/gitignore.ts`, `src/tests/cli-capture.ts` |
 | `plan/doc-task.test.ts` | `src/plan/index.ts`, `packages/rafa/src/plan/validate.ts` |
 | `ports/index.test.ts` | `src/plan/index.ts` |
@@ -77,6 +83,7 @@ file: back into the package once its coupling is gone, or into the module it rea
 | `project/package-of.test.ts` | `src/tests/package-tree.ts` |
 | `project/position.integration.test.ts` | `src/project/gitignore.ts`, `src/tests/cli-capture.ts` |
 | `project/scope-fallback.test.ts` | nothing since `git-identity.ts` moved into core as `packages/rafa/src/tests/git-identity.ts` (#1362) |
+| `project/scope-state-root.test.ts` | nothing since `git-identity.ts` moved into core as `packages/rafa/src/tests/git-identity.ts` (#1362) |
 | `project/scope.test.ts` | `src/config-registry.ts` |
 | `project/worktree-root.test.ts` | nothing since `git-identity.ts` moved into core as `packages/rafa/src/tests/git-identity.ts` (#1362) |
 | `report/parse.test.ts` | `packages/rafa-inventory/src/schema/instinct.ts` |

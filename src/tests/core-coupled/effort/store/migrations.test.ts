@@ -32,8 +32,14 @@
  * `stale-docs` is held to one in `stale-docs-migration.test.ts`, beside
  * the refusals of the table it creates, `bug-routes` to one in
  * `bug-routes-migration.test.ts` the same way, `reading-supersedes`
- * to one in `reading-supersedes-migration.test.ts`, and `held-rows` to
- * one in `held-rows-migration.test.ts`.
+ * to one in `reading-supersedes-migration.test.ts`, `held-rows` to
+ * one in `held-rows-migration.test.ts`, `push-scope` to one in
+ * `push-scope-migration.test.ts`, `calibrations` to one in
+ * `calibrations-migration.test.ts`, `dispatches-run-id` to one in
+ * `dispatches-run-id-migration.test.ts`, `consultations` to one in
+ * `consultations-migration.test.ts`, `hub-adoption` to one in
+ * `hub-adoption-migration.test.ts`, and `devices` to one in
+ * `devices-migration.test.ts`.
  */
 import type { CreatedObject, ShapeProblem } from '@open-tomato/rafa/store/migration-shapes';
 import type { MigrationBreak, MigrationLock, MigrationSpec, SqliteMigration } from '@open-tomato/rafa/store/migrations';
@@ -439,6 +445,15 @@ const SHIPPED_SHAPES: Readonly<Record<string, readonly string[]>> = {
   'bug-routes': ['create-table', 'create-unique-index-on-new-table', 'create-unique-index-on-new-table'],
   'reading-supersedes': ['create-table', 'create-unique-index-on-new-table', 'create-unique-index-on-new-table'],
   'held-rows': ['create-table'],
+  'push-scope': ['create-table', 'create-table'],
+  calibrations: ['create-table', 'create-unique-index-on-new-table'],
+  'dispatches-run-id': ['add-column'],
+  consultations: ['create-table', 'create-unique-index-on-new-table', 'create-unique-index-on-new-table'],
+  'hub-adoption': ['create-table'],
+  devices: [
+    'create-table', 'create-unique-index-on-new-table', 'create-unique-index-on-new-table',
+    'create-table', 'create-unique-index-on-new-table', 'create-unique-index-on-new-table',
+  ],
 };
 
 describe('classifyMigration over the catalogue', () => {

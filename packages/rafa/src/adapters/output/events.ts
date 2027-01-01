@@ -6,6 +6,11 @@
  * one line after a padded `error` kind. `info`, `warn`, `debug`, `result`,
  * a `step` and a `log` below `error` write nothing.
  *
+ * A typed message is printed only when it is marked `event`, as its
+ * `summary` folded onto one line, the line the same facts print as a named
+ * event. Any other message writes nothing. The message's `text` is never
+ * called.
+ *
  * Only a command declaring `events` among its outputs is given this
  * adapter; any other command reads the mode as text
  * (`cli/core/assembleContext.ts`). The output answered is frozen.
@@ -13,7 +18,7 @@
  * @module adapters/output/events
  */
 import type { OutputStream } from '../../core/output/index.js';
-import type { CliEvent, Output } from '../../ports/index.js';
+import type { CliEvent, Message, Output } from '../../ports/index.js';
 
 /** The prefix every line this output writes starts with. */
 export const EVENT_PREFIX = 'rafa· ';
@@ -58,5 +63,9 @@ export function createEventsOutput({ stream }: CreateEventsOutputOptions): Outpu
     if (event.type === 'log' && event.level === 'error') error(event.message);
   };
 
-  return Object.freeze({ info: silent, warn: silent, debug: silent, error, emit, result: silent });
+  const say = (message: Message): void => {
+    if (message.event === true) writeLine(oneLine(message.summary));
+  };
+
+  return Object.freeze({ info: silent, warn: silent, debug: silent, error, emit, result: silent, say });
 }

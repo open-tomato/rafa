@@ -169,9 +169,11 @@ import type { TaskInfo } from '@open-tomato/rafa/utils/tracker';
 import { existsSync, readFileSync } from 'node:fs';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
-import { activeOutput, activeOutputMode } from '@open-tomato/rafa/core/output';
+import { activeOutput, activeOutputMode, sayTo } from '@open-tomato/rafa/core/output';
 import { stripTaskDeclaration } from '@open-tomato/rafa/core/plan';
 import { findNextTask, listOpenTasks, writeTrackerBlocker } from '@open-tomato/rafa/utils/tracker';
+
+import { loopDecisionApplied, loopDecisionStarted, loopPassedOverKept, loopPassedOverReturned } from '../output/messages.js';
 
 import { heldOnNothingLeftBehind, TASK_HELD_NOTHING_LEFT } from './commit.js';
 import { DECISION_NEEDED_EXIT, DECISION_STOP_EXIT, LoopEnd, PASSED_OVER_EXIT } from './continue-exits.js';
@@ -366,7 +368,7 @@ function openingList(seed: PassOverList, trackerPath: string): PassOverList {
     : [];
   const back = seed.length - kept.length;
   if (back > 0) {
-    activeOutput().info(`↩️  ${back} task(s) the last --continue run passed over no longer read [BLOCKED], so this run takes them again.`);
+    sayTo(activeOutput(), loopPassedOverReturned({ count: back }));
   }
   return kept;
 }
@@ -403,7 +405,7 @@ export function createRunDecisions(options: RunDecisionsOptions): RunDecisions {
   const passedOver = new Set<string>();
   if (list.length > 0) {
     session.decisionsChanged(list);
-    activeOutput().info(`⏭  Passing over ${list.length} task(s) the plan's last --continue run passed over, while they stay [BLOCKED].`);
+    sayTo(activeOutput(), loopPassedOverKept({ count: list.length }));
   }
 
   const skipLines = (trackerContent: string): ReadonlySet<number> => skippedLines(list, trackerContent);
@@ -477,7 +479,7 @@ export function createRunDecisions(options: RunDecisionsOptions): RunDecisions {
 
   /** A session's decision on `prompt`, or null when SIGINT ended the session. */
   const sessionDecision = async (subject: DecisionSubject, prompt: string): Promise<ContinueDecision | null> => {
-    activeOutput().info(`\n🧭 Deciding how the run goes on after the stop on line ${shownLine(subject.taskInfo)}: one read-only session (--continue).`);
+    sayTo(activeOutput(), loopDecisionStarted({ line: shownLine(subject.taskInfo) }));
     const answer = await runDecisionSession({
       prompt,
       settingSources: options.settingSources,
@@ -498,7 +500,7 @@ export function createRunDecisions(options: RunDecisionsOptions): RunDecisions {
     const taken = directive;
     if (taken === null) return null;
     directive = null;
-    activeOutput().info(`\n🧭 Applying --decide=${taken.strategy}, named on the line, to line ${shownLine(subject.taskInfo)}.`);
+    sayTo(activeOutput(), loopDecisionApplied({ strategy: taken.strategy, line: shownLine(subject.taskInfo) }));
     return taken;
   };
 

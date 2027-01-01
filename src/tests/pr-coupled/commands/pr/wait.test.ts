@@ -63,7 +63,7 @@
 import type { CapturedRun, PlantedProject } from '../../../cli-capture.js';
 import type { RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { EndingSeams, RafaServices } from '@open-tomato/rafa/core/services';
-import type { CliEvent } from '@open-tomato/rafa/ports';
+import type { CliEvent, Message } from '@open-tomato/rafa/ports';
 import type { PrWaitReading, PrWaitSeams } from '@open-tomato/rafa-pr/commands/pr/wait';
 import type {
   CheckRow,
@@ -809,7 +809,7 @@ describe('the ending it names the next step with', () => {
 
     expect([asked.run.exitCode, unasked.run.exitCode]).toEqual([0, 0]);
     expect([loop.reads(), loop.asked()]).toEqual([1, []]);
-    expect([printed.reads(), unasked.run.stdout.includes('Next:')]).toEqual([1, false]);
+    expect([printed.reads(), unasked.run.stdout.includes('↳ next: ')]).toEqual([1, false]);
     expect(`${asked.run.stdout}${asked.run.stderr}`.toLowerCase()).not.toContain('start the loop');
     expect(merge.asked()).toEqual([ENDING_QUESTION]);
   });
@@ -826,7 +826,7 @@ describe('the ending it names the next step with', () => {
 
     expect([redRun.exitCode, noneRun.exitCode]).toEqual([1, 1]);
     expect([refused.reads(), unreported.reads()]).toEqual([0, 0]);
-    expect([redRun.stdout, noneRun.stdout].join('')).not.toContain('Next:');
+    expect([redRun.stdout, noneRun.stdout].join('')).not.toContain('↳ next: ');
   });
 
   it('reads nothing and prints nothing under --no-hint, which the green run does both of', async () => {
@@ -843,7 +843,7 @@ describe('the ending it names the next step with', () => {
       ['41'],
     );
 
-    expect([off.reads(), quiet.run.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([off.reads(), quiet.run.stdout.includes('↳ next: ')]).toEqual([0, false]);
     expect([on.reads(), loud.run.stdout.includes(ENDING_LINE)]).toEqual([1, true]);
   });
 });
@@ -918,6 +918,35 @@ describe('the ending service', () => {
     expect([loop.run.exitCode, merge.run.exitCode]).toEqual([0, 0]);
     expect([loopCalls.length, mergeCalls.length]).toEqual([1, 2]);
     expect([loop.run.stdout.includes(STUB_LINE), merge.run.stdout.includes(STUB_LINE)]).toEqual([false, true]);
+  });
+
+  /** A typed message, as an ending could say one while it reads the step. */
+  const SAID: Message = { name: 'ending.read', data: { number: 41 }, summary: 'a typed message' };
+
+  /** {@link SAID} as a milestone. */
+  const SAID_EVENT: Message = { ...SAID, event: true };
+
+  it.each([
+    ['a plain message', SAID],
+    ['a message marked event', SAID_EVENT],
+  ])('hands the reading an output with a say of its own, which writes nothing for %s', async (_name, message) => {
+    const says: boolean[] = [];
+    const stub: RafaServices['endWithNextStep'] = (context) => {
+      says.push(context.output.say !== undefined);
+      context.output.say?.(message);
+      return Promise.resolve({ hint: { kind: 'command', state: LOOP_START }, asked: false, ran: false });
+    };
+    replaced = registerServices({ ...activeServices(), endWithNextStep: stub });
+
+    const { run } = await waited('green', {});
+
+    expect(says).toEqual([true]);
+    expect([run.exitCode, run.stderr]).toEqual([0, '']);
+    expect(run.stdout).toBe([
+      'Waiting for the checks of #41, up to 20 min.',
+      '   [0s] green — 1 check(s)',
+      `${renderWait(reading({ rows: [row()], elapsedMs: 0, polls: 1 }))}\n`,
+    ].join('\n'));
   });
 
   it('never calls the registered ending on a red wait, which a green one calls', async () => {

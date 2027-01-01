@@ -17,12 +17,55 @@ barrels").
 
 ### What goes where
 
+- **A message is a typed line about the work; a log entry is a line about
+  how rafa decided.** A line about a task, branch, pull request or count is
+  a message, said by a module with `sayTo(output, message)`. A line about how
+  rafa decided something, a fallback taken or a config layer read, is a log
+  entry, written through the logger.
 - **`Output.info` and `Output.result` are a command's own answer.** A
   listing, a report, the json result. They are never filtered: with
-  `logger.level: error`, a listing still prints.
-- **The logger carries everything said ABOUT the work.** Its levels are
-  `error`, `warn` and `debug`, in that order, quietest first, plus `api`.
-  There is no `info` level.
+  `logger.level: error`, a listing still prints. A moved command's progress
+  is a message, not `info`; the ratchet below counts the `info` calls left.
+- **The logger carries the diagnostics: what rafa decided, and what went
+  wrong.** Its levels are `error`, `warn` and `debug`, in that order,
+  quietest first, plus `api`. There is no `info` level.
+- **What each output does with a message.** Text draws the message's `text`
+  lines, or its summary as one line, with no prefix; a `detail` message is
+  drawn from verbosity 1. So a piped text reader gets a milestone's time,
+  which `text` holds and the summary does not. Json writes a `log` record at
+  `info`, with the summary as `message` and the name and data under `fields`;
+  a message marked `event` is a named `event` instead. Events draws only a
+  message marked `event`, as one `rafa· ` line of its summary, and writes
+  nothing for any other. A loop message never sets `event`: the loop emits
+  its own events beside its text, so a milestone is not printed twice.
+  `live` and `settled` change nothing in plain text or json; on a terminal
+  they draw a live line and settle it, as "A live line and a log line" below
+  says.
+- **How a module adds a catalogue and says a message.** Its English words go
+  in one file, `messages.en.ts`, as a `MESSAGES_EN` object keyed by message
+  name, with a `{slot}` where a value goes and a `one` and `other` pair for
+  a count, so `0 issues` takes `other`. A `messages.ts` beside it types each
+  message with `createTranslator(MESSAGES_EN)`, one function per message,
+  each answering a `Message` whose summary is its English line. A package
+  with many messages splits both files by group, as
+  `packages/rafa-run/src/output/` does, and the two named here join the
+  groups. The caller never asks which mode is on, as
+  `packages/rafa-run/src/start/pause.ts` shows:
+  `sayTo(activeOutput(), loopPaused({ session }))`. A value printed in a
+  slot prints as it is, so an issue title holding `{x}` stays so. A new
+  key or a new catalogue needs the translation reports written again: stage
+  the new file with `git add`, run `bun scripts/output/i18n-report.ts
+  --write`, and hold them with `bun test src/tests/i18n-report.sweep.test.ts`;
+  `context/cli.md`'s "The translation reports" says what each count holds.
+- **The ratchet.** `src/tests/info-lines.sweep.test.ts` holds the count of
+  `info(` calls in each source file to `src/tests/testdata/info-lines.json`.
+  A count may only go down: after a line is converted, run
+  `bun scripts/output/info-lines.ts --write` to store the lower count, and
+  `--first` writes the file the first time, refused once it exists. A count
+  that rose, or a file with no entry that holds a call, makes `--write` refuse
+  and the sweep fail, so a new line is said as a message. A count that fell
+  fails the sweep too until `--write` stores it. A renamed file reads as a new
+  one: move its entry to the new path by hand, then run `--write`.
 
 ### The port
 
@@ -227,6 +270,52 @@ listener as measured above, is therefore gated by the module-level
 logger, whatever that invocation loaded. No signal or abort listener
 under `src/` writes through an output or a logger (`context/cli.md` lists
 them).
+
+### A live line and a log line
+
+A live line is one row a terminal redraws in place, shown by `Renderer.live`
+and ended by `settle` (`packages/terminal/src/types.ts`). A log entry written
+while one is up does not go into it. In text mode the console logger writes
+each entry through `info` on the active output
+(`packages/rafa/src/adapters/logger/console.ts`). Inside a command on a
+terminal that output is the terminal's (`src/cli/render/terminal-output.ts`),
+and its `info` is a print: the renderer lands a print above every live line and
+draws the live line again below it. So a warning, a debug line or an `info`
+entry written while a line is up is whole above it, and the live line is never
+cut across. A Claude session's lines take the same route, through the host's
+`echo`.
+
+With no terminal open, nothing is drawn and there is no live line to keep above:
+the entry is written as the text output writes it.
+
+A message with a `live` id (`sayLive`, `packages/rafa-run/src/output/live.ts`)
+is said as any other message off a terminal, so a pipe reads its summary as
+one line. `openLive` and `settleLive` are for a terminal alone: off one they
+write nothing, so a pipe never reads the row they draw. What a pipe reads in
+their place is whatever the loop says as messages beside them.
+
+### The renderer's debug lines
+
+The openers write two debug lines when a renderer was to open
+(`src/cli/render/open-terminal.ts`). They are written through the text output's
+`debug`, not through the logger, so `logger.level` does not gate them: only the
+verbosity does, and each is written to stdout from verbosity 2.
+
+- `debug: the terminal renderer did not load; writing plain text`, when the
+  renderer's module does not load: it is missing, it throws as it loads, or it
+  holds no `createRenderer` function. The line names no cause, because
+  `loadTerminal` keeps none.
+- `debug: the terminal renderer did not open; writing plain text: <message>`,
+  when `createRenderer` throws. The line carries the message.
+
+For the renderer that asks questions alone, both say `asking through the
+prompts` in the place of `writing plain text`.
+
+Neither is written when the renderer is not wanted: with `output.renderer:
+plain`, or with streams the opener does not draw on, it answers null before the
+renderer loads. The close has a third, `debug: terminal close: <message>`, or
+`debug: questions close: <message>` for questions alone, which `runInTerminal`
+writes on the plain output when the renderer's close throws.
 
 ### Moving a module onto the logger
 

@@ -1,7 +1,8 @@
 /**
  * The index modules together, over a fixture store and a deterministic
  * fixture embedder: a rebuild builds the index file from the store's
- * rows, then `fts`, `vector` and `hybrid` search read it, and `links`
+ * rows, then `fts`, `vector` and `hybrid` search read it, each hit
+ * holding the text its row is quoted by, and `links`
  * walks the store's own `ref_links` across two hops. A search run from
  * the rebuild's `beforeSwap` hook, with a second build waiting for its
  * rename, answers the full old index; after the swap the same search
@@ -15,7 +16,8 @@
  * vocabulary of words plus one constant, so which rows a query is near
  * is spelled by the fixture and no model runs.
  */
-import type { IndexEmbedder } from './rebuild.js';
+import type { EmbeddingRecord } from './embedding-record.js';
+import type { IndexEmbedder, IndexTableSpec } from './rebuild.js';
 import type { IndexSearchHit, IndexSearchRequest, SearchTarget } from './search.js';
 import type { Database } from 'bun:sqlite';
 
@@ -34,8 +36,14 @@ import { search } from './search.js';
 
 const VOCABULARY = ['parser', 'lexer', 'token', 'ship', 'review', 'friday'] as const;
 const DIMENSION = VOCABULARY.length + 1;
-const TABLES = ['tasks', 'bugs'] as const;
+const TABLES: readonly IndexTableSpec[] = [
+  { columns: ['title', 'notes'], dateColumn: 'collected_at', kind: 'task', name: 'tasks' },
+  { columns: ['summary'], dateColumn: 'collected_at', kind: 'bug', name: 'bugs' },
+];
 const PROJECT = 'fixture-project';
+
+/** The spec of a findings table: its three quoted columns, in the order a quote joins them. */
+const FINDINGS: IndexTableSpec = { columns: ['what', 'cause', 'resolution'], dateColumn: 'collected_at', kind: 'finding', name: 'findings' };
 
 /** A deterministic fixture embedder: each vocabulary word's count in the text, then a constant one. */
 const FIXTURE_EMBEDDER: IndexEmbedder = {
@@ -48,6 +56,14 @@ const FIXTURE_EMBEDDER: IndexEmbedder = {
     ]);
   })),
 };
+
+/** The record {@link FIXTURE_EMBEDDER}'s vectors are made under. */
+const RECORD: EmbeddingRecord = { dimension: DIMENSION, hash: 'fixture-hash', model: 'fixture-model', precision: 'full' };
+
+/** The clock every rebuild is handed: the first build is stamped by it, each later one a millisecond past the last. */
+const NOW = '2026-12-29T10:00:00.000Z';
+const STAMP_ONE = '20261229T100000000Z';
+const STAMP_TWO = '20261229T100000001Z';
 
 /** The strings in order, as a new list. */
 function sorted(list: readonly string[]): string[] {
@@ -79,13 +95,13 @@ let opened: Database[] = [];
 /** Plant the fixture store: two indexed tables and a `ref_links` table of two hops, a cycle and a dead end. */
 function plantStore(path: string): void {
   const store = new SqliteDatabase(path);
-  store.run('CREATE TABLE tasks (seq INTEGER PRIMARY KEY, title TEXT, notes TEXT, origin_store TEXT, origin_seq INTEGER)');
-  store.run('CREATE TABLE bugs (seq INTEGER PRIMARY KEY, summary TEXT, origin_store TEXT, origin_seq INTEGER)');
-  store.run('INSERT INTO tasks VALUES (1, \'write the parser\', \'tokens first\', \'store-a\', 1)');
-  store.run('INSERT INTO tasks VALUES (2, \'ship the parser\', NULL, \'store-a\', 2)');
-  store.run('INSERT INTO tasks VALUES (3, \'review the lexer\', \'by friday\', \'store-b\', 7)');
-  store.run('INSERT INTO bugs VALUES (1, \'parser drops a token\', \'store-a\', 3)');
-  store.run('INSERT INTO bugs VALUES (2, \'lexer loops\', \'store-b\', 8)');
+  store.run('CREATE TABLE tasks (seq INTEGER PRIMARY KEY, title TEXT, notes TEXT, collected_at TEXT, origin_store TEXT, origin_seq INTEGER)');
+  store.run('CREATE TABLE bugs (seq INTEGER PRIMARY KEY, summary TEXT, collected_at TEXT, origin_store TEXT, origin_seq INTEGER)');
+  store.run('INSERT INTO tasks VALUES (1, \'write the parser\', \'tokens first\', \'2026-09-30\', \'store-a\', 1)');
+  store.run('INSERT INTO tasks VALUES (2, \'ship the parser\', NULL, \'2026-09-30\', \'store-a\', 2)');
+  store.run('INSERT INTO tasks VALUES (3, \'review the lexer\', \'by friday\', \'2026-09-30\', \'store-b\', 7)');
+  store.run('INSERT INTO bugs VALUES (1, \'parser drops a token\', \'2026-09-30\', \'store-a\', 3)');
+  store.run('INSERT INTO bugs VALUES (2, \'lexer loops\', \'2026-09-30\', \'store-b\', 8)');
   store.run('CREATE TABLE ref_links (from_kind TEXT NOT NULL, from_id TEXT NOT NULL, role TEXT NOT NULL, ref_kind TEXT NOT NULL, ref_text TEXT NOT NULL)');
   const insert = store.prepare('INSERT INTO ref_links VALUES (?, ?, ?, ?, ?)');
   insert.run('commit', 'abc123', 'fixes', 'issue', '#1');
@@ -99,7 +115,18 @@ function plantStore(path: string): void {
 /** Add one task to the planted store, so a second rebuild reads a row the first did not. */
 function addTask(): void {
   const store = new SqliteDatabase(storePath);
-  store.run('INSERT INTO tasks VALUES (9, \'ship the lexer\', NULL, \'store-a\', 9)');
+  store.run('INSERT INTO tasks VALUES (9, \'ship the lexer\', NULL, \'2026-09-30\', \'store-a\', 9)');
+  store.close();
+}
+
+/**
+ * Add a findings table to the planted store, its quoted columns in
+ * another order than the spec's and a column the spec does not name.
+ */
+function plantFindings(): void {
+  const store = new SqliteDatabase(storePath);
+  store.run('CREATE TABLE findings (seq INTEGER PRIMARY KEY, resolution TEXT, artifact TEXT, cause TEXT, what TEXT, collected_at TEXT, origin_store TEXT, origin_seq INTEGER)');
+  store.run('INSERT INTO findings VALUES (1, \'review each token\', \'unquoted artifact\', \'the lexer splits it\', \'parser drops a token\', \'2026-10-04T08:30:00.000Z\', \'store-a\', 1)');
   store.close();
 }
 
@@ -111,18 +138,28 @@ function sha256(path: string): string {
 }
 
 /** One rebuild of the fixture store, the loader on a state of the test's own. */
-function rebuild(stamp: string, beforeSwap?: (parallelPath: string) => void | Promise<void>): ReturnType<typeof rebuildIndex> {
+function rebuild(
+  beforeSwap?: (parallelPath: string) => void | Promise<void>,
+  tables: readonly IndexTableSpec[] = TABLES,
+): ReturnType<typeof rebuildIndex> {
   return rebuildIndex({
+    collapseKey: (text) => text,
+    collapseVersion: 1,
     embedder: FIXTURE_EMBEDDER,
+    embeddingRecord: RECORD,
     hooks: beforeSwap === undefined
       ? undefined
       : { beforeSwap },
     indexPath,
     loader: { state: createLoaderState() },
+    now: () => new Date(NOW),
     project: PROJECT,
-    stamp,
+    quote: (spec, row) => spec.columns
+      .map((column) => row[column])
+      .filter((value) => typeof value === 'string')
+      .join('\n'),
     storePath,
-    tables: TABLES,
+    tables,
   });
 }
 
@@ -164,33 +201,55 @@ describe('rebuild', () => {
   it('indexes every store row with vectors and leaves the store file untouched', async () => {
     const before = sha256(storePath);
 
-    const result = await rebuild('one');
+    const result = await rebuild();
 
     expect(result.rows).toBe(5);
     expect(result.vectors).toBe(5);
     expect(result.vector).toBe(true);
     expect(sha256(storePath)).toBe(before);
     const target = openIndex();
-    expect(readIndexMeta(target.database)).toEqual({ dimension: DIMENSION, project: PROJECT, stamp: 'one' });
+    expect(readIndexMeta(target.database)).toMatchObject({ dimension: DIMENSION, project: PROJECT, stamp: STAMP_ONE });
   });
 });
 
 describe('search over the rebuilt index', () => {
-  it('answers fts hits as table, origin pair and score, never a body', async () => {
-    await rebuild('one');
+  it('answers a finding\'s what, cause and resolution in that order, its kind and its collected_at, in each mode', async () => {
+    plantFindings();
+    await rebuild(undefined, [...TABLES, FINDINGS]);
+    const target = openIndex();
+
+    for (const mode of ['fts', 'vector', 'hybrid'] as const) {
+      const { hits } = await search(target, { limit: 10, mode, query: 'parser' });
+
+      expect(hits.filter((hit) => hit.table === 'findings')).toEqual([{
+        date: '2026-10-04T08:30:00.000Z',
+        kind: 'finding',
+        origin: { originSeq: 1, originStore: 'store-a' },
+        score: expect.any(Number),
+        table: 'findings',
+        text: 'parser drops a token\nthe lexer splits it\nreview each token',
+      }]);
+      // The row of another table under the same origin pair answers its own text.
+      expect(hits.find((hit) => keyOf(hit) === TASK_1)?.text).toBe('write the parser\ntokens first');
+      expect(JSON.stringify(hits)).not.toContain('unquoted artifact');
+    }
+  });
+
+  it('answers fts hits as table, origin pair, score, text, kind and date', async () => {
+    await rebuild();
 
     const { hits } = await search(openIndex(), { limit: 10, mode: 'fts', query: 'parser' });
 
     expect(sorted(hits.map(keyOf))).toEqual(sorted([BUG_3, TASK_1, TASK_2]));
     for (const hit of hits) {
-      expect(sorted(Object.keys(hit))).toEqual(['origin', 'score', 'table']);
+      expect(sorted(Object.keys(hit))).toEqual(['date', 'kind', 'origin', 'score', 'table', 'text']);
       expect(hit.score).toBeGreaterThan(0);
     }
     expect(scores(hits)).toEqual([...scores(hits)].sort((a, b) => b - a));
   });
 
-  it('finds a word of a row\'s second text column and nothing for an absent word', async () => {
-    await rebuild('one');
+  it('finds a word of a row\'s second quoted column and nothing for an absent word', async () => {
+    await rebuild();
     const target = openIndex();
 
     expect(await keys(target, { mode: 'fts', query: 'friday' })).toEqual([TASK_3]);
@@ -198,7 +257,7 @@ describe('search over the rebuilt index', () => {
   });
 
   it('answers the nearest row first in vector mode, with a cosine score of one for an identical vector', async () => {
-    await rebuild('one');
+    await rebuild();
     const target = openIndex();
 
     const { hits } = await search(target, { limit: 1, mode: 'vector', query: 'parser' });
@@ -210,7 +269,7 @@ describe('search over the rebuilt index', () => {
   });
 
   it('ranks rows found by both searches above rows only the vector search finds', async () => {
-    await rebuild('one');
+    await rebuild();
 
     const { hits } = await search(openIndex(), { limit: 5, mode: 'hybrid', query: 'parser' });
 
@@ -222,7 +281,7 @@ describe('search over the rebuilt index', () => {
   });
 
   it('refuses a vector request naming fts when the target answers vector off', async () => {
-    await rebuild('one');
+    await rebuild();
     const target = { ...openIndex(), vector: false, why: 'no extension' };
 
     await expect(search(target, { mode: 'hybrid', query: 'parser' })).rejects.toThrow('fts');
@@ -232,13 +291,13 @@ describe('search over the rebuilt index', () => {
 
 describe('a search run while a rebuild is in flight', () => {
   it('answers the full old index from the beforeSwap hook, then the new one after the swap', async () => {
-    await rebuild('one');
+    await rebuild();
     const before = sha256(indexPath);
     const old = await keys(openIndex(), { limit: 5, mode: 'hybrid', query: 'lexer' });
     addTask();
     const seen: { parallel: boolean; stamp: string | undefined; hybrid: readonly string[]; fts: readonly string[] }[] = [];
 
-    await rebuild('two', async (parallelPath) => {
+    await rebuild(async (parallelPath) => {
       const target = openIndex();
       seen.push({
         fts: await keys(target, { mode: 'fts', query: 'lexer' }),
@@ -249,27 +308,27 @@ describe('a search run while a rebuild is in flight', () => {
     });
 
     expect(seen).toHaveLength(1);
-    expect(seen[0]?.stamp).toBe('one');
+    expect(seen[0]?.stamp).toBe(STAMP_ONE);
     expect(seen[0]?.parallel).toBe(true);
     expect(seen[0]?.hybrid).toEqual(old);
     expect(seen[0]?.hybrid).not.toContain(TASK_9);
     expect(sorted(seen[0]?.fts ?? [])).toEqual(sorted([BUG_8, TASK_3]));
     const fresh = openIndex();
-    expect(readIndexMeta(fresh.database)?.stamp).toBe('two');
+    expect(readIndexMeta(fresh.database)?.stamp).toBe(STAMP_TWO);
     expect(sorted(await keys(fresh, { mode: 'fts', query: 'lexer' }))).toEqual(sorted([BUG_8, TASK_3, TASK_9]));
     expect(sha256(indexPath)).not.toBe(before);
   });
 
   it('leaves a reader opened before the swap on the old file and no parallel file behind', async () => {
-    await rebuild('one');
+    await rebuild();
     const reader = openIndex();
     addTask();
 
-    await rebuild('two');
+    await rebuild();
 
     expect(await keys(reader, { mode: 'fts', query: 'lexer' })).toHaveLength(2);
-    expect(readIndexMeta(reader.database)?.stamp).toBe('one');
-    expect(existsSync(parallelIndexPath(indexPath, 'two'))).toBe(false);
+    expect(readIndexMeta(reader.database)?.stamp).toBe(STAMP_ONE);
+    expect(existsSync(parallelIndexPath(indexPath, STAMP_TWO))).toBe(false);
     expect(await keys(openIndex(), { mode: 'fts', query: 'lexer' })).toHaveLength(3);
   });
 });

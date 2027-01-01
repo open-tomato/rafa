@@ -91,6 +91,9 @@ export interface ReleaseStepEntry extends ReleaseStep {
   readonly skill: string | null;
 }
 
+/** What a closing sentence that is no step carries on JSON mode's result: its case, and the skill as a step's is. */
+export type ReleaseClosing = Pick<ReleaseStepEntry, 'case' | 'skill'>;
+
 /** What a step line is indented by under the `Next:` heading. */
 const STEP_INDENT = '  ';
 

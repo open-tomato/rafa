@@ -7,8 +7,9 @@
  * `PLAN-<stub>.md` in the configured plans directory, or with
  * `--tracker` `PLAN_TRACKER-<stub>.md` beside it: the copy `rafa loop
  * start` makes when it first runs the plan, and ticks as tasks finish.
- * The directory is `plan.dir` resolved against the project root the
- * dispatcher found, `.rafa/plans` unless a config names another
+ * The directory is `plan.dir` placed as `projectPath` places it: a
+ * `.rafa/` one under the state root the dispatcher found, any other under
+ * the checkout, `.rafa/plans` unless a config names another
  * (`plan-files.ts`), and a config `loadConfig` refuses is refused with
  * exit code 1. A stub no plan stamp can carry is refused before any file
  * is looked for, so the file named never leaves that directory. A stub
@@ -182,7 +183,8 @@ const planShowCommand: RafaCommand = {
   subject: 'plan',
   action: 'show',
   summary: 'show one plan, or its tracker, stage by stage',
-  description: 'Reads a plan file in the plans directory `plan.dir` names, under the project root, with'
+  description: 'Reads a plan file in the plans directory `plan.dir` names, under the state root when it'
+    + ' is under `.rafa/`, and under the project root otherwise, with'
     + ' the plan parser and prints its stub, the issue and spec its rafa:plan block names, and its'
     + ' tasks counted by checkbox, then each task under'
     + ' its stage heading and every issue the parser reported. With `--tracker` it reads the loop'

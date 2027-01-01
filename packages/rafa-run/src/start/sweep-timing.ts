@@ -32,17 +32,18 @@
  *
  * ## The line
  *
- * One `info` line names every always-run file over the limit, slowest
- * first, each with its time to one decimal: `🐢 1 tests.alwaysRun
- * file(s) took over 10s in the task step: src/a.sweep.test.ts (12.3s).`
- * A step
- * with none over the limit prints no line. A file at exactly the limit is
- * not over it.
+ * One line, a message of `output/messages-checks.ts`, names every
+ * always-run file over the limit, slowest first, each with its time to one
+ * decimal: `🐢 1 tests.alwaysRun file(s) took over 10s in the task step:
+ * src/a.sweep.test.ts (12.3s).` A step with none over the limit prints no
+ * line. A file at exactly the limit is not over it.
  */
 import { existsSync, readFileSync } from 'node:fs';
 
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { attributesOf, suitePathArgument } from '@open-tomato/rafa/suite/run';
+
+import { loopSlowSweeps } from '../output/messages.js';
 
 /** The time, in seconds, past which an always-run file is named as slow. */
 export const SLOW_SWEEP_SECONDS = 10;
@@ -97,9 +98,9 @@ export function slowSweeps(times: readonly FileTime[], alwaysRun: readonly strin
 
 /** The run-output line naming `slow`, or null when it is empty. */
 export function slowSweepLine(slow: readonly FileTime[]): string | null {
-  if (slow.length === 0) return null;
-  const named = slow.map((time) => `${time.file} (${time.seconds.toFixed(1)}s)`).join(', ');
-  return `🐢 ${slow.length} tests.alwaysRun file(s) took over ${SLOW_SWEEP_SECONDS}s in the task step: ${named}.`;
+  return slow.length === 0
+    ? null
+    : loopSlowSweeps({ limit: SLOW_SWEEP_SECONDS, files: slow }).summary;
 }
 
 /** The JUnit file at `path`, its file times read, or none when it is missing or does not read. */
@@ -120,7 +121,7 @@ function readFileTimes(path: string): readonly FileTime[] {
  */
 export function reportSlowSweeps(junitFile: string, alwaysRun: readonly string[]): string | null {
   if (alwaysRun.length === 0) return null;
-  const line = slowSweepLine(slowSweeps(readFileTimes(junitFile), alwaysRun));
-  if (line !== null) activeOutput().info(line);
-  return line;
+  const slow = slowSweeps(readFileTimes(junitFile), alwaysRun);
+  if (slow.length > 0) sayTo(activeOutput(), loopSlowSweeps({ limit: SLOW_SWEEP_SECONDS, files: slow }));
+  return slowSweepLine(slow);
 }

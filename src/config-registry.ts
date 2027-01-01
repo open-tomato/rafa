@@ -1,13 +1,13 @@
 /**
- * The registry: the nineteen sections of the config schema, handed to
+ * The registry: the twenty sections of the config schema, handed to
  * core when {@link registerCoreConfigSections} is called, and the merged schema read off
  * them, {@link SETTINGS}, {@link CONFIG_DEFAULTS}, {@link SETTING_NAMES},
  * {@link SETTING_BY_KEY}, {@link SECTIONS} and {@link knownKeysAbove}.
  *
  * Core declares the section contract (`packages/rafa/src/core/config/section.ts`) and
  * names no section. This module, outside `packages/rafa/src/core/`, is the one place
- * the nineteen are listed, {@link CONFIG_SECTIONS}: core's own
- * (`CORE_SECTION`) and the eighteen files `config-schema-*.ts` under
+ * the twenty are listed, {@link CONFIG_SECTIONS}: core's own
+ * (`CORE_SECTION`) and the nineteen files `config-schema-*.ts` under
  * `packages/rafa/src/` that each export one.
  *
  * Importing it registers nothing. {@link registerCoreConfigSections}
@@ -41,7 +41,7 @@
  * {@link SETTINGS} keeps the order the schema has always reported
  * problems in, which is not the order of the list: core's settings are
  * taken in runs, and each section's settings are spread whole between
- * two of them, so `hub.url` follows `effort.syncMerge` and the `board.project`
+ * two of them, so `hub.url` follows `effort.syncRefs` and the `board.project`
  * limits follow `board.project.number`. The `release` section is spread
  * in three parts, its `pr`, `release` and `dangerous.` keys, each where
  * its keys have always stood.
@@ -52,7 +52,7 @@
  * in (`inSettingOrder`), each cut under its section's package and a
  * section's checks on its first cut, and core's registry holds every
  * setting in this order. Registering the list whole would put core's
- * forty-seven first, and the warning recorded in
+ * sixty-one first, and the warning recorded in
  * `src/tests/fixtures/config-parity/` would list `hub` after `task`.
  * `config-registry.test.ts` holds that the registry holds the same
  * settings, in the same order, as the same specs, and the same defaults,
@@ -108,6 +108,7 @@ import {
   COLLABORATE_SECTION,
   COLLABORATE_SETTINGS,
 } from '@open-tomato/rafa/config-schema-collaborate';
+import { DEVICE_DEFAULTS, DEVICE_SECTION, DEVICE_SETTINGS } from '@open-tomato/rafa/config-schema-device';
 import { ERRORS_DEFAULTS, ERRORS_SECTION, ERRORS_SETTINGS } from '@open-tomato/rafa/config-schema-errors';
 import { FEATURES_DEFAULTS, FEATURES_SECTION, FEATURES_SETTINGS } from '@open-tomato/rafa/config-schema-features';
 import { HINTS_DEFAULTS, HINTS_SECTION, HINTS_SETTINGS } from '@open-tomato/rafa/config-schema-hints';
@@ -152,7 +153,7 @@ import {
 
 import { templateEntry } from './config/templates.js';
 
-/** The nineteen sections, core's first, in the order they are registered. */
+/** The twenty sections, core's first, in the order they are registered. */
 export const CONFIG_SECTIONS: readonly ConfigSection[] = Object.freeze([
   CORE_SECTION,
   HUB_SECTION,
@@ -173,6 +174,7 @@ export const CONFIG_SECTIONS: readonly ConfigSection[] = Object.freeze([
   HINTS_SECTION,
   STRETCH_SECTION,
   CI_SECTION,
+  DEVICE_SECTION,
 ]);
 
 /**
@@ -185,7 +187,7 @@ export function handConfigToLogger(config: Readonly<RafaConfig>): void {
   setActiveLoggerSettings(loggerSettingsOf(config));
 }
 
-/** Core's settings up to `effort.syncMerge`, before the `hub` section. */
+/** Core's settings up to `effort.syncRefs`, before the `hub` section. */
 const CORE_HEAD = [
   'version',
   'store',
@@ -193,6 +195,7 @@ const CORE_HEAD = [
   'effortSync',
   'effortSyncSkew',
   'effortSyncMerge',
+  'effortSyncRefs',
 ] as const;
 
 /** Core's settings from `plan.inject` to `loop.worktreeSetup`, before the `loop` sections and `pr`. */
@@ -206,7 +209,13 @@ const CORE_PLAN_TO_LOOP = [
   'learningBlessMinConfidence',
   'learningPromoteAfter',
   'learningPromoteMinConfidence',
+  'learningHypothesisRetractAfter',
+  'learningHypothesisRetractUnit',
   'outputMode',
+  'outputRenderer',
+  'outputMotion',
+  'outputTimestamps',
+  'outputLanguage',
   'prerequisitesRequired',
   'prerequisitesOptional',
   'trackingSpecs',
@@ -241,9 +250,10 @@ const CORE_CLEANUP = [
   'dangerousAcceptStaleRefs',
 ] as const;
 
-/** Core's settings from the second consent to `templates`, before `tests`. */
+/** Core's settings from the second consent to `writtenFor`, before `tests`. */
 const CORE_TAIL = [
   'dangerousSelfUpdateDuringLoop',
+  'dangerousMovesWarnOnly',
   'statusNotice',
   'tiersRafa',
   'tiersSkills',
@@ -254,6 +264,8 @@ const CORE_TAIL = [
   'mergeDuplicates',
   'namingBranch',
   'templates',
+  'moves',
+  'writtenFor',
 ] as const;
 
 /**
@@ -301,6 +313,7 @@ export const CONFIG_DEFAULTS: Readonly<RafaConfig> = Object.freeze({
   ...HINTS_DEFAULTS,
   ...STRETCH_DEFAULTS,
   ...CI_DEFAULTS,
+  ...DEVICE_DEFAULTS,
 });
 
 /**
@@ -336,6 +349,7 @@ export const SETTINGS: { readonly [K in ConfigSetting]: SettingSpec<K> } = Objec
   ...HINTS_SETTINGS,
   ...STRETCH_SETTINGS,
   ...CI_SETTINGS,
+  ...DEVICE_SETTINGS,
 });
 
 /** Every setting name, read off the closed record above. */

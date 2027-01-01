@@ -153,9 +153,10 @@ spills to disk, and it runs far slower. So the rule is: keep
 `maintenance_work_mem` above the size of the graph the build makes.
 
 The 64 MB in the block holds a graph for only a few rows. As a rough check,
-multiply the rows by the build's cost per row, which is 8.2 KB under `vector`
-and 4.1 to 4.3 KB under `halfvec` at 768 dimensions, each vector stored twice.
-That product is derived from the per-row cost and is not the graph's size. It
+multiply the rows by the vector cost per row, which is 8.2 KB under `vector`
+and 4.1 to 4.3 KB under `halfvec` at 768 dimensions, each vector stored twice
+(in the table and in the HNSW index). That product is derived from the per-row
+cost and is not the graph's size. It
 says when the 64 MB is certainly too small, at about 15,000 rows under `halfvec`
 (derived). Measure the real graph on the hub before relying on any figure.
 

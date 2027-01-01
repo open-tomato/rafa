@@ -9,8 +9,8 @@
  * ## The listing
  *
  * {@link dangerousKeys} reads the active registry (`section.ts`), not a
- * list of its own: core's section holds two of the keys and the
- * release section a third, and a section handed in later adds its own.
+ * list of its own: core's section holds three of the keys and the
+ * release section a fourth, and a section handed in later adds its own.
  * The registry refuses a second definition of a key already listed,
  * naming both packages, so the listing holds each key once.
  *

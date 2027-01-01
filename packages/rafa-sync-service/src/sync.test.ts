@@ -163,7 +163,7 @@ function serviceOf(at: Device | string, over: StandInHub, options: Partial<Servi
       ? at
       : at.root,
     backend: 'sqlite',
-    hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS },
+    hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all' },
     readSecret: async ({ service, name }) => (service === 'rafa' && name === TOKEN_SECRET
       ? TOKEN
       : null),
@@ -173,7 +173,7 @@ function serviceOf(at: Device | string, over: StandInHub, options: Partial<Servi
 
 /** The `service` strategy over `at`'s store for `over` under `effort.syncSkew: pull-projected`. */
 function projectingOf(at: Device, over: StandInHub, options: Partial<ServiceSyncOptions> = {}): ReturnType<typeof createServiceSync> {
-  return serviceOf(at, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncSkew: 'pull-projected' }, ...options });
+  return serviceOf(at, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all', syncSkew: 'pull-projected' }, ...options });
 }
 
 /**
@@ -217,7 +217,7 @@ describe('the package\'s rafa manifest', () => {
       manifestVersion: 1,
       types: ['sync'],
       provides: { sync: { kind: 'service', entry: './src/sync.ts' } },
-      requires: { rafa: '>=0.31 <1', ports: { sync: port } },
+      requires: { rafa: '>=0.62 <1', ports: { sync: port } },
     });
   });
 
@@ -228,8 +228,18 @@ describe('the package\'s rafa manifest', () => {
 
   it('names a rafa range the root package\'s version satisfies, and one it would not', async () => {
     const { version } = await Bun.file(new URL('package.json', ROOT)).json() as { version: string };
-    expect(Bun.semver.satisfies(version, '>=0.31 <1')).toBe(true);
-    expect(Bun.semver.satisfies('0.30.9', '>=0.31 <1')).toBe(false);
+    expect(Bun.semver.satisfies(version, '>=0.62 <1')).toBe(true);
+    expect(Bun.semver.satisfies('0.61.9', '>=0.62 <1')).toBe(false);
+  });
+
+  it('publishes: not private, no installed dependency, and rafa as an optional peer', async () => {
+    const manifest = await Bun.file(new URL('package.json', PACKAGE_DIR)).json() as Record<string, unknown>;
+    expect(manifest.private).toBeUndefined();
+    expect(manifest.dependencies).toBeUndefined();
+    expect(manifest.optionalDependencies).toBeUndefined();
+    expect(manifest.peerDependencies).toEqual({ '@open-tomato/rafa': '>0.62.0 <1' });
+    expect(manifest.peerDependenciesMeta).toEqual({ '@open-tomato/rafa': { optional: true } });
+    expect(manifest.files).toEqual(['src', '!src/**/*.test.ts', '!src/testdata', 'README.md']);
   });
 });
 
@@ -241,7 +251,7 @@ describe('create', () => {
 
   it('refuses a context naming no hub', () => {
     expect(() => create({ repoRoot: freshRoot(), store: 'sqlite' }))
-      .toThrow('effort sync (service): no hub was handed to the strategy; set hub.url in .rafa/config.yaml');
+      .toThrow('effort sync (service): no hub was handed to the strategy; set hub.url in ~/.rafa/rafa.config.ts or ~/.rafa/config.yaml');
   });
 
   it('refuses a context naming no store backend, or one no backend opens', () => {
@@ -932,7 +942,7 @@ function serviceThrough(at: Device, over: ContractFetch): ReturnType<typeof crea
   return createServiceSync({
     repoRoot: at.root,
     backend: 'sqlite',
-    hub: { url: STAND_IN_URL, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS },
+    hub: { url: STAND_IN_URL, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all' },
     readSecret: async () => TOKEN,
     fetch: over.fetch,
   });
@@ -1048,7 +1058,7 @@ describe('the project', () => {
     const over = hub();
     over.setProjects(served);
     const a = device(1);
-    const service = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, project: 'some-project' } });
+    const service = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all', project: 'some-project' } });
     await service.push({ to: null });
     await service.pull({ from: null, dryRun: false });
     expect(over.projectQueries).toEqual(['some-project', 'some-project']);
@@ -1063,7 +1073,7 @@ describe('the project', () => {
     expect(rootCommitOf(a.root)).toBe('');
     const refusal = `effort sync (service): the repository at ${a.root} has no root commit and hub.project is not set,`
       + ' so the hub could not tell which project its rows belong to. Nothing was sent.'
-      + ' Next safe step: commit once in the repository, or set hub.project in .rafa/config.yaml';
+      + ' Next safe step: commit once in the repository, or set hub.project in the project\'s rafa.config.ts or .rafa/config.yaml';
     const pushing = await rejectionOf(serviceOf(a, over).push({ to: null }));
     const pulling = await rejectionOf(serviceOf(a, over).pull({ from: null, dryRun: false }));
     expect(pushing).toBeInstanceOf(ServiceSyncRefusal);
@@ -1073,7 +1083,7 @@ describe('the project', () => {
     expect(refusal).not.toContain('\n');
     expect([over.requests, over.statusReads()]).toEqual([[], 0]);
     expect(existsSync(statePathOf(a))).toBe(false);
-    const named = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, project: 'some-project' } });
+    const named = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all', project: 'some-project' } });
     expect(await named.push({ to: null })).toEqual({ status: 'pushed', path: null });
     expect(over.projectQueries).toEqual(['some-project']);
   });
@@ -1090,7 +1100,7 @@ describe('hubStatus', () => {
     const held = stateOf(a);
     expect(Object.keys(held.stores)).toHaveLength(1);
     const before = over.statusReads();
-    const named = { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, project: 'other-project' };
+    const named = { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all' as const, project: 'other-project' };
     const service = serviceOf(device(1), over, { hub: named });
     const answer = await service.hubStatus();
     expect(answer).toEqual({
@@ -1099,6 +1109,7 @@ describe('hubStatus', () => {
       projectName: 'other/project',
       migrations: exportWirePayload({ path: a.path }).migrations,
       maxPayloadRows: null,
+      hubId: null,
     });
     expect(answer.migrations.length).toBeGreaterThan(0);
     expect(await service.push({ to: null })).toEqual({ status: 'pushed', path: null });
@@ -1125,7 +1136,22 @@ describe('hubStatus', () => {
       projectName: null,
       migrations: [],
       maxPayloadRows: null,
+      hubId: null,
     });
+  });
+
+  it('answers the hub\'s hubId, null from a hub naming none, and pushes and pulls with either', async () => {
+    const over = hub();
+    const a = device(1);
+    const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+    const unnamed = serviceOf(a, over);
+    expect((await unnamed.hubStatus()).hubId).toBeNull();
+    expect((await unnamed.push({ to: null })).status).toBe('pushed');
+    over.setHubId(id);
+    const named = serviceOf(device(1), over);
+    expect((await named.hubStatus()).hubId).toBe(id);
+    expect((await named.push({ to: null })).status).toBe('pushed');
+    expect((await named.pull({ from: null, dryRun: false })).status).toBe('pulled');
   });
 
   it('answers a hub speaking another contract without refusing it, where push still refuses it', async () => {
@@ -1150,7 +1176,7 @@ describe('hubStatus', () => {
     const a = uncommittedDevice();
     expect(await rejectionOf(serviceOf(a, over).hubStatus())).toBeInstanceOf(ServiceSyncRefusal);
     expect(over.statusReads()).toBe(0);
-    const named = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, project: 'some-project' } });
+    const named = serviceOf(a, over, { hub: { url: over.url, tokenSecret: TOKEN_SECRET, timeoutMs: TIMEOUT_MS, syncRefs: 'all', project: 'some-project' } });
     expect(await named.hubStatus()).toMatchObject({ projectId: 'some-project', projectName: 'some/project' });
     expect(over.statusReads()).toBe(1);
   });
@@ -1161,6 +1187,63 @@ describe('hubStatus', () => {
     const service = serviceOf(a, over);
     await over.stop();
     expect((await rejectionOf(service.hubStatus())).name).toBe('HubUnreachable');
+  });
+});
+
+describe('restartCursors', () => {
+  it('makes the next push send every row again and the next pull ask from zero, where the push before it sent none', async () => {
+    const over = hub();
+    const at = device(2);
+    const service = serviceOf(at, over);
+    await service.push({ to: null });
+    await service.pull({ from: null, dryRun: false });
+    expect(await service.pendingPush()).toBe(0);
+    const requests = over.requests.length;
+    const statusReads = over.statusReads();
+
+    await service.restartCursors();
+    expect(stateOf(at).stores).toEqual({});
+    expect(await service.pendingPush()).toBe(2);
+    // No contact: neither a request nor a status read, where the push below is a request.
+    expect(over.requests.length).toBe(requests);
+    expect(over.statusReads()).toBe(statusReads);
+
+    await service.push({ to: null });
+    expect(over.requests.length).toBe(requests + 1);
+    expect(await service.pendingPush()).toBe(0);
+    await service.pull({ from: null, dryRun: false });
+    // The client leaves `since` out for an empty cursor.
+    expect(over.requests.at(-1)?.since).toBeNull();
+    // Control: the pull after it asks past the cursor that pull kept, so the empty one is the restart's doing.
+    await service.pull({ from: null, dryRun: false });
+    expect(over.requests.at(-1)?.since).toMatchObject({ commits: 2 });
+  });
+
+  it('keeps the cursors kept for another hub url, where that hub\'s own strategy starts them over', async () => {
+    const over = hub();
+    const at = device();
+    const service = serviceOf(at, over);
+    await service.push({ to: null });
+    const before = readFileSync(statePathOf(at), 'utf8');
+    await serviceOf(at, hub()).restartCursors();
+    expect(readFileSync(statePathOf(at), 'utf8')).toBe(before);
+    await service.restartCursors();
+    expect(readFileSync(statePathOf(at), 'utf8')).not.toBe(before);
+  });
+
+  it('is no error with no state file or no store, and writes neither', async () => {
+    const at = device();
+    await serviceOf(at, hub()).restartCursors();
+    expect(existsSync(statePathOf(at))).toBe(false);
+    const bare = freshRoot();
+    await serviceOf(bare, hub()).restartCursors();
+    expect(existsSync(openSqliteStore(bare).path('commits'))).toBe(false);
+  });
+
+  it('refuses an NDJSON project and a store with no origin, as a push does', async () => {
+    const over = hub();
+    expect(await rejectionOf(serviceOf(device(), over, { backend: 'ndjson' }).restartCursors())).toBeInstanceOf(ServiceSyncRefusal);
+    expect(await rejectionOf(serviceOf(device(1, false), over).restartCursors())).toBeInstanceOf(ServiceSyncRefusal);
   });
 });
 

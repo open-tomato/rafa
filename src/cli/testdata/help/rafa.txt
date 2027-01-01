@@ -25,6 +25,8 @@ Quick start:
   rafa stretch start --dry-run
   rafa bug codes
   rafa docs plan
+  rafa hub login https://hub.example.org
+  rafa moves propose
   rafa status
   rafa next
   rafa roadmap
@@ -46,7 +48,7 @@ Subjects:
   effort     collect session and commit rows; report per plan; sync with the
              hub; read and repair the store: its schema, a copy for testing,
              migrations, and fixes; merge or import another device's store; move
-             an NDJSON store to SQLite
+             an NDJSON store to SQLite; measure a backfill method
   module     list the configured modules; run an action a module provides
   agent      copy an agent definition into the project; list what a session sees
              🪙
@@ -76,6 +78,10 @@ Subjects:
              in words, check for codes that read alike, and recheck whether a
              bug still reproduces
   docs       write a plan repairing the open lines of the stale-docs issues
+  hub        get a key for a hub and keep it on this machine; join a project's
+             store to its hub, or lock the project to it
+  moves      suggest entries for the project's record of moves from the renames
+             git sees
 
 Commands:
   status, next 🪙, roadmap, switch, init, doctor, cleanup, self-update, describe

@@ -376,6 +376,9 @@ describe('the two directories start.ts points each call at', () => {
     expect(firstArgument('runStartPreflight')).toContain('stateRoot,');
     expect(firstArgument('holdWhilePaused')).toContain('repoRoot: stateRoot,');
     expect(firstArgument('createStartTriage')).toContain('repoRoot: stateRoot,');
+    // The hub contact resolves modules against the checkout the walk found
+    // and opens the store under the state root (`effort/sync/contact.ts`).
+    expect(firstArgument('createHubContact')).toMatch(/^\s*root: repoRoot,\n\s*stateRoot,$/m);
     for (const name of ['loadRunConfig', 'runStartPreflight', 'holdWhilePaused']) {
       expect(firstArgument(name)).not.toContain('checkout');
     }
@@ -390,6 +393,22 @@ describe('the two directories start.ts points each call at', () => {
     // checkout only to record it as the run's `worktree` (`start/session.ts`).
     expect(firstArgument('openRunSession')).not.toContain('repoRoot: checkout');
     expect(firstArgument('openRunSession')).toMatch(/\bcheckout \}$/);
+  });
+});
+
+describe('where start.ts refuses a store not joined to the hub', () => {
+  const EVERY = everyCall(START);
+
+  it('refuses it once, over the checkout and the state root, before a runtime, the config, the wait, the worktree and the claim', () => {
+    // That the refusal leaves nothing behind is driven in `src/tests/loop-start-adoption-spawned.test.ts`.
+    const refusals = EVERY.filter((call) => call.name === 'refuseUnadoptedRun');
+
+    expect(refusals.map((call) => call.args)).toEqual([['{ checkout: repoRoot, stateRoot }']]);
+    const [refusal] = refusals;
+    if (refusal === undefined) throw new Error('start.ts makes no such call');
+    for (const later of ['runFromSelectedRuntime', 'loadRunConfig', 'deferUntil', 'settleRunCheckout', 'openRunSession', 'runStartPreflight']) {
+      expect(EVERY.indexOf(refusal)).toBeLessThan(EVERY.indexOf(callTo(EVERY, later)));
+    }
   });
 });
 
@@ -527,11 +546,11 @@ describe('where start.ts retries a stop', () => {
       + '        const failed = { kind: \'task-blocked\', position, reason: `session exited ${exitCode}` } as const;\n'
       + '        if (retries.retry(`session exited ${exitCode}`, retryTask)) continue;\n'
       + '        if (await decisions.atStop({ kind: \'session-exit\', taskInfo, retryTask, exitCode, stopEvent: failed })) continue;\n'
-      + '        activeOutput().error(`\\n❌ Task failed (exit ${exitCode}). Marked as blocked. Run again to retry.`);\n'
+      + '        announceTaskFailed(exitCode);\n'
       + '        emitLoopEvent(failed);\n        return;\n');
     // The line telling the operator to run again is printed only once the
     // run really stops: never ahead of a retry or a decision that goes on.
-    expect(START.match(/Run again to retry\./g)).toHaveLength(1);
+    expect(START.match(/announceTaskFailed\(/g)).toHaveLength(1);
     expect(START).toContain('        const held = { kind: \'task-blocked\', position, reason: finished.holds[0] ?? \'held by its report\' } as const;\n'
       + '        if (heldOnNothingLeftBehind(finished) && retries.retry(\'left neither a report nor a commit\', retryTask)) continue;\n'
       + '        const stop = { kind: \'clean-exit\', taskInfo, retryTask, finished, stopEvent: held } as const;\n'

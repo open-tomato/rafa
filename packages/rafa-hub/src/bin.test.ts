@@ -27,16 +27,15 @@
  * `sqliteVec` the line holds; under `postgres` the stand-in connector is
  * the `sqlite` one, which answers a `sqliteVec` the line must not hold.
  *
- * `rafa-hub index rebuild` runs over a store the `sqlite` connector made
- * under the case's root, seeded with one commit pushed from a real
- * export (`@open-tomato/rafa/store`), so the counts it prints are read
- * from rows rather than from an empty index.
+ * The hub id cases read `hubId` off `GET /v1/status`, as a caller GitHub
+ * gives the `read` role and as one it gives `write`, beside the
+ * `rafa-hub.id.json` the start writes in the record's `dataDir`.
  *
  * The `config.yaml` cases start the hub from a named YAML file, from the
  * `rafa-hub.yaml` read beside a missing named `.ts` file, and, as the
  * control, from a `.ts` file, which logs none.
  */
-import type { SqliteHubOpener } from './bin.js';
+import type { SqliteHubOpener } from './hub-connect.js';
 import type { HubLogEntry, HubServer } from './server.js';
 import type { CommitEffortRow, WirePayload, WireRow } from '@open-tomato/rafa/store';
 
@@ -49,8 +48,9 @@ import { createLoaderState } from '@open-tomato/rafa-index/loader';
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { hubCommandOf, HUB_VERSION, isLoopbackHostname, runHub, runIndexRebuild } from './bin.js';
+import { hubCommandOf, HUB_VERSION, isLoopbackHostname, runHub } from './bin.js';
 import { HUB_CONFIG_ENV } from './config.js';
+import { HUB_ID_FILE } from './hub-id.js';
 import { keysFileName } from './identity/key-store.js';
 import { LOGIN_PASSWORD_VARIABLE, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
 import { startStandInGitHub } from './identity/testdata/stand-in-github.js';
@@ -108,56 +108,21 @@ function exportedCommit(): { readonly migrations: readonly string[]; readonly co
   return { migrations: exported.migrations, commit: { ...commit, origin_store: DEVICE, origin_seq: 1 } };
 }
 
-/** Makes the hub's store under the case's root through the connector and pushes one commit into it. */
-async function seedStore(): Promise<void> {
-  mkdirStore();
-  const { migrations, commit } = exportedCommit();
-  const hub = await connectSqliteHub({ directory: join(root, 'store'), now: () => new Date(T0) }, { fileName: 'rafa-hub.sqlite' });
-  try {
-    const pushed = await hub.store.push({
-      device: DEVICE,
-      payload: { format: WIRE_FORMAT, version: WIRE_VERSION, migrations, tables: { commits: [commit] }, cursor: {} },
-    });
-    if (pushed.added !== 1) throw new Error(`the seed push added ${String(pushed.added)} rows, not 1`);
-  } finally {
-    await hub.store.close();
-  }
-}
-
 /** The two projects of {@link writeTwoProjectConfig}, each with its store file under the case's root. */
 const TWO_PROJECTS = [
   { id: 'a'.repeat(40), name: 'alpha', repository: 'open-tomato/alpha', storePath: 'alpha/rafa-hub.sqlite' },
   { id: 'b'.repeat(40), name: 'beta', repository: 'open-tomato/beta', storePath: 'beta/rafa-hub.sqlite' },
 ] as const;
 
-/** Writes a hub config listing {@link TWO_PROJECTS}, with their stores' directories made; answers its path. */
-function writeTwoProjectConfig(): string {
+/** Writes a hub config listing {@link TWO_PROJECTS} and listening on `port`, with their stores' directories made; answers its path. */
+function writeTwoProjectConfig(port = 7373): string {
   const entries = TWO_PROJECTS.map(({ id, name, repository, storePath }) => {
     mkdirSync(join(root, dirname(storePath)), { recursive: true });
     return `    - id: ${id}\n      name: ${name}\n      repository: ${repository}\n      storePath: ${storePath}\n`;
   });
   const path = join(root, 'hub.yaml');
-  writeFileSync(path, `hub:\n  port: 7373\n  projects:\n${entries.join('')}`);
+  writeFileSync(path, `hub:\n  port: ${String(port)}\n  projects:\n${entries.join('')}`);
   return path;
-}
-
-/** Pushes one commit into the first of {@link TWO_PROJECTS} alone, through the connector over both. */
-async function seedFirstOfTwo(): Promise<void> {
-  const { migrations, commit } = exportedCommit();
-  const hub = await connectSqliteHub(
-    { directory: root, now: () => new Date(T0), projects: TWO_PROJECTS.map(({ id, name }) => ({ id, name })) },
-    { storeFiles: TWO_PROJECTS.map(({ id, storePath }) => ({ id, storePath })) },
-  );
-  try {
-    const pushed = await hub.store.push({
-      device: DEVICE,
-      project: TWO_PROJECTS[0].id,
-      payload: { format: WIRE_FORMAT, version: WIRE_VERSION, migrations, tables: { commits: [commit] }, cursor: {} },
-    });
-    if (pushed.added !== 1) throw new Error(`the seed push added ${String(pushed.added)} rows, not 1`);
-  } finally {
-    await hub.store.close();
-  }
 }
 
 /** A log collecting its entries. */
@@ -229,8 +194,32 @@ describe('runHub', () => {
       expect(status.status).toBe(200);
       expect(body.data.version).toBe(HUB_VERSION);
       expect(body.data.migrations.length).toBeGreaterThan(0);
-      expect(github.asked().map((asked) => asked.path)).toEqual(['/user', `/repos/${REPOSITORY}`]);
+      expect(github.asked().map((asked) => asked.path)).toEqual(['/user', '/user/repos?affiliation=owner,collaborator,organization_member&per_page=100&page=1']);
       expect(await Bun.file(join(root, 'store', 'rafa-hub.sqlite')).exists()).toBe(true);
+    } finally {
+      await github.stop();
+    }
+  });
+
+  it('opens to a GitHub caller the listed projects whose repository they hold, and no other', async () => {
+    const [alpha, beta] = TWO_PROJECTS;
+    const github = startStandInGitHub({ [WRITER]: { login: 'writer', roles: { [beta.repository]: 'write' } } });
+    const { log, logged } = collecting();
+    try {
+      const server = await runHub({ [HUB_CONFIG_ENV]: writeTwoProjectConfig(await freePort()) }, { log, githubApi: github.url });
+      if (server === null) throw new Error('the hub refused its config');
+      running = [...running, server];
+      const get = (path: string): Promise<Response> => fetch(`${server.url}${path}`, { headers: { authorization: `Bearer ${WRITER}` } });
+
+      const onAlpha = await get(`${HUB_ROUTES.pull}?device=${DEVICE}&project=${alpha.id}`);
+      const onBeta = await get(`${HUB_ROUTES.pull}?device=${DEVICE}&project=${beta.id}`);
+      const status = await get(HUB_ROUTES.status);
+      const refused = await fetch(`${server.url}${HUB_ROUTES.status}`, { headers: { authorization: 'Bearer ghp_unknown_to_the_stand_in' } });
+
+      expect([onAlpha.status, onBeta.status, status.status, refused.status]).toEqual([403, 200, 200, 401]);
+      expect(await status.json()).toMatchObject({ data: { projects: [{ id: beta.id }] } });
+      expect(await refused.text()).not.toContain('open-tomato/');
+      expect(logged.at(-1)).toMatchObject({ event: 'request', status: 401, detail: `looked for ${alpha.repository}, ${beta.repository}` });
     } finally {
       await github.stop();
     }
@@ -247,12 +236,12 @@ describe('runHub', () => {
     expect(logged.some((entry) => entry.event === 'store.unavailable')).toBe(true);
   });
 
-  /** The `config.dangerous` lines a hub started with `dangerous.hub.maxPayloadRows` written as `cap` logs; left out under undefined. */
-  async function dangerousLines(cap: string | undefined): Promise<HubLogEntry[]> {
+  /** The `config.dangerous` lines a hub started with `written` under `dangerous.hub` logs; no section under undefined. */
+  async function dangerousLines(written: string | undefined): Promise<HubLogEntry[]> {
     const { log, logged } = collecting();
-    const extra = cap === undefined
+    const extra = written === undefined
       ? ''
-      : `dangerous:\n  hub:\n    maxPayloadRows: ${cap}\n`;
+      : `dangerous:\n  hub:\n    ${written}\n`;
     const server = await runHub({ [HUB_CONFIG_ENV]: writeConfig(await freePort(), extra) }, { log, githubApi: 'http://127.0.0.1:9', hostname: '127.0.0.1' });
     if (server === null) throw new Error(`the hub refused its config: ${JSON.stringify(logged)}`);
     await server.stop();
@@ -263,7 +252,7 @@ describe('runHub', () => {
     mkdirStore();
 
     for (const [cap, value] of [['unlimited', 'unlimited'], ['50001', '50001']] as const) {
-      const lines = await dangerousLines(cap);
+      const lines = await dangerousLines(`maxPayloadRows: ${cap}`);
       expect(lines).toHaveLength(1);
       expect(lines[0]).toMatchObject({ level: 'warn', key: 'dangerous.hub.maxPayloadRows', value });
       expect(String(lines[0]?.['message'])).toStartWith(`dangerous.hub.maxPayloadRows is ${value}, above the default 50000`);
@@ -273,9 +262,43 @@ describe('runHub', () => {
   it('logs no config.dangerous line for the default, left out or written, or a cap below it', async () => {
     mkdirStore();
 
-    for (const cap of [undefined, '50000', '100']) {
-      expect(await dangerousLines(cap)).toEqual([]);
+    for (const written of [undefined, 'maxPayloadRows: 50000', 'maxPayloadRows: 100']) {
+      expect(await dangerousLines(written)).toEqual([]);
     }
+  });
+
+  it('answers null with a config.refused line naming dangerous.hub.index.keepBuilds when it is 0', async () => {
+    const { log, logged } = collecting();
+    const config = writeConfig(await freePort(), 'dangerous:\n  hub:\n    index:\n      keepBuilds: 0\n');
+
+    const server = await runHub({ [HUB_CONFIG_ENV]: config }, { log });
+
+    expect(server).toBeNull();
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ level: 'error', event: 'config.refused' });
+    expect(String(logged[0]?.['problems'])).toContain('dangerous.hub.index.keepBuilds is 0');
+  });
+
+  it('logs one config.dangerous warning at start for dangerous.hub.index.keepBuilds unlimited or above 3, saying each build is a full copy', async () => {
+    mkdirStore();
+
+    for (const value of ['unlimited', '4']) {
+      const lines = await dangerousLines(`index: { keepBuilds: ${value} }`);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatchObject({ level: 'warn', key: 'dangerous.hub.index.keepBuilds', value });
+      expect(String(lines[0]?.['message'])).toStartWith(`dangerous.hub.index.keepBuilds is ${value}, above the default 3`);
+      expect(String(lines[0]?.['message'])).toContain('each build is a full copy');
+    }
+  });
+
+  it('logs no config.dangerous line for keepBuilds at its default or below, and one per key when both are above', async () => {
+    mkdirStore();
+
+    for (const kept of ['3', '1']) {
+      expect(await dangerousLines(`index: { keepBuilds: ${kept} }`)).toEqual([]);
+    }
+    const both = await dangerousLines('maxPayloadRows: unlimited\n    index: { keepBuilds: unlimited }');
+    expect(both.map((line) => line['key'])).toEqual(['dangerous.hub.maxPayloadRows', 'dangerous.hub.index.keepBuilds']);
   });
 
   it('answers null with a config.refused line naming dangerous.hub.maxPayloadRows when it is 0', async () => {
@@ -449,12 +472,12 @@ describe('runHub under hub.auth.adapter api-key, with the keys file', () => {
     return { server, logged };
   }
 
-  /** Creates the key `name` through the key routes with the login's basic credentials; answers the plain key. */
+  /** Creates the key `name`, at full on the hub's one project, through the key routes with the login's basic credentials; answers the plain key. */
   async function createKey(server: HubServer, name: string): Promise<string> {
     const response = await fetch(`${server.url}/v1/keys`, {
       method: 'POST',
       headers: { authorization: basic(LOGIN_USER, LOGIN_PASSWORD), 'content-type': 'application/json' },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, projects: [{ project: 'default', level: 'full' }] }),
     });
     const body = await response.json() as { readonly data: { readonly plain: string } };
     if (response.status !== 201) throw new Error(`the create answered ${String(response.status)}`);
@@ -662,39 +685,14 @@ describe('isLoopbackHostname', () => {
   });
 });
 
-describe('runIndexRebuild', () => {
-  it('answers 1 with one line naming every problem when the config is refused, writing nothing to out', async () => {
-    const out: string[] = [];
-    const err: string[] = [];
-
-    const code = await runIndexRebuild({}, { out: (line) => out.push(line), err: (line) => err.push(line) });
-
-    expect(code).toBe(1);
-    expect(out).toEqual([]);
-    expect(err).toHaveLength(1);
-    expect(err[0]).toContain('the config was refused');
-    expect(err[0]).toContain(`${HUB_CONFIG_ENV} is not set`);
-  });
-
-  it('answers 1 with one line when hub.storePath\'s directory is not there', async () => {
-    const err: string[] = [];
-
-    const code = await runIndexRebuild({ [HUB_CONFIG_ENV]: writeConfig(7373) }, { out: () => undefined, err: (line) => err.push(line) });
-
-    expect(code).toBe(1);
-    expect(err).toHaveLength(1);
-    expect(err[0]).toContain(`the store at ${join(root, 'store', 'rafa-hub.sqlite')} did not open`);
-  });
-});
-
 describe('runHub over two listed projects under hub.auth.adapter api-key', () => {
   const KEYED = { RAFA_HUB_BIN_KEY: API_KEY };
 
-  /** Starts the hub over the two-project config, answers it. */
-  async function startTwo(): Promise<HubServer> {
+  /** Starts the hub over the two-project config and `env`, answers it. */
+  async function startTwo(env: Readonly<Record<string, string>> = {}): Promise<HubServer> {
     const config = writeTwoProjectConfig();
     writeFileSync(config, `${readFileSync(config, 'utf8').replace('port: 7373', `port: ${String(await freePort())}`)}  auth:\n    adapter: api-key\n    apiKeys:\n      - RAFA_HUB_BIN_KEY\n`);
-    const server = await runHub({ [HUB_CONFIG_ENV]: config, ...KEYED }, { log: () => undefined, githubApi: 'http://127.0.0.1:9' });
+    const server = await runHub({ [HUB_CONFIG_ENV]: config, ...KEYED, ...env }, { log: () => undefined, githubApi: 'http://127.0.0.1:9' });
     if (server === null) throw new Error('the hub refused its config');
     running = [...running, server];
     return server;
@@ -759,6 +757,25 @@ describe('runHub over two listed projects under hub.auth.adapter api-key', () =>
     expect(commitsIn(TWO_PROJECTS[1].storePath)).toBe(0);
   });
 
+  it('offers both projects by name on GET /v1/keys/projects, and a key picked for the second alone opens no other', async () => {
+    const server = await startTwo({ [LOGIN_USER_VARIABLE]: LOGIN_USER, [LOGIN_PASSWORD_VARIABLE]: LOGIN_PASSWORD });
+    const authorization = basic(LOGIN_USER, LOGIN_PASSWORD);
+
+    const offered = await fetch(`${server.url}/v1/keys/projects`, { headers: { authorization } });
+    const created = await fetch(`${server.url}/v1/keys`, {
+      method: 'POST',
+      headers: { authorization, 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'laptop', projects: [{ project: TWO_PROJECTS[1].id, level: 'full' }] }),
+    });
+    const { data } = await created.json() as { readonly data: { readonly plain: string } };
+    const toAlpha = await pushTo(server, `&project=${TWO_PROJECTS[0].id}`, data.plain);
+    const toBeta = await pushTo(server, `&project=${TWO_PROJECTS[1].id}`, data.plain);
+
+    expect(await offered.json()).toEqual({ success: true, data: { projects: TWO_PROJECTS.map(({ id, name }) => ({ project: id, name, level: 'full' })) } });
+    expect([toAlpha.status, toBeta.status]).toEqual([403, 200]);
+    expect(commitsIn(TWO_PROJECTS[0].storePath)).toBe(0);
+  });
+
   it('names both projects on GET /v1/status', async () => {
     const server = await startTwo();
 
@@ -770,35 +787,16 @@ describe('runHub over two listed projects under hub.auth.adapter api-key', () =>
   });
 });
 
-describe('runIndexRebuild over two listed projects', () => {
-  it('rebuilds each project\'s index from its own store, one counts line each in hub.projects order, and answers 0', async () => {
-    const config = writeTwoProjectConfig();
-    await seedFirstOfTwo();
-    const out: string[] = [];
-    const err: string[] = [];
-
-    const code = await runIndexRebuild({ [HUB_CONFIG_ENV]: config }, { out: (line) => out.push(line), err: (line) => err.push(line) });
-
-    expect(err).toEqual([]);
-    expect(code).toBe(0);
-    expect(out).toHaveLength(2);
-    expect(out[0]).toContain(`rafa-hub index rebuild: ${TWO_PROJECTS[0].id} rebuilt at `);
-    expect(out[0]).toContain(': 1 rows, 0 vectors');
-    expect(out[1]).toContain(`rafa-hub index rebuild: ${TWO_PROJECTS[1].id} rebuilt at `);
-    expect(out[1]).toContain(': 0 rows, 0 vectors');
-    for (const { storePath } of TWO_PROJECTS) {
-      expect(await Bun.file(join(root, dirname(storePath), 'rafa-hub.index.sqlite')).exists()).toBe(true);
-    }
-  });
-});
-
 describe('hubCommandOf', () => {
   it.each([
     [[], 'serve'],
-    [['index', 'rebuild'], 'index-rebuild'],
-    [['index'], null],
     [['rebuild', 'index'], null],
-    [['index', 'rebuild', 'now'], null],
+    [['builds'], null],
+    [['index', 'builds'], 'index'],
+    [['index', 'rollback', '20261109T100000000Z-1-fts', '--project=a'], 'index'],
+    [['index', 'rebuild', '--full'], 'index'],
+    [['index'], 'index'],
+    [['index', 'rebuild', 'now'], 'index'],
     [['login'], 'login'],
     [['login', 'ada'], null],
     [['keys', 'list'], 'keys'],
@@ -912,43 +910,12 @@ describe('bin.ts as a process', () => {
     expect(events.at(-1)).toBe('stopped');
   }, READY_WITHIN_MS + 5_000);
 
-  it('runs index rebuild over hub.storePath, printing one line with its counts and exiting 0', async () => {
-    await seedStore();
-    const env = { ...process.env, [HUB_CONFIG_ENV]: writeConfig(7373) };
-
-    const child = Bun.spawn([process.execPath, BIN, 'index', 'rebuild'], { env, stdout: 'pipe', stderr: 'pipe' });
-    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-
-    expect(stderr).toBe('');
-    expect(code).toBe(0);
-    const lines = stdout.split('\n').filter((line) => line !== '');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain(`rafa-hub index rebuild: ${REPOSITORY} rebuilt at `);
-    expect(lines[0]).toContain(': 1 rows, 0 vectors');
-    expect(await Bun.file(join(root, 'store', 'rafa-hub.index.sqlite')).exists()).toBe(true);
-  }, READY_WITHIN_MS);
-
-  it('exits 1 with one line naming hub.store.sqliteLibrary when it is relative, opening no store', async () => {
-    mkdirStore();
-    const env = { ...process.env, [HUB_CONFIG_ENV]: writeConfig(7373, '  store:\n    sqliteLibrary: lib/libsqlite3.dylib\n') };
-
-    const child = Bun.spawn([process.execPath, BIN, 'index', 'rebuild'], { env, stdout: 'pipe', stderr: 'pipe' });
-    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
-
-    expect(code).toBe(1);
-    expect(stdout).toBe('');
-    const lines = stderr.split('\n').filter((line) => line !== '');
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain('hub.store.sqliteLibrary is "lib/libsqlite3.dylib", expected an absolute path');
-    expect(await Bun.file(join(root, 'store', 'rafa-hub.sqlite')).exists()).toBe(false);
-  }, READY_WITHIN_MS);
-
   it('exits 1 with the usage line for arguments naming no command', async () => {
-    const child = Bun.spawn([process.execPath, BIN, 'index'], { env: process.env, stdout: 'pipe', stderr: 'pipe' });
+    const child = Bun.spawn([process.execPath, BIN, 'rebuild', 'index'], { env: process.env, stdout: 'pipe', stderr: 'pipe' });
     const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
 
     expect(code).toBe(1);
-    expect(stderr).toBe('rafa-hub: index is not a command; usage: rafa-hub (serves the hub), rafa-hub index rebuild, rafa-hub login, rafa-hub health, rafa-hub install [--data-dir=<path>] [--sqlite-library=<path>] [--model=<id> [--model-path=<path>] [--model-dimension=<n>]], or rafa-hub keys <list | create <name> | pause <name> | delete <name>> [--hub=<url>]\n');
+    expect(stderr).toBe('rafa-hub: rebuild index is not a command; usage: rafa-hub (serves the hub), rafa-hub index <builds | rollback <build> [--project=<id>] | rebuild [--full]>, rafa-hub login, rafa-hub health, rafa-hub install [--data-dir=<path>] [--sqlite-library=<path>] [--model=<id> [--model-path=<path>] [--model-dimension=<n>]], or rafa-hub keys <list | projects | create <name> --project=<id>:<level>... | grant <name> --project=<id>:<level> | revoke <name> --project=<id> | pause <name> | delete <name>> [--hub=<url>]\n');
   });
 
   it('runs install, writing the record beside the config file and printing one line', async () => {
@@ -1112,6 +1079,133 @@ describe('runHub and the install record', () => {
   });
 });
 
+describe('runHub and the hub id', () => {
+  const READER = 'ghp_bin_reader_token_0000001';
+  const GITHUB_USERS = {
+    [READER]: { login: 'reader', roles: { [REPOSITORY]: 'read' } },
+    [WRITER]: { login: 'writer', roles: { [REPOSITORY]: 'write' } },
+  } as const;
+
+  /** The id file in the record's `dataDir`, a directory apart from the config file's. */
+  function idPath(): string {
+    return join(root, 'data', HUB_ID_FILE);
+  }
+
+  /** The id {@link idPath} holds. */
+  function idOnDisk(): unknown {
+    return (JSON.parse(readFileSync(idPath(), 'utf8')) as Record<string, unknown>)['id'];
+  }
+
+  /** Starts a hub on the case's root, asks `/v1/status` with each of `tokens` and a pull with the first, then stops it. */
+  async function askedOnce(tokens: readonly string[]): Promise<{ readonly ids: unknown[]; readonly pull: number }> {
+    const github = startStandInGitHub(GITHUB_USERS);
+    const { log, logged } = collecting();
+    try {
+      const server = await runHub({ [HUB_CONFIG_ENV]: writeConfig(await freePort()) }, { log, githubApi: github.url, hostname: '127.0.0.1' });
+      if (server === null) throw new Error(`the hub refused its start: ${JSON.stringify(logged)}`);
+      running = [...running, server];
+      const get = (path: string, token = ''): Promise<Response> => fetch(`${server.url}${path}`, { headers: { authorization: `Bearer ${token}` } });
+
+      const ids: unknown[] = [];
+      for (const token of tokens) {
+        const status = await get(HUB_ROUTES.status, token);
+        expect(status.status).toBe(200);
+        ids.push((await status.json() as { readonly data: Record<string, unknown> }).data['hubId']);
+      }
+      const pull = await get(`${HUB_ROUTES.pull}?device=${DEVICE}`, tokens[0]);
+      running = running.filter((other) => other !== server);
+      await server.stop();
+      return { ids, pull: pull.status };
+    } finally {
+      await github.stop();
+    }
+  }
+
+  it('answers the id in rafa-hub.id.json as hubId on /v1/status to a caller at read, who may take no pull, and to one at full', async () => {
+    mkdirStore();
+    writeInstallRecord({ dataDir: join(root, 'data') });
+
+    const { ids, pull } = await askedOnce([READER, WRITER]);
+
+    const held = idOnDisk();
+    expect(held).toMatch(/^[0-9a-f-]{36}$/);
+    expect(ids).toEqual([held, held]);
+    expect(pull).toBe(403);
+  });
+
+  it('answers the same id after a second start, and another once the file is gone', async () => {
+    mkdirStore();
+    writeInstallRecord({ dataDir: join(root, 'data') });
+
+    const first = await askedOnce([READER]);
+    const second = await askedOnce([READER]);
+    rmSync(idPath());
+    const third = await askedOnce([READER]);
+
+    expect(first.ids[0]).toBeString();
+    expect(second.ids).toEqual(first.ids);
+    // The control: the id comes from the file, not from anything else the root keeps.
+    expect(third.ids[0]).toBeString();
+    expect(third.ids).not.toEqual(first.ids);
+  });
+
+  it('changes no byte of the install record, minting the id or reading it', async () => {
+    mkdirStore();
+    const record = writeInstallRecord({ dataDir: join(root, 'data') });
+    const before = readFileSync(record);
+
+    await askedOnce([READER]);
+    const minted = readFileSync(record);
+    await askedOnce([READER]);
+
+    expect(existsSync(idPath())).toBe(true);
+    expect(minted.equals(before)).toBe(true);
+    expect(readFileSync(record).equals(before)).toBe(true);
+  });
+
+  it('refuses the id file before it opens the keys file or sets the login', async () => {
+    mkdirStore();
+    writeInstallRecord();
+    writeFileSync(join(root, HUB_ID_FILE), '{}');
+    const env = {
+      [HUB_CONFIG_ENV]: writeConfig(await freePort(), apiKeyAuth()),
+      RAFA_HUB_BIN_KEY: API_KEY,
+      [LOGIN_USER_VARIABLE]: 'ada',
+      [LOGIN_PASSWORD_VARIABLE]: 'bin login password 0001',
+    };
+    const { log, logged } = collecting();
+
+    const server = await runHub(env, { log, hostname: '127.0.0.1' });
+
+    expect(server).toBeNull();
+    expect(logged.map((entry) => entry.event)).toEqual(['config.refused']);
+    expect(existsSync(keysFileName(root))).toBe(false);
+  });
+
+  it('exits 1 as a process with one config.refused line naming the id file it refuses, leaving its bytes', async () => {
+    mkdirStore();
+    writeInstallRecord();
+    const path = join(root, HUB_ID_FILE);
+    const held = '{ "id": "not-a-uuid" }';
+    writeFileSync(path, held);
+    const port = await freePort();
+    const env = { ...process.env, [HUB_CONFIG_ENV]: writeConfig(port) };
+
+    const child = Bun.spawn([process.execPath, BIN], { env, stdout: 'pipe', stderr: 'pipe', timeout: READY_WITHIN_MS });
+    const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+
+    expect(code).toBe(1);
+    expect(stderr).toBe('');
+    const lines = jsonLines(stdout);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ level: 'error', event: 'config.refused' });
+    expect(lines[0]?.['problems']).toEqual([expect.stringContaining(`${path}: the hub id file holds no UUID`)]);
+    expect(stdout).not.toContain('not-a-uuid');
+    expect(readFileSync(path, 'utf8')).toBe(held);
+    expect(await answersAt(port)).toBe(false);
+  }, READY_WITHIN_MS + 5_000);
+});
+
 /** A `sqlite` opener recording the library each open is handed, then opening the real connector without it. */
 function recordingSqlite(): { readonly connectSqlite: SqliteHubOpener; readonly handed: (string | null)[] } {
   const handed: (string | null)[] = [];
@@ -1209,40 +1303,6 @@ describe('runHub and the SQLite library', () => {
     }]);
     expect(handed).toEqual([]);
     expect(await answersAt(port)).toBe(false);
-  });
-});
-
-describe('runIndexRebuild and the SQLite library', () => {
-  it('hands the loader the library the install record names, printing no warning', async () => {
-    mkdirStore();
-    const library = join(root, 'lib', 'libsqlite3.so');
-    writeInstallRecord({ sqliteLibrary: library });
-    const { connectSqlite, handed } = recordingSqlite();
-    const err: string[] = [];
-
-    const code = await runIndexRebuild({ [HUB_CONFIG_ENV]: writeConfig(7373) }, { out: () => undefined, err: (line) => err.push(line), connectSqlite });
-
-    expect(err).toEqual([]);
-    expect(code).toBe(0);
-    expect(handed).toEqual([library]);
-  });
-
-  it('answers 1 with one line naming both libraries when the record and hub.store.sqliteLibrary differ, opening nothing', async () => {
-    mkdirStore();
-    writeInstallRecord({ sqliteLibrary: join(root, 'lib', 'libsqlite3.so') });
-    const { connectSqlite, handed } = recordingSqlite();
-    const err: string[] = [];
-
-    const code = await runIndexRebuild(
-      { [HUB_CONFIG_ENV]: writeConfig(7373, `  store:\n    sqliteLibrary: ${join(root, 'other', 'libsqlite3.so')}\n`) },
-      { out: () => undefined, err: (line) => err.push(line), connectSqlite },
-    );
-
-    expect(code).toBe(1);
-    expect(err).toHaveLength(1);
-    expect(err[0]).toStartWith('rafa-hub index rebuild: the config was refused: ');
-    expect(err[0]).toContain('expected one library: remove hub.store.sqliteLibrary');
-    expect(handed).toEqual([]);
   });
 });
 

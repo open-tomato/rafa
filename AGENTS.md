@@ -2,8 +2,8 @@
 
 The agent task loop for ralph, packaged and ready to ship: a single-package
 implementation of the loop from `agentic-research`, under bun, published to npm
-as `@open-tomato/rafa`. Core, `rafa-hub*`, `rafa-index`, `side-quest`, sync service
-and six feature packages are workspaces in `packages/`; Atlas's in `addons/atlas/`.
+as `@open-tomato/rafa`. Core, `rafa-hub*`, `rafa-index`, `side-quest`, sync service,
+`terminal` and six feature packages are workspaces in `packages/`; Atlas's in `addons/atlas/`.
 
 The `rafa` CLI is installed here: read `.claude/skills/rafa-tooling/SKILL.md`
 before running or suggesting any `gh`, `rafa` or branch-cleanup command.
@@ -70,7 +70,7 @@ back into every turn and the split would save nothing.
   are shown, how they are dismissed, and what a test's HOME must hold.
 - `context/operators.md` — the alpha operators under `bundled/operators/`:
   why no loop sees them, the stretch folder, and the events output.
-- `context/atlas.md` — Atlas add-ons; `context/d2c.md` — rafa-d2c baselines.
+- `context/atlas.md` — Atlas add-ons; `context/d2c.md` — rafa-d2c baselines; `context/moves.md` — the record of moves and its checks.
 - `context/side-quest.md` — the seat: parts, options, lifecycle, records.
 
 ## This file is capped

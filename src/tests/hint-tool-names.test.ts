@@ -192,7 +192,7 @@ function capturedLines(): readonly CapturedLine[] {
 /** A line built the way {@link hintLine} builds one, naming `bun` where no real proposal does; the control. */
 const PLANTED: CapturedLine = {
   source: 'planted-control',
-  line: `👉 Next: run bun test before merging — rafa pr merge ${PR} --yes`,
+  line: `↳ next: rafa pr merge ${PR} --yes — run bun test before merging`,
 };
 
 /** Each of `lines` that names `git`, `gh` or `bun` as a whole word, as `<source>: <word>`. */

@@ -53,7 +53,7 @@ export {
 export {
   LOCK_FILE,
   readProjectLock,
-  writeProjectLock,
+  writeLockSection,
 } from './src/project/lock.js';
 
 export {

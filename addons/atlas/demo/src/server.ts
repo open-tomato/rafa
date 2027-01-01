@@ -3,13 +3,17 @@
  * `index.html`, its TSX and its Tailwind stylesheet on request. `bun run
  * dev` adds hot reload. It binds to loopback, since Atlas has no auth.
  *
- * The Atlas API mounts under `/api/atlas` only when the project root holds
- * an effort store (D7 of the data integration plan). `ATLAS_PROJECT_ROOT`
- * names the root, the repository this demo sits in otherwise, and
- * `RAFA_EFFORT_DIR` names the store and wins over both, as every store
- * reader finds it. A worktree holds no store, so a run from one without
- * `ATLAS_PROJECT_ROOT` serves the page alone and `/api/atlas` answers a
- * plain 404, which the live page shows as its error state.
+ * The Atlas API mounts under `/api/atlas` only when the root it reads
+ * holds an effort store (D7 of the data integration plan).
+ * `ATLAS_PROJECT_ROOT` names that root. Unset, the root is found as the
+ * `rafa` CLI finds it: core's `resolveScope` runs from the repository this
+ * demo sits in, and its state root is read. From a linked worktree that
+ * defers its state that is the main checkout, from one holding a
+ * `.rafa/config.yaml` of its own the worktree, and where no project is
+ * found the repository itself. `RAFA_EFFORT_DIR` names the store and wins
+ * over both, as every store reader finds it. With no store the server
+ * serves the page alone and `/api/atlas` answers a plain 404, which the
+ * live page shows as its error state.
  *
  * With a store and no replica at `<root>/.rafa/atlas/atlas.sqlite`, the
  * server builds nothing: it mounts no API and prints the rafa-atlas
@@ -19,11 +23,13 @@
 import type { Server } from 'bun';
 
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 
 import { createAtlasHandler, toFetchHandler } from '@open-tomato/atlas-transport/server';
 import { effortStorePathOf, replicaPathOf } from '@open-tomato/rafa-atlas/build';
 import { openAtlasRegistry } from '@open-tomato/rafa-atlas/registry';
+import { resolveScope } from '@open-tomato/rafa-core/project/scope';
 
 import { LIVE_API_BASE } from './data/live.js';
 import index from './index.html';
@@ -43,16 +49,29 @@ const REPOSITORY_ROOT: string = resolve(import.meta.dir, '..', '..', '..', '..')
 /** An environment, as `process.env` holds one. */
 export type ServerEnvironment = Readonly<Record<string, string | undefined>>;
 
-/** The project root the API reads: `ATLAS_PROJECT_ROOT` when set, `fallback` otherwise. */
-export function resolveProjectRoot(env: ServerEnvironment, fallback: string = REPOSITORY_ROOT): string {
+/**
+ * The root whose `.rafa/` the API reads: `ATLAS_PROJECT_ROOT` when set,
+ * otherwise the state root of the project holding `repository`, or
+ * `repository` itself when no project is found. Throws core's `ScopeError`
+ * when git cannot name the main checkout of a linked worktree, as the CLI
+ * refuses there.
+ */
+export function resolveProjectRoot(
+  env: ServerEnvironment,
+  repository: string = REPOSITORY_ROOT,
+  home: string = homedir(),
+): string {
   const named = env['ATLAS_PROJECT_ROOT'];
-  return named === undefined || named === ''
-    ? fallback
-    : resolve(named);
+  if (named !== undefined && named !== '') return resolve(named);
+  const resolution = resolveScope(repository, { home });
+  return resolution.found
+    ? resolution.stateRoot
+    : repository;
 }
 
 /** The API over one project root, as the server mounts it. */
 export interface AtlasMount {
+  /** The root whose `.rafa/` is read, as `resolveProjectRoot` answers it. */
   readonly projectRoot: string;
   readonly storePath: string;
   readonly replicaPath: string;
@@ -111,8 +130,10 @@ export interface DemoServerOptions {
   readonly port?: number;
   /** Hot reload and the browser console; off unless asked. */
   readonly development?: boolean;
-  /** The root used when `ATLAS_PROJECT_ROOT` is not set; the repository this file sits in by default. */
+  /** Where the project is looked for when `ATLAS_PROJECT_ROOT` is not set; the repository this file sits in by default. */
   readonly defaultRoot?: string;
+  /** The home the project lookup passes over; the user's own by default. */
+  readonly home?: string;
   readonly onError?: (error: unknown) => void;
 }
 
@@ -128,7 +149,7 @@ export interface DemoServer {
 
 /** Starts the demo: the page at `/`, and the API under `/api/atlas` when a store resolves. */
 export async function startDemoServer(options: DemoServerOptions): Promise<DemoServer> {
-  const projectRoot = resolveProjectRoot(options.env, options.defaultRoot);
+  const projectRoot = resolveProjectRoot(options.env, options.defaultRoot, options.home);
   const mounted = await mountAtlas({
     projectRoot,
     env: options.env,
@@ -173,8 +194,8 @@ export function apiLine(demo: DemoServer): string {
       + ` ATLAS_PROJECT_ROOT=${demo.projectRoot} ${BUILD_LINE}, then start the demo again.`;
   }
   if (demo.mount === null) {
-    return `Atlas API not mounted: no effort store under ${demo.projectRoot}. From a worktree, set`
-      + ' ATLAS_PROJECT_ROOT to the main checkout; the page draws mock data without it.';
+    return `Atlas API not mounted: no effort store under ${demo.projectRoot}. To read another`
+      + ' checkout\'s store, set ATLAS_PROJECT_ROOT to it; the page draws mock data without one.';
   }
   return `Atlas API at ${new URL(LIVE_API_BASE, demo.server.url).href} over ${demo.mount.replicaPath}; open the page with ?source=live.`;
 }

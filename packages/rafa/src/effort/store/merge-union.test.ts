@@ -64,6 +64,18 @@ const FIXTURES: Readonly<Record<OriginTable, (key: string) => FixtureRow>> = {
     table_name: 'plan_ci', canonical_key: `[9,"sha-${key}","${COLLECTED_AT}"]`,
     superseded_key: `[9,"sha-${key}","2026-09-29T11:00:00.000Z"]`, rule: 'same-fact@1',
   }),
+  calibrations: (key) => ({
+    id: `id-${key}`, method: 'commit-issue', method_version: 1, fact_kind: 'commit-issue', regime: 'hand',
+    epoch_from: '2026-09-01T00:00:00.000Z', epoch_to: '2026-09-28T00:00:00.000Z', measured_at: COLLECTED_AT,
+    true_positives: 9, false_positives: 1, false_negatives: 3, sample_size: 12, precision: 0.9, recall: 0.75,
+    worst_mismatches: JSON.stringify([{ sha: `sha-${key}`, found: [9], expected: [] }]),
+  }),
+  consultations: (key) => ({
+    reader: 'door', session_id: `session-${key}`, task_line: `task ${key}`, asked_at: COLLECTED_AT, question_hash: `hash-${key}`,
+    scope: 'all', mode_asked: 'hybrid', hits: '[]', withheld: 0, flagged: 0, outcome: 'refused', refusal: 'hub.url is not set',
+  }),
+  devices: (key) => ({ device_id: `device-${key}`, name: `laptop-${key}`, first_seen_at: COLLECTED_AT }),
+  store_devices: (key) => ({ store_id: `store-of-${key}`, device_id: `device-${key}`, first_seen_at: COLLECTED_AT }),
 };
 
 const opened: Database[] = [];

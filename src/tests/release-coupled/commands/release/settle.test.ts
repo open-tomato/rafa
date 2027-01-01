@@ -429,7 +429,7 @@ describe('the Lock: lines under release.moveLock, rendered from literals', () =>
   });
 
   it('says in a dry run that rafa.lock would move from the base\'s version to the new one, above the dry run line', () => {
-    const result = dryRunResult(folded({ path: 'rafa.lock', from: '0.4.0', to: '0.5.0' }), 'origin/main', 'main');
+    const result = dryRunResult(folded({ path: 'rafa.lock', from: '0.4.0', held: true, to: '0.5.0' }), 'origin/main', 'main');
 
     expect(result.exitCode).toBe(0);
     expect(result.lines.slice(-2)).toEqual([
@@ -439,14 +439,21 @@ describe('the Lock: lines under release.moveLock, rendered from literals', () =>
   });
 
   it('says in a dry run that the release commit creates a lock the base lacks', () => {
-    const result = dryRunResult(folded({ path: 'rafa.lock', from: null, to: '0.5.0' }), 'origin/main', 'main');
+    const result = dryRunResult(folded({ path: 'rafa.lock', from: null, held: false, to: '0.5.0' }), 'origin/main', 'main');
 
     expect(result.lines).toContain('Lock: rafa.lock is missing, so the release commit creates it at 0.5.0.');
     expect(result.lines.some((line) => line.includes('would move'))).toBe(false);
   });
 
+  it('says in a dry run that a lock recording no version gets one, and not that it is missing', () => {
+    const result = dryRunResult(folded({ path: 'rafa.lock', from: null, held: true, to: '0.5.0' }), 'origin/main', 'main');
+
+    expect(result.lines).toContain('Lock: rafa.lock records no rafa version, so the release commit adds it at 0.5.0.');
+    expect(result.lines.some((line) => line.includes('is missing'))).toBe(false);
+  });
+
   it('puts the lock line after the changelog line when the base lacks both', () => {
-    const reading: SettleFolded = { ...folded({ path: 'rafa.lock', from: null, to: '0.5.0' }), units: [rootUnit(true)] };
+    const reading: SettleFolded = { ...folded({ path: 'rafa.lock', from: null, held: false, to: '0.5.0' }), units: [rootUnit(true)] };
 
     const result = dryRunResult(reading, 'origin/main', 'main');
 
@@ -454,7 +461,7 @@ describe('the Lock: lines under release.moveLock, rendered from literals', () =>
   });
 
   it('says rafa.lock moved after a push that landed, above the push line', () => {
-    const build: SettleBuilt = { ...built(), lock: { path: 'rafa.lock', from: '0.4.0', to: '0.5.0' } };
+    const build: SettleBuilt = { ...built(), lock: { path: 'rafa.lock', from: '0.4.0', held: true, to: '0.5.0' } };
     const delivered: SettleDelivered = { delivery: 'push', outcome: { outcome: 'pushed', exitCode: 0, attempts: 1, build } };
 
     const result = settledResult(delivered, NO_TAG, 'origin/main', 'main');
@@ -470,7 +477,7 @@ describe('the Lock: lines under release.moveLock, rendered from literals', () =>
   });
 
   it('says rafa.lock moved after a release pull request was opened', () => {
-    const build: SettleBuilt = { ...built(), lock: { path: 'rafa.lock', from: null, to: '0.5.0' } };
+    const build: SettleBuilt = { ...built(), lock: { path: 'rafa.lock', from: null, held: false, to: '0.5.0' } };
     const pull: PullRequestSummary = {
       number: 7,
       title: 'chore: release 0.5.0',
@@ -492,7 +499,7 @@ describe('the Lock: lines under release.moveLock, rendered from literals', () =>
   });
 
   it('names no moved lock when the push was refused, since nothing landed', () => {
-    const build: SettleBuilt = { ...built(), lock: { path: 'rafa.lock', from: '0.4.0', to: '0.5.0' } };
+    const build: SettleBuilt = { ...built(), lock: { path: 'rafa.lock', from: '0.4.0', held: true, to: '0.5.0' } };
     const delivered: SettleDelivered = { delivery: 'push', outcome: { outcome: 'protected', exitCode: 1, attempts: 1, build, sentence: 'main is protected' } };
 
     const result = settledResult(delivered, NO_TAG, 'origin/main', 'main');

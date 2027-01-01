@@ -131,6 +131,15 @@ export {
   readNextState,
 } from './src/next/state.js';
 
+export { settleAllLive } from './src/output/live.js';
+
+export {
+  clearRunClock,
+  milestone,
+  opensRun,
+  startRunClock,
+} from './src/output/milestone.js';
+
 export type {
   PlanList,
   PlanListing,
@@ -158,6 +167,8 @@ export {
   outcomeProblem,
   runBuild,
 } from './src/runtime/install.js';
+
+export { refuseUnadoptedRun } from './src/start/adoption-refusal.js';
 
 export {
   isBudgetExit,
@@ -277,6 +288,12 @@ export {
 export { createRunSuiteSteps } from './src/start/suite-steps-run.js';
 
 export { readAlwaysRunFiles } from './src/start/task-gate-lines.js';
+
+export {
+  announceReportNotStored,
+  announceTaskFailed,
+  taskEnds,
+} from './src/start/task-line.js';
 
 export {
   createStartTriage,

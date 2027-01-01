@@ -36,24 +36,28 @@
  * parses to {@link CONFIG_DEFAULTS}, which the tests hold, so a setting
  * added to the schema without a line here is caught there.
  *
- * Nine lines carry their key and no value, `hub.url`, `hub.tokenSecret`,
+ * Ten lines carry their key and no value, `writtenFor`, `hub.url`, `hub.tokenSecret`,
  * `hub.project`, `loop.worktreeSetup`, `pr.provider`, `pr.base`, `board.project.number`,
  * `roadmap.issue` and `collaborate.rafa`, because each resolves to null
  * and null is what a key with no value parses to. Uncommented they are
- * silent, so those nine settings resolve from the defaults layer where
+ * silent, so those ten settings resolve from the defaults layer where
  * every other resolves from the file, and the tests name them. The line
  * is written anyway: it tells an operator the key exists and what it
  * takes, which is the whole point of a template of commented settings.
  *
- * `trust.linkHosts.private` is the one setting with no line to
- * uncomment: its line is a comment inside a comment, `# private: []`
- * under `linkHosts`, which uncommenting the file's lines leaves a
- * comment. The key is read from the gitignored `.rafa/config.local.yaml`
- * and the user scope's files alone, and refused in the project's
- * `.rafa/config.yaml` (`core/config/config-keys.ts`), and the
- * project's file is written from these same lines, so an uncommentable
- * line would make the project's file refuse itself. The tests name it
- * beside the nine.
+ * `trust.linkHosts.private` and `device.name` are the two settings with
+ * no line to uncomment: the line of each is a comment inside a comment,
+ * `# private: []` under `linkHosts` and `# name: laptop` under `device`,
+ * which uncommenting the file's lines leaves a comment. Both keys are
+ * read from the gitignored `.rafa/config.local.yaml` and the user scope's
+ * files alone, and refused in the project's `.rafa/config.yaml`
+ * (`core/config/config-keys.ts`), and the project's file is written from
+ * these same lines, so an uncommentable line would make the project's
+ * file refuse itself. The tests name them beside the ten.
+ *
+ * The comment beside `moves` shows one whole entry, as a list of the names
+ * of its keys would not say what each takes. Its names and versions are
+ * made up, and the tests read it through the setting's reader.
  *
  * The `tiers`, `routing`, `task`, `tests` and `checks` sections close
  * the template. `tiers.skills` and `tiers.agents` are written as `{}`, their
@@ -127,12 +131,16 @@ function checksLine(names: readonly string[]): string {
  */
 export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `# templates: [${CONFIG_DEFAULTS.templates.join(', ')}]                # the config templates this file adopts, by name`,
+  '# moves: []                    # renames this project made, one entry each: '
+  + '{ old: docs/setup, new: docs/guides, kind: path, validFrom: 1.0.0, validTo: 1.4.0, owner: ada, expires: 2.0.0 }',
+  '# writtenFor:                  # the rafa version this project was written for, such as 0.60.0; unset pins none',
   `# store: ${CONFIG_DEFAULTS.store}                  # sqlite | ndjson`,
   '# effort:',
   `#   busyTimeoutMs: ${String(CONFIG_DEFAULTS.effortBusyTimeoutMs)}          # 1..60000 ms; how long a store open waits for another process's lock`,
   `#   sync: ${CONFIG_DEFAULTS.effortSync}                  # local | file | git | service | p2p; how the store travels between devices`,
   `#   syncSkew: ${CONFIG_DEFAULTS.effortSyncSkew}             # refuse | pull-projected; what effort.sync: service does when this rafa and its hub hold different migrations`,
   `#   syncMerge: ${CONFIG_DEFAULTS.effortSyncMerge}           # ff-only | merge; whether effort.sync: service pulls first and holds back rows that differ from the hub's copy`,
+  `#   syncRefs: ${CONFIG_DEFAULTS.effortSyncRefs}            # tracked | all; whether effort.sync: service holds back rows whose branch or commit was never seen on origin`,
   '# hub:',
   '#   url:                         # the hub effort.sync: service reaches, required with it',
   '#   tokenSecret:                 # the secret store name the hub token is kept under, never the token',
@@ -153,8 +161,15 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   '#   promote:',
   `#     after: ${String(CONFIG_DEFAULTS.learningPromoteAfter)}                   # distinct sources a lesson needs before the wrap-up promotes it`,
   `#     minConfidence: ${String(CONFIG_DEFAULTS.learningPromoteMinConfidence)}         # 0.3..0.9, the least confidence of a lesson to promote`,
+  '#   hypothesis:',
+  `#     retractAfter: ${String(CONFIG_DEFAULTS.learningHypothesisRetractAfter)}            # 1 or more | disabled, how long a lesson a backfill made up may go unmatched before it is retracted`,
+  `#     retractUnit: ${CONFIG_DEFAULTS.learningHypothesisRetractUnit}         # loops, what retractAfter counts`,
   '# output:',
   `#   mode: ${CONFIG_DEFAULTS.outputMode}                   # text | json`,
+  `#   renderer: ${CONFIG_DEFAULTS.outputRenderer}               # auto | ink | plain; what draws on a terminal, plain drawing nothing`,
+  `#   motion: ${CONFIG_DEFAULTS.outputMotion}                 # full | none; whether a drawn line may animate`,
+  `#   timestamps: ${CONFIG_DEFAULTS.outputTimestamps}             # time | datetime; how the time on a loop's milestones is spelled`,
+  `#   language: ${CONFIG_DEFAULTS.outputLanguage}                 # the code of the language messages are written in`,
   '# prerequisites:',
   '#   required: []',
   '#   optional: []',
@@ -177,6 +192,8 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `#   checksCeiling: ${CONFIG_DEFAULTS.stretchChecksCeiling}          # how long that wait goes on while any check is still running, such as 45m or 2h`,
   '# ci:',
   `#   waitTimeout: ${CONFIG_DEFAULTS.ciWaitTimeout}            # how long rafa ci status --wait waits for a branch's head commit's workflows, such as 90s, 20m or 1h`,
+  '# device:',
+  '#   # name: laptop               # this machine\'s name in the effort reports; set in .rafa/config.local.yaml or ~/.rafa/config.yaml, refused here',
   '# allowList: []',
   '# loop:',
   `#   settingSources: ${CONFIG_DEFAULTS.settingSources.join(',')}   # a comma-separated subset of user, project, local`,
@@ -267,6 +284,7 @@ export const CONFIG_SETTINGS_LINES: readonly string[] = Object.freeze([
   `#   acceptStaleRefs: ${String(CONFIG_DEFAULTS.dangerousAcceptStaleRefs)}       # true plans past dangling and suspect spec references on every run`,
   DANGEROUS_VERSION_COLLISION_LINE,
   `#   selfUpdateDuringLoop: ${String(CONFIG_DEFAULTS.dangerousSelfUpdateDuringLoop)}  # true lets rafa self-update replace the install while a loop runs`,
+  `#   movesWarnOnly: ${String(CONFIG_DEFAULTS.dangerousMovesWarnOnly)}         # true warns about an old name whose move has expired, where rafa otherwise refuses it`,
   '# status:',
   `#   notice: ${String(CONFIG_DEFAULTS.statusNotice)}                 # false drops the one-line notice of what is new since the last command`,
   '# tiers:',

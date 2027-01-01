@@ -5,7 +5,9 @@
  * device: how the effort store travels (`effort.sync`), what a sync
  * does when a device and its hub hold different migrations
  * (`effort.syncSkew`), whether a sync pulls before it pushes and holds
- * back the rows that differ from the hub's copy (`effort.syncMerge`), which preflight items halt a run
+ * back the rows that differ from the hub's copy (`effort.syncMerge`),
+ * whether it holds back the rows whose ref was never seen on `origin`
+ * (`effort.syncRefs`), which preflight items halt a run
  * (`prerequisites.required`), when a planned issue's claim goes stale
  * (`claims.staleAfter`) and whether a claim may reach one issue ahead
  * (`claims.ahead`). This module
@@ -26,6 +28,7 @@ export const LOCKED_SETTINGS: readonly ConfigSetting[] = Object.freeze([
   'effortSync',
   'effortSyncSkew',
   'effortSyncMerge',
+  'effortSyncRefs',
   'prerequisitesRequired',
   'claimsStaleAfter',
   'claimsAhead',

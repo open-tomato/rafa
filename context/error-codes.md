@@ -131,7 +131,8 @@ closest codes for a cause in words, and `--check` exits 1 when two codes of
 one family read alike, which is how a project checks its own additions.
 `--suggest` and `--check` are refused together. In json mode a `--check`
 that finds a pair writes its report as a `bug-codes-alike` event before
-it refuses, because a refusal's terminal event carries no data.
+it refuses, because that refusal hands over no answer and its terminal
+event carries no data.
 `context/cli.md` holds the command's row.
 
 **Proposals.** `--suggest` also ranks the codes open bugs proposed. The

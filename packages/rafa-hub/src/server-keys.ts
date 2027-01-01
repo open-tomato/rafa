@@ -1,5 +1,5 @@
 /**
- * The hub's key routes: the four routes a login drives the
+ * The hub's key routes: the routes a login drives the
  * {@link HubKeyStore} through, behind a {@link HubLogin} and never the
  * identity port, so a key never manages keys and a login never syncs.
  * {@link openKeyRoutes} answers them; `server.ts` hands it every request
@@ -9,10 +9,22 @@
  *
  *   - `GET /v1/keys`: every key, deleted ones included, oldest first,
  *     each as its name, `createdBy`, `createdAt`, `lastUsedAt` (null when
- *     never used), `paused` and `deleted`, as `{ keys: [...] }`.
- *   - `POST /v1/keys`, body `{ "name": "<key name>" }`: mints a key
- *     created by the login's user and answers `201` with `{ key, plain }`,
- *     the plain key this once; no other answer holds it.
+ *     never used), `paused`, `deleted` and `projects`, its picks as
+ *     `[{ project, level }]`, as `{ keys: [...] }`.
+ *   - `GET /v1/keys/projects`: what the login's user may grant, as
+ *     `{ projects: [{ project, name, level }] }`, `level` the highest
+ *     one ({@link KeyRoutesOptions.grants}).
+ *   - `POST /v1/keys`, body `{ "name": "<key name>", "projects":
+ *     [{ "project": "<id>", "level": "read" | "full" }] }`: mints a key
+ *     created by the login's user, holding those picks, and answers
+ *     `201` with `{ key, plain }`, the plain key this once; no other
+ *     answer holds it. `projects` is required, so a key never opens a
+ *     project nobody picked.
+ *   - `POST /v1/keys/<name>/projects`, body one `{ "project", "level" }`:
+ *     sets the key's pick on that project, answering `{ key }`.
+ *   - `DELETE /v1/keys/<name>/projects/<project>`, body `{}`: removes the
+ *     key's pick on that project, whether or not the hub still lists it,
+ *     answering `{ key }`.
  *   - `POST /v1/keys/<name>/pause`, body `{}`: pauses the key, answering
  *     `{ key }`.
  *   - `DELETE /v1/keys/<name>`, body `{}`: marks the key deleted, keeping
@@ -22,6 +34,11 @@
  * or `{ "success": false, "error": "<one line>" }`, with `Cache-Control:
  * no-store`, so neither a key list nor a plain key is kept by a cache.
  * No route takes a query parameter.
+ *
+ * `projects` is a key name like any other: `DELETE /v1/keys/projects`
+ * deletes the key so named, `/v1/keys/projects/pause` pauses it and
+ * `/v1/keys/projects/projects` sets a pick on it. Only `GET
+ * /v1/keys/projects` is no key's, since no key has a `GET` route.
  *
  * ## The checks, in order
  *
@@ -42,41 +59,63 @@
  *   4. `401` with the login's headers (its challenge) for an
  *      `unauthenticated` login, `503` for an `unavailable` one.
  *   5. `400` for a body that is not a JSON object of the route's fields,
- *      or over {@link MAX_KEY_BODY_BYTES}, and for a name off `KEY_NAME`,
- *      whose refusal never repeats the name, since a person may have
- *      pasted a key into it.
- *   6. The store's {@link HubKeyRefused}: `400` for `invalid-name` (a
- *      reserved name), `409` for `name-taken` and `deleted`, `404` for
- *      `unknown`. Any other store error rejects, for the server to log
- *      and answer `500`.
+ *      or over {@link MAX_KEY_BODY_BYTES} ({@link createBodyCap} on the
+ *      create route, room for a pick on each project), and for a name off
+ *      `KEY_NAME`, whose refusal never repeats the name, since a person
+ *      may have pasted a key into it.
+ *   6. `400` for a create with no `projects`, or one that is no list,
+ *      and for a pick the user may not give: an unknown level, a
+ *      project the user may not grant, which every unlisted one and `*`
+ *      are, or a level above the user's highest there. `404` for a revoke
+ *      of a project no pick can name. A project that is no id is never
+ *      repeated either.
+ *   7. The store's {@link HubKeyRefused}: `400` for `invalid-name` (a
+ *      reserved name), `no-pick` and `project-twice`, `409` for
+ *      `name-taken`, `deleted` and `last-pick`, `404` for `unknown` and
+ *      `unknown-pick`. Any other store error rejects, for the server to
+ *      log and answer `500`.
  *
  * ## Logs
  *
  * A create, pause and delete each log one line, `key.created`,
  * `key.paused` and `key.deleted`, holding the key's name and the login's
- * user alone; never a key, a digest, a password or a cookie. The
+ * user alone. A grant logs `key.granted` and a revoke `key.revoked`, with
+ * the pick's `project` and its level as `projectLevel`, since `level` is
+ * the line's own: the level now held, and the one removed. None holds a key, a digest, a password or a cookie. The
  * server's own `request` line is the caller's: {@link KeyRouteAnswer}
  * holds the user, the refusal and the fields it adds.
  */
-import type { HubKey, HubKeyRefusalReason, HubKeyStore } from './identity/key-store.js';
-import type { IdentityRefusalReason } from './identity/port.js';
+import type { HubKeyPick, HubKeyRefusalReason, HubKeyStore } from './identity/key-store.js';
+import type { HubLevel, IdentityRefusalReason } from './identity/port.js';
+import type { GrantableProject, KeyGrants } from './key-grants.js';
 import type { HubLogin, LoginRefusalReason } from './login/basic.js';
 import type { HubLog } from './server.js';
 
-import { HubKeyRefused, KEY_NAME } from './identity/key-store.js';
+import { DEFAULT_PROJECT_ID, ROOT_COMMIT } from './config.js';
+import { EVERY_PROJECT, HubKeyRefused, KEY_NAME } from './identity/key-store.js';
+import { HUB_LEVELS } from './identity/port.js';
 import { checkQuery, RequestRefused } from './server-query.js';
 
 /** The path the key list and the create route answer on; a key's routes sit below it. */
 export const KEYS_ROUTE = '/v1/keys';
 
-/** The largest body a key route reads, in bytes. */
+/** What the signed-in user may grant is read here, by `GET` alone; every other method is a key named `projects`. */
+export const GRANTABLE_ROUTE = '/v1/keys/projects';
+
+/** The largest body a key route reads, in bytes; the create route reads {@link createBodyCap}. */
 export const MAX_KEY_BODY_BYTES = 4096;
+
+/** What {@link createBodyCap} adds for one project, in bytes: a pick on a root commit sha, indented or not. */
+export const PICK_BODY_BYTES = 128;
 
 /** The headers every key route answers beside its own. */
 const NO_STORE: Readonly<Record<string, string>> = Object.freeze({ 'cache-control': 'no-store' });
 
-/** A key's own route: `/v1/keys/<name>` or `/v1/keys/<name>/pause`, its name one path segment. */
-const KEY_PATH = /^\/v1\/keys\/([^/]+)(\/pause)?$/;
+/** A key's own route: `/v1/keys/<name>`, `/pause` or `/projects` below it, its name one path segment. */
+const KEY_PATH = /^\/v1\/keys\/([^/]+)(?:\/(pause|projects))?$/;
+
+/** The route of a key's one pick: `/v1/keys/<name>/projects/<project>`, each one path segment. */
+const PICK_PATH = /^\/v1\/keys\/([^/]+)\/projects\/([^/]+)$/;
 
 /** The `Sec-Fetch-Site` values a request with no `Origin` may carry: none, or the hub's own page. */
 const OWN_FETCH_SITES: ReadonlySet<string> = new Set(['same-origin', 'none']);
@@ -93,10 +132,20 @@ const STORE_STATUS: Readonly<Record<HubKeyRefusalReason, number>> = Object.freez
   'name-taken': 409,
   unknown: 404,
   deleted: 409,
+  'no-pick': 400,
+  'project-twice': 400,
+  'unknown-pick': 404,
+  'last-pick': 409,
 });
 
 /** What a name off `KEY_NAME` is told, repeating nothing it sent. */
 const INVALID_NAME = 'A key name is a lower-case letter or digit, then up to 63 of those, ".", "_" or "-".';
+
+/** The fields of one pick, in a create's `projects` and as a grant's body. */
+const PICK_FIELDS: readonly string[] = Object.freeze(['project', 'level']);
+
+/** What a create's `projects` has to be. */
+const PICKS_SHAPE = '[{ "project": "<id>", "level": "read" or "full" }]';
 
 /** What a cross-site request is told. */
 const CROSS_ORIGIN = 'The key routes answer the hub\'s own page and the CLI only; this request came from another site.';
@@ -105,9 +154,11 @@ const CROSS_ORIGIN = 'The key routes answer the hub\'s own page and the CLI only
 export interface KeyRoutesOptions {
   /** Who may drive the routes; asked on every request reaching one. */
   readonly login: HubLogin;
-  /** The keys the routes list, create, pause and delete. */
+  /** The keys the routes list, create, pause, delete and set the picks of. */
   readonly store: HubKeyStore;
-  /** Where `key.created`, `key.paused` and `key.deleted` go. */
+  /** What the login's user may grant (`key-grants.ts`); asked on a create, a grant and the list of projects. */
+  readonly grants: KeyGrants;
+  /** Where the `key.*` lines go; see the module note. */
   readonly log: HubLog;
   /**
    * Origins the hub is reached at beyond each request's own, each a URL
@@ -137,9 +188,15 @@ export interface HubKeyRoutes {
 /** A key route, as its path and method name it. */
 type KeyRoute =
   | { readonly kind: 'list' }
+  | { readonly kind: 'grantable' }
   | { readonly kind: 'create' }
   | { readonly kind: 'pause'; readonly name: string }
-  | { readonly kind: 'delete'; readonly name: string };
+  | { readonly kind: 'delete'; readonly name: string }
+  | { readonly kind: 'grant'; readonly name: string }
+  | { readonly kind: 'revoke'; readonly name: string; readonly project: string };
+
+/** The routes that change nothing, so take a request from any site and no body. */
+const READING: ReadonlySet<KeyRoute['kind']> = new Set(['list', 'grantable']);
 
 /** Whether `pathname` is the key routes': {@link KEYS_ROUTE} or below it. */
 export function isKeyPath(pathname: string): boolean {
@@ -161,33 +218,35 @@ function refusedWith(status: number, error: string, extra: Omit<KeyRouteAnswer, 
   return { ...extra, response: failure(status, error), fields: { ...extra.fields, error } };
 }
 
-/** The methods the route at `pathname` answers, or undefined for a path no route serves. */
-function methodsOf(pathname: string): readonly string[] | undefined {
-  if (pathname === KEYS_ROUTE) return ['GET', 'POST'];
-  const own = KEY_PATH.exec(pathname);
-  if (own === null) return undefined;
-  return own[2] === undefined
-    ? ['DELETE']
-    : ['POST'];
+/** The text the path segment `segment` spells, empty when it is badly encoded, which names nothing. */
+function decoded(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return '';
+  }
 }
 
-/** The route `method` on `pathname` names; both were checked by {@link methodsOf}. */
-function routeOf(pathname: string, method: string): KeyRoute {
-  if (pathname === KEYS_ROUTE) {
-    return method === 'GET'
-      ? { kind: 'list' }
-      : { kind: 'create' };
+/** The routes at `pathname`, each under the method it answers, or undefined for a path no route serves. */
+function routesAt(pathname: string): ReadonlyMap<string, KeyRoute> | undefined {
+  if (pathname === KEYS_ROUTE) return new Map([['GET', { kind: 'list' }], ['POST', { kind: 'create' }]]);
+
+  const pick = PICK_PATH.exec(pathname);
+  if (pick !== null) {
+    const [, name = '', project = ''] = pick;
+    return new Map([['DELETE', { kind: 'revoke', name: decoded(name), project: decoded(project) }]]);
   }
-  const [, segment = '', pause] = KEY_PATH.exec(pathname) ?? [];
-  let name: string;
-  try {
-    name = decodeURIComponent(segment);
-  } catch {
-    name = '';
-  }
-  return pause === undefined
-    ? { kind: 'delete', name }
-    : { kind: 'pause', name };
+  const own = KEY_PATH.exec(pathname);
+  if (own === null) return undefined;
+
+  const [, segment = '', below] = own;
+  const name = decoded(segment);
+  if (below === 'pause') return new Map([['POST', { kind: 'pause', name }]]);
+  if (below === 'projects') return new Map([['POST', { kind: 'grant', name }]]);
+  const remove: readonly [string, KeyRoute] = ['DELETE', { kind: 'delete', name }];
+  return pathname === GRANTABLE_ROUTE
+    ? new Map([['GET', { kind: 'grantable' }], remove])
+    : new Map([remove]);
 }
 
 /** The origins `extra` names, each read as a URL; throws a `TypeError` for one that is not. */
@@ -215,12 +274,33 @@ function saysJson(request: Request): boolean {
   return essence.trim().toLowerCase() === 'application/json';
 }
 
-/** The JSON object `request` carries, holding none but `fields`; refused `400` otherwise. */
-async function readBody(request: Request, fields: readonly string[]): Promise<Readonly<Record<string, unknown>>> {
+/** The largest create body a user who may grant `projects` projects sends, in bytes: a pick on each fits. */
+export function createBodyCap(projects: number): number {
+  return MAX_KEY_BODY_BYTES + projects * PICK_BODY_BYTES;
+}
+
+/** `value` as a JSON object holding none but `fields`, `what` naming it in a `400` otherwise. */
+function readObject(value: unknown, what: string, fields: readonly string[]): Readonly<Record<string, unknown>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new RequestRefused(400, `${what} is not a JSON object.`);
+  }
+  const unknown = Object.keys(value).find((field) => !fields.includes(field));
+  if (unknown !== undefined) {
+    const expected = fields.length === 0
+      ? 'this route takes {}'
+      : `expected ${fields.join(', ')}`;
+    throw new RequestRefused(400, `${what} names ${JSON.stringify(unknown)}; ${expected}.`);
+  }
+  return value as Readonly<Record<string, unknown>>;
+}
+
+/** The JSON object `request` carries in at most `cap` bytes, holding none but `fields`; refused `400` otherwise. */
+async function readBody(request: Request, fields: readonly string[], cap: number = MAX_KEY_BODY_BYTES): Promise<Readonly<Record<string, unknown>>> {
+  const over = new RequestRefused(400, `The body is over ${String(cap)} bytes.`);
   const declared = Number(request.headers.get('content-length') ?? '0');
-  if (declared > MAX_KEY_BODY_BYTES) throw new RequestRefused(400, `The body is over ${String(MAX_KEY_BODY_BYTES)} bytes.`);
+  if (declared > cap) throw over;
   const bytes = await request.arrayBuffer();
-  if (bytes.byteLength > MAX_KEY_BODY_BYTES) throw new RequestRefused(400, `The body is over ${String(MAX_KEY_BODY_BYTES)} bytes.`);
+  if (bytes.byteLength > cap) throw over;
 
   let parsed: unknown;
   try {
@@ -228,17 +308,7 @@ async function readBody(request: Request, fields: readonly string[]): Promise<Re
   } catch {
     throw new RequestRefused(400, 'The body is not JSON; expected a JSON object.');
   }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new RequestRefused(400, 'The body is not a JSON object.');
-  }
-  const unknown = Object.keys(parsed).find((field) => !fields.includes(field));
-  if (unknown !== undefined) {
-    const expected = fields.length === 0
-      ? 'this route takes {}'
-      : `expected ${fields.join(', ')}`;
-    throw new RequestRefused(400, `The body names ${JSON.stringify(unknown)}; ${expected}.`);
-  }
-  return parsed as Readonly<Record<string, unknown>>;
+  return readObject(parsed, 'The body', fields);
 }
 
 /** Refuses `name` off `KEY_NAME`, repeating nothing of it. */
@@ -247,48 +317,129 @@ function checkName(name: unknown): string {
   return name;
 }
 
+/** Whether `project` is one a pick can name: a root commit sha, the default project's id or {@link EVERY_PROJECT}. */
+export function isPickProject(project: string): boolean {
+  return project === EVERY_PROJECT || project === DEFAULT_PROJECT_ID || ROOT_COMMIT.test(project);
+}
+
+/** Whether `value` is a level's name. */
+export function isLevel(value: unknown): value is HubLevel {
+  return HUB_LEVELS.some((level) => level === value);
+}
+
+/** The refusal of a pick on `project`, which the user may not grant, repeating it only when it is an id. */
+function notGrantable(what: string, project: string): RequestRefused {
+  const named = isPickProject(project)
+    ? `project ${project}`
+    : 'a project';
+  return new RequestRefused(400, `${what} names ${named} you may not grant on this hub; GET ${GRANTABLE_ROUTE} lists those you may.`);
+}
+
+/** The pick `raw` holds, `what` naming it in a refusal: `400` for one the user of `grantable` may not give. */
+function readPick(raw: unknown, what: string, grantable: readonly GrantableProject[]): HubKeyPick {
+  const { project, level } = readObject(raw, what, PICK_FIELDS);
+  if (typeof project !== 'string') throw new RequestRefused(400, `${what} names no project; expected a project's id.`);
+  if (!isLevel(level)) throw new RequestRefused(400, `${what} holds no level; expected ${HUB_LEVELS.join(' or ')}.`);
+
+  const held = grantable.find((offered) => offered.project === project);
+  if (held === undefined) throw notGrantable(what, project);
+  if (HUB_LEVELS.indexOf(level) > HUB_LEVELS.indexOf(held.level)) {
+    throw new RequestRefused(400, `${what} gives ${level} on project ${project}, where you may grant ${held.level} at most.`);
+  }
+  return { project, level };
+}
+
+/** The picks a create's `projects` holds; `400` for a body with none and for one that is no list. */
+function readPicks(raw: unknown, grantable: readonly GrantableProject[]): readonly HubKeyPick[] {
+  if (raw === undefined) {
+    throw new RequestRefused(400, `The body names no projects; expected projects as ${PICKS_SHAPE}, and GET ${GRANTABLE_ROUTE} lists those you may grant.`);
+  }
+  if (!Array.isArray(raw)) throw new RequestRefused(400, `projects is not a list; expected ${PICKS_SHAPE}.`);
+  return raw.map((pick: unknown, at) => readPick(pick, `projects[${String(at)}]`, grantable));
+}
+
+/** The answer of `status` holding `data`, to `user`, with the log fields `fields`. */
+function answered(status: number, data: unknown, user: string, fields?: Readonly<Record<string, unknown>>): KeyRouteAnswer {
+  const response = answer(status, { success: true, data });
+  return fields === undefined
+    ? { response, user }
+    : { response, user, fields };
+}
+
 /**
  * Opens the key routes over `options`; see the module note. Throws a
  * `TypeError` for an entry of `origins` that is not a URL.
  */
 export function openKeyRoutes(options: KeyRoutesOptions): HubKeyRoutes {
-  const { login, store, log } = options;
+  const { login, store, grants, log } = options;
   const origins = originsOf(options.origins ?? []);
 
-  /** Runs the route, the login having served `user`. */
-  const run = async (route: KeyRoute, request: Request, user: string): Promise<KeyRouteAnswer> => {
-    if (route.kind === 'list') {
-      const keys: readonly HubKey[] = await store.list();
-      return { response: answer(200, { success: true, data: { keys } }), user };
-    }
-    if (route.kind === 'create') {
-      const name = checkName((await readBody(request, ['name'])).name);
-      const created = await store.create(name, user);
-      log({ level: 'info', event: 'key.created', name, user });
-      return { response: answer(201, { success: true, data: { key: created.key, plain: created.plain } }), user, fields: { name } };
-    }
+  const create = async (request: Request, user: string): Promise<KeyRouteAnswer> => {
+    const grantable = await grants(user);
+    const body = await readBody(request, ['name', 'projects'], createBodyCap(grantable.length));
+    const name = checkName(body.name);
+    const { key, plain } = await store.create(name, user, readPicks(body.projects, grantable));
+    log({ level: 'info', event: 'key.created', name, user });
+    return answered(201, { key, plain }, user, { name });
+  };
+
+  /** Sets the pick `request` holds on the key named `written`. */
+  const grant = async (written: string, request: Request, user: string): Promise<KeyRouteAnswer> => {
+    const body = await readBody(request, PICK_FIELDS);
+    const name = checkName(written);
+    const pick = readPick(body, 'The body', await grants(user));
+    const key = await store.grant(name, pick);
+    log({ level: 'info', event: 'key.granted', name, project: pick.project, projectLevel: pick.level, user });
+    return answered(200, { key }, user, { name, project: pick.project });
+  };
+
+  /** Removes the pick on `project` from the key named `written`; the hub need not list `project`. */
+  const revoke = async (written: string, project: string, request: Request, user: string): Promise<KeyRouteAnswer> => {
     await readBody(request, []);
-    const name = checkName(route.name);
-    const key = route.kind === 'pause'
+    const name = checkName(written);
+    if (!isPickProject(project)) throw new RequestRefused(404, `Key ${name} holds no such pick: the path names no project's id.`);
+    const { key, pick } = await store.revoke(name, project);
+    log({ level: 'info', event: 'key.revoked', name, project, projectLevel: pick.level, user });
+    return answered(200, { key }, user, { name, project });
+  };
+
+  /** Pauses or deletes the key named `written`. */
+  const stop = async (kind: 'pause' | 'delete', written: string, request: Request, user: string): Promise<KeyRouteAnswer> => {
+    await readBody(request, []);
+    const name = checkName(written);
+    const key = kind === 'pause'
       ? await store.pause(name)
       : await store.delete(name);
-    const event = route.kind === 'pause'
+    const event = kind === 'pause'
       ? 'key.paused'
       : 'key.deleted';
     log({ level: 'info', event, name, user });
-    return { response: answer(200, { success: true, data: { key } }), user, fields: { name } };
+    return answered(200, { key }, user, { name });
+  };
+
+  /** Runs the route, the login having served `user`. */
+  const run = async (route: KeyRoute, request: Request, user: string): Promise<KeyRouteAnswer> => {
+    switch (route.kind) {
+      case 'list': return answered(200, { keys: await store.list() }, user);
+      case 'grantable': return answered(200, { projects: await grants(user) }, user);
+      case 'create': return await create(request, user);
+      case 'grant': return await grant(route.name, request, user);
+      case 'revoke': return await revoke(route.name, route.project, request, user);
+      case 'pause':
+      case 'delete': return await stop(route.kind, route.name, request, user);
+    }
   };
 
   const serve = async (request: Request): Promise<KeyRouteAnswer> => {
     const url = new URL(request.url);
-    const methods = methodsOf(url.pathname);
-    if (methods === undefined) return refusedWith(404, `No route serves ${url.pathname}.`);
-    if (!methods.includes(request.method)) {
-      const allow = methods.join(', ');
+    const at = routesAt(url.pathname);
+    if (at === undefined) return refusedWith(404, `No route serves ${url.pathname}.`);
+    const route = at.get(request.method);
+    if (route === undefined) {
+      const allow = [...at.keys()].join(', ');
       return { response: failure(405, `${url.pathname} answers ${allow} only.`, { allow }) };
     }
-    const route = routeOf(url.pathname, request.method);
-    if (route.kind !== 'list') {
+    if (!READING.has(route.kind)) {
       if (!sameOrigin(request, origins)) return refusedWith(403, CROSS_ORIGIN, { refusal: 'forbidden' });
       if (!saysJson(request)) return refusedWith(415, 'The body must be sent as Content-Type: application/json.');
     }

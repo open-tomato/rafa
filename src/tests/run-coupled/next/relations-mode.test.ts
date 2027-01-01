@@ -195,7 +195,7 @@ function newLog(): GhLog {
 
 /** The proposal lines a dispatched run printed. */
 function proposals(stdout: string): readonly string[] {
-  return stdout.split('\n').filter((line) => line.startsWith('👉'));
+  return stdout.split('\n').filter((line) => line.startsWith('↳ next: '));
 }
 
 /** A command that answers what `openNextRelations` read, as the dispatcher hands it a project. */
@@ -290,7 +290,7 @@ describe('rafa next --dry-run in each mode', () => {
     const run = await dispatchInProject(['next', `--${DRY_RUN_FLAG}`], [], [command], plantProject(NATIVE));
 
     expect(run.exitCode).toBe(0);
-    expect(proposals(run.stdout)).toEqual(['👉 create the plan for #11 — rafa plan create --next']);
+    expect(proposals(run.stdout)).toEqual(['↳ next: rafa plan create --next — create the plan for #11']);
     expect(log.calls.filter((call) => call === REPO_CALL)).toHaveLength(1);
     expect(log.calls).toContain(LISTING_CALL);
     expect(log.calls).not.toContain('issue view 20');
@@ -317,7 +317,7 @@ describe('the hint in each mode', () => {
 
     await dispatchInProject(['probe'], [], [hintProbe(log, lines)], plantProject(NATIVE));
 
-    expect(lines).toEqual(['👉 Next: create the plan for #11 — rafa plan create --next']);
+    expect(lines).toEqual(['↳ next: rafa plan create --next — create the plan for #11']);
     expect(log.calls.filter((call) => call === REPO_CALL)).toHaveLength(1);
   });
 

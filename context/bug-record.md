@@ -221,7 +221,7 @@ are, and refuses one whose label would pass GitHub's 50 characters. The
 
 `rafa issue list --type=bug` prints a header and the columns id, state,
 module, action and summary, the last three read back from each title
-(`renderBugList`, `packages/rafa-board/src/commands/issue/list.ts`). A part a title lacks is
+(`renderBugList`, `packages/rafa-board/src/output/issue-list-rows.ts`). A part a title lacks is
 `-`, so a bug filed before the template lists whole under summary. Json
 mode is unchanged.
 

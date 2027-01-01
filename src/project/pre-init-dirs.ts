@@ -20,19 +20,22 @@
  * ## The two names
  *
  * {@link PRE_INIT_DIRS} pairs each setting with the name it held before
- * the defaults: `plan.dir` with a top-level `.plans`, `specs.dir` with a
- * top-level `.specs`. Neither is a default of anything, so a resolved
- * value of one of them is by itself an override and the reading needs no
- * source information from `loadConfig` to say so.
+ * the defaults, a top-level folder for `plan.dir` and one for `specs.dir`.
+ * The names come from rafa's record of moves (`../moves/record.ts`): the
+ * old name of the entry whose new name is the setting's default. A default
+ * with no entry throws as this module loads, naming the default. Neither
+ * old name is a default of anything, so a resolved value of one of them is
+ * by itself an override and the reading needs no source information from
+ * `loadConfig` to say so.
  *
  * ## Comparing a value
  *
  * A value is compared as `normalize` spells it with any trailing
- * separator dropped, so `./.plans` and a spelling with a trailing slash
- * are read as the one relative directory. An absolute value never
- * matches, whatever it ends in: `/srv/shared/.plans` names a directory of
- * its own somewhere off the project root, and moving it to a default
- * under the root is no advice this reading can give.
+ * separator dropped, so a spelling with a leading `./` and one with a
+ * trailing slash are read as the one relative directory. An absolute value
+ * never matches, whatever it ends in: an old name under `/srv/shared/` is
+ * a directory of its own somewhere off the project root, and moving it to
+ * a default under the root is no advice this reading can give.
  *
  * ## What it touches
  *
@@ -49,6 +52,7 @@ import { normalize, sep } from 'node:path';
 import { CONFIG_FILE } from '@open-tomato/rafa/core/config';
 
 import { CONFIG_DEFAULTS } from '../config-registry.js';
+import { oldPathOf } from '../moves/record.js';
 
 /** The two settings this reading judges. */
 export type PreInitSetting = 'planDir' | 'specsDir';
@@ -69,13 +73,13 @@ export const PRE_INIT_DIRS: readonly PreInitDirSpec[] = Object.freeze([
   Object.freeze({
     setting: 'planDir' as const,
     key: 'plan.dir',
-    preInit: '.plans',
+    preInit: oldPathOf(CONFIG_DEFAULTS.planDir),
     fallback: CONFIG_DEFAULTS.planDir,
   }),
   Object.freeze({
     setting: 'specsDir' as const,
     key: 'specs.dir',
-    preInit: '.specs',
+    preInit: oldPathOf(CONFIG_DEFAULTS.specsDir),
     fallback: CONFIG_DEFAULTS.specsDir,
   }),
 ]);

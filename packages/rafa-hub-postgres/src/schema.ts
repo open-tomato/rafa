@@ -18,10 +18,17 @@
  * integers only, a flag and a count alike), REAL as `double precision`.
  * A column the device holds NOT NULL is NOT NULL here, and one the device
  * leaves nullable stays nullable, so a row a device writes lands here as
- * written. The device's CHECK constraints and natural-key UNIQUE
- * constraints are not repeated: a row reaches the hub through the
- * device's own store, which held it to them, and the hub's merge matches
- * rows by origin pair, which the one index below keeps unique.
+ * written. The device's CHECK constraints are not repeated, and neither
+ * are its natural-key UNIQUE constraints but three: a row reaches the
+ * hub through the device's own store, which held it to them, and the
+ * hub's merge matches rows by origin pair, which the one index below
+ * keeps unique. The three are those of the tables whose identity names
+ * `origin_store`: `consultations_by_question`, over the five columns that
+ * make two receipts one ({@link consultations}), `devices_by_name`
+ * ({@link devices}) and `store_devices_by_device` ({@link storeDevices}).
+ * Naming `origin_store`, each refuses no row another store wrote, and it
+ * counts two NULL origins as equal, as the device's index does through
+ * `ifnull`; the origin pair's index leaves those rows out.
  *
  * Each row table holds:
  *
@@ -37,8 +44,8 @@
  *     set, as the device's own `<table>_by_origin` is.
  *
  * A table or column a later device migration adds (the backfill spec's
- * `prov_*` columns, `backfill_runs`, `ref_links`, `calibrations`,
- * `source_windows`) joins here by a schema change, a new generated
+ * `prov_*` columns, `backfill_runs`, `ref_links`, `source_windows`)
+ * joins here by a schema change, a new generated
  * Drizzle migration and its entry in `wire-migrations.ts`, in one commit.
  *
  * ## The store metadata
@@ -56,7 +63,9 @@
  * {@link hubDevices}, one row per device that has pushed to the project:
  * its store origin and when its latest push was taken. The hub's own, as
  * the metadata is, and no wire table, so the Drizzle migration that adds
- * it covers no wire id in `wire-migrations.ts`.
+ * it covers no wire id in `wire-migrations.ts`. The wire tables
+ * {@link devices} and {@link storeDevices} are another thing: rows the
+ * stores wrote, naming the machine each store is on.
  *
  * ## The serving build
  *
@@ -65,6 +74,17 @@
  * never in the project's schema: each build is a schema of its own
  * (`index-build.ts`), made at rebuild and never migrated. The pointer is
  * the hub's own, so its Drizzle migration covers no wire id either.
+ *
+ * ## The named builds
+ *
+ * {@link hubIndexBuilds}, one row per named build of the project: its name
+ * and the schema it is in, when it was made, its rows, the mark per table
+ * it read to, the embedding record of its vectors, and the collapse rule
+ * and table specs it was made by. The name is a column, not the schema's
+ * name, since a project id of 40 characters leaves no room for it in
+ * Postgres' 63 bytes. A serving schema with no row here is an unnamed
+ * index, one made before builds had names. The hub's own as the pointer
+ * is: never on the wire, and its Drizzle migration covers no wire id.
  *
  * ## One schema per project
  *
@@ -82,6 +102,7 @@ import type {
   NotNull,
 } from 'drizzle-orm/column-builder';
 import type {
+  PgColumn,
   PgColumnBuilderBase,
   PgIntegerBuilderInitial,
   PgTableWithColumns,
@@ -96,6 +117,7 @@ import {
   integer,
   pgTable,
   text,
+  unique,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 
@@ -116,6 +138,25 @@ export type WireTable = PgTableWithColumns<{
 /** A row table's column builders, by the wire names of their columns. */
 type WireColumns = Record<string, PgColumnBuilderBase>;
 
+/** A natural key the schema repeats: the constraint's name, and its columns by their wire names. */
+interface NaturalKey {
+  readonly name: string;
+  readonly columns: readonly [string, ...string[]];
+}
+
+/** The unique constraint of `key` over `table`'s columns, two NULLs in one counted as equal. */
+function naturalKeyConstraint(tableName: string, table: Readonly<Record<string, PgColumn | undefined>>, key: NaturalKey) {
+  const columnOf = (name: string): PgColumn => {
+    const column = table[name];
+    if (column === undefined) throw new Error(`hub schema: ${key.name} names ${name}, no column of ${tableName}`);
+    return column;
+  };
+  const [first, ...rest] = key.columns;
+  return unique(key.name)
+    .on(columnOf(first), ...rest.map(columnOf))
+    .nullsNotDistinct();
+}
+
 /** A device INTEGER column: a whole number the wire carries as a safe integer. */
 function wholeNumber<TName extends string>(name: TName) {
   return bigint(name, { mode: 'number' });
@@ -123,9 +164,11 @@ function wholeNumber<TName extends string>(name: TName) {
 
 /**
  * A row table of the wire: `seq`, then the device's `columns`, then the
- * origin pair and its partial unique index; see the module note.
+ * origin pair and its partial unique index; see the module note. A
+ * `naturalKey` is a further unique constraint, over the columns it names,
+ * in which two NULLs are equal.
  */
-function wireTable(name: string, columns: WireColumns): WireTable {
+function wireTable(name: string, columns: WireColumns, naturalKey?: NaturalKey): WireTable {
   const all: WireColumns = {
     seq: wholeNumber('seq').primaryKey(),
     ...columns,
@@ -140,6 +183,9 @@ function wireTable(name: string, columns: WireColumns): WireTable {
       uniqueIndex(`${name}_by_origin`)
         .on(store, seq)
         .where(sql`${store} IS NOT NULL`),
+      ...(naturalKey === undefined
+        ? []
+        : [naturalKeyConstraint(name, table, naturalKey)]),
     ];
   });
 }
@@ -255,6 +301,7 @@ export const dispatches: WireTable = wireTable('dispatches', {
   resolver: text('resolver'),
   skills_offered: text('skills_offered'),
   lessons_offered: text('lessons_offered'),
+  run_id: text('run_id'),
 });
 
 /** A report's changelog entries. */
@@ -314,6 +361,67 @@ export const readingSupersedes: WireTable = wireTable('reading_supersedes', {
   canonical_key: text('canonical_key').notNull(),
   superseded_key: text('superseded_key').notNull(),
   rule: text('rule').notNull(),
+});
+
+/** How often a backfill method was right over an epoch, one row per regime of a measurement. */
+export const calibrations: WireTable = wireTable('calibrations', {
+  id: text('id').notNull(),
+  method: text('method').notNull(),
+  method_version: wholeNumber('method_version').notNull(),
+  fact_kind: text('fact_kind').notNull(),
+  regime: text('regime').notNull(),
+  epoch_from: text('epoch_from').notNull(),
+  epoch_to: text('epoch_to').notNull(),
+  measured_at: text('measured_at').notNull(),
+  true_positives: wholeNumber('true_positives').notNull(),
+  false_positives: wholeNumber('false_positives').notNull(),
+  false_negatives: wholeNumber('false_negatives').notNull(),
+  sample_size: wholeNumber('sample_size').notNull(),
+  precision: doublePrecision('precision'),
+  recall: doublePrecision('recall'),
+  worst_mismatches: text('worst_mismatches').notNull(),
+});
+
+/** The receipts of the ledger's consultations, refused ones included, unique by the five columns that make two of them one. */
+export const consultations: WireTable = wireTable('consultations', {
+  reader: text('reader').notNull(),
+  session_id: text('session_id').notNull(),
+  task_line: text('task_line'),
+  asked_at: text('asked_at').notNull(),
+  question_hash: text('question_hash').notNull(),
+  scope: text('scope').notNull(),
+  mode_asked: text('mode_asked').notNull(),
+  mode_answered: text('mode_answered'),
+  build: text('build'),
+  degraded: text('degraded'),
+  hits: text('hits').notNull(),
+  withheld: wholeNumber('withheld').notNull(),
+  flagged: wholeNumber('flagged').notNull(),
+  outcome: text('outcome').notNull(),
+  refusal: text('refusal'),
+}, {
+  name: 'consultations_by_question',
+  columns: ['reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'],
+});
+
+/** The names of the devices, one row per name a store recorded for a device, unique by the three columns that make two of them one. */
+export const devices: WireTable = wireTable('devices', {
+  device_id: text('device_id').notNull(),
+  name: text('name').notNull(),
+  first_seen_at: text('first_seen_at').notNull(),
+}, {
+  name: 'devices_by_name',
+  columns: ['device_id', 'name', 'origin_store'],
+});
+
+/** Which device holds which store, one row per link a store recorded, unique by the three columns that make two of them one. */
+export const storeDevices: WireTable = wireTable('store_devices', {
+  store_id: text('store_id').notNull(),
+  device_id: text('device_id').notNull(),
+  first_seen_at: text('first_seen_at').notNull(),
+}, {
+  name: 'store_devices_by_device',
+  columns: ['store_id', 'device_id', 'origin_store'],
 });
 
 /** A `text` column of the metadata, by its name. */
@@ -417,8 +525,8 @@ export type HubIndexServingTable = PgTableWithColumns<{
  * The build the project's index is served from, one row once a rebuild
  * has swapped one in: the build's schema (`index_<project>_<build>`),
  * its stamp and when it was built. The hub's own, never a wire table.
- * The rebuild repoints it in the transaction that drops the old build;
- * a reader locks it `FOR SHARE` (`index-build.ts`).
+ * A rebuild and a rollback each repoint it in one transaction; a reader
+ * locks it `FOR SHARE` (`index-builds.ts`).
  */
 export const hubIndexServing: HubIndexServingTable = pgTable(
   'hub_index_serving',
@@ -431,6 +539,71 @@ export const hubIndexServing: HubIndexServingTable = pgTable(
   (table) => [
     check('hub_index_serving_one_row', sql`${table.id} = 1`),
     check('hub_index_serving_build', sql`${table.buildSchema} LIKE 'index\\_%'`),
+  ],
+);
+
+/** The named builds' columns, as `pgTable` takes them. */
+type HubIndexBuildsColumns = {
+  readonly name: IsPrimaryKey<NotNull<MetaText<'name'>>>;
+  readonly buildSchema: NotNull<MetaText<'build_schema'>>;
+  readonly madeAt: NotNull<MetaText<'made_at'>>;
+  readonly rows: NotNull<PgIntegerBuilderInitial<'rows'>>;
+  readonly marks: NotNull<MetaText<'marks'>>;
+  readonly embeddingModel: MetaText<'embedding_model'>;
+  readonly embeddingHash: MetaText<'embedding_hash'>;
+  readonly embeddingDimension: PgIntegerBuilderInitial<'embedding_dimension'>;
+  readonly embeddingPrecision: MetaText<'embedding_precision'>;
+  readonly collapseVersion: NotNull<PgIntegerBuilderInitial<'collapse_version'>>;
+  readonly specsDigest: NotNull<MetaText<'specs_digest'>>;
+};
+
+/** The named builds' table type, its columns by name. */
+export type HubIndexBuildsTable = PgTableWithColumns<{
+  name: 'hub_index_builds';
+  schema: undefined;
+  columns: BuildColumns<'hub_index_builds', HubIndexBuildsColumns, 'pg'>;
+  dialect: 'pg';
+}>;
+
+/**
+ * The project's named builds, one row each, by the name `buildName` of
+ * `@open-tomato/rafa-index` makes. `build_schema` is held to the prefix
+ * the pointer is held to, and to one build. `marks` is a JSON object as
+ * text, the highest `seq` the build read by table name, as the `sqlite`
+ * index keeps it. The four embedding columns are all set, or all NULL for
+ * a build with no vectors. The hub's own, never a wire table.
+ */
+export const hubIndexBuilds: HubIndexBuildsTable = pgTable(
+  'hub_index_builds',
+  {
+    name: text('name').primaryKey(),
+    buildSchema: text('build_schema').notNull(),
+    madeAt: text('made_at').notNull(),
+    rows: integer('rows').notNull(),
+    marks: text('marks').notNull(),
+    embeddingModel: text('embedding_model'),
+    embeddingHash: text('embedding_hash'),
+    embeddingDimension: integer('embedding_dimension'),
+    embeddingPrecision: text('embedding_precision'),
+    collapseVersion: integer('collapse_version').notNull(),
+    specsDigest: text('specs_digest').notNull(),
+  },
+  (table) => [
+    unique('hub_index_builds_one_schema').on(table.buildSchema),
+    check('hub_index_builds_name', sql`${table.name} <> ''`),
+    check('hub_index_builds_schema', sql`${table.buildSchema} LIKE 'index\\_%'`),
+    check('hub_index_builds_rows', sql`${table.rows} >= 0`),
+    check('hub_index_builds_marks', sql`jsonb_typeof(${table.marks}::jsonb) = 'object'`),
+    check('hub_index_builds_dimension', sql`${table.embeddingDimension} > 0`),
+    check('hub_index_builds_precision', sql`${table.embeddingPrecision} IN ('half', 'full')`),
+    check('hub_index_builds_embedding', sql`num_nulls(
+      ${table.embeddingModel},
+      ${table.embeddingHash},
+      ${table.embeddingDimension},
+      ${table.embeddingPrecision}
+    ) IN (0, 4)`),
+    check('hub_index_builds_collapse', sql`${table.collapseVersion} > 0`),
+    check('hub_index_builds_specs', sql`${table.specsDigest} <> ''`),
   ],
 );
 
@@ -451,4 +624,8 @@ export const WIRE_TABLES: Readonly<Record<string, WireTable>> = {
   stale_docs: staleDocs,
   bug_routes: bugRoutes,
   reading_supersedes: readingSupersedes,
+  calibrations,
+  consultations,
+  devices,
+  store_devices: storeDevices,
 } as const;

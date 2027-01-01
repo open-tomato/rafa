@@ -135,8 +135,8 @@ function writeRoot(name: string): string {
   return root;
 }
 
-/** The two replica builds the hook makes run close to Bun's 5 s default, past it on a loaded machine. */
-const BUILD_TIMEOUT_MS = 30_000;
+/** Two whole builds of the atlas take about 6 s on a busy CI machine, over bun's own 5 s (#1858). */
+const BUILD_LIMIT_MS = 60_000;
 
 beforeAll(async () => {
   const offline = writeRoot('offline');
@@ -153,7 +153,7 @@ beforeAll(async () => {
   });
   registries.offline = await openAtlasRegistry({ projectRoot: offline, sourceOptions: { now: () => BUILT_AT } });
   registries.github = await openAtlasRegistry({ projectRoot: github, sourceOptions: { now: () => BUILT_AT } });
-}, BUILD_TIMEOUT_MS);
+}, BUILD_LIMIT_MS);
 
 afterAll(() => {
   registries.offline?.close();

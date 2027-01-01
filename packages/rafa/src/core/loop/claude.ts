@@ -111,18 +111,19 @@
  * output (`core/output/active.ts`). In text mode it is the bytes the
  * session wrote, in the order it wrote them: {@link spawnClaude} inherits
  * the stream, and {@link spawnClaudeCaptured} writes each chunk to
- * `process.stdout` as it arrives. In json mode those bytes would put
- * lines no NDJSON reader parses among the events, so neither door lets
- * them through. {@link spawnClaudeCaptured} hands each line, its newline
- * off, to the active output's `info`, which the `json` adapter writes as
- * one `log` event. The `events` mode routes them the same way, and its
- * adapter drops every `info`, so the screen keeps only its `rafa·` lines.
- * {@link spawnClaude} spawns through
- * {@link spawnClaudeCaptured} and answers its exit code alone. A last
- * line with no newline goes once stdout closes, and a blank line is an
- * event with an empty message, so the messages joined with newlines are
- * the session's stdout. The argument list, the prompt, the environment
- * and the inherited stderr are the same in both modes.
+ * `process.stdout` as it arrives, unless rafa draws on the terminal (the
+ * next section). In json mode those bytes would put lines no NDJSON reader
+ * parses among the events, so neither door lets them through.
+ * {@link spawnClaudeCaptured} hands each line, its newline off, to the
+ * active output's `info`, which the `json` adapter writes as one `log`
+ * event. The `events` mode routes them the same way, and its adapter drops
+ * every `info`, so the screen keeps only its `rafa·` lines.
+ * {@link spawnClaude} spawns through {@link spawnClaudeCaptured} and answers its
+ * exit code alone. A last line with no newline goes once stdout closes,
+ * and a blank line is an event with an empty message, so the messages
+ * joined with newlines are the session's stdout. The argument list, the
+ * prompt, the environment and the inherited stderr are the same in both
+ * modes.
  *
  * The environment is `sessionSpawnEnv(process.env)` at both doors
  * (`session-env.ts`), the one function a reading of the session's
@@ -130,11 +131,34 @@
  * That puts the running entry's `bundled/bin` at the front of every
  * session's `PATH`.
  *
+ * ## Beside a drawn terminal
+ *
+ * While rafa draws, a session writing to the same terminal would break the
+ * drawn lines. Both doors therefore read the run's terminal host
+ * (`core/output/host.ts`) once, before the spawn. It is null when nothing is
+ * drawn, as in every piped run, and then the session is spawned and echoed
+ * as the section above says. It is read in text mode alone, since `echo`
+ * would put lines that are no event into the other two modes' stream.
+ *
+ * With a host, {@link spawnClaudeCaptured} pipes the session's stderr as
+ * well, and hands both streams to `echo`. Each is decoded and buffered on
+ * its own and handed over in whole lines, so a line of one never lands
+ * inside a line of the other. A last line with no newline goes when its
+ * stream ends, with a newline put behind it: the renderer keeps an
+ * unfinished line until more text comes, and would join it to the next text
+ * echoed, from the other stream or from a later session. That newline is on
+ * the screen alone. The answer still holds stdout, as the session wrote it,
+ * and nothing of stderr.
+ *
+ * With a host, {@link spawnClaude} runs its whole session inside `lend`, so
+ * the session has the terminal to itself and inherits it as it does with no
+ * host.
+ *
  * ## Interrupting a running session
  *
- * Both doors hold the process they spawn among the live sessions until it
- * has exited, and {@link interruptClaudeSessions} sends each of those
- * SIGINT. `loop start` calls it from its own SIGINT handler (`src/start.ts`).
+ * Both doors, beside a terminal host or not, hold the process they spawn
+ * among the live sessions until it has exited, and
+ * {@link interruptClaudeSessions} sends each of those SIGINT. `loop start` calls it from its own SIGINT handler (`src/start.ts`).
  * A terminal's Ctrl-C reaches the loop and its session at once, as one
  * process group, but `rafa loop stop` signals the loop's pid alone, and a
  * signal to that pid never reaches the session. Measured on 2026-09-15 by
@@ -148,8 +172,11 @@
  * 2026-09-15 with a stand-in that trapped SIGINT and exited 130 while a
  * sleep it had put in the background held the pipe: `rafa loop stop` took
  * 19.9 s, ending when the sleep did, against 0.28 s with the sleep's output
- * sent to `/dev/null`. Both doors answered 130 for a stand-in the signal
- * ended, under bun 1.3.14.
+ * sent to `/dev/null`. With a terminal host the captured door reads stderr
+ * to its end too, so there a process left holding stderr alone keeps it
+ * open as well: measured on 2026-12-28 with a sleep of 1.5 s holding it, the
+ * answer came after 1,504 ms, and after 5 ms with no host. Both doors
+ * answered 130 for a stand-in the signal ended, under bun 1.3.14.
  *
  * ## The spend guard
  *
@@ -183,10 +210,12 @@
  */
 import type { RunningCommand } from '../command/running.js';
 import type { ClaudeSettingSource } from '../config/config-sections.js';
+import type { TerminalHost } from '../output/host.js';
 
 import { commandSpelling } from '../command/command.js';
 import { runningCommand } from '../command/running.js';
 import { activeOutput, activeOutputMode } from '../output/active.js';
+import { terminalHost } from '../output/host.js';
 
 import { sessionSpawnEnv } from './session-env.js';
 
@@ -330,6 +359,13 @@ function guardSpend(): void {
   if (warning !== null) activeOutput().warn(`⚠️  ${warning}`);
 }
 
+/** The terminal host a session is spawned beside, or null when nothing is drawn or the mode is not text; see the module note. */
+function sessionHost(): TerminalHost | null {
+  return activeOutputMode() === 'text'
+    ? terminalHost()
+    : null;
+}
+
 /**
  * The real spawner: `Bun.spawn`, streams inherited so the session's
  * output reaches the operator as it happens, in the working directory
@@ -338,7 +374,8 @@ function guardSpend(): void {
  * In json or events mode it spawns through {@link spawnClaudeCaptured}
  * instead and answers that session's exit code, so the session's stdout
  * reaches the active output's `info` and never the screen as bytes; see
- * the module note.
+ * the module note. In text mode with a terminal host the session runs
+ * inside the host's `lend`.
  *
  * An exit code of `undefined` — which is what a signalled process
  * answers — is reported as 1, because every caller here treats a
@@ -357,6 +394,18 @@ export async function spawnClaude(
     const { exitCode } = await spawnCaptured(args, prompt, options);
     return exitCode;
   }
+  const host = sessionHost();
+  return host === null
+    ? spawnInherited(args, prompt, options)
+    : host.lend(() => spawnInherited(args, prompt, options));
+}
+
+/** Spawns a session that inherits the terminal, and answers its exit code; {@link spawnClaude} in text mode. */
+async function spawnInherited(
+  args: readonly string[],
+  prompt: string,
+  options: CapturedSpawnOptions,
+): Promise<number> {
   const proc = Bun.spawn([CLAUDE_BIN, ...args], {
     stdin: new TextEncoder().encode(prompt),
     stdout: 'inherit',
@@ -449,51 +498,54 @@ export type CapturingSpawner = (
   options?: CapturedSpawnOptions,
 ) => Promise<CapturedSession>;
 
+/** Takes one or more whole lines, each with its newline. */
+type LinesSink = (lines: string) => void;
+
 /**
- * Hands each whole line of `text` to `write`, its newline off, and
- * answers what follows the last newline, which is no line yet.
+ * Where a captured session's lines go, or null when its stdout is written
+ * on as bytes: to the host's `echo` when there is one, and to each `info`
+ * of the active output outside text mode. See the module note.
  */
-function writeWholeLines(text: string, write: (line: string) => void): string {
-  const lines = text.split('\n');
-  const rest = lines.pop() ?? '';
-  for (const line of lines) write(line);
-  return rest;
+function linesSink(host: TerminalHost | null): LinesSink | null {
+  if (host !== null) return (lines) => host.echo(lines);
+  if (activeOutputMode() === 'text') return null;
+  const output = activeOutput();
+  return (lines) => {
+    for (const line of lines.slice(0, -1).split('\n')) output.info(line);
+  };
 }
 
 /**
- * Echoes each chunk of `stream` on to the operator as it arrives, and
- * answers all of them decoded as one string.
+ * Echoes `stream` on to the operator as it arrives, and answers all of it
+ * decoded as one string.
  *
- * The mode is read once, before the first chunk, off the active output
- * (`core/output/active.ts`). In text mode each chunk is written to
- * `process.stdout` as its bytes. In any other mode nothing is: each line
- * the decoded text completes goes to that output's `info`, which json
- * writes as an event and events drops, and what follows the last newline
- * goes once the stream ends, unless it is empty. See the module note.
+ * With no `sink` each chunk is written to `process.stdout` as its bytes.
+ * With one, the sink is handed the lines the decoded text completes, and
+ * what follows the last newline once the stream ends, a newline put behind
+ * it, unless it is empty. The answer never holds that newline.
  */
 async function teeToOperator(
   stream: ReadableStream<Uint8Array>,
+  sink: LinesSink | null,
 ): Promise<string> {
   const decoder = new TextDecoder();
-  const routed = activeOutputMode() === 'text'
-    ? null
-    : activeOutput();
-  const writeLine = (line: string): void => {
-    routed?.info(line);
-  };
   let text = '';
   let pending = '';
   for await (const chunk of stream) {
-    if (routed === null) process.stdout.write(chunk);
     const decoded = decoder.decode(chunk, { stream: true });
     text += decoded;
-    if (routed !== null) pending = writeWholeLines(pending + decoded, writeLine);
+    if (sink === null) {
+      process.stdout.write(chunk);
+      continue;
+    }
+    pending += decoded;
+    const end = pending.lastIndexOf('\n') + 1;
+    if (end > 0) sink(pending.slice(0, end));
+    pending = pending.slice(end);
   }
   const tail = decoder.decode();
-  if (routed !== null) {
-    const rest = writeWholeLines(pending + tail, writeLine);
-    if (rest !== '') writeLine(rest);
-  }
+  const rest = pending + tail;
+  if (sink !== null && rest !== '') sink(`${rest}\n`);
   return text + tail;
 }
 
@@ -505,12 +557,13 @@ async function teeToOperator(
  * Everything else matches {@link spawnClaude}: the executable, the
  * prompt on stdin, the environment. The working directory is the
  * loop's own unless `options.cwd` names another, as it is for
- * {@link spawnClaude}. Stderr stays inherited, so the
+ * {@link spawnClaude}. Stderr stays inherited, or with a terminal host is
+ * piped and echoed beside stdout (the module note), so either way the
  * operator sees it and the capture never holds it, and a report parsed
  * out of `stdout` cannot have been a warning line.
  *
- * The bytes go through ONE streaming `TextDecoder`, never a decode per
- * chunk, because a pipe read can end inside a character. Measured on
+ * A stream's bytes go through ONE streaming `TextDecoder`, never a decode
+ * per chunk, because a pipe read can end inside a character. Measured on
  * bun 1.3.14, a `€` written in two halves arrived as the chunks
  * `78 e2` and `82 ac 79`; decoded chunk by chunk that is three U+FFFD
  * replacement characters where the streaming decoder answers the `€`.
@@ -553,17 +606,26 @@ async function spawnCaptured(
   prompt: string,
   options: CapturedSpawnOptions = {},
 ): Promise<CapturedSession> {
+  const host = sessionHost();
+  const sink = linesSink(host);
   const proc = Bun.spawn([CLAUDE_BIN, ...args], {
     stdin: new TextEncoder().encode(prompt),
     stdout: 'pipe',
-    stderr: 'inherit',
+    stderr: host === null
+      ? 'inherit'
+      : 'pipe',
     env: sessionSpawnEnv(process.env),
     ...cwdOption(options),
   });
   liveSessions.add(proc);
   let stdout: string;
   try {
-    stdout = await teeToOperator(proc.stdout);
+    [stdout] = await Promise.all([
+      teeToOperator(proc.stdout, sink),
+      proc.stderr === undefined
+        ? ''
+        : teeToOperator(proc.stderr, sink),
+    ]);
   } finally {
     await proc.exited;
     liveSessions.delete(proc);

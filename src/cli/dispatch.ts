@@ -20,7 +20,8 @@
  *      runs; a help request beside one is routed as help and never read.
  *   4. The start event is written, then each warning the caller handed
  *      in and each module command warning, at warn level.
- *   5. The route is settled. A help request writes the help text and a
+ *   5. The route is settled. A help request writes the help text, drawn
+ *      on a terminal when there is one (see "The terminal"), and a
  *      version request the one `rafa <version>` line; a
  *      refusal writes nothing yet. A command needing a project has it
  *      resolved first, and outside one ends as the `no_project` refusal
@@ -104,8 +105,8 @@
  * In json mode the start and result events are written as NDJSON through
  * the context's output. In text mode neither is written, so a person
  * reads only what the command prints: a failure's message goes to stderr
- * as one line, and a result a command gave is written as the `text`
- * adapter writes one. Help and the version are text only: in json mode
+ * as one line, and the result of a command that succeeded is written as
+ * the `text` adapter writes one. Help and the version are text only: in json mode
  * each writes its two events and no text. Either way the terminal event is
  * answered with the exit code, in {@link DispatchOutcome}. `ending.ts`
  * builds that event from how the route settled and writes it, in each
@@ -117,8 +118,11 @@
  * `log` event to the output assembled for the invocation. A `warn` or
  * `error` line passes only when the command's logger has that level on
  * (see "The logger"); `info` is never gated, since it is the command's
- * own answer. A `debug` line is written as it always was in json and
- * events mode. In text mode the logger decides: it is written, as
+ * own answer. A typed message a command says goes to that output through
+ * `sayTo` (`packages/rafa/src/core/output/say.ts`), so the mode's own
+ * `say` writes it, and it is not gated either. A `debug` line is written
+ * as it always was in json and events mode. In text mode the logger
+ * decides: it is written, as
  * `debug: <message>`, at verbosity 2 or with `logger.level: debug`. A
  * logger whose `enabled` throws hides nothing. It holds a command's `result` payload for
  * the terminal event instead of writing it, and refuses a second one.
@@ -151,11 +155,15 @@
  *
  *   - It returns: ok, with the payload it gave, if any.
  *   - It throws `CommandExit` with 0: ok, with that payload. A message is
- *     written as an `info` line.
+ *     written as an `info` line; `answered` and `question` are not read.
  *   - It throws `CommandExit` with another code: that exit code and the
  *     `command_exit` error. The message, when not empty, is the stderr
  *     line in text mode, written as the command gave it, and the error's
- *     message in json mode, where an empty one reads `exit code <n>`.
+ *     message in json mode, where an empty one reads `exit code <n>`. The
+ *     result of its `answered`, when it carries one, is the event's `data`
+ *     beside that error, and text mode does not write it; its `draw` is
+ *     `defineCommand`'s to read. Its `question` is `error.question`. A
+ *     payload handed to `result` before the throw is dropped.
  *   - It throws anything else: exit code 1, the `command_error` error
  *     with the thrown message, `rafa: <message>` on stderr in text mode,
  *     and the stack as a `debug` line.
@@ -201,10 +209,11 @@
  * start that does not resolve or a git that cannot name the main
  * checkout, ends the same way with the walk's message.
  *
- * A help request, a version request, a routing refusal, `invalid_spec`,
- * `unknown_flag` and a command declaring `needsProject: false` read neither the working
+ * A version request, a routing refusal, `invalid_spec`, `unknown_flag` and
+ * a command declaring `needsProject: false` read neither the working
  * directory nor the home, so each answers outside a project as it does inside one, and
- * such a command runs with `project` null.
+ * such a command runs with `project` null. A help request reads the two only
+ * to draw on a terminal, for the project's `output.*` keys, and never fails by them.
  *
  * ## A module's config key
  *
@@ -252,38 +261,39 @@
  * and a failed `after` leaves its exit code and terminal event as they
  * were. With no hook handed in, nothing is called.
  *
+ * ## The terminal
+ *
+ * {@link DispatchOptions.openTerminal} is called in text mode, in a project
+ * or outside any, for a command that runs and for a help request. For a
+ * command it is called once the hook's line and the deprecation lines are
+ * written. When it opens one, the command writes through it, and it is
+ * closed before the hook's `after` and the failure's line.
+ * `render/run-in-terminal.ts` says how, and what a failure of it does,
+ * and which asker every command runs with. {@link DispatchOptions.openQuestions}
+ * is called at a question, for one that text mode asks with no terminal open.
+ *
+ * For a help request it is called only when stdout is a terminal and
+ * {@link DispatchOptions.renderHelpLines} is handed in. `draw-help.ts` draws
+ * those rows, and writes {@link DispatchOptions.renderHelp}'s text otherwise.
+ *
  * ## Deprecation lines
  *
- * A command reached through one of its aliases, or declaring
- * `deprecated`, writes one line to stderr before it runs, in either
- * mode: `rafa: "rafa start" is deprecated; use "rafa loop start"`. A
- * lasting alias writes none: the route carries no `alias` for it
- * (`route.ts`), so `rafa epics` runs `epic show` silently. The line has
- * ` since <version>` after `deprecated` and the declared `use` when the
- * command declares one. A help request names a command without running
- * it, and prints none.
- *
- * A flag declaring `deprecated` (`packages/rafa/src/core/command/command.ts`) is read
- * as its `use` when it is typed bare ahead of any `--`, spelled
- * `--<name>` or `-<name>`, or so for one of its aliases, which
- * `parseArgs` reads alike. The words of
- * `use` take the typed word's place in the line the context is assembled
- * from, so `rafa effort report --json` runs in json mode, as
- * `rafa effort report --output=json` does, and the command's `argv` keeps
- * the words as typed. Such a flag writes one line to stderr before the
- * command runs, after the command's own and however often it is typed:
- *
- *   rafa: "rafa effort report --json" is deprecated; use "rafa effort report --output=json"
+ * What a deprecated command, alias or flag writes to stderr, and how a
+ * deprecated flag is read as its `use`, is `deprecation.ts`'s. Its names
+ * are exported again from here, for the importers that read them so.
  */
+import type { DrawHelpInput, HelpLinesRenderer, HelpRenderer } from './draw-help.js';
 import type { Ending } from './ending.js';
 import type { ModuleCommandEntry, ModuleImporter } from './modules.js';
-import type { CommandRoute, HelpRequest, Route, RouteRefusalCode } from './route.js';
+import type { OpenQuestions, OpenTerminal } from './render/open-terminal.js';
+import type { RunInTerminalInput } from './render/run-in-terminal.js';
+import type { CommandRoute, Route, RouteRefusalCode } from './route.js';
 import type { Failure, FailureBoundary } from '../errors/handler.js';
 import type { LoggerResolver } from '@open-tomato/rafa/adapters/logger/active';
 import type { CommandRegistry } from '@open-tomato/rafa/cli/registry';
-import type { CliContext , RafaCommand, RafaContext, RafaFlagSpec } from '@open-tomato/rafa/core/command';
+import type { CliContext , RafaCommand, RafaContext } from '@open-tomato/rafa/core/command';
 import type { OutputStream } from '@open-tomato/rafa/core/output';
-import type { CliEvent, CliEventResult, Logger, LogLevel, Output } from '@open-tomato/rafa/ports';
+import type { CliEvent, CliEventResult, Logger, LogLevel, Message, Output } from '@open-tomato/rafa/ports';
 import type { ProjectFound } from '@open-tomato/rafa/project/scope';
 
 import { homedir } from 'node:os';
@@ -295,16 +305,24 @@ import { CORE_ADAPTER_REGISTRY } from '@open-tomato/rafa/core/adapters';
 import { CommandExit , versionLine , runAsRunningCommand } from '@open-tomato/rafa/core/command';
 import { runWithDangerousPhrases } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
-import { runWithActiveOutput } from '@open-tomato/rafa/core/output';
+import { runWithActiveOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { resolveScope, ScopeError } from '@open-tomato/rafa/project/scope';
 
 import { causeOfDispatchCode, failureOf } from '../errors/handler.js';
 
 import { assembleContext } from './core/assembleContext.js';
-import { endingError, failure, finish, messageOf, success } from './ending.js';
+import { deprecatedFlagLine, deprecationLine, readDeprecatedFlags } from './deprecation.js';
+import { drawHelp, renderUsage } from './draw-help.js';
+import { endingError, failure, finish, messageOf, streamIsTerminal, success } from './ending.js';
 import { undeclaredFlags, unknownFlagHint, unknownFlagMessage } from './flag-refusal.js';
 import { loadModuleCommands } from './modules.js';
+import { runInTerminal } from './render/run-in-terminal.js';
 import { ROUTE_REFUSALS, routeLine } from './route.js';
+
+export type { DeprecatedFlagReading, DeprecatedFlagTyped } from './deprecation.js';
+export { deprecatedFlagLine, deprecationLine, readDeprecatedFlags } from './deprecation.js';
+export type { HelpLinesRenderer, HelpRenderer } from './draw-help.js';
+export { renderUsage } from './draw-help.js';
 
 /** What every refusal the dispatcher throws opens with. */
 const REFUSAL = 'dispatcher';
@@ -345,9 +363,6 @@ export interface CommandHook {
   readonly after: (route: CommandRoute, project: ProjectFound) => Promise<void>;
 }
 
-/** Renders the text a help request writes. */
-export type HelpRenderer = (request: HelpRequest, registry: CommandRegistry) => string;
-
 /** What {@link dispatch} runs an invocation with. */
 export interface DispatchOptions {
   /** The core subjects and commands. Modules are mounted on it for this invocation. */
@@ -374,15 +389,17 @@ export interface DispatchOptions {
   readonly now?: () => Date;
   /** Renders help. Defaults to {@link renderUsage}. */
   readonly renderHelp?: HelpRenderer;
+  /** Renders help drawn on a terminal. Defaults to none, which writes {@link DispatchOptions.renderHelp}'s text there too. */
+  readonly renderHelpLines?: HelpLinesRenderer;
   /**
    * The directory a command's project is resolved from, absolute.
    * Defaults to `process.cwd()`, read only for a command running inside
-   * a project; see the module note.
+   * a project and to draw help; see the module note.
    */
   readonly cwd?: string;
   /**
    * The home the walk passes over, absolute. Defaults to `homedir()`,
-   * read only for a command running inside a project.
+   * read only where {@link DispatchOptions.cwd} is.
    */
   readonly home?: string;
   /**
@@ -390,6 +407,13 @@ export interface DispatchOptions {
    * Defaults to none; see the module note.
    */
   readonly commandHook?: CommandHook;
+  /**
+   * Opens the terminal a command or help is drawn on, in text mode. Defaults to
+   * none, which writes plain text; see the module note.
+   */
+  readonly openTerminal?: OpenTerminal;
+  /** Opens the renderer for questions alone. Defaults to none, which leaves them to the prompts. */
+  readonly openQuestions?: OpenQuestions;
 }
 
 /** How an invocation ended: its exit code and its terminal event, written or not. */
@@ -399,17 +423,10 @@ export interface DispatchOutcome {
 }
 
 /** The options with their defaults filled. */
-interface Settings {
+interface Settings extends Pick<RunInTerminalInput, 'openQuestions'>, Omit<DrawHelpInput, 'base'> {
   readonly env: Readonly<Record<string, string | undefined>>;
-  readonly stdout: OutputStream;
-  readonly stderr: OutputStream;
   readonly signal: AbortSignal | undefined;
   readonly now: () => Date;
-  readonly renderHelp: HelpRenderer;
-  /** The working directory, read only when a command needs a project. */
-  readonly cwd: () => string;
-  /** The home, read only when a command needs a project. */
-  readonly home: () => string;
   /** The command hook, or null when none was handed in. */
   readonly commandHook: CommandHook | null;
   /** The config key each module command entry declares, by module name. */
@@ -420,84 +437,6 @@ interface Settings {
 interface GuardedOutput {
   readonly output: Output;
   readonly payload: () => { readonly value: unknown } | null;
-}
-
-/**
- * The help the dispatcher writes when its caller names no renderer: one
- * usage line for the level asked. The three-level renderer is
- * `src/cli/help.ts`'s, and a caller hands it in.
- */
-export function renderUsage(request: HelpRequest): string {
-  switch (request.level) {
-    case 'root':
-      return 'usage: rafa <subject> <action> [args] [flags]\n';
-    case 'subject':
-      return `usage: rafa ${request.subject.name} <action> [args] [flags]\n`;
-    case 'action':
-      return `usage: rafa ${request.spelling} [args] [flags]\n`;
-  }
-}
-
-/** The line a command's deprecation writes, or null when it has none; see the module note. */
-export function deprecationLine(route: CommandRoute): string | null {
-  const { command: { deprecated }, alias, label } = route;
-  if (alias === null && deprecated === undefined) return null;
-  const since = deprecated === undefined
-    ? ''
-    : ` since ${deprecated.since}`;
-  return `rafa: "rafa ${alias ?? label}" is deprecated${since}; use "rafa ${deprecated?.use ?? label}"`;
-}
-
-/** A deprecated flag a line typed: the word as typed, and the spelling it is deprecated for. */
-export interface DeprecatedFlagTyped {
-  readonly typed: string;
-  readonly use: string;
-}
-
-/** A command route's line as the context reads it, and the deprecated flags typed in it. */
-export interface DeprecatedFlagReading {
-  /** The line, each deprecated flag typed replaced by the words of its `use`. */
-  readonly line: readonly string[];
-  /** Each deprecated flag typed, once, in the order first typed. */
-  readonly typed: readonly DeprecatedFlagTyped[];
-}
-
-/** Each spelling `parseArgs` reads a deprecated flag of `flags` by, mapped to the flag. */
-function deprecatedSpellings(flags: readonly RafaFlagSpec[]): ReadonlyMap<string, RafaFlagSpec> {
-  const spellings = new Map<string, RafaFlagSpec>();
-  for (const flag of flags.filter((declared) => declared.deprecated !== undefined)) {
-    for (const word of [flag.name, ...(flag.aliases ?? [])]) {
-      spellings.set(`-${word}`, flag);
-      spellings.set(`--${word}`, flag);
-    }
-  }
-  return spellings;
-}
-
-/** A command route's line read for its deprecated flags; see the module note. */
-export function readDeprecatedFlags(route: CommandRoute): DeprecatedFlagReading {
-  const spellings = deprecatedSpellings(route.command.flags);
-  const line: string[] = [];
-  const typed = new Map<string, DeprecatedFlagTyped>();
-  let flagsEnded = false;
-  for (const word of route.line) {
-    flagsEnded = flagsEnded || word === '--';
-    const flag = flagsEnded
-      ? undefined
-      : spellings.get(word);
-    if (flag?.deprecated === undefined) {
-      line.push(word);
-      continue;
-    }
-    line.push(...flag.deprecated.use.split(' '));
-    if (!typed.has(flag.name)) typed.set(flag.name, { typed: word, use: flag.deprecated.use });
-  }
-  return { line, typed: [...typed.values()] };
-}
-
-/** The line a deprecated flag typed writes to stderr; see the module note. */
-export function deprecatedFlagLine(route: CommandRoute, flag: DeprecatedFlagTyped): string {
-  return `rafa: "rafa ${route.label} ${flag.typed}" is deprecated; use "rafa ${route.label} ${flag.use}"`;
 }
 
 /**
@@ -542,13 +481,11 @@ function guardOutput(base: Output, mode: CliContext['outputMode']): GuardedOutpu
       if (held !== null) throw new Error(`${REFUSAL}: refused a second result; a command gives exactly one`);
       held = Object.freeze({ value });
     },
+    say: (message: Message) => {
+      sayTo(base, message);
+    },
   });
   return { output, payload: () => held };
-}
-
-/** Whether `stream` says it is a terminal. */
-function streamIsTerminal(stream: OutputStream): boolean {
-  return 'isTTY' in stream && stream.isTTY === true;
 }
 
 /** The logger a command runs with, and how any other `logger.kind` is made for it. */
@@ -640,10 +577,6 @@ async function runCommand(
   project: ProjectFound | null,
   settings: Settings,
 ): Promise<Ending> {
-  const deprecation = deprecationLine(route);
-  if (deprecation !== null) settings.stderr.write(`${deprecation}\n`);
-  for (const flag of readDeprecatedFlags(route).typed) settings.stderr.write(`${deprecatedFlagLine(route, flag)}\n`);
-
   const guarded = guardOutput(base.output, base.outputMode);
   const contextWith = (moduleConfig: unknown): RafaContext => Object.freeze({
     ...base,
@@ -682,14 +615,32 @@ async function runCommand(
       : error.message;
     return {
       exitCode: error.exitCode,
-      payload: null,
-      error: endingError('command_exit', message, found),
+      payload: error.answered === null
+        ? null
+        : { value: error.answered.answer.result },
+      error: endingError('command_exit', message, found, error.question),
       stderrLine: error.message === ''
         ? null
         : error.message,
       coded: found.coded,
     };
   }
+}
+
+/** Writes a command's deprecation lines, then runs it on the terminal it is drawn on, if any; see the module note. */
+async function drawCommand(
+  route: CommandRoute,
+  base: CliContext,
+  registry: CommandRegistry,
+  project: ProjectFound | null,
+  settings: Settings,
+): Promise<Ending> {
+  const deprecation = deprecationLine(route);
+  if (deprecation !== null) settings.stderr.write(`${deprecation}\n`);
+  for (const flag of readDeprecatedFlags(route).typed) settings.stderr.write(`${deprecatedFlagLine(route, flag)}\n`);
+
+  const { open, openQuestions, stdout, stderr } = settings;
+  return runInTerminal({ open, openQuestions, base, project, stdout, stderr }, async (context) => runCommand(route, context, registry, project, settings));
 }
 
 /**
@@ -760,12 +711,12 @@ async function settleCommand(
   const hook = base.outputMode === 'text'
     ? settings.commandHook
     : null;
-  if (hook === null || project === null) return runCommand(route, base, registry, project, settings);
+  if (hook === null || project === null) return drawCommand(route, base, registry, project, settings);
 
   const line = await callHook('before', async () => hook.before(route, project), base);
   if (line !== null) settings.stderr.write(`${line}\n`);
   try {
-    return await runCommand(route, base, registry, project, settings);
+    return await drawCommand(route, base, registry, project, settings);
   } finally {
     await callHook('after', async () => hook.after(route, project), base);
   }
@@ -781,7 +732,7 @@ async function settle(
 ): Promise<Ending> {
   switch (route.kind) {
     case 'help':
-      if (base.outputMode === 'text') settings.stdout.write(settings.renderHelp(route.request, registry));
+      await drawHelp(route.request, registry, { ...settings, base });
       return success(null);
     case 'version':
       if (base.outputMode === 'text') settings.stdout.write(`${versionLine()}\n`);
@@ -807,9 +758,12 @@ export async function dispatch(argv: readonly string[], options: DispatchOptions
     signal: options.signal,
     now: options.now ?? (() => new Date()),
     renderHelp: options.renderHelp ?? renderUsage,
+    renderHelpLines: options.renderHelpLines ?? null,
     cwd: () => options.cwd ?? process.cwd(),
     home: () => options.home ?? homedir(),
     commandHook: options.commandHook ?? null,
+    open: options.openTerminal ?? null,
+    openQuestions: options.openQuestions ?? null,
     configKeys: new Map((options.modules ?? []).flatMap(({ name, configKey }) => configKey === undefined
       ? []
       : [[name, configKey] as const])),

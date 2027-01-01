@@ -179,7 +179,7 @@ describe('the settle step after a merge', () => {
       'run settle',
     ]);
     expect(driven.lines).toContain('📍 1 fragment waits on `main` and folds into 1.2.4.');
-    expect(driven.lines).toContain('👉 settle the fragments on `main` into 1.2.4 — rafa release settle');
+    expect(driven.lines).toContain('↳ next: rafa release settle — settle the fragments on `main` into 1.2.4');
     expect(driven.report.steps).toEqual([
       { state: 'pr-green', action: 'merge', command: `pr merge ${PR} --yes`, asked: true, ran: true },
       { state: 'fragments-waiting', action: 'settle', command: 'release settle', asked: true, ran: true },
@@ -408,7 +408,7 @@ describe('the command, dispatched', () => {
     const run = await dispatchNext(planted, ['y', 'y', 'n']);
 
     expect(run.stdout).toContain('📍 1 fragment waits on `main` and folds into 1.2.4.');
-    expect(run.stdout).toContain('👉 settle the fragments on `main` into 1.2.4 — rafa release settle');
+    expect(run.stdout).toContain('↳ next: rafa release settle — settle the fragments on `main` into 1.2.4');
     expect(run.asked).toEqual([`Merge #${PR} into \`${BASE}\`? [y/N] `, SETTLE_QUESTION]);
     expect(run.seen.map((call) => [call.spelling, call.argv])).toEqual([
       ['pr merge', [String(PR), '--yes']],

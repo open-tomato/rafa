@@ -1,10 +1,10 @@
 /**
- * The two readers whose answers the check resolver (`./checks.ts`) is
- * handed: the preload files `bunfig.toml` names, and the project's test
- * files. Each opens files, which is why they sit apart from
+ * The three readers whose answers the check resolver (`./checks.ts`) is
+ * handed: the preload files `bunfig.toml` names, the project's test
+ * files, and its workspace package folders. Each opens files, which is why they sit apart from
  * `resolveChecks`, so that it stays pure.
  *
- * ## The two readers
+ * ## The three readers
  *
  * {@link readPreloadFiles} reads `bunfig.toml` at the root, parsed with
  * `Bun.TOML`. Only `[test] preload` is read: on bun 1.4.2 `bun test`
@@ -20,6 +20,15 @@
  * `_spec` before a `ts`, `tsx`, `js`, `jsx`, `mts`, `cts`, `mjs` or
  * `cjs` extension, outside `node_modules` and outside any folder whose
  * name opens with a dot. The walk does not follow symbolic links.
+ *
+ * {@link readWorkspaceFolders} reads `workspaces` in the root's
+ * `package.json`, a list of globs or an object holding one under
+ * `packages`, and answers the folders they match that hold a
+ * `package.json`. A glob opening with `!` takes folders out, and
+ * `node_modules` is never looked into. A `package.json` outside those
+ * globs, such as a fixture's, names no package. No file, or one without
+ * `workspaces`, answers none; one that does not parse answers none too,
+ * as `unreadable` with the reason, never a throw.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
@@ -34,6 +43,14 @@ const TEST_FILE_NAME = /[._](?:test|spec)\.(?:tsx?|jsx?|[cm][jt]s)$/;
 
 /** The folder the walk never enters, beside dot folders. */
 const DEPENDENCY_FOLDER = 'node_modules';
+
+/** The file whose `workspaces` names the packages, at the root and in each. */
+const MANIFEST_FILE = 'package.json';
+
+/** How the root's `workspaces` read. */
+export type WorkspaceReading =
+  | { readonly state: 'read' | 'missing'; readonly folders: readonly string[] }
+  | { readonly state: 'unreadable'; readonly folders: readonly string[]; readonly reason: string };
 
 /** How `bunfig.toml` read. */
 export type PreloadReading =
@@ -107,4 +124,41 @@ export function listTestFiles(root: string): readonly string[] {
   };
   walk('');
   return sortedUnique(found);
+}
+
+/** The globs a parsed `package.json` names under `workspaces`. */
+function workspaceGlobs(manifest: unknown): readonly string[] {
+  const workspaces = (manifest as { readonly workspaces?: unknown } | null)?.workspaces;
+  const listed = Array.isArray(workspaces)
+    ? workspaces
+    : (workspaces as { readonly packages?: unknown } | null | undefined)?.packages;
+  return Array.isArray(listed)
+    ? listed.filter((entry): entry is string => typeof entry === 'string')
+    : [];
+}
+
+/** The folders under `root` that `globs` match and that hold a `package.json`, sorted. */
+function workspaceFoldersOf(root: string, globs: readonly string[]): readonly string[] {
+  const left = globs.filter((glob) => glob.startsWith('!')).map((glob) => new Bun.Glob(normaliseFolder(glob.slice(1))));
+  const taken = globs.filter((glob) => !glob.startsWith('!')).map(normaliseFolder);
+  const folders = taken.flatMap((glob) => [...new Bun.Glob(`${glob}/${MANIFEST_FILE}`).scanSync({ cwd: root })])
+    .map((file) => normaliseFolder(file.split(sep).slice(0, -1)
+      .join('/')));
+  return sortedUnique(folders.filter((folder) => folder !== ''
+    && !folder.split('/').includes(DEPENDENCY_FOLDER)
+    && !left.some((glob) => glob.match(folder))));
+}
+
+/** The workspace package folders of the project at `root`, repo-relative and sorted. Never throws. See the module note. */
+export function readWorkspaceFolders(root: string): WorkspaceReading {
+  const path = join(root, MANIFEST_FILE);
+  if (!existsSync(path)) return { state: 'missing', folders: [] };
+  try {
+    return { state: 'read', folders: workspaceFoldersOf(root, workspaceGlobs(JSON.parse(readFileSync(path, 'utf8')))) };
+  } catch (error) {
+    const reason = error instanceof Error
+      ? error.message
+      : String(error);
+    return { state: 'unreadable', folders: [], reason };
+  }
 }

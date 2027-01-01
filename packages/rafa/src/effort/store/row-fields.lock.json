@@ -69,5 +69,49 @@
     "sessionId",
     "taskLine",
     "what"
+  ],
+  "calibrations": [
+    "epochFrom",
+    "epochTo",
+    "factKind",
+    "falseNegatives",
+    "falsePositives",
+    "id",
+    "measuredAt",
+    "method",
+    "methodVersion",
+    "precision",
+    "recall",
+    "regime",
+    "sampleSize",
+    "truePositives",
+    "worstMismatches"
+  ],
+  "consultations": [
+    "askedAt",
+    "build",
+    "degraded",
+    "flagged",
+    "hits",
+    "modeAnswered",
+    "modeAsked",
+    "outcome",
+    "questionHash",
+    "reader",
+    "refusal",
+    "scope",
+    "sessionId",
+    "taskLine",
+    "withheld"
+  ],
+  "devices": [
+    "deviceId",
+    "firstSeenAt",
+    "name"
+  ],
+  "storeDevices": [
+    "deviceId",
+    "firstSeenAt",
+    "storeId"
   ]
 }

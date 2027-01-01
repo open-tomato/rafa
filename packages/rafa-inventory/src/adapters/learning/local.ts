@@ -34,7 +34,9 @@
  *     appended: `./bug-fix-push.js` names a bug-fix pair's decisions
  *     `bug-fix-pair` there and adds the pair's key (`pair`), and reads
  *     those lines back to push no pair twice. Nothing else reads the
- *     log; it is the record of what each push did.
+ *     log; it is the record of what each push did. One line more, under
+ *     `hypothesis-retracted`, follows for each hypothesis the push
+ *     retracted (`./hypothesis-push.js`), and `logLine` is not handed it.
  *   - `flags.ndjson`: one line per `flag`, holding the `id`, the
  *     `reason` and the `flagged_at` read off `now`.
  *
@@ -55,7 +57,8 @@
  * as `<id>.md`, a file already holding it as it would be written again
  * is left alone, and every other held file on that trigger is removed,
  * which is how a collapsed member and a discarded action leave the held
- * set. A discarded action stays in the push log: the line that pushed
+ * set. A hypothesis the push retracts is written on any trigger, touched
+ * or not. A discarded action stays in the push log: the line that pushed
  * it holds it whole as `incoming`, and the line that displaced it names
  * its id. A held file no push brought, such as a demoted one, is named
  * there by id alone.
@@ -67,12 +70,14 @@
  * record on its trigger with its action that carries one
  * ({@link DescribedInstinctRecord}); the port's record has no such
  * fields, so a payload record that may land on a trigger nothing holds
- * has to carry them.
+ * has to carry them. So does a finding that converts a hypothesis, whose
+ * own description a live lesson never takes.
  *
- * `status` is not written: `./held.js` reads a trigger held with more
- * than one action as `flagged`, which is what the merge that left them
- * there decided. A record pushed as `flagged` alone on its trigger is
- * therefore held as `active`; an operator's flag is `flag`'s, by id.
+ * Of the statuses only `retracted` is written: `./held.js` reads a trigger
+ * held with more than one live action as `flagged`, which is what the
+ * merge that left them there decided. A record pushed as `flagged` alone
+ * on its trigger is therefore held as `active`; an operator's flag is
+ * `flag`'s, by id.
  *
  * ## Nothing is written until everything is checked
  *
@@ -89,7 +94,9 @@
  *     not be read;
  *   - a file it would write does not read back through `parseInstinct`
  *     without an issue, such as an id that is no slug or a
- *     `task-report` record with no evidence.
+ *     `task-report` record with no evidence;
+ *   - the loop runs since a held hypothesis cannot be counted, on a push
+ *     made with the settings that retract one.
  *
  * Once those pass, the log lines are appended first, then the files
  * are written and removed.
@@ -102,8 +109,9 @@
  *     answers the `active`, unpromoted records at or above the floor,
  *     most trusted first. It then runs `bless` at the same floor over
  *     the user scope, and adds each record it answers, in its order,
- *     unless the project holds a record on its trigger (by
- *     `triggerKey`) or under its id, or a flag names its id. A trigger
+ *     unless the project holds a lesson on its trigger (by
+ *     `triggerKey`) or under its id, or a flag names its id. A
+ *     hypothesis, `retracted` or not, is no lesson here. A trigger
  *     the project holds is the project's to settle, whether its records
  *     there are blessed, below the floor, flagged or named by a flag, so
  *     a user lesson never stands in for one the project refused. A
@@ -152,7 +160,8 @@
  * one unreadable line and the new lines are read.
  */
 import type { PushLogRule } from './group-rule.js';
-import type { HeldDescription } from './held.js';
+import type { DescribedInstinctRecord, HeldDescription } from './held.js';
+import type { HypothesisSettings } from './hypothesis-push.js';
 import type { Instinct } from '../../schema/instinct.js';
 import type {
   BlessedBundle,
@@ -170,6 +179,7 @@ import { describeValue, isMapping, messageOf } from '@open-tomato/rafa/core/conf
 import { activeOutput } from '@open-tomato/rafa/core/output';
 import { RAFA_INSTINCTS_PATH } from '@open-tomato/rafa/schema/tiers';
 
+import { isSetAside } from '../../learning/hypothesis.js';
 import { actionHash, bless, merge, triggerKey } from '../../learning/index.js';
 import {
   INSTINCT_DOMAINS,
@@ -182,7 +192,10 @@ import {
 import { readScope } from '../../schema/scope-records.js';
 
 import { heldAfterPush, loggedRule } from './group-rule.js';
-import { toHeldInstinct, toHeldRecords } from './held.js';
+import { payloadDescription, toHeldInstinct, toHeldRecords } from './held.js';
+import { hypothesisOptions, retractionLines } from './hypothesis-push.js';
+
+export type { DescribedInstinctRecord } from './held.js';
 
 /** What every refusal and report opens with. */
 const PREFIX = 'local learning';
@@ -209,23 +222,14 @@ const MAX_CONFIDENCE = 0.9;
 const SIGNALS: readonly InstinctRecord['signal'][] = ['loud', 'silent'];
 
 /** The statuses a record can carry. */
-const STATUSES: readonly InstinctRecord['status'][] = ['active', 'flagged'];
+const STATUSES: readonly InstinctRecord['status'][] = ['active', 'flagged', 'retracted'];
 
-/**
- * A payload record as this adapter reads it: the port's record, and the
- * fields of the `.md` form it does not carry, for a record written with
- * no held member to take them from. See the module note.
- */
-export interface DescribedInstinctRecord extends InstinctRecord {
-  description?: HeldDescription;
-}
-
-/** One line of the push log: one merge decision. */
+/** One line of the push log: one merge decision, or one hypothesis retracted. */
 export interface PushLogLine {
   readonly source_id: string;
-  /** The merge's rule, or `same-action-group`, as `./group-rule.js` reads it. */
+  /** The rule, as `./group-rule.js` declares and reads it. */
   readonly rule: PushLogRule;
-  /** The record as it was pushed, its `description` included. */
+  /** The record as it was pushed, its `description` included, or as it was held when retracted. */
   readonly incoming: DescribedInstinctRecord;
   /** The ids its trigger is held as once the rule has applied. */
   readonly produced: readonly string[];
@@ -246,8 +250,8 @@ interface HeldFlag {
   readonly flagged_at: string;
 }
 
-/** What a local learning adapter is made with. */
-export interface LocalLearningOptions {
+/** What a local learning adapter is made with; {@link HypothesisSettings} says when it retracts. */
+export interface LocalLearningOptions extends HypothesisSettings {
   /** The directory the files live in, as {@link localInstinctsDir} answers it for a project's state root. */
   readonly instinctsDir: string;
   /**
@@ -287,6 +291,11 @@ function isNonEmptyString(value: unknown): boolean {
   return typeof value === 'string' && value !== '';
 }
 
+/** True for a mapping whose `run` holds more than whitespace. */
+function isHypothesis(value: unknown): boolean {
+  return isMapping(value) && typeof value.run === 'string' && value.run.trim() !== '';
+}
+
 /** Accepts one of `members`. */
 function oneOf(members: readonly string[]): (value: unknown) => boolean {
   return (value) => typeof value === 'string' && members.includes(value);
@@ -318,6 +327,10 @@ const INSTINCT_CHECKS = {
   signal: [oneOf(SIGNALS), `one of: ${SIGNALS.join(', ')}`],
   status: [oneOf(STATUSES), `one of: ${STATUSES.join(', ')}`],
   promoted_to: [(value) => value === undefined || typeof value === 'string', 'a string when present'],
+  hypothesis: [
+    (value) => value === undefined || isHypothesis(value),
+    'a mapping with a non-blank run when present',
+  ],
   created_at: [isString, 'a string'],
   updated_at: [isString, 'a string'],
 } satisfies Record<keyof InstinctRecord, FieldCheck>;
@@ -390,7 +403,7 @@ function flagProblem(value: unknown): string | null {
 
 /** A record with the port's fields alone, in the port's order. */
 function copyInstinct(record: InstinctRecord): InstinctRecord {
-  const { sources, artifact, promoted_to: promotedTo } = record;
+  const { sources, artifact, promoted_to: promotedTo, hypothesis } = record;
   return {
     id: record.id,
     trigger: record.trigger,
@@ -409,6 +422,9 @@ function copyInstinct(record: InstinctRecord): InstinctRecord {
     ...(promotedTo === undefined
       ? {}
       : { promoted_to: promotedTo }),
+    ...(hypothesis === undefined
+      ? {}
+      : { hypothesis: { run: hypothesis.run } }),
     created_at: record.created_at,
     updated_at: record.updated_at,
   };
@@ -506,16 +522,17 @@ function unflagged(records: readonly InstinctRecord[], flagged: ReadonlySet<stri
 
 /**
  * The user scope's blessed records a project bundle takes: those on a
- * trigger the project holds no record on, whose id the project holds no
- * record under and no flag names. See the module note.
+ * trigger the project holds no lesson on, whose id the project holds no
+ * lesson under and no flag names. See the module note.
  */
 function userAdditions(
   userBlessed: readonly InstinctRecord[],
   projectHeld: readonly InstinctRecord[],
   flagged: ReadonlySet<string>,
 ): InstinctRecord[] {
-  const heldTriggers = new Set(projectHeld.map((record) => triggerKey(record.trigger)));
-  const heldIds = new Set(projectHeld.map((record) => record.id));
+  const lessons = projectHeld.filter((record) => !isSetAside(record));
+  const heldTriggers = new Set(lessons.map((record) => triggerKey(record.trigger)));
+  const heldIds = new Set(lessons.map((record) => record.id));
   return unflagged(userBlessed, flagged)
     .filter((record) => !heldTriggers.has(triggerKey(record.trigger)) && !heldIds.has(record.id));
 }
@@ -540,38 +557,10 @@ interface HeldChanges {
   readonly removals: readonly string[];
 }
 
-/** Oldest first: by `created_at`, then `id`, as `merge` ages members. */
-function byAge(left: InstinctRecord, right: InstinctRecord): number {
-  if (left.created_at !== right.created_at) {
-    return left.created_at < right.created_at
-      ? -1
-      : 1;
-  }
-  if (left.id === right.id) return 0;
-  return left.id < right.id
-    ? -1
-    : 1;
-}
-
-/**
- * The description of the earliest payload record on `record`'s trigger
- * with its action that carries one, or undefined when none does.
- */
-function payloadDescription(
-  record: InstinctRecord,
-  described: readonly DescribedInstinctRecord[],
-): HeldDescription | undefined {
-  const key = triggerKey(record.trigger);
-  const members = described.filter((candidate) => candidate.description !== undefined
-    && candidate.action_hash === record.action_hash
-    && triggerKey(candidate.trigger) === key);
-  return [...members].sort(byAge)[0]?.description;
-}
-
-/** Every record the decisions produced, once each, refusing two under one id. */
+/** Every record the decisions produced or the merge retracted, once each, refusing two under one id. */
 function producedRecords(result: MergeResult): InstinctRecord[] {
   const byId = new Map<string, InstinctRecord>();
-  for (const record of result.decisions.flatMap((decision) => decision.produced)) {
+  for (const record of [...result.decisions.flatMap((decision) => decision.produced), ...result.retracted ?? []]) {
     const found = byId.get(record.id);
     if (found !== undefined && found !== record) {
       throw new Error(`${PUSH_REFUSAL}: two records would be written to ${record.id}${RECORD_EXTENSION}`);
@@ -582,8 +571,9 @@ function producedRecords(result: MergeResult): InstinctRecord[] {
 }
 
 /**
- * What a push does to the held set: each produced record written, and
- * every other held file on a trigger the payload touched removed.
+ * What a push does to the held set: each produced or retracted record
+ * written, and every other held file on a trigger the payload touched, or
+ * of a hypothesis retracted, removed.
  * Throws the refusal for anything the module note refuses.
  */
 function heldChanges(
@@ -619,15 +609,18 @@ function heldChanges(
     if (before === undefined || writeInstinct(before) !== text) writes.push({ path, text });
   }
   const touched = new Set(result.decisions.map((decision) => triggerKey(decision.incoming.trigger)));
+  const retracted = new Set((result.retracted ?? []).map((record) => record.id));
+  const isReplaced = ({ instinct }: HeldFile): boolean => touched.has(triggerKey(instinct.trigger))
+    || (isSetAside(instinct) && retracted.has(instinct.id));
   const removals = held.files
-    .filter((file) => touched.has(triggerKey(file.instinct.trigger)) && !kept.has(file.path))
+    .filter((file) => isReplaced(file) && !kept.has(file.path))
     .map((file) => file.path);
   return { writes, removals };
 }
 
 /**
  * One push-log line per decision, in the payload's order, over the held
- * set `before` it, each as `logLine` rewrites it.
+ * set `before` it, each as `logLine` rewrites it, then one per retraction.
  */
 function pushLogLines(
   sourceId: string,
@@ -637,7 +630,7 @@ function pushLogLines(
   logLine: (line: PushLogLine, index: number) => PushLogLine,
 ): string[] {
   const after = heldAfterPush(before, result);
-  return result.decisions.map((decision, index) => {
+  const decided = result.decisions.map((decision, index) => {
     const key = triggerKey(decision.incoming.trigger);
     const line: PushLogLine = {
       source_id: sourceId,
@@ -648,8 +641,9 @@ function pushLogLines(
         .filter((record) => triggerKey(record.trigger) === key)
         .map((record) => record.id),
     };
-    return JSON.stringify(logLine(line, index));
+    return logLine(line, index);
   });
+  return [...decided, ...retractionLines(sourceId, before, result)].map((line) => JSON.stringify(line));
 }
 
 /**
@@ -731,6 +725,7 @@ export function createLocalLearning(options: LocalLearningOptions): Learning {
         before,
         { source_id: payload.source_id, instincts: described.map(copyInstinct) },
         now(),
+        hypothesisOptions(before, described, options, PUSH_REFUSAL),
       );
       const changes = heldChanges(instinctsDir, held, result, described);
       const lines = pushLogLines(payload.source_id, described, result, before, logLine);

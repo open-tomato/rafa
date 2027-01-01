@@ -11,6 +11,11 @@
  * Before any step runs it refuses, with exit code 1, each of:
  *
  *   - a word after the action;
+ *   - a deferring worktree, a linked worktree with no `.rafa/config.yaml`
+ *     of its own, before any config is read and under `--dry-run` too
+ *     (`refuseDeferringWorktree`, `./linked-worktree.ts`): the stretch
+ *     and its `pr.base` are the main checkout's, which the refusal names
+ *     with the line to run there;
  *   - a config `loadConfig` refuses;
  *   - a `pr.base` that names no `stretch/<n>` branch (`stretchOfBase`):
  *     the stretch to end is the one `pr.base` points at, so a `pr.base`
@@ -128,6 +133,7 @@ import { malformedItemLines, readItems } from '../../stretch/items.js';
 import { lineText } from '../../stretch/launch.js';
 
 import { stretchOfBase } from './item.js';
+import { refuseDeferringWorktree } from './linked-worktree.js';
 import { PR_BASE_KEY, STRETCH_BRANCH_PREFIX, stretchBranch, stretchRecordPath } from './start.js';
 
 /** The command's spelling, as its refusals name it. */
@@ -398,6 +404,13 @@ async function openEnd(context: RafaContext, input: EndInput, body: string, seam
 export async function runStretchEnd(context: RafaContext, seams: StretchEndSeams): Promise<void> {
   const line = readEndLine(context);
   const project = requireProject(context, COMMAND_NAME);
+  refuseDeferringWorktree(project, {
+    command: COMMAND_NAME,
+    reason: 'a stretch keeps its report, its ledger and pr.base in the main checkout',
+    words: [],
+    flags: context.flags,
+    names: ['dry-run'],
+  });
   const { root } = project;
   const config = await resolveProjectConfig(project, COMMAND_NAME, (text) => context.output.warn(text));
   const n = requireStretchBase(config.prBase);
@@ -441,7 +454,9 @@ export function createStretchEndCommand(seams?: StretchEndSeams): RafaCommand {
       + ' and the trailing newline left out, printing `body updated` or `body unchanged`. Run once that pull request'
       + ' has merged, it sets `pr.base` back to what `.rafa/stretch/<n>/stretch.json` recorded, with every comment'
       + ' kept. `--dry-run` prints every step in'
-      + ' order and runs none, reading no open pull request\'s body. Exit code 1 for a refusal and for a body that'
+      + ' order and runs none, reading no open pull request\'s body.'
+      + ' In a linked worktree with no `.rafa/config.yaml` of its own every line, `--dry-run` included, is refused'
+      + ' before any config is read, naming the main checkout and the line to run there. Exit code 1 for a refusal and for a body that'
       + ' could not be read or updated, 2 for a provider that is not `gh` or a file that could'
       + ' not be written. Starts no session.',
     args: [],

@@ -302,3 +302,24 @@ describe('writeConventionLines', () => {
     expect(lines.error).toEqual([]);
   });
 });
+
+describe('the messages of the convention lines', () => {
+  it('name the pull request, and how many lines its body was given', async () => {
+    const said: (readonly [string, unknown])[] = [];
+    setActiveOutput({
+      ...sinkOutput({}),
+      say: ({ name, data }) => {
+        said.push([name, data]);
+      },
+    });
+    const rows = [row('src/start.ts is 917 lines'), row('src/plan.ts is 802 lines')];
+
+    await writeConventionLines(INPUT, world(rows, 'Summary.\n').seams);
+    await writeConventionLines(INPUT, world(rows, bodyWithConventions('Summary.\n', conventionLines(rows, (text) => text))).seams);
+
+    expect(said).toEqual([
+      ['loop.conventions-added', { number: SUMMARY.number, count: 2 }],
+      ['loop.conventions-held', { number: SUMMARY.number }],
+    ]);
+  });
+});

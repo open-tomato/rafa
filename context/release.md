@@ -311,8 +311,9 @@ changelog, since a tag names a version a section already holds.
 
 **The lock** (`release.moveLock: true`): the release commit also writes
 `rafa.lock` at the repository root, the record of which rafa the project was
-last brought to (`packages/rafa-release/src/project/lock.ts`), to the version
-settle folds to. It goes in the same commit as the version file and the
+last brought to (`packages/rafa/src/project/lock.ts`), to the version
+settle folds to. The write takes the lock's `rafa` section alone and keeps a
+`hub` or `project` section byte for byte. It goes in the same commit as the version file and the
 changelog, and the commit creates it when the base holds none. The lock step
 reads git objects only, as the rest of the reading does: the manifest and
 `rafa.lock` at the base commit are read as blobs, never from a checkout. Two
@@ -326,9 +327,23 @@ gives the same refusal:
   wrote in a format this one cannot read; the sentence names `rafa.lock`, and
   the file is not replaced.
 
-The dry run prints `Lock: rafa.lock would move from <from> to <to>.`, or
+The lock has three sections, and each writer changes its own and keeps the
+others byte for byte. `rafa` (the version) is written by settle and by
+`rafa update current`. `hub` and `project` are written by `rafa hub lock`
+alone, in one write: `hub` holds the hub's id, the project's id and
+`adoption: "required"`, and `project` the settings marked `hubReads` with their
+`sha256:` digest. A lock holding `rafa` alone stays format 1, the bytes rafa
+wrote before the other two sections existed. The first `hub` or `project`
+section makes it format 2, which an older rafa refuses, naming the file and
+that a newer rafa wrote it, rather than dropping the sections it does not know.
+A lock may hold `hub` or `project` with no `rafa` section, and then settle's
+dry run says it records no rafa version, as below. A write over a lock that does
+not read is refused, and the file is left as it is.
+
+The dry run prints `Lock: rafa.lock would move from <from> to <to>.`,
 `Lock: rafa.lock is missing, so the release commit creates it at <to>.` when
-the base holds none, above its `Dry run:` line. A delivered run prints
+the base holds none, or `Lock: rafa.lock records no rafa version, so the release
+commit adds it at <to>.` when the base's lock has no `rafa` section, above its `Dry run:` line. A delivered run prints
 `Lock: rafa.lock moved to <to>.` above its delivery line, and only when the
 delivery landed; a refused delivery prints none. With the key off, settle never
 reads or writes the lock.
@@ -362,7 +377,8 @@ The merge and the tag run on the release branch, so they are placed at the
 checkout holding it (`readBranchHolder`); with no holder, or a holder whose
 path is gone, they follow a `git switch <branch>` step at the project root.
 `rafa pr wait` and the dry run's settle are placed at the project root. JSON
-mode carries the steps as `next`, and the sentence's `next` is empty.
+mode carries the steps as `next`, and the sentence's `next` is empty, its case
+and skill carried as `closing`.
 
 ### Receipt rule and adoption boundary
 
@@ -640,7 +656,8 @@ Exits 0. Never writes. Implemented in
 `packages/rafa-release/src/commands/release/status.ts`; the readers other
 folders import (`compareVersions`, `changelogVersions`, `readTags`,
 `readUntagged`, `rootTags`) are its library half,
-`packages/rafa-release/src/release/status-readings.ts`.
+`packages/rafa-release/src/release/status-readings.ts`, which re-exports
+`compareVersions` from `packages/rafa/src/project/semantic-version.ts`.
 
 **`rafa release list`** prints one row per unit that releases on its own, the
 root first (`@open-tomato/rafa 0.45.0 2 waiting v0.45.0`), then each publishable

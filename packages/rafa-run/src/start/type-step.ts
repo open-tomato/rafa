@@ -132,6 +132,12 @@
  * stop is still a stop. The same exit at the base ends the step the same
  * way. A tsc `Bun.spawn` cannot exec at all throws instead, and is the
  * fourth case of the table above.
+ *
+ * ## On a terminal
+ *
+ * Both tsc runs show as the one live line `loop.check` (`check-lines.ts`).
+ * It is settled by the verdict, by a stop, by a tsc that could not run and
+ * by a base that could not be read.
  */
 import type { GitRunner } from '@open-tomato/rafa-pr';
 
@@ -140,8 +146,22 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { gitSaid } from '@open-tomato/rafa-pr';
+
+import { sayLive } from '../output/live.js';
+import {
+  loopCheckInterrupted,
+  loopTypeError,
+  loopTypeErrorsMore,
+  loopTypesNoConfig,
+  loopTypesNoFiles,
+  loopTypesNotChecked,
+  loopTypesVerdict,
+} from '../output/messages.js';
+import { milestone } from '../output/milestone.js';
+
+import { checkEnds, checkRuns } from './check-lines.js';
 
 /** The suffix of the files the step checks. */
 export const TEST_FILE_SUFFIX = '.test.ts';
@@ -562,6 +582,7 @@ async function inBaseTree(input: TypeStepInput, label: string, modules: string, 
   try {
     const added = input.git(['worktree', 'add', '--detach', tree, input.base]);
     if (!added.ok) {
+      checkEnds('no-base', label);
       activeOutput().warn(`⚠️  The ${label} could not check out ${input.base} (${gitSaid(added) || 'nothing said'}); it reads no error as new.`);
       return null;
     }
@@ -589,6 +610,7 @@ async function baseErrors(input: TypeStepInput, label: string, modules: string, 
     const why = run.kind === 'threw'
       ? run.why
       : brokenBlockerText(label, run.run, run.said);
+    checkEnds('no-base', label);
     activeOutput().warn(`⚠️  The ${label} could not check the files at ${input.base} (${why}); it reads no error as new.`);
     return { outcome: GREEN };
   }
@@ -598,7 +620,7 @@ async function baseErrors(input: TypeStepInput, label: string, modules: string, 
 
 /** Prints the interruption and answers its outcome. */
 function interrupted(label: string): TypeOutcome {
-  activeOutput().info(`⏹  The ${label} was interrupted by SIGINT: read as a stop, not as errors.`);
+  sayLive(activeOutput(), milestone(loopCheckInterrupted({ label })));
   return INTERRUPTED;
 }
 
@@ -606,6 +628,7 @@ function interrupted(label: string): TypeOutcome {
 function cannotStart(label: string, modules: string, run: { readonly run: TypeRunResult; readonly said: string | undefined }): TypeOutcome {
   const tsc = join(modules, ...TSC_BIN);
   const blocker = cannotStartBlockerText(label, tsc, run.run, run.said, scriptInterpreter(tsc));
+  checkEnds('not-run', label);
   activeOutput().warn(`⚠️  ${blocker}`);
   return { ran: false, red: false, interrupted: false, cannotStart: true, blocker };
 }
@@ -613,13 +636,13 @@ function cannotStart(label: string, modules: string, run: { readonly run: TypeRu
 /** The test files to check, or null after printing why nothing runs. */
 function filesToCheck(input: TypeStepInput, label: string): readonly TypeFile[] | null {
   if (!existsSync(join(input.checkout, 'tsconfig.json'))) {
-    activeOutput().info(`🔎 ${label}: no tsconfig.json at the checkout root; nothing to type-check.`);
+    sayTo(activeOutput(), loopTypesNoConfig({ label }));
     return null;
   }
   const files = readTypeFiles(input.git, input.base);
   if (files === null) return null;
   if (files.length > 0) return files;
-  activeOutput().info(`🔎 ${label}: the task changed no ${TEST_FILE_SUFFIX} file; nothing to type-check.`);
+  sayTo(activeOutput(), loopTypesNoFiles({ label, suffix: TEST_FILE_SUFFIX }));
   return null;
 }
 
@@ -629,8 +652,10 @@ export async function runTypeStep(input: TypeStepInput): Promise<TypeOutcome> {
   const files = filesToCheck(input, label);
   if (files === null) return NOTHING_RAN;
   const modules = modulesFor(input.checkout, input.git);
+  checkRuns('types', label);
   const head = await checkTree(input, modules, input.checkout, files.map((file) => file.head));
   if (head.kind === 'threw') {
+    checkEnds('not-run', label);
     activeOutput().warn(`⚠️  The ${label} could not run tsc (${head.why}); the run goes on without it.`);
     return NOTHING_RAN;
   }
@@ -638,19 +663,20 @@ export async function runTypeStep(input: TypeStepInput): Promise<TypeOutcome> {
   if (head.kind === 'cannot-start') return cannotStart(label, modules, head);
   if (head.kind === 'broken') {
     const blocker = brokenBlockerText(label, head.run, head.said);
-    activeOutput().info(`🔎 ${label}: ${blocker}`);
+    sayLive(activeOutput(), milestone(loopTypesNotChecked({ label, reason: blocker })));
     return { ran: true, red: true, interrupted: false, cannotStart: false, blocker };
   }
-  const ran = `🔎 ${label}: tsc over ${files.length} test file(s)`;
+  const read = { label, files: files.length, base: input.base, errors: head.errors.length };
   if (head.errors.length === 0) {
-    activeOutput().info(`${ran}: no type error.`);
+    sayLive(activeOutput(), milestone(loopTypesVerdict({ ...read, added: 0 })));
     return GREEN;
   }
   const base = await baseErrors(input, label, modules, files.filter((file) => head.errors.some((error) => error.file === file.head)));
   if ('outcome' in base) return base.outcome;
   const added = newErrors(head.errors, base.errors);
-  activeOutput().info(`${ran}: ${head.errors.length} error(s), ${head.errors.length - added.length} already held at ${input.base}, ${added.length} not held.`);
-  for (const line of listed(added)) activeOutput().info(`   ${line}`);
+  sayLive(activeOutput(), milestone(loopTypesVerdict({ ...read, added: added.length })));
+  for (const error of added.slice(0, ERRORS_LISTED)) sayTo(activeOutput(), loopTypeError({ error: errorLine(error) }));
+  if (added.length > ERRORS_LISTED) sayTo(activeOutput(), loopTypeErrorsMore({ count: added.length - ERRORS_LISTED }));
   if (added.length === 0) return GREEN;
   return { ran: true, red: true, interrupted: false, cannotStart: false, blocker: typeBlockerText(label, input.base, added) };
 }

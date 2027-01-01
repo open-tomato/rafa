@@ -12,9 +12,11 @@
  * the two item shapes the `prerequisites` and `modules` lists read.
  * `config-readers.ts` holds `mapOf` and the named readers the settings
  * below are read through: `directory`, `trackerKind`, `tierPins` and
- * `routeTable`. The sixteen section files `config-schema-*.ts`, all under
- * `packages/rafa/src/`, hold the other packages' settings; core names none
- * of them here.
+ * `routeTable`. `config-moves.ts` holds the readers of `moves` and
+ * `writtenFor`, and `learning-hypothesis.ts` the two
+ * `learning.hypothesis` readers. The nineteen section files
+ * `config-schema-*.ts`, all under `packages/rafa/src/`, hold the other
+ * packages' settings; core names none of them here.
  *
  * ## The schema
  *
@@ -115,6 +117,7 @@ import type {
   OptionalPrerequisiteItem,
   PrerequisiteItem,
 } from './config-items.js';
+import type { MoveEntry } from './config-moves.js';
 import type { RafaConfig, SettingSpec } from './config-schema.js';
 import type { ClaudeSettingSource, Reader, TierPin } from './config-sections.js';
 import type { ConfigSection } from './section.js';
@@ -129,6 +132,7 @@ import {
   REQUIRED_ITEM_KEYS,
   requiredPrerequisite,
 } from './config-items.js';
+import { MOVE_KEYS, moveEntries, writtenForVersion } from './config-moves.js';
 import {
   branchTemplate,
   DEFAULT_BRANCH_TEMPLATE,
@@ -156,6 +160,9 @@ import {
   listOf,
   oneOf,
   OUTPUT_MODES,
+  OUTPUT_MOTIONS,
+  OUTPUT_RENDERERS,
+  OUTPUT_TIMESTAMPS,
   projectNumber,
   projectUrl,
   recurrenceCount,
@@ -164,12 +171,14 @@ import {
   STORE_BACKENDS,
   subsetOf,
   SYNC_MERGE_MODES,
+  SYNC_REFS_MODES,
   SYNC_SKEW_MODES,
   SYNC_STRATEGIES,
   text,
   tierSwitch,
 } from './config-sections.js';
 import { DEFAULT_ROUTING } from './default-routing.js';
+import { retractAfter, retractUnit } from './learning-hypothesis.js';
 
 /**
  * The config file, relative to the directory it sits under: the project
@@ -191,7 +200,7 @@ export const SCOPE_DIR: string = dirname(CONFIG_FILE);
 /**
  * The project's PRIVATE file, relative to the project root:
  * `.rafa/config.local.yaml`. It holds the settings no tracked file may
- * name, `trust.linkHosts.private` alone, and is kept gitignored under
+ * give, those marked `userScopeOnly`, alone, and is kept gitignored under
  * every `tracking` flag (`src/project/gitignore.ts`); `config-load.ts`
  * reads it and `config-keys.ts` says what it may hold.
  */
@@ -229,6 +238,7 @@ export type CoreSetting =
   | 'effortSync'
   | 'effortSyncSkew'
   | 'effortSyncMerge'
+  | 'effortSyncRefs'
   | 'inject'
   | 'planDir'
   | 'specsDir'
@@ -238,7 +248,13 @@ export type CoreSetting =
   | 'learningBlessMinConfidence'
   | 'learningPromoteAfter'
   | 'learningPromoteMinConfidence'
+  | 'learningHypothesisRetractAfter'
+  | 'learningHypothesisRetractUnit'
   | 'outputMode'
+  | 'outputRenderer'
+  | 'outputMotion'
+  | 'outputTimestamps'
+  | 'outputLanguage'
   | 'prerequisitesRequired'
   | 'prerequisitesOptional'
   | 'trackingSpecs'
@@ -264,6 +280,7 @@ export type CoreSetting =
   | 'cleanupKeep'
   | 'dangerousAcceptStaleRefs'
   | 'dangerousSelfUpdateDuringLoop'
+  | 'dangerousMovesWarnOnly'
   | 'statusNotice'
   | 'tiersRafa'
   | 'tiersSkills'
@@ -273,7 +290,9 @@ export type CoreSetting =
   | 'taskLessons'
   | 'mergeDuplicates'
   | 'namingBranch'
-  | 'templates';
+  | 'templates'
+  | 'moves'
+  | 'writtenFor';
 
 /** Core's section: its package, the spec and the default of each of its settings, and no check. */
 export interface CoreSection extends ConfigSection {
@@ -291,6 +310,7 @@ const CORE_SPECS: CoreSection['settings'] = {
   effortSync: { key: 'effort.sync', read: oneOf(SYNC_STRATEGIES), cli: false },
   effortSyncSkew: { key: 'effort.syncSkew', read: oneOf(SYNC_SKEW_MODES), cli: false },
   effortSyncMerge: { key: 'effort.syncMerge', read: oneOf(SYNC_MERGE_MODES), cli: false },
+  effortSyncRefs: { key: 'effort.syncRefs', read: oneOf(SYNC_REFS_MODES), cli: false },
   inject: { key: 'plan.inject', read: oneOf(INJECT_MODES), cli: true },
   planDir: { key: 'plan.dir', read: directory, cli: true },
   specsDir: { key: 'specs.dir', read: directory, cli: true },
@@ -308,7 +328,13 @@ const CORE_SPECS: CoreSection['settings'] = {
   learningBlessMinConfidence: { key: 'learning.bless.minConfidence', read: confidence, cli: false },
   learningPromoteAfter: { key: 'learning.promote.after', read: recurrenceCount, cli: false },
   learningPromoteMinConfidence: { key: 'learning.promote.minConfidence', read: confidence, cli: false },
+  learningHypothesisRetractAfter: { key: 'learning.hypothesis.retractAfter', read: retractAfter, cli: false },
+  learningHypothesisRetractUnit: { key: 'learning.hypothesis.retractUnit', read: retractUnit, cli: false },
   outputMode: { key: 'output.mode', read: oneOf(OUTPUT_MODES), cli: true },
+  outputRenderer: { key: 'output.renderer', read: oneOf(OUTPUT_RENDERERS), cli: false },
+  outputMotion: { key: 'output.motion', read: oneOf(OUTPUT_MOTIONS), cli: false },
+  outputTimestamps: { key: 'output.timestamps', read: oneOf(OUTPUT_TIMESTAMPS), cli: false },
+  outputLanguage: { key: 'output.language', read: text('a language code'), cli: false },
   prerequisitesRequired: {
     key: 'prerequisites.required',
     read: listOf(requiredPrerequisite, 'prerequisite items'),
@@ -387,6 +413,7 @@ const CORE_SPECS: CoreSection['settings'] = {
     read: flag,
     cli: false,
   },
+  dangerousMovesWarnOnly: { key: 'dangerous.movesWarnOnly', read: flag, cli: false },
   statusNotice: { key: 'status.notice', read: flag, cli: false },
   tiersRafa: { key: 'tiers.rafa', read: tierSwitch, cli: false },
   tiersSkills: { key: 'tiers.skills', read: tierPins, cli: false, map: true },
@@ -401,6 +428,8 @@ const CORE_SPECS: CoreSection['settings'] = {
     read: listOf(text('a template name'), 'template names'),
     cli: false,
   },
+  moves: { key: 'moves', read: moveEntries, cli: false, itemKeys: MOVE_KEYS },
+  writtenFor: { key: 'writtenFor', read: writtenForVersion, cli: false },
 };
 
 /** What each of core's settings resolves to when no layer names it; see "Defaults" above. */
@@ -411,6 +440,7 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   effortSync: 'local',
   effortSyncSkew: 'refuse',
   effortSyncMerge: 'ff-only',
+  effortSyncRefs: 'tracked',
   inject: 'stage',
   planDir: join('.rafa', 'plans'),
   specsDir: join('.rafa', 'specs'),
@@ -420,7 +450,13 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   learningBlessMinConfidence: 0.5,
   learningPromoteAfter: 3,
   learningPromoteMinConfidence: 0.6,
+  learningHypothesisRetractAfter: 5,
+  learningHypothesisRetractUnit: 'loops',
   outputMode: 'text',
+  outputRenderer: 'auto',
+  outputMotion: 'full',
+  outputTimestamps: 'time',
+  outputLanguage: 'en',
   prerequisitesRequired: Object.freeze<PrerequisiteItem[]>([]),
   prerequisitesOptional: Object.freeze<OptionalPrerequisiteItem[]>([]),
   trackingSpecs: false,
@@ -453,6 +489,7 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   cleanupKeep: Object.freeze([]),
   dangerousAcceptStaleRefs: false,
   dangerousSelfUpdateDuringLoop: false,
+  dangerousMovesWarnOnly: false,
   statusNotice: true,
   tiersRafa: 'on',
   tiersSkills: new Map<string, TierPin>(),
@@ -463,6 +500,8 @@ const CORE_DEFAULTS: CoreSection['defaults'] = Object.freeze({
   mergeDuplicates: 'warn',
   namingBranch: DEFAULT_BRANCH_TEMPLATE,
   templates: Object.freeze([]),
+  moves: Object.freeze<MoveEntry[]>([]),
+  writtenFor: null,
 });
 
 /**

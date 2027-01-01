@@ -39,7 +39,8 @@
  * stack markers, skills and agents. What the project keeps under `.rafa/`
  * is read under its state root (`ProjectFound.stateRoot`), the main
  * checkout's folder in a linked worktree deferring its state: a `.rafa/`
- * `plan.dir` and `specs.dir` (`projectPath`), the instincts tier and the
+ * `plan.dir` and `specs.dir` (`projectPath`), a `--spec` typed under
+ * `.rafa/` (`findSpec`, `spec-route.ts`), the instincts tier and the
  * local YAML config layer. A plan under the state root is labelled
  * relative to it ({@link projectLabel}).
  *
@@ -84,8 +85,8 @@
  *
  * The exit code is 0 whatever the reading found, unless `--missing` kept
  * a row: then 1, where text mode has printed the rows first and json
- * mode writes each kept row as an `error` log event first, since a failed
- * result carries no data (`src/cli/dispatch.ts`).
+ * mode writes each kept row as an `error` log event first, since the
+ * refusal hands over no answer and its result carries no data.
  *
  * `--missing` takes no value. Typed ahead of the plan, the parser reads
  * the plan as its value, and the line is refused with exit code 1
@@ -417,6 +418,7 @@ async function routedSpec(
   const resolution = await resolveCreateSpec({
     args: words,
     repoRoot: project.root,
+    stateRoot: project.stateRoot,
     specsDir: projectPath(project, config.specsDir),
     roadmapIssue: config.roadmapIssue,
     trustedAuthors: config.trustAuthors,

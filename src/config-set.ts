@@ -40,8 +40,10 @@
  * {@link ConfigSetRefusalReason}, and none leaves a text behind:
  *
  *   - `key`: a key no setting is spelled with, a section rather than a
- *     setting, or a setting three levels deep (`loop.wrapUp.retries`),
- *     which this edit does not reach;
+ *     setting, a setting read from untracked files alone
+ *     (`userScopeOnly`, such as `device.name`), which every config load
+ *     refuses in a project's own file, or a setting three levels deep
+ *     (`loop.wrapUp.retries`), which this edit does not reach;
  *   - `value`: an empty or multi-line value, or one `parseConfigText`
  *     refuses for the key when read on its own;
  *   - `config`: a text `parseConfigText` cannot read before the edit;
@@ -74,10 +76,10 @@
  */
 import type { ConfigSetting } from '@open-tomato/rafa/core/config';
 
-import { parseConfigText } from '@open-tomato/rafa/core/config';
+import { parseConfigText, PRIVATE_CONFIG_FILE } from '@open-tomato/rafa/core/config';
 import { isMapping, messageOf } from '@open-tomato/rafa/core/config/sections';
 
-import { knownKeysAbove, SECTIONS, SETTING_BY_KEY, SETTING_NAMES } from './config-registry.js';
+import { knownKeysAbove, SECTIONS, SETTING_BY_KEY, SETTING_NAMES, SETTINGS } from './config-registry.js';
 
 /** The deepest key, in dotted parts, this edit sets. */
 export const CONFIG_SET_MAX_DEPTH = 2;
@@ -288,6 +290,13 @@ function settingOf(key: string): ConfigSetting {
       ? ''
       : ` under ${under}`;
     throw new ConfigSetRefusal('key', `unknown key ${JSON.stringify(key)} (known keys${where}: ${names.join(', ')})`);
+  }
+  if (SETTINGS[setting].userScopeOnly === true) {
+    throw new ConfigSetRefusal(
+      'key',
+      `${key} is never read from a project file a repository may track, so this edit does not set it; write it by hand in `
+      + `${PRIVATE_CONFIG_FILE}, which rafa keeps gitignored, or in ~/.rafa/config.yaml or ~/.rafa/rafa.config.ts`,
+    );
   }
   if (key.split('.').length > CONFIG_SET_MAX_DEPTH) {
     throw new ConfigSetRefusal(

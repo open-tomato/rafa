@@ -665,6 +665,101 @@ describe('a coded failure', () => {
   });
 });
 
+describe('a failure carrying an answer', () => {
+  /** What the refusals here had finished before they refused. */
+  const RESULT = { steps: ['branch'] };
+
+  /** The fixture commands: a refusal with an answer, one with none after a result, an answer JSON cannot hold, and an early stop. */
+  const ANSWERED_REGISTRY = createCommandRegistry({
+    subjects: [{ name: 'loop', summary: 'the loop' }],
+    commands: [
+      command('loop', 'answered', {
+        outputs: ['text', 'json', 'events'],
+        run: async () => { throw new CommandExit(3, 'clean-up failed', { answered: { answer: { result: RESULT }, draw: false } }); },
+      }),
+      command('loop', 'dropped', {
+        outputs: ['text', 'json', 'events'],
+        run: async (context) => {
+          context.output.result(RESULT);
+          throw new CommandExit(3, 'clean-up failed');
+        },
+      }),
+      command('loop', 'bigint', {
+        run: async () => { throw new CommandExit(3, 'clean-up failed', { answered: { answer: { result: 10n }, draw: false } }); },
+      }),
+      command('loop', 'early', {
+        run: async () => { throw new CommandExit(0, '', { answered: { answer: { result: RESULT }, draw: false } }); },
+      }),
+    ],
+  });
+
+  /** The terminal event of `clean-up failed` from the action `action`, with no data. */
+  const failed = (action: string): CliEvent => ({
+    type: 'result',
+    ok: false,
+    error: { code: 'command_exit', message: 'clean-up failed', cause: 'cli:command-exit', module: 'loop', action },
+    ts: NOW.toISOString(),
+  });
+
+  it('holds the answer as data beside the error in json mode, with the exit code thrown', async () => {
+    const { outcome, stdout, stderr } = await run(['--output=json', 'loop', 'answered'], { registry: ANSWERED_REGISTRY });
+
+    expect(outcome.exitCode).toBe(3);
+    expect(eventsOf(stdout)).toEqual([
+      { type: 'start', command: 'loop answered', ts: NOW.toISOString() },
+      { ...failed('answered'), data: RESULT } as CliEvent,
+    ]);
+    expect(outcome.result).toEqual({ ...failed('answered'), data: RESULT } as never);
+    expect(stderr).toBe('');
+  });
+
+  it('writes the failure line alone on stderr in text mode, and nothing on stdout', async () => {
+    const { outcome, stdout, stderr } = await run(['loop', 'answered'], { registry: ANSWERED_REGISTRY });
+
+    expect(outcome.exitCode).toBe(3);
+    expect(stderr).toBe('clean-up failed\n');
+    expect(stdout).toBe('');
+  });
+
+  it('writes its one error line in events mode', async () => {
+    const { outcome, stdout, stderr } = await run(['loop', 'answered'], { env: { RAFA_OUTPUT: 'events' }, registry: ANSWERED_REGISTRY });
+
+    expect(outcome.exitCode).toBe(3);
+    expect(stdout).toBe('rafa· error            clean-up failed\n');
+    expect(stderr).toBe('');
+  });
+
+  it.each([
+    ['one that gave nothing', 'refuse', REGISTRY, 'plan is not ready'],
+    ['one that handed over a result before it threw', 'dropped', ANSWERED_REGISTRY, 'clean-up failed'],
+  ])('gives a failure with no answer its record with no data key, for %s', async (_title, action, registry, message) => {
+    const { outcome, stdout } = await run(['--output=json', 'loop', action], { registry });
+
+    expect(outcome.exitCode).toBe(3);
+    const last = stdout.trimEnd().split('\n')
+      .at(-1);
+    expect(last).toBe(
+      `{"type":"result","ok":false,"error":{"code":"command_exit","message":"${message}","cause":"cli:command-exit",`
+      + `"module":"loop","action":"${action}"},"ts":"${NOW.toISOString()}"}`,
+    );
+    expect(outcome.result).not.toHaveProperty('data');
+  });
+
+  it('ends an answer JSON cannot hold as result_unwritable, with exit code 1', async () => {
+    const { outcome, stdout } = await run(['--output=json', 'loop', 'bigint'], { registry: ANSWERED_REGISTRY });
+
+    expect(outcome.exitCode).toBe(1);
+    expect(outcome.result).toMatchObject({ ok: false, error: { code: 'result_unwritable' } });
+    expect(eventsOf(stdout)).toHaveLength(2);
+  });
+
+  it('reads no answer from an exit with code 0', async () => {
+    const { outcome } = await run(['--output=json', 'loop', 'early'], { registry: ANSWERED_REGISTRY });
+
+    expect(outcome).toEqual({ exitCode: 0, result: { type: 'result', ok: true, ts: NOW.toISOString() } });
+  });
+});
+
 describe('events mode', () => {
   /** A registry whose one command declares the events output, writing a line and a named event. */
   const EVENTS_REGISTRY = createCommandRegistry({

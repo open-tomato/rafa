@@ -163,7 +163,7 @@ describe('the question handed over', () => {
       'hand over',
       'run merge-unchecked',
     ]);
-    expect(driven.lines).toContain(`👉 merge #${PR} into \`${BASE}\` with no checks — rafa pr merge ${PR} --skip-checks`);
+    expect(driven.lines).toContain(`↳ next: rafa pr merge ${PR} --skip-checks — merge #${PR} into \`${BASE}\` with no checks`);
     expect(driven.report.steps.map((step) => [step.action, step.asked, step.ran])).toEqual([
       ['sync', true, true],
       ['merge-unchecked', false, true],
@@ -293,7 +293,7 @@ describe('the command, dispatched', () => {
       { root, home },
     );
 
-    expect(run.stdout).toContain(`👉 merge #${PR} into \`${BASE}\` with no checks — rafa pr merge ${PR} --skip-checks`);
+    expect(run.stdout).toContain(`↳ next: rafa pr merge ${PR} --skip-checks — merge #${PR} into \`${BASE}\` with no checks`);
     expect(seen.map((call) => call.args)).toEqual([[String(PR)]]);
     expect(seen[0]?.flags['skip-checks']).toBe(true);
     expect(seen[0]?.flags.yes).not.toBe(true);

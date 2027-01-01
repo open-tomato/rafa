@@ -132,6 +132,8 @@ describe('rafa config set: refusals write nothing', () => {
   /** Each case: what it refuses, the config, the words, and a part of the message. */
   const CASES: readonly (readonly [string, string, readonly string[], string])[] = [
     ['an unknown key', BASE_CONFIG, ['pr.nope=x'], 'unknown key "pr.nope"'],
+    ['a key read from untracked files alone', BASE_CONFIG, ['device.name=laptop'], 'device.name is never read from a project file'],
+    ['such a key the file already gives', 'version: 1\ndevice:\n  name: laptop\n', ['device.name=laptop'], 'device.name is never read from a project file'],
     ['a word with no "="', BASE_CONFIG, ['pr.base'], 'expected <key>=<value>, got "pr.base" with no "="'],
     ['a word with no key before "="', BASE_CONFIG, ['=stretch/9'], 'with no key before "="'],
     ['an empty value', BASE_CONFIG, ['pr.base='], 'pr.base needs a value'],

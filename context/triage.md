@@ -361,9 +361,9 @@ effort-report count below, so the two cannot disagree on one text.
 
 For such a failure `./close-docs.ts` (`routeDocsOnlyFailure`) does, in place
 of the bug report, two things. It stores one `unsettled` row under the check
-session's id with no plan stub, since an epic close runs under no plan. It
-adds one line to the release's stale-docs issue, on the tracker the close
-resolved for its bugs. The entry names no `where`: a criterion is no file and
+session's id with no plan stub, since an epic close runs under no plan, in the
+store of the project's state root. It adds one line to the release's
+stale-docs issue, on the tracker the close resolved for its bugs. The entry names no `where`: a criterion is no file and
 line, so its `what` is the epic, the criterion's number, the branch checked
 (`pr.base`, or `main` when none is set) and the criterion's text. A
 tracker that cannot list and edit answers `kept`, and the line is printed,

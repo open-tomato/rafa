@@ -152,6 +152,20 @@ const FIXTURES: Readonly<Record<OriginTable, (key: string) => FixtureRow>> = {
     table_name: 'plan_ci', canonical_key: `[9,"SRC-head-${key}","${timeOf(key)}"]`,
     superseded_key: `[9,"SRC-head-${key}","${timeOf(key).replace('T10:', 'T11:')}"]`, rule: 'same-fact@1',
   }),
+  calibrations: (key) => ({
+    id: `SRC-id-${key}`, method: 'SRC-commit-issue', method_version: 1, fact_kind: 'SRC-commit-issue', regime: 'hand',
+    epoch_from: '2026-09-01T00:00:00.000Z', epoch_to: '2026-09-28T00:00:00.000Z', measured_at: timeOf(key),
+    true_positives: 9, false_positives: 1, false_negatives: 3, sample_size: 12, precision: 0.9, recall: 0.75,
+    worst_mismatches: JSON.stringify([{ sha: `SRCsha${key}`, found: [9], expected: [] }]),
+  }),
+  consultations: (key) => ({
+    reader: 'SRC-door', session_id: sessionOf(key), task_line: `SRC task ${key}`, asked_at: timeOf(key),
+    question_hash: `SRC-hash-${key}`, scope: 'SRC-project', mode_asked: 'SRC-hybrid', mode_answered: 'SRC-lexical',
+    build: `SRC-build-${key}`, degraded: 'SRC-vector', withheld: 2, flagged: 1, outcome: 'answered',
+    hits: JSON.stringify([{ table: 'SRC-findings', originStore: 'SRC-store', originSeq: 7, matched: ['SRC-lexical'] }]),
+  }),
+  devices: (key) => ({ device_id: `SRC-device-${key}`, name: `SRC-laptop-${key}`, first_seen_at: timeOf(key) }),
+  store_devices: (key) => ({ store_id: `SRC-store-${key}`, device_id: `SRC-device-${key}`, first_seen_at: timeOf(key) }),
 };
 
 let base = '';
@@ -273,6 +287,10 @@ describe('extractStores over a copy then divergence', () => {
       expect(valueAt(a, table, seqOf('k1'), 'session_id')).toBe(session);
       expect(valueAt(b, table, seqOf('k1'), 'session_id')).toBe(session);
     }
+    const device = valueAt(a, 'devices', seqOf('k1'), 'device_id');
+    expect(device).toMatch(/^anon:[0-9a-f]{24}$/);
+    expect(valueAt(b, 'store_devices', seqOf('k1'), 'device_id')).toBe(device);
+    expect(valueAt(a, 'devices', seqOf('k1'), 'name')).toMatch(/^anon:[0-9a-f]{24}$/);
     expect(valueAt(b, 'store_meta', 1, 'project_root_commit')).toBe(valueAt(a, 'store_meta', 1, 'project_root_commit'));
     expect(valueAt(b, 'store_meta', 1, 'project_remote')).toBe(valueAt(a, 'store_meta', 1, 'project_remote'));
     const storeA = valueAt(a, 'store_meta', 1, 'store_id');
@@ -334,6 +352,7 @@ describe('extractStores over a copy then divergence', () => {
 
     expect(columnOf(a, 'findings', 'collected_at')).toEqual([...SHARED_KEYS, ...A_KEYS].map(timeOf));
     expect(columnOf(b, 'plan_ci', 'read_at')).toEqual([...SHARED_KEYS, ...B_KEYS].map(timeOf));
+    expect(columnOf(a, 'devices', 'first_seen_at')).toEqual([...SHARED_KEYS, ...A_KEYS].map(timeOf));
     expect(columnOf(a, 'findings', 'seq')).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(columnOf(a, 'findings', 'origin_store')[0]).toBeNull();
     expect(columnOf(a, 'findings', 'origin_seq')).toEqual([null, 2, 3, 4, 5, 6, 7]);
@@ -342,7 +361,14 @@ describe('extractStores over a copy then divergence', () => {
     expect(new Set(columnOf(b, 'plan_ci', 'verdict'))).toEqual(new Set(['red']));
     expect(new Set(columnOf(a, 'bug_routes', 'said'))).toEqual(new Set(['own-gap']));
     expect(new Set(columnOf(b, 'bug_routes', 'route'))).toEqual(new Set(['follow-up']));
+    expect(new Set(columnOf(b, 'calibrations', 'regime'))).toEqual(new Set(['hand']));
     expect(parsed(valueAt(a, 'plan_ci', 1, 'failing'))).toHaveLength(1);
+    expect(Object.values(parsed(valueAt(a, 'calibrations', 1, 'worst_mismatches'))))
+      .toEqual([{ sha: expect.stringMatching(/^anon:/), found: [9], expected: [] }]);
+    expect(new Set(columnOf(b, 'consultations', 'outcome'))).toEqual(new Set(['answered']));
+    const anon: unknown = expect.stringMatching(/^anon:/);
+    expect(Object.values(parsed(valueAt(a, 'consultations', 1, 'hits'))))
+      .toEqual([{ table: anon, originStore: anon, originSeq: 7, matched: [anon] }]);
     expect(columnOf(a, 'store_meta', 'file_ino')).toEqual([0]);
     expect(columnOf(a, 'schema_migrations', 'id')).toEqual(SQLITE_MIGRATIONS.map(({ id }) => id));
     expect(a.userVersion).toBe(sourceVersion ?? -1);

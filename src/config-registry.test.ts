@@ -1,5 +1,5 @@
 /**
- * Tests for the registry: the nineteen sections it lists, the
+ * Tests for the registry: the twenty sections it lists, the
  * registration its root, `registerCoreConfigSections`, makes, and the
  * merged schema it exports.
  *
@@ -12,7 +12,7 @@
  * section and every package name is SPELLED here, never read off the
  * module, so a section dropped, renamed or reordered fails rather than
  * agreeing with itself. The list merged into `EMPTY_CONFIG_REGISTRY`
- * is held to meet no refusal, so no two of the nineteen define one file
+ * is held to meet no refusal, so no two of the twenty define one file
  * key under two setting names; `section.test.ts` holds the refusal that
  * case could meet.
  *
@@ -94,7 +94,7 @@ import {
   SETTINGS,
 } from './config-registry.js';
 
-/** The nineteen packages, in the order the registry lists their sections. */
+/** The twenty packages, in the order the registry lists their sections. */
 const PACKAGES = [
   'core',
   'hub',
@@ -115,6 +115,7 @@ const PACKAGES = [
   'hints',
   'stretch',
   'ci',
+  'device',
 ];
 
 /** Every setting and the file key it is spelled with, in schema order. */
@@ -125,6 +126,7 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['effortSync', 'effort.sync'],
   ['effortSyncSkew', 'effort.syncSkew'],
   ['effortSyncMerge', 'effort.syncMerge'],
+  ['effortSyncRefs', 'effort.syncRefs'],
   ['hubUrl', 'hub.url'],
   ['hubTokenSecret', 'hub.tokenSecret'],
   ['hubTimeout', 'hub.timeout'],
@@ -138,7 +140,13 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['learningBlessMinConfidence', 'learning.bless.minConfidence'],
   ['learningPromoteAfter', 'learning.promote.after'],
   ['learningPromoteMinConfidence', 'learning.promote.minConfidence'],
+  ['learningHypothesisRetractAfter', 'learning.hypothesis.retractAfter'],
+  ['learningHypothesisRetractUnit', 'learning.hypothesis.retractUnit'],
   ['outputMode', 'output.mode'],
+  ['outputRenderer', 'output.renderer'],
+  ['outputMotion', 'output.motion'],
+  ['outputTimestamps', 'output.timestamps'],
+  ['outputLanguage', 'output.language'],
   ['prerequisitesRequired', 'prerequisites.required'],
   ['prerequisitesOptional', 'prerequisites.optional'],
   ['trackingSpecs', 'tracking.specs'],
@@ -212,6 +220,7 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['dangerousAcceptStaleRefs', 'dangerous.acceptStaleRefs'],
   ['dangerousAcceptVersionCollision', 'dangerous.acceptVersionCollision'],
   ['dangerousSelfUpdateDuringLoop', 'dangerous.selfUpdateDuringLoop'],
+  ['dangerousMovesWarnOnly', 'dangerous.movesWarnOnly'],
   ['statusNotice', 'status.notice'],
   ['tiersRafa', 'tiers.rafa'],
   ['tiersSkills', 'tiers.skills'],
@@ -222,6 +231,8 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['mergeDuplicates', 'merge.duplicates'],
   ['namingBranch', 'naming.branch'],
   ['templates', 'templates'],
+  ['moves', 'moves'],
+  ['writtenFor', 'writtenFor'],
   ['testsFullSuiteTriggers', 'tests.fullSuiteTriggers'],
   ['testsIntegration', 'tests.integration'],
   ['testsContract', 'tests.contract'],
@@ -243,6 +254,7 @@ const KEYS: readonly (readonly [ConfigSetting, string])[] = [
   ['stretchChecksWait', 'stretch.checksWait'],
   ['stretchChecksCeiling', 'stretch.checksCeiling'],
   ['ciWaitTimeout', 'ci.waitTimeout'],
+  ['deviceName', 'device.name'],
 ];
 
 /** The keys known at the top level, in schema order. */
@@ -281,6 +293,8 @@ const TOP = [
   'merge',
   'naming',
   'templates',
+  'moves',
+  'writtenFor',
   'tests',
   'checks',
   'features',
@@ -288,6 +302,7 @@ const TOP = [
   'hints',
   'stretch',
   'ci',
+  'device',
 ];
 
 /** The settings a flag may name: every one the file spells as a string. */
@@ -330,7 +345,7 @@ function probeRegistered(module: string, call = false): { settings: number; defa
 }
 
 describe('CONFIG_SECTIONS', () => {
-  it('lists the nineteen sections, core\'s first', () => {
+  it('lists the twenty sections, core\'s first', () => {
     expect(CONFIG_SECTIONS.map((section) => section.package)).toEqual(PACKAGES);
   });
 
@@ -401,6 +416,7 @@ describe('the registration the preload made', () => {
         'hints',
         'stretch',
         'ci',
+        'device',
       ]);
     } finally {
       restoreConfigSections(held);
@@ -577,6 +593,7 @@ describe('SETTINGS', () => {
       ['prerequisitesOptional', ['tool', 'env', 'service', 'lsp', 'probe', 'reason']],
       ['modules', ['npm', 'github', 'path', 'ref']],
       ['errorsCodes', ['code', 'description', 'hint', 'level', 'since']],
+      ['moves', ['old', 'new', 'kind', 'validFrom', 'validTo', 'owner', 'expires', 'stage']],
     ]);
   });
 
@@ -623,6 +640,7 @@ describe('SECTIONS', () => {
       'cleanup',
       'collaborate',
       'dangerous',
+      'device',
       'effort',
       'errors',
       'features',
@@ -633,6 +651,7 @@ describe('SECTIONS', () => {
       'issues.vocabulary',
       'learning',
       'learning.bless',
+      'learning.hypothesis',
       'learning.promote',
       'logger',
       'loop',
@@ -705,7 +724,7 @@ describe('knownKeysAbove', () => {
     ]);
     expect(knownKeysAbove('dangerous.acceptStaleRef')).toEqual([
       'dangerous',
-      ['acceptStaleRefs', 'acceptVersionCollision', 'selfUpdateDuringLoop'],
+      ['acceptStaleRefs', 'acceptVersionCollision', 'selfUpdateDuringLoop', 'movesWarnOnly'],
     ]);
     expect(knownKeysAbove('loop.worktreeDirs')).toEqual([
       'loop',
@@ -717,7 +736,7 @@ describe('knownKeysAbove', () => {
       'learning.promote',
       ['after', 'minConfidence'],
     ]);
-    expect(knownKeysAbove('learning.blessed')).toEqual(['learning', ['adapter', 'bless', 'promote']]);
+    expect(knownKeysAbove('learning.blessed')).toEqual(['learning', ['adapter', 'bless', 'promote', 'hypothesis']]);
     expect(knownKeysAbove('tiers.lessons')).toEqual(['tiers', ['rafa', 'skills', 'agents']]);
     expect(knownKeysAbove('task.resolver')).toEqual(['task', ['skills', 'lessons']]);
     expect(knownKeysAbove('triage.similarity.thresholds')).toEqual([
@@ -756,6 +775,10 @@ describe('knownKeysAbove', () => {
       'modules[2]',
       ['npm', 'github', 'path', 'ref'],
     ]);
+    expect(knownKeysAbove('moves[1].reason')).toEqual([
+      'moves[1]',
+      ['old', 'new', 'kind', 'validFrom', 'validTo', 'owner', 'expires', 'stage'],
+    ]);
   });
 });
 
@@ -770,7 +793,7 @@ describe('the key indexes core reads off the registration', () => {
   });
 
   it('lists the keys knownKeysAbove lists, in its order, under every path', () => {
-    const paths = ['nonesuch', ...SECTIONS, 'modules[0]', 'prerequisites.optional[1]', 'errors.codes[0]']
+    const paths = ['nonesuch', ...SECTIONS, 'modules[0]', 'prerequisites.optional[1]', 'errors.codes[0]', 'moves[0]']
       .map((path) => `${path}.nonesuch`);
 
     expect(paths.map((path) => activeKnownKeysAbove(path))).toEqual(paths.map((path) => knownKeysAbove(path)));

@@ -8,7 +8,7 @@
  * They are not the rows `held_rows` lists, which a projected pull
  * brought in cut short; nothing here reads those.
  *
- * {@link withoutConflicted} takes a payload past the push cursor and
+ * {@link withoutConflicted} takes a push's page (`push-page.ts`) and
  * answers it without each row whose `(table, seq)` the map names, with
  * the count it dropped. Everything else the payload holds stays as it
  * was: its `format`, `version` and `migrations`, its `cursor`, so a
@@ -18,6 +18,8 @@
  * dropped. A table the map names and the payload lacks drops nothing.
  */
 import type { WirePayload, WireRow } from '@open-tomato/rafa/store';
+
+import { readConflictedRows } from '@open-tomato/rafa/store';
 
 /**
  * The conflicted rows by table: each table name with the set of the
@@ -56,4 +58,11 @@ export function withoutConflicted(payload: WirePayload, conflicted: ConflictedRo
     payload: Object.freeze({ ...payload, tables: Object.freeze(Object.fromEntries(tables)) }),
     dropped,
   });
+}
+
+/** `payload` without the rows `merge_conflicts` names in the store at `path` when `leaveOut`, else `payload` itself. */
+export function leftOut(payload: WirePayload, path: string, leaveOut: boolean): WithoutConflicted {
+  return leaveOut
+    ? withoutConflicted(payload, readConflictedRows(path))
+    : { payload, dropped: 0 };
 }

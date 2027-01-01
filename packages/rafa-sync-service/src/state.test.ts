@@ -2,8 +2,8 @@
  * Tests for the `service` strategy's state file (`state.ts`): both
  * cursors kept under a store's origin for one hub, every other origin's
  * entry dropped on a write, a file this module did not write read as
- * holding no cursors, a version 1 file read down, and `heldBack` kept
- * at the first projected contact. Every file lives under this file's
+ * holding no cursors, a version 1 file read down, `heldBack` kept at the
+ * first projected contact, and one entry dropped with no other. Every file lives under this file's
  * temporary directory.
  */
 import { chmodSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,6 +14,7 @@ import { afterAll, describe, expect, it } from 'bun:test';
 
 import {
   clearHeldBack,
+  dropSyncCursors,
   keepHeldBack,
   readSyncCursors,
   SYNC_STATE_FILE_NAME,
@@ -236,6 +237,47 @@ describe('clearHeldBack', () => {
   it('writes nothing when no heldBack is set', () => {
     const path = freshState();
     clearHeldBack(path, ORIGIN, HUB);
+    expect(readdirSync(join(path, '..'))).toEqual([]);
+  });
+});
+
+describe('dropSyncCursors', () => {
+  it('drops both cursors and heldBack of the origin and hub named, leaving no temporary file', () => {
+    const path = freshState();
+    writeSyncCursor(path, ORIGIN, HUB, 'push', { commits: 2 });
+    writeSyncCursor(path, ORIGIN, HUB, 'pull', { commits: 5 });
+    keepHeldBack(path, ORIGIN, HUB, { cursor: { commits: 1 }, since: SINCE });
+    dropSyncCursors(path, ORIGIN, HUB);
+    expect(readSyncCursors(path, ORIGIN, HUB)).toEqual({ push: {}, pull: {} });
+    expect(readdirSync(join(path, '..'))).toEqual([SYNC_STATE_FILE_NAME]);
+  });
+
+  it.each([1, SYNC_STATE_VERSION])('keeps every other origin\'s entry of a version %d file, for this hub and another', (version) => {
+    const path = freshState();
+    const others = {
+      [OTHER_ORIGIN]: { hub: HUB, push: { commits: 3 }, pull: { commits: 8 } },
+      ['__proto__']: { hub: OTHER_HUB, push: { commits: 4 }, pull: {} },
+    };
+    plant(path, { format: SYNC_STATE_FORMAT, version, stores: { [ORIGIN]: { hub: HUB, push: { commits: 1 }, pull: {} }, ...others } });
+    dropSyncCursors(path, ORIGIN, HUB);
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ format: SYNC_STATE_FORMAT, version, stores: others });
+    expect(readSyncCursors(path, OTHER_ORIGIN, HUB)).toEqual({ push: { commits: 3 }, pull: { commits: 8 } });
+    expect(readSyncCursors(path, '__proto__', OTHER_HUB).push).toEqual({ commits: 4 });
+  });
+
+  it('leaves the file as it was when the origin\'s cursors are another hub\'s, where that hub\'s url drops them', () => {
+    const path = freshState();
+    writeSyncCursor(path, ORIGIN, OTHER_HUB, 'push', { commits: 6 });
+    const before = readFileSync(path, 'utf8');
+    dropSyncCursors(path, ORIGIN, HUB);
+    expect(readFileSync(path, 'utf8')).toBe(before);
+    dropSyncCursors(path, ORIGIN, OTHER_HUB);
+    expect(readSyncCursors(path, ORIGIN, OTHER_HUB)).toEqual({ push: {}, pull: {} });
+  });
+
+  it('writes no file when there is none', () => {
+    const path = freshState();
+    dropSyncCursors(path, ORIGIN, HUB);
     expect(readdirSync(join(path, '..'))).toEqual([]);
   });
 });

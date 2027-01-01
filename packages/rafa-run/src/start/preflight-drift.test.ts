@@ -1,7 +1,8 @@
 /**
  * Tests for the drift check of the `loop start` preflight
  * (`preflight-drift.ts`): counting the run records, which runs are due,
- * and what a due run and a run that is not due print and read.
+ * what a due run and a run that is not due print and read, and where the
+ * board cache is written.
  *
  * Each "prints nothing" case has a control beside it, the same seams
  * with the one input changed that makes the run report, so a check that
@@ -10,15 +11,18 @@
 import type { StartPreflightDrift } from './preflight-drift.js';
 import type { BoardIssue, BoardListing } from '@open-tomato/rafa-board/board/roadmap-board';
 
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { CLAIMED_LABEL, IN_DEVELOPMENT_LABEL } from '@open-tomato/rafa/claims/stale';
 import { runsDir } from '@open-tomato/rafa/core/loop';
 import { setActiveOutput } from '@open-tomato/rafa/core/output';
 import { sinkOutput } from '@open-tomato/rafa/tests/output-sinks';
+import { scratchHomeEnv } from '@open-tomato/rafa/tests/scratch-home-env';
 import { typeOfLabels } from '@open-tomato/rafa-board/adapters/tracker/github';
+import { BOARD_CACHE_FILE } from '@open-tomato/rafa-board/board/board-cache';
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 
 import { countRunRecords, createStartPreflightDrift, isDriftRun, reportStartDrift } from './preflight-drift.js';
@@ -105,6 +109,45 @@ function rootWith(...names: readonly string[]): string {
   mkdirSync(runsDir(root), { recursive: true });
   for (const name of names) writeFileSync(join(runsDir(root), name), '{}\n');
   return root;
+}
+
+/** The module under test, by the path a child process imports it from. */
+const DRIFT_MODULE = fileURLToPath(new URL('./preflight-drift.ts', import.meta.url));
+
+/**
+ * Reads the listing of `createStartPreflightDrift(root)` under `pr.provider:
+ * gh`, in a child process working in `cwd` whose `gh` is a stand-in that
+ * answers an empty board and notes the folder of each call. A child,
+ * since the seams take no `gh` and a `PATH` changed here reaches no spawn.
+ * Answers the folders `gh` was run in, each once.
+ */
+function readBoardThroughSeams(root: string, cwd: string): readonly string[] {
+  const bin = mkdtempSync(join(tempBase, 'bin-'));
+  const folders = join(bin, 'gh-folders.log');
+  writeFileSync(join(bin, 'gh'), [
+    '#!/bin/sh',
+    `pwd >> '${folders}'`,
+    'if [ "$1" = "api" ]; then echo "2026-12-25T00:00:00Z"; exit 0; fi',
+    'if [ "$1 $2" = "issue list" ]; then echo "[]"; exit 0; fi',
+    'exit 1',
+    '',
+  ].join('\n'));
+  chmodSync(join(bin, 'gh'), 0o755);
+  const script = [
+    `import { createStartPreflightDrift } from ${JSON.stringify(DRIFT_MODULE)};`,
+    'const config = { namingBranch: \'feat/{stub}\', prProvider: \'gh\', roadmapIssue: null };',
+    `await createStartPreflightDrift(${JSON.stringify(root)}, config).listing()();`,
+  ].join('\n');
+
+  const run = Bun.spawnSync([process.execPath, '-e', script], {
+    cwd,
+    env: { ...scratchHomeEnv(bin), PATH: `${bin}:/usr/bin:/bin` },
+  });
+
+  expect(run.stderr.toString()).toBe('');
+  expect(run.exitCode).toBe(0);
+  return [...new Set(readFileSync(folders, 'utf8').trim()
+    .split('\n'))];
 }
 
 describe('countRunRecords', () => {
@@ -241,5 +284,17 @@ describe('createStartPreflightDrift', () => {
 
     expect(templated.branches().branchTemplate).toBe('work/{stub}');
     expect(defaulted.branches().branchTemplate).toBe('feat/{stub}');
+  });
+
+  it('writes the board cache under the root it is handed, not under the folder the process works in', () => {
+    // `loop start` hands the state root, which is not its folder in a deferring worktree.
+    const root = rootWith();
+    const checkout = rootWith();
+
+    const ghFolders = readBoardThroughSeams(root, checkout);
+
+    expect(existsSync(join(root, BOARD_CACHE_FILE))).toBe(true);
+    expect(existsSync(join(checkout, BOARD_CACHE_FILE))).toBe(false);
+    expect(ghFolders).toEqual([root]);
   });
 });

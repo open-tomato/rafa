@@ -42,7 +42,7 @@
  *
  * An action of a subject sits at `src/commands/<subject>/<action>.ts`,
  * and a top-level command at `src/commands/<name>.ts`. The default export
- * of each is its command. Four of the hundred and ten registered so far
+ * of each is its command. Four of the hundred and fifteen registered so far
  * wrap a phase 0 command (`wrap.ts`), which keeps its own parser and its
  * own writes. `describe` wraps none: it builds its document from the registry
  * its context carries. Nor do `plan list`, `plan show`,
@@ -57,12 +57,11 @@
  * `unblock` read and label issues on the GitHub board and `check` reads
  * the references of a spec's saved copy, all nine sharing
  * `issue/issue-tracker.ts`, nor `roadmap`, which runs `issue list`'s own
- * run with `--roadmap` set, nor `switch`,
- * which moves the checkout's place through `packages/rafa-board/src/board/place.ts` and
- * `packages/rafa/src/project/position.ts`, nor `board list`, which lists the open
- * boards off the same listing through `packages/rafa-board/src/board/board-body.ts` and
- * `packages/rafa-board/src/board/owner-resolve.ts`, nor `board sync`, which brings the
- * repository's GitHub project in step through
+ * run with `--roadmap` set, nor `switch`, which moves the checkout's place through
+ * `packages/rafa-board/src/board/place.ts` and `packages/rafa/src/project/position.ts`,
+ * nor `board list`, which lists the open boards off the same listing through
+ * `packages/rafa-board/src/board/board-body.ts` and `packages/rafa-board/src/board/owner-resolve.ts`,
+ * nor `board sync`, which brings the repository's GitHub project in step through
  * `packages/rafa-board/src/board/project/sync.ts`, nor `self-update`, which installs the
  * checkout through `packages/rafa-run/src/runtime/install.ts`, nor `module list` and
  * `module exec`, which read the modules `packages/rafa/src/modules/load.ts` loads and
@@ -72,8 +71,7 @@
  * `agent show`, which shows one of them through `packages/rafa-inventory/src/inventory/show.ts`,
  * nor `agent search` and `skill search`, which find the items that
  * answer a question through `packages/rafa-inventory/src/inventory/search/`, the agent one
- * built by `skill/search.ts`,
- * nor `skill check` and `instinct check`, which run the five checks
+ * built by `skill/search.ts`, nor `skill check` and `instinct check`, which run the five checks
  * through `packages/rafa-inventory/src/check/run.ts` and share `commands/check-report.ts`, nor
  * `skill list`, which lists the skills `buildInventory`
  * (`packages/rafa-inventory/src/inventory/`) reads from every source, nor `skill show`, which
@@ -88,8 +86,7 @@
  * `instinct groups`, which groups the project scope's held set through
  * the library's `sameActionGroups`, nor `instinct pairs`, which joins the
  * effort store's bug findings with the loops that fixed them through
- * `pairBugFixes` and pushes none, nor
- * the ten `pr` actions, which read, open, retarget, close, wait on,
+ * `pairBugFixes` and pushes none, nor the ten `pr` actions, which read, open, retarget, close, wait on,
  * merge and triage one repository's pull requests through the
  * PullRequests port and share `pr/pr-context.ts`, nor `release status`, `release tag` and `release list`, which
  * read the version file, the changelog and the repository's tags
@@ -144,7 +141,9 @@
  * `bug recheck`, which reads each bug's `Rerun` through
  * `src/bugs/test-reference.ts` and reruns it through
  * `packages/rafa/src/suite/run.ts` in `./bug/recheck-run.ts`, nor `docs plan`, which writes a plan from the open lines of the
- * stale-docs issues through `packages/rafa-release/src/docs/open-lines.ts`.
+ * stale-docs issues through `packages/rafa-release/src/docs/open-lines.ts`, nor `hub login`,
+ * `hub lock` and `hub adopt`, which ask a hub through `./hub/login-client.ts`, nor
+ * `moves propose`, which reads the renames off git through `src/moves/propose.ts`.
  *
  * ## What is registered
  *
@@ -232,7 +231,11 @@
  *     commits appended to its SQLite store, the counts checked, and
  *     `store: sqlite` set in its config, and `effort sync [--status |
  *     --dry-run]`, one contact with the hub through a hub contact's
- *     `sync({ stop })` kind, exiting 1 for a refusal.
+ *     `sync({ stop })` kind, exiting 1 for a refusal, and `effort
+ *     calibrate <method> --epoch=<from>..<to>
+ *     [--regime=loop|hand|both] [--record]`, how often a backfill
+ *     method's links are right per regime over an epoch rafa observed,
+ *     stored as calibration records under `--record` alone.
  *   - `module list`, every module the config gives a source for and what
  *     it came to, and `module exec <module> <action>`, the `exec` action a
  *     module's mounted commands are reached through.
@@ -425,7 +428,9 @@
  *     the operators copied from the installed package once with the
  *     version printed, and the three operators opened in one tmux
  *     session, or the engineer in this terminal without tmux; `--role`
- *     starts that one session here. It spends unless `--dry-run`.
+ *     starts that one session here. Refused with exit code 1 in a
+ *     linked worktree with no `.rafa/config.yaml` of its own
+ *     (`./stretch/linked-worktree.ts`). It spends unless `--dry-run`.
  *   - `stretch item <issue> [--wait | --resume] [--refresh]
  *     [--checks-wait=<duration>] [--dry-run]`: one item of the stretch
  *     `pr.base` names planned with `plan create --issue`, `--refresh`
@@ -440,8 +445,8 @@
  *     `.rafa/stretch/<n>/items.ndjson` and prints the pit-stop readings
  *     (`./stretch/item-merge.ts`). `--resume`, refused beside
  *     `--wait` and `--refresh`, starts no plan and no loop: it finishes an item whose
- *     loop has ended from the pull request its log names, skipping the
- *     merge of one merged already (`./stretch/item-resume.ts`). Refused
+ *     loop has ended from the pull request its events file or its
+ *     log names, skipping the merge of one merged already (`./stretch/item-resume.ts`). Refused
  *     with exit code 1 when `pr.base` names no `stretch/<n>` branch. It
  *     spends unless `--dry-run`.
  *   - `stretch base --merge [--dry-run]`: the default branch
@@ -458,8 +463,8 @@
  *     `Closes` lines appended; once that pull request has merged, a
  *     later run puts back the `pr.base` recorded in `stretch.json`
  *     (`./stretch/end.ts`). Refused with exit code 1 when `pr.base`
- *     names no `stretch/<n>` branch or there is no `report.md`. It
- *     starts no session.
+ *     names no `stretch/<n>` branch, there is no `report.md`, or the
+ *     line runs where `stretch start` is refused. It starts no session.
  *   - `bug codes [--suggest=<text> [--no-proposals]] [--family=<family>] [--check]`: the
  *     cause codes a bug can carry, rafa's own and then the project's
  *     `errors.codes`, by family; `--suggest` ranks the closest to a
@@ -481,13 +486,23 @@
  *     escaped; refused with exit code 1, writing nothing, when the plan
  *     file exists, when no line is open and when no tracker can be read
  *     (`./docs/plan.ts`). It starts no session.
+ *   - `hub login <url>`: a key for the hub kept in the secret store, and the
+ *     hub's entry in `~/.rafa/hubs.json` (`./hub/login.ts`). It starts no session.
+ *   - `hub lock [--check]`: the `hub` and `project` sections of `rafa.lock`, or
+ *     a check of them that asks no hub (`./hub/lock.ts`). It starts no session.
+ *   - `hub adopt [--dry-run]`: the store joined to its hub (`./hub/adopt.ts`). It starts no session.
+ *   - `moves propose [<base>]`: an entry for the project's `moves` per file or folder renamed since
+ *     `<base>`, `pr.base` when left out, writing nothing (`./moves/propose.ts`). It starts no session.
  *   - `switch <n | -> [--no-rehome]`, top-level: this checkout's place
  *     moved to a board or an epic by its number, or back to the previous
  *     place with `-`, re-homing unless `--no-rehome`, and written to
  *     `.rafa/position.json`; a number that is no open board or epic, and
  *     `-` with no previous place, refused with exit code 2.
  *   - `init [--root=<path>] [--yes]`, top-level: the project root, its
- *     `.rafa/` scope and `.gitignore` entry, and the user scope.
+ *     `.rafa/` scope and `.gitignore` entry, and the user scope. In a
+ *     linked worktree with no `.rafa/config.yaml` of its own, refused
+ *     with exit code 1 unless `--root` names the folder, when the main
+ *     checkout holds the project's config (`./init-worktree.ts`).
  *   - `doctor [--plan=<file>]`, top-level: the preflight `loop start`
  *     checks, checked and printed with no run started, beside two
  *     warnings about the install.
@@ -541,6 +556,7 @@ import configShow from './config/show.js';
 import describe from './describe.js';
 import docsPlan from './docs/plan.js';
 import doctor from './doctor.js';
+import effortCalibrate from './effort/calibrate.js';
 import effortCollect from './effort/collect.js';
 import effortCopy from './effort/copy.js';
 import effortDashboard from './effort/dashboard.js';
@@ -552,6 +568,9 @@ import effortMove from './effort/move.js';
 import effortReport from './effort/report.js';
 import effortSchema from './effort/schema.js';
 import effortSync from './effort/sync.js';
+import hubAdopt from './hub/adopt.js';
+import hubLock from './hub/lock.js';
+import hubLogin from './hub/login.js';
 import init from './init.js';
 import instinctCheck from './instinct/check.js';
 import instinctFlag from './instinct/flag.js';
@@ -569,6 +588,7 @@ import loopStop from './loop/stop.js';
 import loopWait from './loop/wait.js';
 import moduleExec from './module/exec.js';
 import moduleList from './module/list.js';
+import movesPropose from './moves/propose.js';
 import next from './next.js';
 import planCreate from './plan/create.js';
 import planList from './plan/list.js';
@@ -600,7 +620,7 @@ import updateSelf from './update/self.js';
 
 const PLAN_SUBJECT: SubjectSpec = { name: 'plan', summary: 'create plans from specs; list, show and validate them; read their risk and needs' };
 const LOOP_SUBJECT: SubjectSpec = { name: 'loop', summary: 'start a plan; stop, pause, resume, show and list its sessions' };
-const EFFORT_SUBJECT: SubjectSpec = { name: 'effort', summary: 'collect session and commit rows; report per plan; sync with the hub; read and repair the store: its schema, a copy for testing, migrations, and fixes; merge or import another device\'s store; move an NDJSON store to SQLite' };
+const EFFORT_SUBJECT: SubjectSpec = { name: 'effort', summary: 'collect session and commit rows; report per plan; sync with the hub; read and repair the store: its schema, a copy for testing, migrations, and fixes; merge or import another device\'s store; move an NDJSON store to SQLite; measure a backfill method' };
 const MODULE_SUBJECT: SubjectSpec = { name: 'module', summary: 'list the configured modules; run an action a module provides' };
 const AGENT_SUBJECT: SubjectSpec = { name: 'agent', summary: 'copy an agent definition into the project; list what a session sees' };
 const SKILL_SUBJECT: SubjectSpec = { name: 'skill', summary: 'check a skills directory; list each tier; demote and backfill it' };
@@ -611,6 +631,8 @@ const CI_SUBJECT: SubjectSpec = { name: 'ci', summary: 'read every CI workflow o
 const STRETCH_SUBJECT: SubjectSpec = { name: 'stretch', summary: 'open a stretch: its integration branch, pr.base pointed at it, and the operators in tmux' };
 const BUG_SUBJECT: SubjectSpec = { name: 'bug', summary: 'list the cause codes a bug can carry, rank the closest to a cause in words, check for codes that read alike, and recheck whether a bug still reproduces' };
 const DOCS_SUBJECT: SubjectSpec = { name: 'docs', summary: 'write a plan repairing the open lines of the stale-docs issues' };
+const HUB_SUBJECT: SubjectSpec = { name: 'hub', summary: 'get a key for a hub and keep it on this machine; join a project\'s store to its hub, or lock the project to it' };
+const MOVES_SUBJECT: SubjectSpec = { name: 'moves', summary: 'suggest entries for the project\'s record of moves from the renames git sees' };
 
 /** Core's own subjects, in roster order: those no bundled feature declares. */
 export const CORE_SUBJECTS: readonly SubjectSpec[] = Object.freeze([
@@ -627,6 +649,8 @@ export const CORE_SUBJECTS: readonly SubjectSpec[] = Object.freeze([
   STRETCH_SUBJECT,
   BUG_SUBJECT,
   DOCS_SUBJECT,
+  HUB_SUBJECT,
+  MOVES_SUBJECT,
 ]);
 
 /** Every subject, core's and the bundled features', in roster order: the order the root help lists them in. */
@@ -650,6 +674,8 @@ export const ROSTER_SUBJECTS: readonly SubjectSpec[] = Object.freeze([
   STRETCH_SUBJECT,
   BUG_SUBJECT,
   DOCS_SUBJECT,
+  HUB_SUBJECT,
+  MOVES_SUBJECT,
 ]);
 
 /** Core's own commands, in roster order, top-level ones last: those no bundled feature declares. */
@@ -678,6 +704,7 @@ export const CORE_COMMANDS: readonly RafaCommand[] = Object.freeze([
   effortImport,
   effortMove,
   effortSync,
+  effortCalibrate,
   moduleList,
   moduleExec,
   agentVendor,
@@ -716,6 +743,10 @@ export const CORE_COMMANDS: readonly RafaCommand[] = Object.freeze([
   bugCodes,
   bugRecheck,
   docsPlan,
+  hubLogin,
+  hubLock,
+  hubAdopt,
+  movesPropose,
   status,
   next,
   roadmap,

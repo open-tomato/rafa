@@ -1,18 +1,18 @@
 /**
  * Tests for the `index.ts` barrel: it exports every name
- * `config-items.ts`, `config-schema.ts`, `core-section.ts`, `section.ts`,
- * `config.ts`, `dangerous.ts`, `scope.ts` and `default-routing.ts` export and the `sections.ts`
+ * `config-items.ts`, `config-moves.ts`, `config-schema.ts`,
+ * `core-section.ts`, `section.ts`, `config.ts`, `dangerous.ts`, `scope.ts` and `default-routing.ts` export and the `sections.ts`
  * barrel does not, each
  * once, as the same binding, and no other name.
  *
- * The barrel spells its names, so a name added to one of the eight files
+ * The barrel spells its names, so a name added to one of the nine files
  * and not to the barrel is a name no file outside `packages/rafa/src/core/` can import.
  * Nothing here is spelled a second time: both sides are read off the
  * modules, the runtime names off their namespaces and the type names
  * with the TypeScript checker, as `sections.test.ts` reads its barrel.
  *
  * `config.ts` re-exports names of the other files and of
- * `config-sections.ts`, so the expected list is the union of the eight
+ * `config-sections.ts`, so the expected list is the union of the nine
  * files' names, each counted once, less the names of `sections.ts`. The
  * last case holds the two barrels apart on its own: no name is on both.
  *
@@ -46,6 +46,7 @@ import { beforeAll, describe, expect, it } from 'bun:test';
 import ts from 'typescript';
 
 import * as items from './config-items.js';
+import * as moves from './config-moves.js';
 import * as schema from './config-schema.js';
 import * as config from './config.js';
 import * as coreSection from './core-section.js';
@@ -62,6 +63,7 @@ const ROOT = resolve(import.meta.dir, '../../../../..');
 const BARREL = 'packages/rafa/src/core/config/index.ts';
 const SECTIONS_BARREL = 'packages/rafa/src/core/config/sections.ts';
 const ITEMS = 'packages/rafa/src/core/config/config-items.ts';
+const MOVES = 'packages/rafa/src/core/config/config-moves.ts';
 const SCHEMA = 'packages/rafa/src/core/config/config-schema.ts';
 const CORE = 'packages/rafa/src/core/config/core-section.ts';
 const SECTION = 'packages/rafa/src/core/config/section.ts';
@@ -71,7 +73,7 @@ const SCOPE = 'packages/rafa/src/core/config/scope.ts';
 const ROUTING = 'packages/rafa/src/core/config/default-routing.ts';
 
 /** Every path a case reads the export names of, in the order the cases first name them. */
-const EXPORT_PATHS: readonly string[] = [BARREL, SECTIONS_BARREL, ITEMS, SCHEMA, CORE, SECTION, CONFIG, DANGEROUS, SCOPE, ROUTING];
+const EXPORT_PATHS: readonly string[] = [BARREL, SECTIONS_BARREL, ITEMS, MOVES, SCHEMA, CORE, SECTION, CONFIG, DANGEROUS, SCOPE, ROUTING];
 
 /**
  * Every export name of each file, types included, sorted. Runs once,
@@ -133,9 +135,10 @@ function unionLess(lists: readonly (readonly string[])[], less: readonly string[
     .sort();
 }
 
-/** The runtime bindings of the eight files, a name two of them export counted once. */
+/** The runtime bindings of the nine files, a name two of them export counted once. */
 const BEHIND: Readonly<Record<string, unknown>> = {
   ...items,
+  ...moves,
   ...schema,
   ...coreSection,
   ...section,
@@ -150,10 +153,11 @@ describe('the config barrel', () => {
     exportNames = readExportNames(EXPORT_PATHS);
   }, 30_000);
 
-  it('exports the runtime names of the eight files the sections barrel does not hold, each once, and no other', () => {
+  it('exports the runtime names of the nine files the sections barrel does not hold, each once, and no other', () => {
     const expected = unionLess(
       [
         Object.keys(items),
+        Object.keys(moves),
         Object.keys(schema),
         Object.keys(coreSection),
         Object.keys(section),
@@ -193,9 +197,10 @@ describe('the config barrel', () => {
     for (const name of Object.keys(barrel)) {
       expect([name, exported[name] === BEHIND[name]]).toEqual([name, true]);
     }
-    // A name two of the eight export is one binding, so the spread above lost none.
+    // A name two of the nine export is one binding, so the spread above lost none.
     for (const [name, value] of [
       ...Object.entries(items),
+      ...Object.entries(moves),
       ...Object.entries(schema),
       ...Object.entries(coreSection),
       ...Object.entries(section),
@@ -207,11 +212,12 @@ describe('the config barrel', () => {
     }
   });
 
-  it('exports the type names of the eight files with the runtime ones, each once, and no other', () => {
+  it('exports the type names of the nine files with the runtime ones, each once, and no other', () => {
     const names = storedExportNames();
     const expected = unionLess(
       [
         names[ITEMS] ?? [],
+        names[MOVES] ?? [],
         names[SCHEMA] ?? [],
         names[CORE] ?? [],
         names[SECTION] ?? [],
@@ -224,6 +230,7 @@ describe('the config barrel', () => {
     );
 
     expect(names[SCHEMA]).toEqual(['CommandLineSetting', 'ConfigSetting', 'RafaConfig', 'SettingSpec']);
+    expect(names[MOVES]).toContain('MoveEntry');
     expect(names[CORE]).toContain('CoreSetting');
     expect(names[SECTION]).toContain('ConfigSection');
     expect(names[CONFIG]).not.toContain('ConfigSection');

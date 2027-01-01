@@ -63,7 +63,7 @@
  * with `readCheckedOutBranch`, which answers null on a detached HEAD,
  * for one purpose: when it is not the base, one info line names the
  * base, where the base was read from and what the run was started on
- * ({@link baseLine}). Started on the base, nothing is printed. A
+ * ({@link loopWorktreeBase}). Started on the base, nothing is printed. A
  * detached HEAD is therefore no case of its own on this route.
  *
  * A branch that already exists is not cut again: the base is fetched
@@ -96,10 +96,11 @@ import type { WorktreeSetupRequest } from './worktree-setup.js';
 import type { WorktreeOutcome, WorktreeRequest } from './worktree.js';
 
 import { createGitRunner } from '@open-tomato/rafa/core/git';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { readCheckedOutBranch } from '@open-tomato/rafa/utils/git';
 
 import { resolveBaseBranch } from '../cleanup/index.js';
+import { loopWorktreeBase } from '../output/messages.js';
 
 import { resolveRunDirs } from './checkout.js';
 import { AS_WORKTREE_FLAG, resolveRunBranch } from './run-setup.js';
@@ -187,12 +188,6 @@ export interface RunCheckoutSeams {
   readonly setup?: (request: WorktreeSetupRequest) => Promise<void>;
 }
 
-/** Where the base is read from when `pr.base` is unset, as the base line names it. */
-const REMOTE_HEAD_SOURCE = 'origin/HEAD (the default when it names none)';
-
-/** Where the base is read from when `pr.base` is set, as the base line names it. */
-const PR_BASE_SOURCE = 'pr.base';
-
 /** The run's directories as `resolveRunDirs` reads them from the two roots. */
 function readRunDirs(projectRoot: string, stateRoot: string): RunDirs {
   return resolveRunDirs({ root: projectRoot, stateRoot });
@@ -201,19 +196,6 @@ function readRunDirs(projectRoot: string, stateRoot: string): RunDirs {
 /** The run's base as `resolveBaseBranch` reads it in the found root. */
 function readBase(projectRoot: string, prBase: string | null): string {
   return resolveBaseBranch(createGitRunner(projectRoot), prBase);
-}
-
-/**
- * The line a worktree run prints when it was started somewhere other
- * than on its base: the base, where it was read from, and the branch the
- * run was started on, `startedOn`, null standing for a detached HEAD.
- */
-function baseLine(base: string, prBase: string | null, startedOn: string | null): string {
-  const source = prBase === null
-    ? REMOTE_HEAD_SOURCE
-    : PR_BASE_SOURCE;
-  const started = startedOn ?? 'a detached HEAD';
-  return `\n🌿 The worktree's base is ${base}, read from ${source}, not ${started}, which the run was started on.`;
 }
 
 /**
@@ -252,7 +234,10 @@ export async function settleRunCheckout(
 
   const base = runBase();
   if (startedOn !== base) {
-    activeOutput().info(baseLine(base, request.prBase, startedOn));
+    const source = request.prBase === null
+      ? 'origin-head'
+      : 'pr-base';
+    sayTo(activeOutput(), loopWorktreeBase({ base, source, startedOn }));
   }
   const worktree = (seams.worktree ?? addRunWorktree)({
     projectRoot,

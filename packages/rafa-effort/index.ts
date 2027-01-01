@@ -9,6 +9,30 @@ export {
   resolvePlanStub,
 } from './src/effort/attribution.js';
 
+export {
+  COMMIT_ISSUE_FACT_KIND,
+  COMMIT_ISSUE_METHOD,
+  COMMIT_ISSUE_METHOD_VERSION,
+  commitIssues,
+} from './src/effort/backfill/commit-issue.js';
+
+export type {
+  EpochGold,
+  GoldProvider,
+} from './src/effort/backfill/gold.js';
+export {
+  loopPlanStubs,
+  readGold,
+} from './src/effort/backfill/gold.js';
+
+export type {
+  CommitLinker,
+  MeasuredRegime,
+  RegimeScore,
+  UncalibratedRegime,
+} from './src/effort/backfill/score.js';
+export { scoreRegimes } from './src/effort/backfill/score.js';
+
 export { readBugFixRows } from './src/effort/bug-fix-rows.js';
 
 export {
@@ -65,4 +89,24 @@ export {
 export type { FileSyncOptions } from './src/effort/sync/file.js';
 export { createFileSync } from './src/effort/sync/file.js';
 
-export { createLocalSync } from './src/effort/sync/select.js';
+export { personalHubUrl } from './src/effort/sync/hub-address.js';
+
+export type { AdoptionRowCounts } from './src/effort/sync/hub-adopt-counts.js';
+export { countAdoptionRows } from './src/effort/sync/hub-adopt-counts.js';
+
+export type { HubAdoptionReading } from './src/effort/sync/hub-adopt.js';
+export { adoptHub } from './src/effort/sync/hub-adopt.js';
+
+export { adoptionProblems } from './src/effort/sync/hub-adoption-refusal.js';
+
+export type { AdoptionStateReading } from './src/effort/sync/hub-adoption-state.js';
+export { readAdoptionState } from './src/effort/sync/hub-adoption-state.js';
+
+export { recordPublicRefs } from './src/effort/sync/record-public-refs.js';
+
+export type { SelectedSync } from './src/effort/sync/select.js';
+export {
+  SyncModuleMissing,
+  createLocalSync,
+  selectProjectSync,
+} from './src/effort/sync/select.js';

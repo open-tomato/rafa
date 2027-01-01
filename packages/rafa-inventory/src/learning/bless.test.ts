@@ -1,6 +1,6 @@
 /**
- * Tests for `bless` and `promotable`: the ordering, the flagged and
- * promoted exclusions, both thresholds, and `promotable`'s reading of
+ * Tests for `bless` and `promotable`: the ordering, the flagged,
+ * promoted and hypothesis exclusions, both thresholds, and `promotable`'s reading of
  * one action under several triggers as one same-action group.
  *
  * Each threshold case is paired with the case one step past it, so a
@@ -209,5 +209,45 @@ describe('promotable over same-action groups', () => {
     // Control: one source short of after answers nothing.
     const short = { ...single, usage_count: 2, sources: ['session-a', 'session-b'] };
     expect(promotable([short], { after: 3, minConfidence: 0.6 })).toEqual([]);
+  });
+});
+
+describe('a hypothesis', () => {
+  // The lowest settings either function can be asked with, so only the exclusion answers nothing.
+  const lowest = { after: 1, minConfidence: 0.3 };
+
+  /** The ids `bless` and `promotable` answer at {@link lowest}. */
+  function answered(held: readonly InstinctRecord[]): { blessed: string[]; promoted: string[] } {
+    return {
+      blessed: ids(bless(held, lowest).instincts),
+      promoted: ids(promotable(held, lowest)),
+    };
+  }
+
+  test('held alone answers an empty bundle and nothing promotable', () => {
+    const live = wording('h', 'run-1', 0.3);
+    expect(answered([{ ...live, hypothesis: { run: 'run-1' } }])).toEqual({ blessed: [], promoted: [] });
+    // Control: the same record without the field is answered by both.
+    expect(answered([live])).toEqual({ blessed: ['h'], promoted: ['h'] });
+  });
+
+  test('from each of two runs on one action answers nothing', () => {
+    const live = [wording('h-1', 'run-1', 0.3), wording('h-2', 'run-2', 0.3)];
+    const held = live.map((each) => ({ ...each, hypothesis: { run: each.sources![0]! } }));
+    expect(answered(held)).toEqual({ blessed: [], promoted: [] });
+    // Control: two live wordings of the action are blessed and named once.
+    expect(answered(live)).toEqual({ blessed: ['h-1', 'h-2'], promoted: ['h-1'] });
+  });
+
+  test('leaves a live lesson beside it blessed, and adds it no source, retracted or not', () => {
+    const live = wording('live', 'session-a', 0.5);
+    const held = [
+      live,
+      wording('h', 'run-1', 0.9, { hypothesis: { run: 'run-1' } }),
+      wording('r', 'run-2', 0.9, { hypothesis: { run: 'run-2' }, status: 'retracted' }),
+    ];
+    expect(bless(held, lowest)).toEqual(bless([live], lowest));
+    expect(answered(held)).toEqual({ blessed: ['live'], promoted: ['live'] });
+    expect(promotable(held, { ...lowest, after: 2 })).toEqual([]);
   });
 });

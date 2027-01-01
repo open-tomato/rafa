@@ -14,16 +14,42 @@ packages that publish, so the manifest decides. The root publishes
 `@open-tomato/rafa` as it always has: its `package.json` is public and
 ships `dist` and `NOTICE`, and the root bundles core and every feature
 module it is built from. The build passes each publishable member to
-`bun build` as an external, so the CLI never carries its code;
+`bun build` as an external, so `dist/cli.js` never carries its code, with one
+exception: it bundles `token.ts` of `packages/rafa-sync-service`, which the
+`rafa hub` commands store a key through. One member is also built into a
+folder of its own, `dist/terminal/`: the terminal renderer, which an installed rafa has no other place to load from;
 `context/source.md`'s "Packages under `packages/`" section names the
 externals and the guard that holds them.
 
-Every workspace member under `packages/*` is `"private": true` today, so
-none publishes yet:
+Two workspace members under `packages/*` may publish: `packages/terminal`,
+`@open-tomato/terminal`, the terminal renderer, and
+`packages/rafa-sync-service`, `@open-tomato/rafa-sync-service`, the module
+holding the `service` sync strategy. Each sits at `0.0.0` with no changelog
+and no tag, the state `rafa release tag` passes over. `packages/terminal` has
+a `major` fragment waiting, `.changes/rafa-1798-terminal.md`, so the release
+that settles it makes its first version `1.0.0`, as `nextVersion` takes a major
+from `0.0.0`. `packages/rafa-sync-service` has no fragment yet, so nothing of
+it is released until one sets its first version. The other eleven are
+`"private": true`, so none of them publishes:
 
 - `packages/rafa`, `@open-tomato/rafa-core`
+- `packages/rafa-board`, `@open-tomato/rafa-board`
+- `packages/rafa-effort`, `@open-tomato/rafa-effort`
 - `packages/rafa-hub`, `@open-tomato/rafa-hub`
-- `packages/rafa-sync-service`, `@open-tomato/rafa-sync-service`
+- `packages/rafa-hub-port`, `@open-tomato/rafa-hub-port`
+- `packages/rafa-hub-postgres`, `@open-tomato/rafa-hub-postgres`
+- `packages/rafa-index`, `@open-tomato/rafa-index`
+- `packages/rafa-inventory`, `@open-tomato/rafa-inventory`
+- `packages/rafa-pr`, `@open-tomato/rafa-pr`
+- `packages/rafa-release`, `@open-tomato/rafa-release`
+- `packages/rafa-run`, `@open-tomato/rafa-run`
+
+`packages/rafa-sync-service` is the first member with rafa as a peer:
+`@open-tomato/rafa` at `>0.62.0 <1`, marked optional in
+`peerDependenciesMeta`. The mark keeps `bun install` finishing in this
+workspace, and keeps a project that runs the installed rafa from getting a
+second copy of it. `context/source.md`, under "Packages under `packages/`",
+holds the measurements.
 
 A member that publishes has its own changelog, tag and publish line,
 settled by `rafa release settle` beside the root's. Its `version` then

@@ -33,9 +33,11 @@
  *
  * ## The line and the event
  *
- * A retry is reported before its wait. In text mode it is one `info`
- * line, `retrying #725 (1 of 3): operation timed out`, written with no
- * `warn: ` prefix: a retry that then succeeds is not a warning. In json
+ * A retry is reported before its wait. In text mode it is one message,
+ * `boardRetry` (`packages/rafa-board/src/output/messages.ts`), which
+ * reads `retrying #725 (1 of 3): operation timed out` with no `warn: `
+ * prefix: a retry that then succeeds is not a warning. It is not live, so
+ * on a terminal it stands above the row of the phase it falls in. In json
  * mode it is one named event, {@link RETRY_EVENT}, whose summary is the
  * same line and whose data holds the retry's place, reason, subject,
  * issue and wait. An opener with a command context at hand reports to
@@ -55,7 +57,9 @@ import type { RafaConfig } from '@open-tomato/rafa/core/config';
 import type { OutputMode } from '@open-tomato/rafa/core/config/sections';
 import type { CliEventNamed, Output } from '@open-tomato/rafa/ports';
 
-import { activeOutput, activeOutputMode } from '@open-tomato/rafa/core/output';
+import { activeOutput, activeOutputMode, sayTo } from '@open-tomato/rafa/core/output';
+
+import { boardRetry } from '../../output/messages.js';
 
 import { retryingGhRunner } from './retry.js';
 
@@ -81,35 +85,23 @@ const OPENED = new WeakSet<GhRunner>();
 
 /** The text line of one retry: `retrying #725 (1 of 3): operation timed out`. */
 export function retryLine(notice: RetryNotice): string {
-  return `retrying ${notice.subject} (${String(notice.attempt)} of ${String(notice.of)}): ${notice.reason}`;
+  return boardRetry(notice).summary;
 }
 
 /** The json event of one retry, stamped `now`. */
 export function retryEvent(notice: RetryNotice, now: Date): CliEventNamed {
-  return {
-    type: 'event',
-    name: RETRY_EVENT,
-    summary: retryLine(notice),
-    data: {
-      attempt: notice.attempt,
-      of: notice.of,
-      reason: notice.reason,
-      subject: notice.subject,
-      number: notice.number ?? null,
-      waitMs: notice.waitMs,
-    },
-    ts: now.toISOString(),
-  };
+  const { summary, data } = boardRetry(notice);
+  return { type: 'event', name: RETRY_EVENT, summary, data, ts: now.toISOString() };
 }
 
 /**
- * Reports each retry to `output`: one `info` line in text mode, one
+ * Reports each retry to `output`: one message said in text mode, one
  * {@link RETRY_EVENT} event in json mode; see the module note.
  */
 export function retryReporter(output: Output, mode: OutputMode, now: () => Date = () => new Date()): RetryReport {
   return (notice) => {
     if (mode === 'json') output.emit(retryEvent(notice, now()));
-    else output.info(retryLine(notice));
+    else sayTo(output, boardRetry(notice));
   };
 }
 

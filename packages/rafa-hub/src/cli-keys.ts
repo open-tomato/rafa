@@ -31,11 +31,22 @@
  *
  *   - `rafa-hub keys list`: one line per key, deleted ones included,
  *     its name, `active`, `paused` or `deleted`, who created it and
- *     when, and its last use (`never` when it has served nothing),
+ *     when, its last use (`never` when it has served nothing), and its
+ *     picks, each `<id>:<level>` with `*` shown as `every project`,
  *     separated by tabs.
- *   - `rafa-hub keys create <name>`: prints the plain key, the only time
+ *   - `rafa-hub keys projects`: one line per project the user may grant,
+ *     its id, the highest level they may give on it and its name,
+ *     separated by tabs.
+ *   - `rafa-hub keys create <name> --project=<id>:<level>`, the flag
+ *     repeated for each project: prints the plain key, the only time
  *     anyone sees it, alone on standard output.
+ *   - `rafa-hub keys grant <name> --project=<id>:<level>` sets the key's
+ *     level on one project, and `rafa-hub keys revoke <name>
+ *     --project=<id>` removes it.
  *   - `rafa-hub keys pause <name>` and `rafa-hub keys delete <name>`.
+ *
+ * `cli-keys-args.ts` reads the arguments; a `--project` it refuses, such
+ * as none on a create, is one line on standard error and nothing is sent.
  *
  * Each reaches the hub at `--hub=<url>`, or at {@link HUB_URL_VARIABLE}
  * when the flag is left out, signing in with basic credentials from
@@ -55,9 +66,11 @@
  * No line either command prints holds a password; only
  * `rafa-hub keys create` prints a key, the one it created.
  */
+import type { KeysCommand } from './cli-keys-args.js';
 import type { HubConfig } from './config.js';
-import type { HubKey } from './identity/key-store.js';
+import type { HubKey, HubKeyPick } from './identity/key-store.js';
 import type { HubInstallRecord } from './install-record.js';
+import type { GrantableProject } from './key-grants.js';
 import type { Readable, Writable } from 'node:stream';
 
 import { mkdirSync } from 'node:fs';
@@ -65,39 +78,19 @@ import { dirname } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Writable as WritableStream } from 'node:stream';
 
+import { HUB_FLAG, KEYS_USAGE, keysCommandOf } from './cli-keys-args.js';
 import { readHubConfig } from './config-file.js';
 import { HUB_CONFIG_ENV, HubConfigError } from './config.js';
-import { KEY_NAME, resolveKeysFile } from './identity/key-store.js';
+import { EVERY_PROJECT, KEY_NAME, resolveKeysFile } from './identity/key-store.js';
 import { LOGIN_PASSWORD_VARIABLE, LOGIN_USER_VARIABLE, openSqliteLoginStore } from './identity/login-store.js';
 import { readInstallRecord } from './install-record.js';
-import { KEYS_ROUTE } from './server-keys.js';
+import { GRANTABLE_ROUTE, isLevel, KEYS_ROUTE } from './server-keys.js';
 
 /** The variable `rafa-hub keys` reads the hub's URL from when `--hub` is left out. */
 export const HUB_URL_VARIABLE = 'RAFA_HUB_URL';
 
-/** The flag naming the hub `rafa-hub keys` reaches, its URL after the `=`. */
-export const HUB_FLAG = '--hub=';
-
 /** The arguments that run `rafa-hub login`. */
 export const LOGIN_ARGS: readonly string[] = Object.freeze(['login']);
-
-/** What `rafa-hub keys` does, by its first argument. */
-export type KeysSubcommand = 'create' | 'list' | 'pause' | 'delete';
-
-/** The subcommands of `rafa-hub keys`, as its usage line names them. */
-export const KEYS_SUBCOMMANDS: readonly KeysSubcommand[] = Object.freeze(['create', 'list', 'pause', 'delete']);
-
-/** What `rafa-hub keys` takes, as a refused argument list says it. */
-export const KEYS_USAGE = 'rafa-hub keys <list | create <name> | pause <name> | delete <name>> [--hub=<url>]';
-
-/** One `rafa-hub keys` run, as its arguments name it. */
-export interface KeysCommand {
-  readonly subcommand: KeysSubcommand;
-  /** The key's name, as typed and not yet checked; null for `list`. */
-  readonly name: string | null;
-  /** The `--hub` flag's URL, or null when it is left out. */
-  readonly hub: string | null;
-}
 
 /** Where a command's answers come from: a person at a terminal, or lines of standard input. */
 export interface PromptAnswers {
@@ -258,35 +251,6 @@ export function stdinAnswers(): PromptAnswers {
     : lineAnswers(() => Bun.stdin.text());
 }
 
-/**
- * The `rafa-hub keys` run `args` (the arguments past `keys`) name, or
- * null for any other: one subcommand, a name after each but `list`, and
- * at most one `--hub=<url>` anywhere among them.
- */
-export function keysCommandOf(args: readonly string[]): KeysCommand | null {
-  const flags = args.filter((arg) => arg.startsWith('--'));
-  const words = args.filter((arg) => !arg.startsWith('--'));
-  if (flags.length > 1) return null;
-  const [flag] = flags;
-  if (flag !== undefined && (!flag.startsWith(HUB_FLAG) || flag.length === HUB_FLAG.length)) return null;
-  const hub = flag === undefined
-    ? null
-    : flag.slice(HUB_FLAG.length);
-
-  const [word, ...rest] = words;
-  const subcommand = KEYS_SUBCOMMANDS.find((known) => known === word);
-  if (subcommand === undefined) return null;
-  if (subcommand === 'list') {
-    return rest.length === 0
-      ? { subcommand, name: null, hub }
-      : null;
-  }
-  const [name] = rest;
-  return rest.length === 1 && name !== undefined
-    ? { subcommand, name, hub }
-    : null;
-}
-
 /** Whether `args` (the process's arguments past the script) run `rafa-hub login`. */
 export function isLoginCommand(args: readonly string[]): boolean {
   return args.length === LOGIN_ARGS.length && args[0] === LOGIN_ARGS[0];
@@ -433,16 +397,23 @@ function keysRequest(command: KeysCommand, base: string, credentials: Credential
   if (credentials !== null) {
     headers['authorization'] = `Basic ${Buffer.from(`${credentials.user}:${credentials.password}`, 'utf8').toString('base64')}`;
   }
-  if (command.subcommand === 'list') return new Request(`${base}${KEYS_ROUTE}`, { method: 'GET', headers });
-
-  headers['content-type'] = 'application/json';
-  const name = encodeURIComponent(command.name ?? '');
-  if (command.subcommand === 'create') {
-    return new Request(`${base}${KEYS_ROUTE}`, { method: 'POST', headers, body: JSON.stringify({ name: command.name }) });
+  const sending = (method: 'POST' | 'DELETE', path: string, body: unknown): Request => new Request(`${base}${path}`, {
+    method,
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const own = 'name' in command
+    ? `${KEYS_ROUTE}/${encodeURIComponent(command.name)}`
+    : KEYS_ROUTE;
+  switch (command.subcommand) {
+    case 'list': return new Request(`${base}${KEYS_ROUTE}`, { method: 'GET', headers });
+    case 'projects': return new Request(`${base}${GRANTABLE_ROUTE}`, { method: 'GET', headers });
+    case 'create': return sending('POST', KEYS_ROUTE, { name: command.name, projects: command.picks });
+    case 'grant': return sending('POST', `${own}/projects`, command.pick);
+    case 'revoke': return sending('DELETE', `${own}/projects/${encodeURIComponent(command.project)}`, {});
+    case 'pause': return sending('POST', `${own}/pause`, {});
+    case 'delete': return sending('DELETE', own, {});
   }
-  return command.subcommand === 'pause'
-    ? new Request(`${base}${KEYS_ROUTE}/${name}/pause`, { method: 'POST', headers, body: '{}' })
-    : new Request(`${base}${KEYS_ROUTE}/${name}`, { method: 'DELETE', headers, body: '{}' });
 }
 
 /** The credentials `env` holds: both login variables, each holding a value; null otherwise. */
@@ -469,14 +440,53 @@ function asksBasic(response: Response): boolean {
   return response.status === 401 && BASIC_SCHEME.test(response.headers.get('www-authenticate') ?? '');
 }
 
+/** The list `value` holds, each entry read by `read`; null when it is no list or `read` answers null for one. */
+function listOf<T>(value: unknown, read: (entry: unknown) => T | null): readonly T[] | null {
+  if (!Array.isArray(value)) return null;
+  const entries = (value as unknown[]).map(read);
+  const known = entries.filter((entry) => entry !== null);
+  return known.length === entries.length
+    ? known
+    : null;
+}
+
+/** The pick `value` holds; null when it is not one. */
+function pickOf(value: unknown): HubKeyPick | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { project, level } = value as Record<string, unknown>;
+  return typeof project === 'string' && isLevel(level)
+    ? { project, level }
+    : null;
+}
+
+/** The project a user may grant that `value` holds; null when it is not one. */
+function grantableOf(value: unknown): GrantableProject | null {
+  const pick = pickOf(value);
+  if (pick === null) return null;
+  const { name } = value as Record<string, unknown>;
+  return typeof name === 'string'
+    ? { ...pick, name }
+    : null;
+}
+
 /** The key `value` holds, read field by field; null when it is not one. */
 function keyOf(value: unknown): HubKey | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { name, createdBy, createdAt, lastUsedAt, paused, deleted } = value as Record<string, unknown>;
+  const { name, createdBy, createdAt, lastUsedAt, paused, deleted, projects } = value as Record<string, unknown>;
   const texts = typeof name === 'string' && typeof createdBy === 'string' && typeof createdAt === 'string';
   const lastUse = lastUsedAt === null || typeof lastUsedAt === 'string';
   if (!texts || !lastUse || typeof paused !== 'boolean' || typeof deleted !== 'boolean') return null;
-  return { name, createdBy, createdAt, lastUsedAt, paused, deleted };
+  const picks = listOf(projects, pickOf);
+  return picks === null
+    ? null
+    : { name, createdBy, createdAt, lastUsedAt, paused, deleted, projects: picks };
+}
+
+/** How a line names the project a pick is on: its id, or every project. */
+function projectText(project: string): string {
+  return project === EVERY_PROJECT
+    ? 'every project'
+    : project;
 }
 
 /** The line `rafa-hub keys list` prints for `key`, its fields separated by tabs. */
@@ -486,7 +496,10 @@ export function keyLine(key: HubKey): string {
     : key.paused
       ? 'paused'
       : 'active';
-  return [key.name, state, `created ${key.createdAt} by ${key.createdBy}`, `last used ${key.lastUsedAt ?? 'never'}`].join('\t');
+  const picks = key.projects.length === 0
+    ? 'no project'
+    : key.projects.map(({ project, level }) => `${projectText(project)}:${level}`).join(', ');
+  return [key.name, state, `created ${key.createdAt} by ${key.createdBy}`, `last used ${key.lastUsedAt ?? 'never'}`, picks].join('\t');
 }
 
 /** The hub's envelope `response` holds, or null when its body is not one. */
@@ -523,6 +536,16 @@ async function sendKeys(
   return send(keysRequest(command, base, asked));
 }
 
+/** What the line of a `command` on one key says was done to it, past the key's name. */
+function doneText(command: Extract<KeysCommand, { readonly subcommand: 'grant' | 'revoke' | 'pause' | 'delete' }>): string {
+  switch (command.subcommand) {
+    case 'grant': return `now holds ${projectText(command.pick.project)}:${command.pick.level}`;
+    case 'revoke': return `no longer holds ${projectText(command.project)}`;
+    case 'pause': return 'paused';
+    case 'delete': return 'deleted';
+  }
+}
+
 /** Prints what the hub's answer `data` to `command` holds; answers the exit code. */
 function printAnswer(command: KeysCommand, data: unknown, out: (line: string) => void, err: (line: string) => void): number {
   const prefix = `rafa-hub keys ${command.subcommand}`;
@@ -534,11 +557,17 @@ function printAnswer(command: KeysCommand, data: unknown, out: (line: string) =>
     ? data as Record<string, unknown>
     : {};
   if (command.subcommand === 'list') {
-    if (!Array.isArray(fields['keys'])) return not();
-    const keys = (fields['keys'] as unknown[]).map(keyOf);
-    if (keys.some((key) => key === null)) return not();
+    const keys = listOf(fields['keys'], keyOf);
+    if (keys === null) return not();
     if (keys.length === 0) err(`${prefix}: the hub holds no key`);
-    for (const key of keys) if (key !== null) out(keyLine(key));
+    for (const key of keys) out(keyLine(key));
+    return 0;
+  }
+  if (command.subcommand === 'projects') {
+    const projects = listOf(fields['projects'], grantableOf);
+    if (projects === null) return not();
+    if (projects.length === 0) err(`${prefix}: you may grant no project on this hub`);
+    for (const { project, level, name } of projects) out([project, level, name].join('\t'));
     return 0;
   }
   const key = keyOf(fields['key']);
@@ -550,10 +579,7 @@ function printAnswer(command: KeysCommand, data: unknown, out: (line: string) =>
     err(`${prefix}: ${key.name} created; its key is printed above this once, and the hub keeps only its digest`);
     return 0;
   }
-  const done = command.subcommand === 'pause'
-    ? 'paused'
-    : 'deleted';
-  out(`${prefix}: ${key.name} ${done}`);
+  out(`${prefix}: ${key.name} ${doneText(command)}`);
   return 0;
 }
 
@@ -576,9 +602,10 @@ export async function runKeys(args: readonly string[], env: Readonly<Record<stri
     err(`${prefix}: ${line}`);
     return 1;
   };
+  if ('refused' in command) return refuse(`${command.refused}; nothing was sent`);
   const base = hubBase(command, env);
   if (typeof base !== 'string') return refuse(base.refused);
-  if (command.name !== null && !KEY_NAME.test(command.name)) return refuse(`${INVALID_NAME}; nothing was sent`);
+  if ('name' in command && !KEY_NAME.test(command.name)) return refuse(`${INVALID_NAME}; nothing was sent`);
 
   let response: Response | string;
   try {
@@ -597,7 +624,7 @@ export async function runKeys(args: readonly string[], env: Readonly<Record<stri
     const error = typeof envelope.error === 'string'
       ? envelope.error
       : 'no error given';
-    const routes = response.status === 404 && (command.subcommand === 'list' || command.subcommand === 'create')
+    const routes = response.status === 404 && ['list', 'projects', 'create'].includes(command.subcommand)
       ? ' (the key routes exist only under hub.auth.adapter: api-key)'
       : '';
     return refuse(`the hub answered ${String(response.status)}: ${error}${routes}`);

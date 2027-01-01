@@ -13,8 +13,9 @@
  * `../../plan/list.ts` holds the rules. With no plans directory the list
  * is empty, which is no refusal.
  *
- * The directory is `plan.dir` resolved against the project root the
- * dispatcher found, `.rafa/plans` unless a config names another
+ * The directory is `plan.dir` placed as `projectPath` places it: a
+ * `.rafa/` one under the state root the dispatcher found, any other under
+ * the checkout, `.rafa/plans` unless a config names another
  * (`plan-files.ts`), and a config `loadConfig` refuses is refused with
  * exit code 1.
  *
@@ -112,8 +113,9 @@ const planListCommand: RafaCommand = {
     + ' order, with its tasks counted by checkbox: from its tracker, `PLAN_TRACKER-<stub>.md`, once'
     + ' there is one, and from the plan itself before then. A plan with no tracker is marked `no'
     + ' tracker`, and a plan the plan parser did not read as written shows how many issues `rafa plan'
-    + ' validate` reports for it. The directory is read under the project root, and is `.rafa/plans`'
-    + ' unless a config names another. With `--open` only the plans with a task still open, or with'
+    + ' validate` reports for it. The directory is read under the state root when `plan.dir` is under'
+    + ' `.rafa/`, and under the project root otherwise; it is `.rafa/plans` unless a config names'
+    + ' another. With `--open` only the plans with a task still open, or with'
     + ' issues, are listed. With `--output=json` the list is the data of the terminal result'
     + ' event, each path absolute.',
   args: [],

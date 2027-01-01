@@ -187,6 +187,7 @@ import {
 
 import { version } from '../../package.json';
 import { dispatch } from '../cli/dispatch.js';
+import { readPin } from '../moves/pin.js';
 import { readPreInitDirs } from '../project/pre-init-dirs.js';
 import { eventsOf, expectExit, plantProjectConfig, plantScratchRepo, runRafa } from '../tests/cli-capture.js';
 
@@ -930,6 +931,29 @@ describe('its refusals', () => {
     expect(() => readPlanFlag(true)).toThrow('rafa doctor: --plan needs a file: --plan=<file>');
   });
 
+  it.each([
+    ['retractAfter', '0', '0', 'a count, a whole number of 1 or more, or disabled'],
+    ['retractAfter', '-1', '-1', 'a count, a whole number of 1 or more, or disabled'],
+    ['retractAfter', '2.5', '2.5', 'a count, a whole number of 1 or more, or disabled'],
+    ['retractAfter', '"5"', '"5"', 'a count, a whole number of 1 or more, or disabled'],
+    ['retractUnit', 'stretches', '"stretches"', 'loops: no stretch add-on exists to count stretches'],
+  ])('names learning.hypothesis.%s at %s, checking nothing, beside the values it reads', async (key, value, found, expected) => {
+    const refused = plantWorld(['learning:', '  hypothesis:', `    ${key}: ${value}`]);
+    const control = plantWorld(['learning:', '  hypothesis:', '    retractAfter: disabled', '    retractUnit: loops']);
+
+    const run = await doctor(refused, [], { seams: NO_PROBE });
+    const read = await doctor(control, []);
+
+    expect(run.exitCode).toBe(1);
+    expect(run.stderr).toBe([
+      'rafa doctor: the config cannot be used:',
+      `  ${configFilePath(refused.root)}: learning.hypothesis.${key} is ${found}, expected ${expected}`,
+      'Nothing was checked.',
+      '',
+    ].join('\n'));
+    expect(read.exitCode).toBe(0);
+  });
+
   it('refuses a config loadConfig refuses and still warns about the install, beside a config it reads', async () => {
     const refused = plantWorld(['store: nonesuch']);
     const control = plantWorld(['store: sqlite']);
@@ -1068,6 +1092,20 @@ describe('the warnings beside the report', () => {
     expect(quietRun.stdout).not.toContain('previous copies of issue specs');
     expect(quietRun.stdout).not.toContain('warn: ');
   });
+
+  it('warns for a writtenFor a major behind the installed rafa and exits 0, and not for one of its major', async () => {
+    const world = plantWorld(['writtenFor: 0.60.0']);
+    const { warning } = readPin({ writtenFor: '0.60.0' }, '1.0.0');
+
+    const warned = await doctor(world, [], { seams: { ...STILL_CLOCK, installedVersion: '1.0.0' } });
+    const quiet = await doctor(world, [], { seams: { ...STILL_CLOCK, installedVersion: '0.62.1' } });
+
+    expect(warning).not.toBeNull();
+    expect(warned.exitCode).toBe(0);
+    expect(lines(warned.stdout).at(-2)).toBe(`warn: ${warning}`);
+    expect(quiet.exitCode).toBe(0);
+    expect(quiet.stdout).not.toContain('warn: ');
+  });
 });
 
 describe('json mode', () => {
@@ -1103,6 +1141,20 @@ describe('json mode', () => {
       ['required', 'needed', 'pass'],
       ['optional', 'mgrep', 'fail'],
     ]);
+  });
+
+  it('carries the pin, the installed version and the warning in the result data', async () => {
+    const world = plantWorld(['writtenFor: 0.60.0']);
+    const reading = readPin({ writtenFor: '0.60.0' }, '1.0.0');
+
+    const run = await doctor(world, ['--output=json'], { seams: { ...STILL_CLOCK, installedVersion: '1.0.0' } });
+    const events = eventsOf(run.stdout);
+    const result = events.find((event) => event.type === 'result') as { data?: DoctorResult } | undefined;
+
+    expect(run.exitCode).toBe(0);
+    expect(events.filter((event) => event.type === 'log').map((event) => (event as { message?: string }).message))
+      .toEqual([reading.warning as string]);
+    expect(result?.data?.pin).toEqual(reading);
   });
 
   it('carries the previous-copy count and warning in the result data', async () => {

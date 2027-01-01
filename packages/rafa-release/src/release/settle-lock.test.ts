@@ -40,6 +40,24 @@ const DEMO_MANIFEST = '{\n  "name": "demo",\n  "version": "0.4.0"\n}\n';
 /** A lock in a format this rafa does not read. */
 const UNKNOWN_LOCK = '{\n  "lockfileVersion": 99,\n  "rafa": "0.4.0"\n}\n';
 
+/** The bytes rafa wrote a lock at `version` as before the lock had sections. */
+function v1AtBase(version: string): string {
+  return `{\n  "lockfileVersion": 1,\n  "rafa": "${version}"\n}\n`;
+}
+
+/** The `hub` and `project` members of a format 2 lock, spaced as no JSON round trip gives back. */
+const HUB_MEMBER = `"hub": {"adoption" :"required",\t"id": "3f0c1f5e-8f0a-4c3b-9a35-0f6f1f3a2b1c" , "project":"${'0123456789'.repeat(4)}"}`;
+const PROJECT_MEMBER = `"project":{ "keys": { "b": "}, \\"rafa\\": 1", "a": [1, 2.50] },
+      "digest": "sha256:${'ab'.repeat(32)}" }`;
+
+/** A format 2 lock at `version`, with `rafa` between the two hub sections. */
+function v2Lock(version: string): string {
+  return `{ ${HUB_MEMBER},\n  "rafa":  "${version}", "lockfileVersion": 2,\n\t${PROJECT_MEMBER}\n}`;
+}
+
+/** A format 2 lock holding a `hub` section and no `rafa` section. */
+const HUB_ONLY_LOCK = `{ "lockfileVersion": 2,\n  ${HUB_MEMBER}\n}\n`;
+
 /** How many repositories this file has made. */
 let repoCount = 0;
 
@@ -138,6 +156,12 @@ describe('readSettleLock refusals', () => {
 });
 
 describe('readSettleLock plans', () => {
+  it('moves a version 2 lock from the version its rafa section records', () => {
+    const r = repo({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: v2Lock('0.4.0') });
+
+    expect(readSettleLock(r.run, r.commit, 'package.json', '0.5.0')).toEqual({ path: LOCK_FILE, from: '0.4.0', held: true, to: '0.5.0' });
+  });
+
   it('moves a lock at 0.4.0 to the settled version, read at the commit and not off the disk', () => {
     const r = repo({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: projectLockText('0.4.0') });
     writeFileSync(join(r.dir, LOCK_FILE), UNKNOWN_LOCK);
@@ -146,9 +170,15 @@ describe('readSettleLock plans', () => {
 
     const reading = readSettleLock(r.run, r.commit, 'package.json', '0.5.0');
 
-    expect(reading).toEqual({ path: LOCK_FILE, from: '0.4.0', to: '0.5.0' });
+    expect(reading).toEqual({ path: LOCK_FILE, from: '0.4.0', held: true, to: '0.5.0' });
     expect(dirty).not.toBe('');
     expect(r.status()).toBe(dirty);
+  });
+
+  it('plans a lock with a hub section and no rafa section as one that is there and records no version', () => {
+    const r = repo({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: HUB_ONLY_LOCK });
+
+    expect(readSettleLock(r.run, r.commit, 'package.json', '0.5.0')).toEqual({ path: LOCK_FILE, from: null, held: true, to: '0.5.0' });
   });
 
   it('plans a lock the commit lacks as one created at the settled version', () => {
@@ -156,12 +186,35 @@ describe('readSettleLock plans', () => {
 
     const reading = readSettleLock(r.run, r.commit, 'package.json', '0.5.0');
 
-    expect(reading).toEqual({ path: LOCK_FILE, from: null, to: '0.5.0' });
+    expect(reading).toEqual({ path: LOCK_FILE, from: null, held: false, to: '0.5.0' });
     expect(r.status()).toBe('');
   });
 });
 
 describe('writeSettleLock', () => {
+  it('writes a version 1 lock as the bytes the base wrote, replacing one or creating it', () => {
+    const replaced = repo({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: v1AtBase('0.4.0') });
+    const created = repo({ 'package.json': RAFA_MANIFEST });
+
+    writeSettleLock(replaced.dir, '0.5.0');
+    writeSettleLock(created.dir, '0.5.0');
+
+    expect(readFileSync(join(replaced.dir, LOCK_FILE), 'utf8')).toBe(v1AtBase('0.5.0'));
+    expect(readFileSync(join(created.dir, LOCK_FILE), 'utf8')).toBe(v1AtBase('0.5.0'));
+  });
+
+  it('moves rafa in a version 2 lock and keeps hub and project byte for byte', () => {
+    const r = repo({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: v2Lock('0.4.0') });
+
+    writeSettleLock(r.dir, '0.5.0');
+
+    const written = readFileSync(join(r.dir, LOCK_FILE), 'utf8');
+    expect(readProjectLock(r.dir)?.rafa).toBe('0.5.0');
+    expect(written).toContain(HUB_MEMBER);
+    expect(written).toContain(PROJECT_MEMBER);
+    expect(written).toBe(v2Lock('0.5.0'));
+  });
+
   it('replaces a lock at 0.4.0 with one at the settled version', () => {
     const r = repo({ 'package.json': RAFA_MANIFEST, [LOCK_FILE]: projectLockText('0.4.0') });
 

@@ -492,9 +492,11 @@ export interface PlanSpecOptions {
   readonly refresh: boolean;
   /** True under `--dry-run`. */
   readonly dryRun: boolean;
-  /** The project root every path and every runner is made against. */
+  /** The checkout every runner is made against, and every relative path. */
   readonly repoRoot: string;
-  /** Where snapshots live, as `specs.dir` resolved it. */
+  /** The folder whose `.rafa/` holds the position and the hop `--next` reads; `repoRoot` when left out. */
+  readonly stateRoot?: string;
+  /** Where snapshots live, as `specs.dir` resolved it: absolute, or relative to `repoRoot`. */
   readonly specsDir: string;
   /** `roadmap.issue` as config resolved it, or null for the default board `resolveDefaultBoard` ranks. */
   readonly roadmapIssue: number | null;
@@ -647,6 +649,9 @@ export async function resolvePlanSpec(options: PlanSpecOptions): Promise<PlanSpe
     refresh: options.refresh,
     dryRun: options.dryRun,
     repoRoot,
+    ...options.stateRoot === undefined
+      ? {}
+      : { stateRoot: options.stateRoot },
     specsDir: options.specsDir,
     findSpec: options.findSpec,
     issues: createGhSpecIssueReader({ gh }),

@@ -377,7 +377,7 @@ describe('a branch the guard reads missing, as pr.versionCollision says', () => 
     const run = await ran(repo, ['--yes']);
 
     expect(run.exitCode).toBe(1);
-    expect(run.refusal?.split('\n')[0]).toBe(`❌ rafa pr merge refuses #${NUMBER}: its release guard reads missing,`
+    expect(run.refusal?.split('\n')[0]).toBe(`rafa pr merge refuses #${NUMBER}: its release guard reads missing,`
       + ' and pr.versionCollision is refuse.');
     expect(run.asked).toEqual([]);
     expect(run.sent).not.toContain(MERGE_SENT);
@@ -435,10 +435,10 @@ describe('a branch the guard reads collision', () => {
 
     expect(run.exitCode).toBe(1);
     const lines = (run.refusal ?? '').split('\n');
-    expect(lines).toContain(`❌ rafa pr merge refuses #${NUMBER}: its release guard reads collision,`
+    expect(lines).toContain(`rafa pr merge refuses #${NUMBER}: its release guard reads collision,`
       + ' which only dangerous.acceptVersionCollision lets through.');
-    expect(lines.some((line) => line.startsWith(`    branch: ${BRANCH} (pull request #${NUMBER}): package.json 0.25.0`))).toBe(true);
-    expect(lines.some((line) => line.startsWith(`    base:   origin/${BASE}: package.json 0.25.0`))).toBe(true);
+    expect(lines.some((line) => line.startsWith(`branch: ${BRANCH} (pull request #${NUMBER}): package.json 0.25.0`))).toBe(true);
+    expect(lines.some((line) => line.startsWith(`base:   origin/${BASE}: package.json 0.25.0`))).toBe(true);
     expect(lines.at(-1)?.trim()).toBe(FIX_LINE);
     expect(run.sent).not.toContain(MERGE_SENT);
   });
@@ -499,9 +499,9 @@ describe('settle\'s release pull request against an ordinary stamping branch (#8
 
     expect(run.exitCode).toBe(1);
     const lines = (run.refusal ?? '').split('\n');
-    expect(lines[0]).toBe(`❌ rafa pr merge refuses #${NUMBER}: its release guard reads stale, and pr.versionCollision is refuse.`);
-    expect(lines).toContain(`  Release guard: stale — ${BRANCH} stamps 0.25.0, which origin/${BASE} has passed at 0.26.0`);
-    expect(lines.some((line) => line.startsWith('  Release:'))).toBe(false);
+    expect(lines[0]).toBe(`rafa pr merge refuses #${NUMBER}: its release guard reads stale, and pr.versionCollision is refuse.`);
+    expect(lines).toContain(`Release guard: stale — ${BRANCH} stamps 0.25.0, which origin/${BASE} has passed at 0.26.0`);
+    expect(lines.some((line) => line.startsWith('Release:'))).toBe(false);
     expect(lines.at(-1)?.trim()).toBe(FIX_LINE);
     expect(run.sent).not.toContain(MERGE_SENT);
   });
@@ -513,7 +513,7 @@ describe('settle\'s release pull request against an ordinary stamping branch (#8
 
     expect(run.exitCode).toBe(1);
     const lines = (run.refusal ?? '').split('\n');
-    expect(lines).toContain(`  Release guard: stale — ${RELEASE_PR_BRANCH} stamps 0.25.0, which origin/${BASE} has passed at 0.26.0`);
+    expect(lines).toContain(`Release guard: stale — ${RELEASE_PR_BRANCH} stamps 0.25.0, which origin/${BASE} has passed at 0.26.0`);
     expect(lines.at(-1)?.trim()).toBe(FIX_LINE);
     expect(run.sent).not.toContain(MERGE_SENT);
   });
@@ -529,12 +529,12 @@ describe('a head holding package fragments, under release.packageFragments', () 
     '.changes/rafa-2.md': fragment('rafa-2', 'minor', '- x: a package thing', '@scope/x'),
   };
 
-  /** The line the refusal names `path` releasing `@scope/x` with, indented under its head. */
-  const refusedLine = (path: string): string => `  ${path} names package @scope/x, and release.packageFragments`
+  /** The line the refusal names `path` releasing `@scope/x` with, under its head. */
+  const refusedLine = (path: string): string => `${path} names package @scope/x, and release.packageFragments`
     + ' is refuse: this project takes no package fragments';
 
   /** The refusal's head over `count` fragments. */
-  const refusalHead = (count: string): string => `❌ rafa pr merge refuses #${NUMBER}: its head holds ${count} naming a package,`
+  const refusalHead = (count: string): string => `rafa pr merge refuses #${NUMBER}: its head holds ${count} naming a package,`
     + ' and release.packageFragments is refuse.';
 
   it('refuses a package fragment the branch added under refuse, naming the file and the key, asking and merging nothing', async () => {

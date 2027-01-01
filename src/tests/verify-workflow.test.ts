@@ -6,9 +6,9 @@
  * `stretch/**` runs them too, so an item's red shows before its merge into
  * the stretch branch, not after it on the push.
  *
- * The workflow holds four jobs under the same triggers, permissions and
- * timeout: `verify` (ring 0) runs the whole suite, lint and types,
- * and runs the `paradedb` service, pinned by digest, behind `POSTGRES_URL`;
+ * The workflow holds four jobs under the same triggers and permissions,
+ * each timing out after 30 minutes but `verify`, which has 45:
+ * `verify` (ring 0) runs the whole suite, lint and types, and runs the `paradedb` service, pinned by digest, behind `POSTGRES_URL`;
  * `affected` (ring 1) runs `turbo` over the packages a change reaches,
  * the type references and the workspace graph check, against the base
  * `TURBO_SCM_BASE` names, and `atlas` runs each publishable Atlas
@@ -70,6 +70,12 @@ const POSTGRES_URL = 'postgres://rafa:rafa@localhost:5432/rafa';
 
 /** An image reference pinned by its sha256 digest. */
 const DIGEST_PINNED = /^paradedb\/paradedb@sha256:[0-9a-f]{64}$/;
+
+/** The minutes a job may run. */
+const TIMEOUT_MINUTES = 30;
+
+/** The minutes `verify` may run: the whole suite alone takes up to 28 on a slow runner. */
+const VERIFY_TIMEOUT_MINUTES = 45;
 
 /** The parsed workflow. */
 const WORKFLOW = parse(TEXT);
@@ -197,9 +203,13 @@ describe.each(JOBS)('the job %s', (job, gates) => {
     expect(setup?.with?.['bun-version-file']).toBe('package.json');
   });
 
-  it('runs on ubuntu-latest and times out after 30 minutes', () => {
+  it('runs on ubuntu-latest and times out after its minutes', () => {
+    const minutes = job === 'verify'
+      ? VERIFY_TIMEOUT_MINUTES
+      : TIMEOUT_MINUTES;
+
     expect(WORKFLOW.jobs[job]?.['runs-on']).toBe('ubuntu-latest');
-    expect(WORKFLOW.jobs[job]?.['timeout-minutes']).toBe(30);
+    expect(WORKFLOW.jobs[job]?.['timeout-minutes']).toBe(minutes);
   });
 });
 

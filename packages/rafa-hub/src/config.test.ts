@@ -95,6 +95,7 @@ describe('defaults', () => {
       embeddingModel: null,
       embeddingPrecision: 'half',
       maxPayloadRows: 50_000,
+      keepBuilds: 3,
     });
   });
 
@@ -111,7 +112,7 @@ describe('defaults', () => {
       '  embedding:',
       '    model: nomic-embed-text-v1.5',
       '    precision: full',
-    ).concat('\ndangerous:\n  hub:\n    maxPayloadRows: 1000'), PATH);
+    ).concat('\ndangerous:\n  hub:\n    maxPayloadRows: 1000\n    index:\n      keepBuilds: 5'), PATH);
 
     expect(config).toEqual({
       repository: 'open-tomato/rafa',
@@ -129,8 +130,39 @@ describe('defaults', () => {
       embeddingModel: 'nomic-embed-text-v1.5',
       embeddingPrecision: 'full',
       maxPayloadRows: 1000,
+      keepBuilds: 5,
     });
     expect(Object.isFrozen(config)).toBe(true);
+  });
+});
+
+describe('dangerous.hub.index.keepBuilds', () => {
+  /** A config file's text: `hub.repository` set, and `line` under `dangerous.hub.index`. */
+  const keepYaml = (line: string): string => hubYaml().concat(`\ndangerous:\n  hub:\n    index:\n      ${line}`);
+
+  it('refuses 0, -1, a fraction and a string, naming the key', () => {
+    for (const [written, shown] of [['0', '0'], ['-1', '-1'], ['2.5', '2.5'], ['\'3\'', '"3"']] as const) {
+      expect(problemsOf(() => parseHubConfig(keepYaml(`keepBuilds: ${written}`), PATH))).toEqual([
+        `/srv/hub/hub.yaml: dangerous.hub.index.keepBuilds is ${shown}, expected a whole number from 1 up, such as 3, or unlimited`,
+      ]);
+    }
+  });
+
+  it('refuses an unknown key beside it by name', () => {
+    expect(problemsOf(() => parseHubConfig(keepYaml('rebuildAfterPush: true'), PATH))).toEqual([
+      '/srv/hub/hub.yaml: dangerous.hub.index.rebuildAfterPush is not a key the hub reads; expected one of dangerous.hub.index.keepBuilds',
+    ]);
+  });
+
+  it('refuses it under hub.index, where the hub does not read it', () => {
+    expect(problemsOf(() => parseHubConfig(hubYaml('index:', '  keepBuilds: 3'), PATH))).toEqual([
+      '/srv/hub/hub.yaml: hub.index.keepBuilds is not a key the hub reads; expected one of hub.index.rebuildAfterPush, hub.index.embedding',
+    ]);
+  });
+
+  it('reads a count as written, and unlimited as null', () => {
+    expect(parseHubConfig(keepYaml('keepBuilds: 1'), PATH).keepBuilds).toBe(1);
+    expect(parseHubConfig(keepYaml('keepBuilds: unlimited'), PATH).keepBuilds).toBeNull();
   });
 });
 

@@ -20,7 +20,8 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'bun:test';
 
 import { writeTaskReport } from '@open-tomato/rafa/store/reports';
-import { byProgressEstimate, byTaskEstimate, statusWidget } from '@open-tomato/rafa-effort/effort/dashboard-status';
+import { STATUS_DEVICE_NOTE, byProgressEstimate, byTaskEstimate, statusWidget } from '@open-tomato/rafa-effort/effort/dashboard-status';
+import { NO_SESSION_DEVICES } from '@open-tomato/rafa-effort/effort/report-group-devices';
 
 import {
   DEMO_PLAN_PATH,
@@ -169,7 +170,7 @@ describe('statusWidget', () => {
       sessionRecord({ sessionId: 'gone', state: 'stopped' }),
     ];
 
-    const widget = statusWidget(root, records, { loopRows: [], now });
+    const widget = statusWidget(root, records, { loopRows: [], now, devices: NO_SESSION_DEVICES });
 
     expect(widget.loops.map((loop) => [loop.sessionId, loop.state])).toEqual([['run', 'running'], ['pause', 'paused']]);
     expect([widget.running, widget.paused]).toEqual([1, 1]);
@@ -178,19 +179,50 @@ describe('statusWidget', () => {
   it('answers an empty widget for no record', () => {
     const { root } = plantDemoProject(tempBase);
 
-    expect(statusWidget(root, [], { loopRows: [], now })).toEqual({
+    expect(statusWidget(root, [], { loopRows: [], now, devices: NO_SESSION_DEVICES })).toEqual({
       running: 0,
       paused: 0,
       tasks: { total: 0, done: 0, blocked: 0, open: 0 },
       longest: { byTask: null, byProgress: null, bySession: null },
       loops: [],
+      deviceId: null,
+      deviceName: null,
+      deviceNames: [],
+      deviceNote: STATUS_DEVICE_NOTE,
+      deviceProblem: null,
     });
+  });
+
+  it('names this device on itself and on each live loop, whatever other devices are recorded', () => {
+    const { root } = plantDemoProject(tempBase);
+    const devices = {
+      own: { deviceId: 'id-laptop', name: 'attic' },
+      recorded: new Map([['id-laptop', ['laptop']], ['id-studio', ['studio']]]),
+      problem: null,
+    };
+    const records = [sessionRecord({ sessionId: 'run' }), sessionRecord({ sessionId: 'pause', state: 'paused' })];
+
+    const widget = statusWidget(root, records, { loopRows: [], now, devices });
+
+    const fields = { deviceId: 'id-laptop', deviceName: 'attic', deviceNames: ['laptop'] };
+    expect(widget).toMatchObject(fields);
+    expect(widget.loops).toHaveLength(2);
+    for (const loop of widget.loops) expect(loop).toMatchObject(fields);
+  });
+
+  it('carries why the device record could not be read, the device unknown', () => {
+    const { root } = plantDemoProject(tempBase);
+
+    const widget = statusWidget(root, [sessionRecord()], { loopRows: [], now, devices: { ...NO_SESSION_DEVICES, problem: 'broken' } });
+
+    expect(widget).toMatchObject({ deviceId: null, deviceProblem: 'broken' });
+    expect(widget.loops[0]).toMatchObject({ deviceId: null, deviceName: null, deviceNames: [] });
   });
 
   it('answers empty counters when every record is finished', () => {
     const { root } = plantDemoProject(tempBase);
 
-    const widget = statusWidget(root, [sessionRecord({ state: 'done' })], { loopRows: [], now });
+    const widget = statusWidget(root, [sessionRecord({ state: 'done' })], { loopRows: [], now, devices: NO_SESSION_DEVICES });
 
     expect(widget).toMatchObject({ running: 0, paused: 0, loops: [] });
   });
@@ -198,7 +230,7 @@ describe('statusWidget', () => {
   it('carries each loop\'s identity, task and counts from its record and plan', () => {
     const { root } = plantDemoProject(tempBase);
 
-    const [loop] = statusWidget(root, [sessionRecord()], { loopRows: [], now }).loops;
+    const [loop] = statusWidget(root, [sessionRecord()], { loopRows: [], now, devices: NO_SESSION_DEVICES }).loops;
 
     expect(loop).toMatchObject({
       sessionId: 'session-0500',
@@ -218,7 +250,7 @@ describe('statusWidget', () => {
       sessionRecord({ sessionId: 'later', startedAt: '2026-09-15T12:00:00.000Z' }),
     ];
 
-    const [loop] = statusWidget(root, records, { loopRows: [], now }).loops;
+    const [loop] = statusWidget(root, records, { loopRows: [], now, devices: NO_SESSION_DEVICES }).loops;
 
     // From 08:00 to 14:00 is 21600 s, per 1 task done, times 3 left.
     expect(loop?.byProgress).toEqual({
@@ -236,7 +268,7 @@ describe('statusWidget', () => {
       sessionRecord({ sessionId: 'mine', startedAt: '2026-09-15T12:00:00.000Z' }),
     ];
 
-    const [loop] = statusWidget(root, records, { loopRows: [], now }).loops;
+    const [loop] = statusWidget(root, records, { loopRows: [], now, devices: NO_SESSION_DEVICES }).loops;
 
     expect(loop?.byProgress?.planStartedAt).toBe('2026-09-15T12:00:00.000Z');
   });
@@ -249,7 +281,7 @@ describe('statusWidget', () => {
       sessionRecord({ sessionId: 'live', startedAt: '2026-09-15T12:00:00.000Z' }),
     ];
 
-    const [loop] = statusWidget(root, records, { loopRows: [], now }).loops;
+    const [loop] = statusWidget(root, records, { loopRows: [], now, devices: NO_SESSION_DEVICES }).loops;
 
     expect(loop?.byProgress).toMatchObject({ planStartedAt: '2026-09-15T08:00:00.000Z', elapsedSeconds: 21_600 });
   });
@@ -261,7 +293,7 @@ describe('statusWidget', () => {
       sessionRecord({ sessionId: 'live', startedAt: 'garbled' }),
     ];
 
-    const [loop] = statusWidget(root, records, { loopRows: [], now }).loops;
+    const [loop] = statusWidget(root, records, { loopRows: [], now, devices: NO_SESSION_DEVICES }).loops;
 
     expect(loop?.byProgress?.planStartedAt).toBe('2026-09-15T10:00:00.000Z');
   });
@@ -273,7 +305,7 @@ describe('statusWidget', () => {
       sessionRecord({ sessionId: 'worse', startedAt: '', state: 'done' }),
     ];
 
-    const widget = statusWidget(root, records, { loopRows: [], now });
+    const widget = statusWidget(root, records, { loopRows: [], now, devices: NO_SESSION_DEVICES });
 
     expect(widget.loops[0]?.byProgress).toBeNull();
     expect(widget.longest.byProgress).toBeNull();
@@ -286,7 +318,7 @@ describe('statusWidget', () => {
       sessionRecord({ sessionId: 'new', planStub: null, startedAt: '2026-09-15T12:00:00.000Z' }),
     ];
 
-    const [loop] = statusWidget(root, records, { loopRows: [], now }).loops;
+    const [loop] = statusWidget(root, records, { loopRows: [], now, devices: NO_SESSION_DEVICES }).loops;
 
     expect(loop?.byProgress?.planStartedAt).toBe('2026-09-15T12:00:00.000Z');
   });
@@ -295,8 +327,8 @@ describe('statusWidget', () => {
     const { root } = plantDemoProject(tempBase);
     const loopRows = [loopRow('demo', 5, 9, 'branch'), loopRow('demo', 10, 4)];
 
-    const matched = statusWidget(root, [sessionRecord()], { loopRows, now }).loops[0];
-    const branchOnly = statusWidget(root, [sessionRecord()], { loopRows: [loopRow('demo', 5, 9, 'branch')], now }).loops[0];
+    const matched = statusWidget(root, [sessionRecord()], { loopRows, now, devices: NO_SESSION_DEVICES }).loops[0];
+    const branchOnly = statusWidget(root, [sessionRecord()], { loopRows: [loopRow('demo', 5, 9, 'branch')], now, devices: NO_SESSION_DEVICES }).loops[0];
 
     // 10 min = 600 s per task, 3 left, from the 4 sessions of the plan row.
     expect(matched?.byTask).toEqual({ secondsPerTask: 600, seconds: 1800, sessions: 4 });
@@ -309,7 +341,7 @@ describe('statusWidget', () => {
     finish(root, '2026-09-15T12:30:00.000Z');
     finish(root, '2026-09-15T12:45:00.000Z', 'other');
 
-    const [loop] = statusWidget(root, [sessionRecord()], { loopRows: [], now }).loops;
+    const [loop] = statusWidget(root, [sessionRecord()], { loopRows: [], now, devices: NO_SESSION_DEVICES }).loops;
 
     // One finish, 30 min after the 12:00 start: 1800 s per task, 3 left.
     expect(loop?.bySession).toEqual({ finished: 1, left: 3, secondsPerTask: 1800, seconds: 5400 });
@@ -318,7 +350,7 @@ describe('statusWidget', () => {
   it('answers a bySession with no pace when the store is absent', () => {
     const { root } = plantDemoProject(tempBase);
 
-    const [loop] = statusWidget(root, [sessionRecord()], { loopRows: [], now }).loops;
+    const [loop] = statusWidget(root, [sessionRecord()], { loopRows: [], now, devices: NO_SESSION_DEVICES }).loops;
 
     expect(loop?.bySession).toEqual({ finished: 0, left: 3, secondsPerTask: null, seconds: null });
   });
@@ -327,7 +359,7 @@ describe('statusWidget', () => {
     const { root } = plantDemoProject(tempBase);
     const record = sessionRecord({ plan: '.plans/PLAN-missing.md' });
 
-    const widget = statusWidget(root, [record], { loopRows: [loopRow('demo', 10)], now });
+    const widget = statusWidget(root, [record], { loopRows: [loopRow('demo', 10)], now, devices: NO_SESSION_DEVICES });
 
     expect(widget.loops[0]).toMatchObject({ tasks: null, byTask: null, byProgress: null, bySession: null });
     expect(widget.tasks).toEqual({ total: 0, done: 0, blocked: 0, open: 0 });
@@ -340,7 +372,7 @@ describe('statusWidget', () => {
     plantFile(root, DEMO_PLAN_PATH, '# Plan: demo\n\n# Stage: one\n\n- [ ] First\n- [ ] Second\n');
     plantFile(root, '.plans/PLAN_TRACKER-demo.md', '# Plan: demo\n\n# Stage: one\n\n- [ ] First\n- [ ] Second\n');
 
-    const [loop] = statusWidget(root, [sessionRecord()], { loopRows: [loopRow('demo', 10)], now }).loops;
+    const [loop] = statusWidget(root, [sessionRecord()], { loopRows: [loopRow('demo', 10)], now, devices: NO_SESSION_DEVICES }).loops;
 
     expect(loop?.tasks).toEqual({ total: 2, done: 0, blocked: 0, open: 2 });
     expect(loop?.byProgress).toBeNull();
@@ -358,7 +390,7 @@ describe('statusWidget', () => {
     ];
     const loopRows = [loopRow('demo', 10), loopRow('other', 5)];
 
-    const widget = statusWidget(root, records, { loopRows, now });
+    const widget = statusWidget(root, records, { loopRows, now, devices: NO_SESSION_DEVICES });
 
     // Demo: 4 tasks, 1 done, 1 blocked, 2 open. Other: 5 tasks, 1 done, 0 blocked, 4 open.
     expect(widget.tasks).toEqual({ total: 9, done: 2, blocked: 1, open: 6 });
@@ -381,7 +413,7 @@ describe('statusWidget', () => {
       sessionRecord({ sessionId: 'other-run', planStub: 'other', plan: OTHER_PLAN_PATH }),
     ];
 
-    const widget = statusWidget(root, records, { loopRows: [loopRow('other', 5)], now });
+    const widget = statusWidget(root, records, { loopRows: [loopRow('other', 5)], now, devices: NO_SESSION_DEVICES });
 
     expect(widget.loops[0]?.byTask).toBeNull();
     expect(widget.longest.byTask).toBe(1200);

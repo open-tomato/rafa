@@ -76,8 +76,10 @@ import type { RunStanding } from '@open-tomato/rafa/start/branch-decision';
 
 import { isLoopRetryCount } from '@open-tomato/rafa/config-schema-loop-retries';
 import { CommandExit, DEFAULT_CI_TIMEOUT_MIN } from '@open-tomato/rafa/core/command';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { branchNameFor, detachedHeadRefusal, REMOTE } from '@open-tomato/rafa/start/branch-decision';
+
+import { loopSharedCheckout } from '../output/messages.js';
 
 import { DEFAULT_BRANCH_SEAMS, offerRunBranch } from './branch.js';
 import { readContinueArgs } from './continue-args.js';
@@ -419,8 +421,7 @@ export function guardRunBranch(
  * The line a run without `--as-worktree` prints before its first task,
  * the run being in the checkout it was started from (#1607).
  */
-export const SHARED_CHECKOUT_NOTE: string = '\nℹ️  This run commits in this checkout: edits made here during the run go'
-  + ` into its task commits. ${AS_WORKTREE_FLAG} keeps them apart.`;
+export const SHARED_CHECKOUT_NOTE: string = loopSharedCheckout({ flag: AS_WORKTREE_FLAG }).summary;
 
 /**
  * Prints {@link SHARED_CHECKOUT_NOTE} once through the active output
@@ -437,7 +438,7 @@ export const SHARED_CHECKOUT_NOTE: string = '\nℹ️  This run commits in this 
  */
 export function noteSharedCheckout(args: readonly string[]): void {
   if (args.includes(AS_WORKTREE_FLAG)) return;
-  activeOutput().info(SHARED_CHECKOUT_NOTE);
+  sayTo(activeOutput(), loopSharedCheckout({ flag: AS_WORKTREE_FLAG }));
 }
 
 /** The flag that finishes the run at the push instead of waiting for CI. */

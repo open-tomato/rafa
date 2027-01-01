@@ -3,11 +3,20 @@
  * per widget in text and one key per widget in the JSON result
  * (`packages/rafa-effort/src/effort/dashboard.ts`).
  *
+ * The status block is over this device's loops alone, and names it; the
+ * other blocks are over every device in the store.
+ *
  * Its flags are the trend report's, read by the same parser
  * (`packages/rafa-effort/src/effort/report-args.ts`) so the two commands refuse a value alike:
  * `--days=`, `--recent=`, `--loops=` and `--by=`. It reads the store, the
- * session records and the clock, and writes nothing. Starts no Claude
- * session and declares no `spends`.
+ * session records, the device record and the clock, and writes nothing: a
+ * home with no device record is left without one. Starts no Claude session
+ * and declares no `spends`.
+ *
+ * The store and the session records are read under the project's state root
+ * (`ProjectFound.stateRoot`), the main checkout's folder in a linked worktree
+ * deferring its state; the module config file (`rafa.config.ts`) and the
+ * project's skills come from the checkout the command runs in.
  *
  * Exit code 1 for an argument, for a flag value the parser refuses, and
  * for a config the loop cannot run on, one line per problem.
@@ -27,7 +36,7 @@ import { ConfigError } from '@open-tomato/rafa/core/config';
 const COMMAND_NAME = 'rafa effort dashboard';
 
 /** The line the refusals end with. */
-const USAGE = 'rafa effort dashboard [--days=<n>] [--recent=<n>] [--loops=<n>] [--by=effort|model|agent]';
+const USAGE = 'rafa effort dashboard [--days=<n>] [--recent=<n>] [--loops=<n>] [--by=effort|model|agent|device]';
 
 /** The flags handed on to the trend parser. */
 const TREND_FLAGS = ['days', 'recent', 'loops', 'by'] as const;
@@ -36,7 +45,7 @@ const TREND_FLAGS = ['days', 'recent', 'loops', 'by'] as const;
 export interface DashboardCommandSeams {
   /** The clock the status measures to. */
   readonly now?: () => Date;
-  /** The home the user scope's config is read under. */
+  /** The home the user scope's config and the device record are read under. */
   readonly home?: string;
 }
 
@@ -60,13 +69,14 @@ function trendOptionsOf(context: RafaContext): NonNullable<ReturnType<typeof par
 /** Runs one invocation. See the module note. */
 export async function runDashboard(context: RafaContext, seams: DashboardCommandSeams): Promise<void> {
   expectNoArgument(context.args, USAGE);
-  const root = requireProject(context, COMMAND_NAME).root;
+  const { root, stateRoot } = requireProject(context, COMMAND_NAME);
   const trend = trendOptionsOf(context);
 
   let dashboard: Dashboard;
   try {
     dashboard = await readDashboard({
-      repoRoot: root,
+      repoRoot: stateRoot,
+      checkout: root,
       home: seams.home ?? homedir(),
       trend,
       now: (seams.now ?? ((): Date => new Date()))(),
@@ -88,13 +98,15 @@ export function createEffortDashboardCommand(seams: DashboardCommandSeams = {}):
     name: 'effort dashboard',
     subject: 'effort',
     action: 'dashboard',
-    summary: 'every effort reading in one call: running loops and their estimates, trend, loops, skills and totals',
-    description: 'Reads the loops running now with their tasks done over total and three estimates of the time'
-      + ' left (by the mean task session, by the time since the plan first started per task done, and'
-      + ' `rafa loop status`\'s own), then the trend and loops segments of `rafa effort report --trend`, each'
-      + ' plan\'s skills M1 and M2, and the totals of the stored sessions and task reports. With'
-      + ' `--output=json` each widget is one key of the result\'s data, so a dashboard fills every widget'
-      + ' from one call. It writes nothing; run `rafa effort collect` first for the newest sessions.',
+    summary: 'every effort reading in one call: this device\'s running loops and their estimates, trend, loops, skills and totals',
+    description: 'Names this device and reads the loops running on it now, with their tasks done over total'
+      + ' and three estimates of the time left (by the mean task session, by the time since the plan first'
+      + ' started per task done, and `rafa loop status`\'s own). A loop running on another device is not'
+      + ' listed. Then come the trend and loops segments of `rafa effort report --trend`, each plan\'s skills'
+      + ' M1 and M2, and the totals of the stored sessions and task reports, all over every device in the'
+      + ' store. With `--output=json` each widget is one key of the result\'s data, so a dashboard fills'
+      + ' every widget from one call. It writes nothing; run `rafa effort collect` first for the newest'
+      + ' sessions.',
     args: [],
     flags: [
       {
@@ -114,7 +126,7 @@ export function createEffortDashboardCommand(seams: DashboardCommandSeams = {}):
       },
       {
         name: 'by',
-        description: 'Splits each loop row by `effort`, `model` or `agent`.',
+        description: 'Splits each loop row by `effort`, `model`, `agent` or `device`.',
         type: 'string',
       },
     ],

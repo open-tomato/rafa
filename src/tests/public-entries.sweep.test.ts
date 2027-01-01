@@ -18,7 +18,7 @@
  * Three failures, each with a planted control:
  *
  *   - `no-exports`: the member names no `exports`, so it has no public
- *     entry and no bare specifier may name it (the hub, the sync service);
+ *     entry and no bare specifier may name it (the hub);
  *   - `not-exported`: the specifier's subpath matches no `exports` key of
  *     the member it lands in, as `isPublicEntry` reads it;
  *   - `off-target`: the subpath matches a key, and the file it lands on is

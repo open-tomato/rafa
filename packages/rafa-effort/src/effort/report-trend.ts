@@ -3,8 +3,8 @@
  * two segments, the trend metrics and the loop sessions, in one report.
  *
  * Pure over its inputs, as `summariseSessions` in `report.ts` is: session
- * rows, each session's reported outcome and each session's dispatched
- * agent go in, and the report comes out. `report-trend-read.ts` reads
+ * rows, each session's reported outcome, dispatched agent and device go
+ * in, and the report comes out. `report-trend-read.ts` reads
  * them from the store, and `report-trend-format.ts` writes the text.
  *
  * ## The two segments
@@ -24,6 +24,16 @@
  *
  * The JSON result holds both segments, so one call feeds a dashboard.
  *
+ * ## The devices
+ *
+ * Each loop lists the devices its sessions ran on
+ * (`report-group-devices.ts`), and `--by=device` splits it by device id,
+ * so two devices of one name are two sub-rows. The sessions whose device
+ * is not known are one device among the others. A faster machine lowers
+ * minutes per task whatever the plan or the calendar, so when the listed
+ * loops ran on more than one device {@link LoopsSegment.deviceNote} says
+ * so beside the drift.
+ *
  * ## No clock
  *
  * The windows are measured back from the newest task session's last
@@ -42,9 +52,13 @@
  * sessions' spans, do not.
  */
 import type { TrendGrouping } from './report-args.js';
+import type { ReportDevices } from './report-devices-read.js';
+import type { ReportDevice } from './report-devices.js';
+import type { GroupDevice } from './report-group-devices.js';
 import type { SessionGroupKind, ReportSessionRow } from './report.js';
 import type { MannKendall, Spread } from './trend-stats.js';
 
+import { countDevice, deviceOfSession, distinctDevices, NO_SESSION_DEVICES, sortGroupDevices } from './report-group-devices.js';
 import { groupKeyOf, sessionSpanMinutes } from './report.js';
 import {
   mannKendall,
@@ -104,6 +118,7 @@ interface TrendSession {
   effort: string | null;
   agent: string | null;
   outcome: string | null;
+  device: ReportDevice;
 }
 
 /** The figures read per task session, named as the JSON names them. */
@@ -146,8 +161,8 @@ export interface TrendDay {
   loops: number;
 }
 
-/** A recent session over the outlier line. */
-export interface TrendOutlier {
+/** A recent session over the outlier line, and the device it ran on. */
+export interface TrendOutlier extends ReportDevice {
   sessionId: string;
   loop: string;
   firstTimestamp: string;
@@ -174,8 +189,9 @@ export interface TrendSegment {
 /** The spread of each per-task figure. */
 export type PerTask = Record<TrendMetricName, Spread>;
 
-/** One sub-row of a loop under `--by`. */
-export interface LoopGroup {
+/** One sub-row of a loop under `--by`. The device fields are there under `--by=device` alone. */
+export interface LoopGroup extends Partial<ReportDevice> {
+  /** The value split on: under `--by=device` the device id. `(none)` for sessions without one. */
   key: string;
   tasks: number;
   workMinutes: number;
@@ -202,6 +218,8 @@ export interface LoopRow {
   models: Record<string, number>;
   efforts: Record<string, number>;
   agents: Record<string, number>;
+  /** The devices its sessions ran on, each with its count of them, the most first. */
+  devices: readonly GroupDevice[];
   /** The `--by` sub-rows, largest first; null without `--by`. */
   groups: LoopGroup[] | null;
 }
@@ -228,6 +246,8 @@ export interface LoopsSegment {
   by: TrendGrouping | null;
   rows: LoopRow[];
   drift: LoopDrift[];
+  /** What the drift cannot tell apart when `rows` ran on more than one device; null otherwise. */
+  deviceNote: string | null;
 }
 
 /** The whole report, one segment per key. */
@@ -236,6 +256,8 @@ export interface TrendReport {
   taskSessions: number;
   trend: TrendSegment;
   loops: LoopsSegment;
+  /** Why this machine's device record could not be read, or null. The devices are listed either way. */
+  deviceProblem: string | null;
 }
 
 /** The key with the largest count, ties broken on the key; null for none. */
@@ -251,11 +273,12 @@ export function dominantKey(counts: Record<string, number> | undefined): string 
   return best;
 }
 
-/** The task sessions with a span, each joined to its outcome and agent. */
+/** The task sessions with a span, each joined to its outcome, agent and device. */
 function taskSessions(
   rows: readonly TrendSessionRow[],
   outcomes: ReadonlyMap<string, string>,
   agents: ReadonlyMap<string, string>,
+  devices: ReportDevices,
 ): TrendSession[] {
   const sessions: TrendSession[] = [];
   for (const row of rows) {
@@ -282,6 +305,7 @@ function taskSessions(
       effort: dominantKey(row.effortCounts),
       agent: agents.get(row.sessionId) ?? null,
       outcome: outcomes.get(row.sessionId) ?? null,
+      device: deviceOfSession(row.sessionId, devices),
     });
   }
   return sessions;
@@ -378,6 +402,7 @@ function outliersOf(baseline: readonly TrendSession[], recent: readonly TrendSes
       outputTokens: session.outputTokens,
       outcome: session.outcome,
       taskText: session.taskText,
+      ...session.device,
     }));
   return { limitMinutes, sessions: over };
 }
@@ -438,21 +463,44 @@ function workMinutesOf(sessions: readonly TrendSession[]): number {
   return roundFigure(sessions.reduce((sum, session) => sum + session.minutes, 0));
 }
 
-/** A loop's `--by` sub-rows, most tasks first, ties on the key. */
-function loopGroups(sessions: readonly TrendSession[], by: TrendGrouping): LoopGroup[] {
+/** The devices of some sessions, each with its count of them, the most first. */
+function devicesOf(sessions: readonly TrendSession[]): readonly GroupDevice[] {
+  return sortGroupDevices(sessions.reduce<readonly GroupDevice[]>((held, session) => countDevice(held, session.device), []));
+}
+
+/** One sub-row over the sessions that share `key`. */
+function loopGroup(key: string, sessions: readonly TrendSession[]): LoopGroup {
+  return { key, tasks: sessions.length, workMinutes: workMinutesOf(sessions), perTask: perTaskOf(sessions) };
+}
+
+/** A loop's `--by=device` sub-rows, one per device of `devices`, in its order. */
+function loopDeviceGroups(sessions: readonly TrendSession[], devices: readonly GroupDevice[]): LoopGroup[] {
+  return devices.map(({ deviceId, deviceName, deviceNames }) => ({
+    ...loopGroup(deviceId ?? NO_VALUE_KEY, sessions.filter((session) => session.device.deviceId === deviceId)),
+    deviceId,
+    deviceName,
+    deviceNames,
+  }));
+}
+
+/** A loop's sub-rows under any other `--by`, most tasks first, ties on the key. */
+function loopGroups(sessions: readonly TrendSession[], by: Exclude<TrendGrouping, 'device'>): LoopGroup[] {
   const held = new Map<string, TrendSession[]>();
   for (const session of sessions) {
     const key = session[by] ?? NO_VALUE_KEY;
     held.set(key, [...(held.get(key) ?? []), session]);
   }
   return [...held.entries()]
-    .map(([key, grouped]) => ({
-      key,
-      tasks: grouped.length,
-      workMinutes: workMinutesOf(grouped),
-      perTask: perTaskOf(grouped),
-    }))
+    .map(([key, grouped]) => loopGroup(key, grouped))
     .sort((a, b) => b.tasks - a.tasks || a.key.localeCompare(b.key));
+}
+
+/** A loop's sub-rows, or null when nothing splits it. */
+function subRowsOf(sessions: readonly TrendSession[], by: TrendGrouping | null, devices: readonly GroupDevice[]): LoopGroup[] | null {
+  if (by === null) return null;
+  return by === 'device'
+    ? loopDeviceGroups(sessions, devices)
+    : loopGroups(sessions, by);
 }
 
 /** One loop's row. */
@@ -463,6 +511,7 @@ function loopRow(sessions: readonly TrendSession[], by: TrendGrouping | null): L
   const last = sessions.reduce((held, session) => (session.end > held.end
     ? session
     : held));
+  const devices = devicesOf(sessions);
   return {
     key: first.loop,
     kind: first.loopKind,
@@ -477,9 +526,8 @@ function loopRow(sessions: readonly TrendSession[], by: TrendGrouping | null): L
     models: histogramOf(sessions.map((session) => session.model)),
     efforts: histogramOf(sessions.map((session) => session.effort)),
     agents: histogramOf(sessions.map((session) => session.agent)),
-    groups: by === null
-      ? null
-      : loopGroups(sessions, by),
+    devices,
+    groups: subRowsOf(sessions, by, devices),
   };
 }
 
@@ -493,6 +541,14 @@ function driftValue(row: LoopRow, metric: LoopDrift['metric']): number {
     turnsP50: row.perTask.turns,
   };
   return spreads[metric].p50 ?? 0;
+}
+
+/** The note beside the drift of `rows`, or null when they ran on one device or there are none. */
+function deviceNoteOf(rows: readonly LoopRow[]): string | null {
+  const count = distinctDevices(rows.map((row) => row.devices)).length;
+  return count > 1
+    ? `the listed loops ran on ${count} devices, and a faster machine lowers minutes per task`
+    : null;
 }
 
 /** The second segment: the selected loops, newest first, and their drift. */
@@ -526,24 +582,28 @@ function loopsSegment(sessions: readonly TrendSession[], options: TrendOptions):
       metric,
       ...mannKendall(oldestFirst.map((row) => driftValue(row, metric))),
     })),
+    deviceNote: deviceNoteOf(rows),
   };
 }
 
 /**
  * The trend report over stored session rows, each session's reported
- * outcome and each session's dispatched agent, both keyed by session id.
- * See the module note.
+ * outcome and each session's dispatched agent, both keyed by session id,
+ * and the devices the sessions ran on. With no `devices` every session's
+ * device is not known. See the module note.
  */
 export function summariseTrend(
   rows: readonly TrendSessionRow[],
   outcomes: ReadonlyMap<string, string>,
   agents: ReadonlyMap<string, string>,
   options: TrendOptions,
+  devices: ReportDevices = NO_SESSION_DEVICES,
 ): TrendReport {
-  const sessions = taskSessions(rows, outcomes, agents);
+  const sessions = taskSessions(rows, outcomes, agents, devices);
   return {
     taskSessions: sessions.length,
     trend: trendSegment(sessions, options),
     loops: loopsSegment(sessions, options),
+    deviceProblem: devices.problem,
   };
 }

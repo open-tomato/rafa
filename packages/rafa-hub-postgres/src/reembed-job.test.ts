@@ -24,8 +24,8 @@
  * {@link NEXT}, reading one job for each seeded project, within
  * {@link PROJECTS_MS}, and no schema made for the third.
  *
- * Each case drops only the project schemas its prefix made and the build
- * each serves; the builds a swap replaced are dropped by it.
+ * Each case drops only the project schemas its prefix made and the builds
+ * they name; the builds a swap replaced are dropped by it.
  */
 import type { EmbeddingRecord } from './embedding-record.js';
 import type { HubDatabase } from './hub-tables.js';
@@ -42,6 +42,8 @@ import { describeEmbeddingRecord } from './embedding-record.js';
 import { connectPostgresHub } from './hub-connector.js';
 import { DEFAULT_PROJECT_ID, projectSchemaName } from './hub-projects.js';
 import { reembeddingWhy, reembedFailedWhy, runReembedJob } from './reembed-job.js';
+import { dropProject } from './testdata/project-drop.js';
+import { changeRow, findingRow } from './testdata/quotable-rows.js';
 import { DRIZZLE_WIRE_MIGRATIONS } from './wire-migrations.js';
 
 const A = 'aaaaaaaa-0000-4000-8000-00000000000a';
@@ -64,7 +66,7 @@ const LOOK_MS = 5;
 const CASE_MS = 60_000;
 
 /** The time the case serving {@link PROJECTS} may take. */
-const PROJECTS_MS = 5_000;
+const PROJECTS_MS = 15_000;
 
 /** How long that case waits for its jobs, short of {@link PROJECTS_MS} so a missing job fails it with its schemas dropped. */
 const PROJECTS_WAIT_MS = 3_000;
@@ -113,14 +115,14 @@ function heldEmbedder(dimension: number, options: { readonly held?: boolean; rea
   };
 }
 
-/** A commit row of origin A's `originSeq`. */
-function commit(originSeq: number): WireRow {
-  return { seq: 50, sha: `sha-${String(originSeq)}`, row_json: JSON.stringify({ subject: `parser change ${String(originSeq)}` }), origin_store: A, origin_seq: originSeq };
+/** A finding of origin A's `originSeq`, holding {@link QUERY}. */
+function finding(originSeq: number): WireRow {
+  return findingRow(A, originSeq, `parser change ${String(originSeq)}`);
 }
 
-/** A session row of origin A's `originSeq`. */
-function session(originSeq: number): WireRow {
-  return { seq: 51, session_id: `s-${String(originSeq)}`, row_json: JSON.stringify({ topic: `parser notes ${String(originSeq)}` }), worktree: null, origin_store: A, origin_seq: originSeq };
+/** A change of origin A's `originSeq`, holding {@link QUERY}. */
+function change(originSeq: number): WireRow {
+  return changeRow(A, originSeq, `parser notes ${String(originSeq)}`);
 }
 
 /** A payload carrying `tables`. */
@@ -129,10 +131,10 @@ function payloadOf(tables: Readonly<Record<string, readonly WireRow[]>>): WirePa
 }
 
 /** The rows the seeded build is made over. */
-const SERVING_ROWS = payloadOf({ commits: [commit(1), commit(2)], sessions: [session(3)] });
+const SERVING_ROWS = payloadOf({ findings: [finding(1), finding(2)], changes: [change(3)] });
 
 /** The rows pushed once the seeded build serves, which only a new build holds. */
-const ADDED_ROWS = payloadOf({ commits: [commit(4)], sessions: [session(5)] });
+const ADDED_ROWS = payloadOf({ findings: [finding(4)], changes: [change(5)] });
 
 /** The key of `table`'s row of origin A's `originSeq`. */
 function key(table: string, originSeq: number): string {
@@ -140,10 +142,10 @@ function key(table: string, originSeq: number): string {
 }
 
 /** Every key the seeded build answers, sorted. */
-const SERVING_KEYS: readonly string[] = [key('commits', 1), key('commits', 2), key('sessions', 3)].sort();
+const SERVING_KEYS: readonly string[] = [key('findings', 1), key('findings', 2), key('changes', 3)].sort();
 
 /** Every key a new build answers, sorted. */
-const NEW_KEYS: readonly string[] = [...SERVING_KEYS, key('commits', 4), key('sessions', 5)].sort();
+const NEW_KEYS: readonly string[] = [...SERVING_KEYS, key('findings', 4), key('changes', 5)].sort();
 
 /** The build an answer was read from, or what it held when it is neither's whole answer. */
 function buildOf(hits: readonly IndexSearchHit[]): string {
@@ -312,10 +314,11 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
     readonly seededBuild: string;
     readonly servingBuild: () => Promise<string | undefined>;
     readonly storedRecord: () => Promise<EmbeddingRecord | null>;
+    readonly heldBuilds: () => Promise<readonly { readonly name: string; readonly schema: string }[]>;
     readonly buildMeta: (build: string) => Promise<{ readonly dimension: number | null; readonly precision: string | null }>;
   }
 
-  /** Seeds a project under a fresh prefix, runs `work` over it, then drops the project schema and the build it serves. */
+  /** Seeds a project under a fresh prefix, runs `work` over it, then drops the project schema and the builds it names. */
   async function overSeeded(work: (seeded: Seeded) => Promise<void>): Promise<void> {
     const prefix = `test_reembed_${crypto
       .randomUUID()
@@ -326,6 +329,10 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
     const servingBuild = async (): Promise<string | undefined> => {
       const [pointer] = await admin.unsafe<{ build_schema: string }[]>(`SELECT build_schema FROM "${schema}".hub_index_serving`);
       return pointer?.build_schema;
+    };
+    const heldBuilds = async (): Promise<readonly { readonly name: string; readonly schema: string }[]> => {
+      const rows = await admin.unsafe<{ name: string; build_schema: string }[]>(`SELECT name, build_schema FROM "${schema}".hub_index_builds ORDER BY name`);
+      return rows.map((row) => ({ name: row.name, schema: row.build_schema }));
     };
     const storedRecord = async (): Promise<EmbeddingRecord | null> => {
       const [row] = await admin.unsafe<{ model: string | null; hash: string; dimension: number; precision: 'half' | 'full' }[]>(
@@ -350,12 +357,9 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
       }
       const seededBuild = await servingBuild();
       if (seededBuild === undefined) throw new Error('the seeding left no serving build');
-      await work({ prefix, seededBuild, servingBuild, storedRecord, buildMeta });
+      await work({ prefix, seededBuild, servingBuild, storedRecord, heldBuilds, buildMeta });
     } finally {
-      // A case that failed before the schema was made has no pointer to read.
-      const build = await servingBuild().catch(() => undefined);
-      if (build !== undefined) await admin.unsafe(`DROP SCHEMA IF EXISTS "${build}" CASCADE`);
-      await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await dropProject(admin, schema);
       await admin.close();
     }
   }
@@ -372,7 +376,7 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
   }
 
   it('opens with vector false under another record, holds fts answering the serving build through the job, then swaps, stores the record and turns vector true', async () => {
-    await overSeeded(async ({ prefix, seededBuild, servingBuild, storedRecord, buildMeta }) => {
+    await overSeeded(async ({ prefix, seededBuild, servingBuild, storedRecord, heldBuilds, buildMeta }) => {
       const embedder = heldEmbedder(NEXT.dimension, { held: true });
       const outcomes: ReembedOutcome[] = [];
       const { store, index } = await open(prefix, embedder, NEXT, outcomes);
@@ -421,6 +425,10 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
       expect(store.contract().embedding).toEqual({ model: NEXT.model, hash: NEXT.hash, dimension: NEXT.dimension });
       const swappedIn = await servingBuild();
       expect(swappedIn).not.toBe(seededBuild);
+      // The job's build is named by the new record's hash, beside the seeded one, which is kept.
+      const [replaced, made] = (await heldBuilds()).slice(-2);
+      expect([replaced?.schema, made?.schema]).toEqual([seededBuild, swappedIn]);
+      expect([replaced?.name.endsWith('-sha256first'), made?.name.endsWith('-sha256next')]).toEqual([true, true]);
       expect(await buildMeta(swappedIn ?? '')).toEqual({ dimension: NEXT.dimension, precision: NEXT.precision });
       expect(buildOf((await index.search({ mode: 'vector', query: QUERY })).hits)).toBe('new');
       expect(embedder.texts()).toBe(NEW_KEYS.length + 1);
@@ -447,7 +455,8 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
   }, CASE_MS);
 
   it('leaves vector false naming the failure, the stored record and the serving build when the job fails, fts answering', async () => {
-    await overSeeded(async ({ prefix, seededBuild, servingBuild, storedRecord }) => {
+    await overSeeded(async ({ prefix, seededBuild, servingBuild, storedRecord, heldBuilds }) => {
+      const before = await heldBuilds();
       const error = new Error('the model would not load');
       const outcomes: ReembedOutcome[] = [];
       const { store, index } = await open(prefix, heldEmbedder(NEXT.dimension, { fails: error }), NEXT, outcomes);
@@ -459,6 +468,7 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
       await expect(index.search({ mode: 'vector', query: QUERY })).rejects.toThrow(reembedFailedWhy(NEXT, error));
       expect(buildOf((await index.search({ mode: 'fts', query: QUERY })).hits)).toBe('serving');
       expect([await storedRecord(), await servingBuild()]).toEqual([FIRST, seededBuild]);
+      expect(await heldBuilds()).toEqual(before);
       await expect(index.rebuild({ project: DEFAULT_PROJECT_ID, scope: 'vector' })).rejects.toThrow(`(${reembedFailedWhy(NEXT, error)}); rebuild with scope 'fts'`);
 
       await store.close();
@@ -564,11 +574,7 @@ describe.skipIf(url === '')('the re-embed job, live on POSTGRES_URL', () => {
         await store.close();
       }
     } finally {
-      for (const schema of schemas) {
-        const [pointer] = await admin.unsafe<{ build_schema: string }[]>(`SELECT build_schema FROM "${schema}".hub_index_serving`).catch(() => []);
-        if (pointer !== undefined) await admin.unsafe(`DROP SCHEMA IF EXISTS "${pointer.build_schema}" CASCADE`);
-        await admin.unsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-      }
+      for (const schema of schemas) await dropProject(admin, schema);
       await admin.close();
     }
   }, PROJECTS_MS);

@@ -38,6 +38,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['effortSync', 'effort.sync'],
   ['effortSyncSkew', 'effort.syncSkew'],
   ['effortSyncMerge', 'effort.syncMerge'],
+  ['effortSyncRefs', 'effort.syncRefs'],
   ['inject', 'plan.inject'],
   ['planDir', 'plan.dir'],
   ['specsDir', 'specs.dir'],
@@ -47,7 +48,13 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['learningBlessMinConfidence', 'learning.bless.minConfidence'],
   ['learningPromoteAfter', 'learning.promote.after'],
   ['learningPromoteMinConfidence', 'learning.promote.minConfidence'],
+  ['learningHypothesisRetractAfter', 'learning.hypothesis.retractAfter'],
+  ['learningHypothesisRetractUnit', 'learning.hypothesis.retractUnit'],
   ['outputMode', 'output.mode'],
+  ['outputRenderer', 'output.renderer'],
+  ['outputMotion', 'output.motion'],
+  ['outputTimestamps', 'output.timestamps'],
+  ['outputLanguage', 'output.language'],
   ['prerequisitesRequired', 'prerequisites.required'],
   ['prerequisitesOptional', 'prerequisites.optional'],
   ['trackingSpecs', 'tracking.specs'],
@@ -73,6 +80,7 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['cleanupKeep', 'cleanup.keep'],
   ['dangerousAcceptStaleRefs', 'dangerous.acceptStaleRefs'],
   ['dangerousSelfUpdateDuringLoop', 'dangerous.selfUpdateDuringLoop'],
+  ['dangerousMovesWarnOnly', 'dangerous.movesWarnOnly'],
   ['statusNotice', 'status.notice'],
   ['tiersRafa', 'tiers.rafa'],
   ['tiersSkills', 'tiers.skills'],
@@ -83,6 +91,8 @@ const KEYS: readonly (readonly [string, string])[] = [
   ['mergeDuplicates', 'merge.duplicates'],
   ['namingBranch', 'naming.branch'],
   ['templates', 'templates'],
+  ['moves', 'moves'],
+  ['writtenFor', 'writtenFor'],
 ];
 
 /** The settings a flag may name, each of them core's. */
@@ -106,6 +116,7 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   effortSync: 'local',
   effortSyncSkew: 'refuse',
   effortSyncMerge: 'ff-only',
+  effortSyncRefs: 'tracked',
   inject: 'stage',
   planDir: join('.rafa', 'plans'),
   specsDir: join('.rafa', 'specs'),
@@ -115,7 +126,13 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   learningBlessMinConfidence: 0.5,
   learningPromoteAfter: 3,
   learningPromoteMinConfidence: 0.6,
+  learningHypothesisRetractAfter: 5,
+  learningHypothesisRetractUnit: 'loops',
   outputMode: 'text',
+  outputRenderer: 'auto',
+  outputMotion: 'full',
+  outputTimestamps: 'time',
+  outputLanguage: 'en',
   prerequisitesRequired: [],
   prerequisitesOptional: [],
   trackingSpecs: false,
@@ -141,6 +158,7 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   cleanupKeep: [],
   dangerousAcceptStaleRefs: false,
   dangerousSelfUpdateDuringLoop: false,
+  dangerousMovesWarnOnly: false,
   statusNotice: true,
   tiersRafa: 'on',
   taskSkills: 'planner',
@@ -148,6 +166,8 @@ const DEFAULTS: Readonly<Record<string, unknown>> = {
   mergeDuplicates: 'warn',
   namingBranch: 'feat/{stub}',
   templates: [],
+  moves: [],
+  writtenFor: null,
 };
 
 /** The three map settings, whose defaults are compared by identity or by entries. */
@@ -223,6 +243,7 @@ describe('CORE_SECTION', () => {
       ['prerequisitesRequired', ['tool', 'env', 'service', 'lsp', 'probe']],
       ['prerequisitesOptional', ['tool', 'env', 'service', 'lsp', 'probe', 'reason']],
       ['modules', ['npm', 'github', 'path', 'ref']],
+      ['moves', ['old', 'new', 'kind', 'validFrom', 'validTo', 'owner', 'expires', 'stage']],
     ]);
   });
 });
@@ -245,7 +266,7 @@ describe('the defaults of core', () => {
   it('is frozen, with the section, its settings record and every list default', () => {
     const lists = Object.values(CORE_SECTION.defaults).filter((value) => Array.isArray(value));
 
-    expect(lists.length).toBe(12);
+    expect(lists.length).toBe(13);
     expect(lists.every((list) => Object.isFrozen(list))).toBe(true);
     expect(Object.isFrozen(CORE_SECTION.defaults)).toBe(true);
     expect(Object.isFrozen(CORE_SECTION.settings)).toBe(true);
@@ -309,6 +330,34 @@ describe('effort.syncMerge', () => {
       problems: ['effort.syncSkew is "rebase", expected one of: refuse, pull-projected'],
       extras: [],
     });
+  });
+});
+
+describe('effort.syncRefs', () => {
+  const spec = CORE_SECTION.settings.effortSyncRefs;
+  const at = { label: spec.key, key: spec.key };
+
+  it.each([
+    ['public', '"public"'],
+    ['ALL', '"ALL"'],
+    ['', '""'],
+    [true, 'true'],
+    [0, '0'],
+    [['all'], 'a list'],
+  ])('refuses %p, naming the two modes', (written, shown) => {
+    const reading = spec.read(written, at);
+
+    expect(reading.value).toBeUndefined();
+    expect(reading.problems).toEqual([`effort.syncRefs is ${shown}, expected one of: tracked, all`]);
+  });
+
+  it.each(['tracked', 'all'])('reads %s as itself', (mode) => {
+    expect(spec.read(mode, at)).toEqual({ value: mode, problems: [], extras: [] });
+  });
+
+  it('defaults to tracked, and takes no flag', () => {
+    expect(CORE_SECTION.defaults.effortSyncRefs).toBe('tracked');
+    expect(spec.cli).toBe(false);
   });
 });
 

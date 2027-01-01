@@ -4,8 +4,9 @@
  *
  * The widgets, in the order text mode prints them:
  *
- * - `status`: the loops running now, their tasks and three estimates of
- *   the time left (`dashboard-status.ts`).
+ * - `status`: this device, the loops running on it now, their tasks and
+ *   three estimates of the time left (`dashboard-status.ts`). Every other
+ *   widget is over the sessions of every device in the store.
  * - `trend`: the trend segment of `rafa effort report --trend`.
  * - `loops`: its loops segment, drift included (`report-trend.ts`).
  * - `skills`: per plan, the skills report's M1 and M2 summed over its
@@ -71,7 +72,14 @@ export interface Dashboard {
 
 /** Where the dashboard reads from. */
 export interface DashboardOptions {
+  /** The project's state root, with no default. Governs the store, the session records and the YAML config layer. */
   repoRoot: string;
+  /**
+   * The checkout, whose module config file (`rafa.config.ts`) and project
+   * skills are read. `repoRoot` when left out.
+   */
+  checkout?: string;
+  /** The home the user scope is read under. No default. */
   home: string;
   trend: TrendOptions;
   now: Date;
@@ -135,19 +143,20 @@ export function totalsOf(report: EffortReport): TotalsWidget {
 
 /**
  * Reads every widget. Throws a `ConfigError`, as each report does, when a
- * config file under the repo root or the home is one the loop cannot run on.
+ * config file under the checkout, the repo root or the home is one the loop
+ * cannot run on.
  */
 export async function readDashboard(options: DashboardOptions): Promise<Dashboard> {
-  const { repoRoot, home, now } = options;
-  const inputs = await readTrendInputs(repoRoot, home);
+  const { repoRoot, checkout = repoRoot, home, now } = options;
+  const inputs = await readTrendInputs(repoRoot, home, checkout);
   const trend = trendReportOf(inputs, options.trend);
-  const skills = await readSkillsReport({ repoRoot, home });
+  const skills = await readSkillsReport({ repoRoot: checkout, stateRoot: repoRoot, home });
   return {
     generatedAt: now.toISOString(),
-    status: readStatusWidget(repoRoot, { loopRows: everyLoopRow(inputs), now }),
+    status: readStatusWidget(repoRoot, { loopRows: everyLoopRow(inputs), now, devices: inputs.devices }),
     trend: trend.trend,
     loops: trend.loops,
     skills: { plans: summariseSkills(skills), report: skills },
-    totals: totalsOf(await buildReport({ repoRoot, home })),
+    totals: totalsOf(await buildReport({ repoRoot, checkout, home })),
   };
 }

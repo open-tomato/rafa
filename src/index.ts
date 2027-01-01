@@ -31,7 +31,8 @@
  *   - The whole `./store` surface: the port, both backends and the
  *     selector, with what the workspace packages take from it: the
  *     sync wire codec, `mergeStore` with `readHeldMigrations`,
- *     `readConflictedRows`, `readStoreOrigin` and `TRUSTED_PERMISSIONS`.
+ *     `readConflictedRows`, `readStoreOrigin`, `readProjectIdentity`,
+ *     `readHubAdoption`, `recordHubAdoption` and `TRUSTED_PERMISSIONS`.
  *   - The whole config, `config.ts` and `config-load.ts`:
  *     {@link loadConfig}, which reads the project's config under a root
  *     and the user scope's under a home and ranks the
@@ -80,7 +81,7 @@
  * None of `config-registry.ts`, `adapter-registry.ts` and
  * `service-registry.ts` registers anything as it is imported. Once its
  * imports have loaded, the entry calls
- * {@link registerCoreConfigSections}, which hands the nineteen sections
+ * {@link registerCoreConfigSections}, which hands the twenty sections
  * of the config schema to core, so every setting is registered before a
  * caller of this entry loads or reads a config, then
  * {@link registerCoreAdapters}, which hands core's adapters to the
@@ -128,9 +129,10 @@
  *     them only through a command, and an entry is a public surface: a
  *     name added later breaks nobody, and a name removed breaks every
  *     caller that imported it. `mergeStore`, behind `rafa effort merge`,
- *     its `readHeldMigrations`, `readConflictedRows` and
- *     `readStoreOrigin` are the one exception, and only because
- *     `./store` exports them for the workspace packages and every
+ *     its `readHeldMigrations`, `readConflictedRows`, `readStoreOrigin`,
+ *     `readProjectIdentity`, `readHubAdoption`, `recordHubAdoption`,
+ *     `selectPushRows` and `updatePushHeld` are the one exception, and
+ *     only because `./store` exports them for the workspace packages and every
  *     subpath's names are on the root.
  *   - The rest of `src/project/` and `src/modules/`: the root candidates,
  *     prompt and scaffold behind `rafa init`, and the module loader
@@ -213,11 +215,20 @@ export type {
   EffortRowByKind,
   EffortRowKind,
   EffortStore,
+  HeldRow,
+  HubAdoption,
+  HubAdoptionWrite,
   MaterialisedWire,
   MaterialiseOptions,
   MergeOptions,
   NdjsonAppendResult,
   NdjsonEffortStore,
+  PushHeldOrigin,
+  PushHeldWrite,
+  PushRows,
+  PushSelection,
+  PushSelectionOptions,
+  RowAddress,
   SelectedEffortStore,
   SessionEffortRow,
   SessionMode,
@@ -384,9 +395,14 @@ export {
   openSqliteStore,
   readConflictedRows,
   readHeldMigrations,
+  readHubAdoption,
+  readProjectIdentity,
   readStoreOrigin,
+  recordHubAdoption,
   selectEffortStore,
+  selectPushRows,
   TRUSTED_PERMISSIONS,
+  updatePushHeld,
   WIRE_CONTRACT_VERSION,
   WIRE_FORMAT,
   WIRE_VERSION,

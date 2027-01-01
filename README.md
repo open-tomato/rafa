@@ -196,6 +196,14 @@ the next one, so you rarely have to remember it.
    From another terminal: `rafa loop status`, `rafa loop pause` (after the
    running task), `rafa loop stop` (now).
 
+   On a terminal the task's line stays at the bottom with its spinner while
+   the task runs. Each milestone above it carries a grey time:
+
+   ```text
+   14:05:09 🔄 Executing task: Group duplicate bugs
+   14:17:42 ✅ Task done: Group duplicate bugs
+   ```
+
 5. **Land it and look at what it cost.**
 
    ```bash
@@ -205,6 +213,18 @@ the next one, so you rarely have to remember it.
    rafa release settle         # folds fragments to a version and pushes
    rafa release tag            # tag the released version (optional, depends on config)
    rafa effort collect && rafa effort report
+   ```
+
+   At a terminal, `rafa pr merge` shows each clean-up step as a `✓` line when
+   it finishes. The line after them names the step that follows with `↳ next:`,
+   its command in light green, and `--no-hint` leaves that line out:
+
+   ```text
+   ✓ switch to main
+   ✓ pull main, fast-forward only
+   ✓ delete the local branch feat/example
+   ✓ delete origin/feat/example
+   ✓ prune deleted remote branches
    ```
 
    Then step 2 again, or `rafa plan create --next`. When `rafa next` is used,
@@ -428,7 +448,7 @@ Configuration examples:
 effort:
   sync: file
 
-# Hub-based sync (requires module and hub.url)
+# Hub-based sync (requires module; hub.url unless rafa.lock names the hub)
 effort:
   sync: service
 hub:
@@ -457,6 +477,103 @@ consistently using `rafa effort copy` and `rafa effort import`:
    ```bash
    rafa effort import <copied-store-file>
    ```
+
+A new machine makes its own device record the first time rafa runs on it:
+`rafa init` or the first `rafa effort collect` writes `~/.rafa/device.json`
+with a new device id. Copy the store and the project's config, not `~/.rafa/`.
+
+**Each machine has a device name.** The first time rafa makes the record, it
+names the machine from its hostname, without the domain suffix, and prints one
+line:
+
+```text
+device name: laptop (used for effort synchronization; change it by setting device.name in your user config)
+```
+
+The device id is what rafa counts; the name is for people to read. Think of the
+id as a serial number and the name as the sticker someone put on the laptop: the
+sticker helps a person, and the serial number is what the inventory counts. Set
+`device.name` in your own config to choose the name (see
+[`device`](#device) under Configuration). rafa never edits your config to do so.
+
+**Renaming a machine.** Edit `device.name`, and nothing else happens: a rename
+writes no row and starts no sync. The reports show the new name with `*` once
+effort is written under it.
+
+**Two machines with one name.** Two machines that both read `laptop` stay two
+devices. Each shows as `laptop·` and the first 8 characters of its id, and
+nothing merges them. Give one of them another `device.name` to tell them apart.
+
+**Copying `~/.rafa/`.** A copy of `~/.rafa/` carries its `device.json`, so the
+copy and the original report as one device, and `rafa doctor` warns that the
+record names another host than this one. The repair is to delete
+`~/.rafa/device.json` on the copy: the next `rafa effort collect` mints another,
+with a new device id. A store copied for testing keeps its own device link, so
+it reads as the device it was recorded on.
+
+Limits:
+
+- A name taken up again records no new row, so the other machines keep showing
+  the name it replaced, with `*`, until a new name is recorded. This machine
+  shows the name in effect.
+- A store merged in before its own machine recorded a device reads as `unknown`
+  until that machine has collected and the store has been merged again.
+- Under `effort.sync: service`, the collect that prints the notice also pushes
+  the name to the hub. To use another name there, set `device.name` before that
+  first collect.
+
+### Joining a hub
+
+A machine joins a `rafa-hub` with one command and a project with two, and a
+maintainer can make the repository require the hub. The repository's `rafa.lock`
+says which hub its clones must join. A machine joins once:
+
+```bash
+rafa hub login <url>
+```
+
+It asks for a password, or for a key pasted from the hub, and keeps the key in
+the secret store. The hub's address goes to `~/.rafa/hubs.json`, not into the
+repository. A project joins with two commands, the dry run first:
+
+```bash
+rafa hub adopt --dry-run
+rafa hub adopt
+```
+
+A maintainer requires the hub by writing the lock and committing it:
+
+```bash
+rafa hub lock
+git add rafa.lock
+```
+
+A pull request check compares the lock with the project's settings and asks no
+hub, so it runs in CI with no key:
+
+```bash
+rafa hub lock --check
+```
+
+`rafa.lock` is to the project's config what a package manager's lock is to its
+manifest: rafa writes the one and never rewrites the other. It holds the hub's
+id, the project's id and a digest of the settings the hub reads, and no address
+and no key. A clone whose `rafa.lock` names a hub refuses `rafa effort collect`
+and `rafa loop start` until `rafa hub adopt` has joined its store.
+
+### Recording a rename
+
+After you rename a file or a folder, `rafa moves propose` prints the entry to
+add to the `moves` list of the project's config, the project's record of what
+moved where:
+
+```bash
+rafa moves propose            # renames since the branch left pr.base
+rafa moves propose v1.2.0     # since v1.2.0; a branch or a commit works too
+```
+
+It reads commits, so commit the rename first. It writes nothing: fill in
+`owner`, check the suggested versions, and paste the entry in yourself.
 
 ### Which agents and skills are involved
 
@@ -735,6 +852,10 @@ views are refused together.
 the key it sets wins over the module file's value, key by key. rafa never
 writes the module file.
 
+It refuses `device.name` and `trust.linkHosts.private`, which rafa never
+reads from a file a repository may track. Write those by hand in
+`.rafa/config.local.yaml` or `~/.rafa/config.yaml`.
+
 ### `dangerous.*` settings
 
 A `dangerous.*` key is a person's consent, so rafa says what is in force:
@@ -746,13 +867,75 @@ naming the file and entry that set it, such as:
 dangerous.selfUpdateDuringLoop: true (/repo/rafa.config.ts, entry 0)
 ```
 
+`dangerous.movesWarnOnly` is for a project that cannot rename yet: it turns
+each refusal of an old name into a warning and leaves the rest of the stage
+table as it reads.
+
+```yaml
+dangerous:
+  movesWarnOnly: true
+```
+
+### `writtenFor`
+
+`writtenFor` is the rafa version the project was written for. rafa reads
+old names against it, and `rafa doctor` warns when it is a major behind the
+installed rafa.
+
+```yaml
+writtenFor: "1.0.0"
+```
+
+### `moves`
+
+`moves` is the project's record of renames, one entry for each renamed file,
+folder or config key. `rafa moves propose` prints the entries to add from the
+renames git sees; it writes nothing.
+
+```yaml
+moves:
+  - old: notes
+    new: journal
+    kind: path
+    validFrom: "1.0.0"
+    validTo: "1.1.0"
+    owner: "docs"
+    expires: "2.0.0"
+```
+
+The fields, the stages and the refusals are in
+[context/moves.md](context/moves.md).
+
+### `device`
+
+One setting names this machine in the effort reports. It is refused in a
+project's tracked file, since every clone would then carry one machine's name,
+and `rafa config set` refuses it too. rafa never writes it.
+
+| Key | Default | What it sets |
+|---|---|---|
+| `device.name` | unset | the name this machine shows as in the reports; unset, the name in `~/.rafa/device.json`, the hostname without its domain suffix |
+
+Write it by hand in `.rafa/config.local.yaml` or in `~/.rafa/config.yaml`:
+
+```yaml
+# ~/.rafa/config.yaml
+device:
+  name: studio
+```
+
+The name is for people to read, and two machines may share one. Devices are
+told apart by their ids. See
+[Starting a second device](#starting-a-second-device) for the notice, renaming
+and the limits.
+
 ### `effort`
 
-Four settings say how long a command waits for another rafa process that
+Five settings say how long a command waits for another rafa process that
 is writing the effort store before it gives up with `SQLITE_BUSY`, how the
 store travels between a project's devices, what a device does when its
-hub holds other migrations, and whether a service sync pulls before it
-pushes.
+hub holds other migrations, whether a service sync pulls before it
+pushes, and which rows it pushes.
 
 | Key | Default | What it sets |
 |---|---|---|
@@ -760,6 +943,7 @@ pushes.
 | `effort.sync` | `local` | how the store travels: `local`, `file`, `git`, `service` or `p2p` |
 | `effort.syncSkew` | `refuse` | under `effort.sync: service`, what a device does when its hub holds other migrations: `refuse`, or `pull-projected` to pull rows cut to its own schema |
 | `effort.syncMerge` | `ff-only` | under `effort.sync: service`, the order of a sync: `ff-only` pulls first and leaves out of the push the rows that differ from the hub's copy, `merge` pushes first and holds nothing back |
+| `effort.syncRefs` | `tracked` | under `effort.sync: service`, which rows a push sends: `tracked` holds back the rows whose branch or commit was never seen on `origin` or as a pull request's head, `all` sends every row |
 
 There is no unlimited wait, since a lock wait with no end can hang a
 loop; `0`, a fraction and a quoted `"5000"` are refused.
@@ -771,18 +955,22 @@ effort:
 
 ### `hub`
 
-Three settings say how a device reaches a `rafa-hub` under
+Four settings say how a device reaches a `rafa-hub` under
 `effort.sync: service`.
 
 | Key | Default | What it sets |
 |---|---|---|
-| `hub.url` | unset | the hub's `http` or `https` address; required with `effort.sync: service` |
+| `hub.url` | unset | the hub's `http` or `https` address; required with `effort.sync: service`, unless `rafa.lock` has a `hub` section |
 | `hub.tokenSecret` | unset | the name the hub token is stored under in the secret store, never the token |
 | `hub.timeout` | `3s` | how long one request to the hub may take, whole seconds from `1s` to `30s` |
+| `hub.project` | unset | the project the device syncs on the hub; unset, the root commit of the store's repository is read |
 
 A config naming `service` with no `hub.url` in either file is refused,
-and so is a URL carrying a user name or password. `0s`, a negative or
-bare number and a timeout past `30s` are refused.
+unless the checkout's `rafa.lock` has a `hub` section. There the address and
+the secret's name come from `~/.rafa/hubs.json`, and a `hub.url` counts only
+from your own config files under `~/.rafa/`. A URL carrying a user name or
+password is refused, and so are `0s`, a negative or bare number and a timeout
+past `30s`.
 
 ```yaml
 effort:

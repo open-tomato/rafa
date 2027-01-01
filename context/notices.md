@@ -66,6 +66,11 @@ run's output exactly. So the planting helpers of
 `loop-output.test.ts` plants `notices: 'pending'` to read them. A new
 suite that spawns either command does the same.
 
+A `loop start` whose HOME holds no `~/.rafa/device.json` also says one `info`
+line naming the device, after its preflight and ahead of the tracker line
+(`packages/rafa/src/device/recording.ts`). The scratch HOMEs hold none, so
+`noTaskLines()` lists that line.
+
 ### Adding a notice
 
 Add the id to `NOTICE_IDS` (the order is the print order), its lines to

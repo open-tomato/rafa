@@ -12,7 +12,8 @@
  * record they take and that of the re-embed job's outcome their
  * `onReembed` is handed, the index contract suite's probe,
  * `postgresIndexProbe`, which reads over a URL and answers plain
- * strings, and the layout of the package's Drizzle files.
+ * strings, and records of them, and the layout of the package's Drizzle
+ * files.
  */
 export type { EmbeddingPrecision, EmbeddingRecord } from './src/embedding-record.js';
 export type { PostgresHubOptions } from './src/hub-connector.js';

@@ -97,11 +97,21 @@
  *
  * What the gate tells the operator goes through the active output
  * (`core/output/active.ts`): the wait, each poll, a green verdict
- * and a merged PR through `info`; a skipped check, a PR not found, a
+ * with its checks and a merged PR as messages (`output/messages.ts`); a
+ * skipped check, a PR not found, a
  * deadline passed, a PR with no checks and a red one through `warn`; and
  * a failed repair session and the escalation through `error`. A repair
  * session's own stdout reaches the operator through `core/loop/claude.ts`,
  * as `log` events in json mode.
+ *
+ * ## On a terminal
+ *
+ * The wait shows as the live line `loop.ci` (`output/live.ts`): the wait
+ * opens it, each poll redraws it, and the green verdict or a merged PR
+ * settles it. Every other end of a wait settles it on a terminal alone,
+ * ahead of its `warn` or `error` lines and of any repair session, so no
+ * session runs with the line of a wait that is over. An attempt after a
+ * repair opens a line of its own.
  *
  * ## The phase on the run record
  *
@@ -121,6 +131,7 @@
 import type { RunSession } from './session.js';
 import type { DeviceStoreId } from '../claims/device.js';
 import type { RefusedPushReading } from '../claims/lost.js';
+import type { CiEnding } from '../output/messages.js';
 import type { ClaudeSettingSource } from '@open-tomato/rafa/core/config/sections';
 import type { ClaudeSpawner } from '@open-tomato/rafa/core/loop';
 import type {
@@ -138,7 +149,7 @@ import { CommandExit } from '@open-tomato/rafa/core/command';
 import { registeredDefaults } from '@open-tomato/rafa/core/config';
 import { DEFAULT_BRANCH_TEMPLATE, messageOf } from '@open-tomato/rafa/core/config/sections';
 import { runClaude, spawnClaude } from '@open-tomato/rafa/core/loop';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { CI_POLL_INTERVAL_MS } from '@open-tomato/rafa/pr/ci-poll';
 import { readCheckedOutBranch } from '@open-tomato/rafa/utils/git';
 import {
@@ -156,6 +167,20 @@ import {
 
 import { readDeviceStoreId } from '../claims/device.js';
 import { claimLostReport, readRefusedPush } from '../claims/lost.js';
+import { sayLive, settleLive } from '../output/live.js';
+import {
+  ciEnded,
+  LOOP_CI,
+  loopBranchPushed,
+  loopBranchPushing,
+  loopCiChecks,
+  loopCiGreen,
+  loopCiPolled,
+  loopCiStarted,
+  loopCompareUrl,
+  loopPullRequestMerged,
+} from '../output/messages.js';
+import { milestone, milestoneRow, milestoneText } from '../output/milestone.js';
 
 import { withStamp } from './stamp.js';
 
@@ -412,12 +437,12 @@ export async function verifyPullRequest(
     // replaced answered an empty reading. It is reported and not
     // rethrown: this is the run's last gate, and the work is pushed
     // either way.
-    activeOutput().error(`\n❌ Could not read the PR for ${branch}: ${messageOf(error)}`);
+    activeOutput().error(milestoneText(`\n❌ Could not read the PR for ${branch}: ${messageOf(error)}`));
     activeOutput().error('   The PR has been pushed but nothing here confirms CI agreed with it.');
     return;
   }
 
-  activeOutput().error(`\n❌ CI still not green after ${maxAttempts} repair attempt(s) on ${branch}.`);
+  activeOutput().error(milestoneText(`\n❌ CI still not green after ${maxAttempts} repair attempt(s) on ${branch}.`));
   activeOutput().error('   Stopping rather than looping. Read the failing jobs and decide.');
 }
 
@@ -432,10 +457,7 @@ async function pushWithoutProvider(
   reading: PrProviderReading,
 ): Promise<void> {
   const output = activeOutput();
-  const said = reading.source === 'config'
-    ? 'pr.provider is none'
-    : 'origin is not a GitHub remote, so pr.provider resolves to none';
-  output.info(`\n⬆️  ${said} — pushing ${branch} and opening no pull request.`);
+  sayTo(output, loopBranchPushing({ branch, source: reading.source }));
 
   const push = await io.pushBranch(branch);
   if (!push.ok) {
@@ -450,13 +472,13 @@ async function pushWithoutProvider(
     }
     return;
   }
-  output.info(`\n✅ Pushed ${branch} to origin.`);
+  sayTo(output, loopBranchPushed({ branch }));
 
   const url = compareUrl(reading.remote, branch);
   if (url === null) {
     output.warn('   origin names no web host, so there is no compare URL to open. Open the PR by hand.');
   } else {
-    output.info(`   Open the pull request: ${url}`);
+    sayTo(output, loopCompareUrl({ url }));
   }
 
   output.warn('\n⚠️  CI check skipped: with no pull request provider there is nothing to poll.');
@@ -492,11 +514,31 @@ async function verifyAttempt(
     activeOutput().warn(`\n⚠️  No open PR found for ${branch}. Nothing to verify.`);
     return 'stop';
   }
-  const prNumber = found.number;
+  try {
+    return await verifyChecks(io, branch, found.number, timeoutMs, isLastAttempt);
+  } catch (error) {
+    // `verifyPullRequest` says what went wrong; the line of the wait ends here.
+    ciEnds('unread', found.number);
+    throw error;
+  }
+}
 
+/** The rest of an attempt, over the PR it found: the wait, its verdict and the repair. */
+async function verifyChecks(
+  io: AttemptSeams,
+  branch: string,
+  prNumber: number,
+  timeoutMs: number,
+  isLastAttempt: boolean,
+): Promise<AttemptEnd> {
   const result = await pollChecks(io, prNumber, timeoutMs);
   if (reportSettledVerdict(prNumber, result)) return 'stop';
-  if (isLastAttempt) return 'next';
+  if (isLastAttempt) {
+    ciEnds(result.verdict === 'none'
+      ? 'no-checks'
+      : 'red', prNumber);
+    return 'next';
+  }
 
   // `none` and `red` both get a repair session, with different framing:
   // no checks at all is almost always a conflict, since GitHub cannot
@@ -505,6 +547,11 @@ async function verifyAttempt(
   return result.verdict === 'none'
     ? handleNoChecks(io, branch, prNumber, merge)
     : handleRedChecks(io, branch, prNumber, result.rows);
+}
+
+/** Settles, on a terminal alone, the line of a wait that ended as `ending`. It says nothing when none is up. */
+function ciEnds(ending: CiEnding, prNumber: number): void {
+  settleLive(activeOutput(), LOOP_CI, milestoneRow(ciEnded(ending, prNumber)));
 }
 
 /**
@@ -524,7 +571,7 @@ async function pollChecks(
   timeoutMs: number,
 ): Promise<WaitResult> {
   io.phases.ciStarted();
-  activeOutput().info(`\n⏳ Waiting for CI on PR #${prNumber} (up to ${Math.round(timeoutMs / 60000)} min)...`);
+  sayLive(activeOutput(), milestone(loopCiStarted({ number: prNumber, minutes: Math.round(timeoutMs / 60000) })));
   const headCommittedAtMs = headTimeOf(await io.pulls.get(prNumber));
 
   return waitForChecks({
@@ -537,8 +584,7 @@ async function pollChecks(
       ? {}
       : { headCommittedAtMs },
     onPoll: (rows, verdict, elapsedMs) => {
-      const secs = Math.round(elapsedMs / 1000);
-      activeOutput().info(`   [${secs}s] ${verdict} — ${rows.length} check(s)`);
+      sayLive(activeOutput(), loopCiPolled({ seconds: Math.round(elapsedMs / 1000), verdict, checks: rows.length }));
     },
   });
 }
@@ -549,13 +595,14 @@ async function pollChecks(
  */
 function reportSettledVerdict(prNumber: number, result: WaitResult): boolean {
   if (result.verdict === 'green') {
-    activeOutput().info(`\n✅ CI green on PR #${prNumber}:`);
-    activeOutput().info(formatRows(result.rows));
+    sayLive(activeOutput(), milestone(loopCiGreen({ number: prNumber })));
+    sayTo(activeOutput(), loopCiChecks({ checks: result.rows }, formatRows(result.rows)));
     return true;
   }
 
   if (result.verdict === 'timeout') {
-    activeOutput().warn(`\n⚠️  CI still running after ${Math.round(result.elapsedMs / 1000)}s. Not waiting further.`);
+    ciEnds('timeout', prNumber);
+    activeOutput().warn(milestoneText(`\n⚠️  CI still running after ${Math.round(result.elapsedMs / 1000)}s. Not waiting further.`));
     activeOutput().warn(formatRows(result.rows));
     activeOutput().warn(`   Check it yourself: gh pr checks ${prNumber}`);
     return true;
@@ -575,16 +622,18 @@ async function handleNoChecks(
   merge: MergeState,
 ): Promise<AttemptEnd> {
   if (merge?.state === 'merged') {
-    activeOutput().info(`\n✅ PR #${prNumber} is already merged.`);
+    sayLive(activeOutput(), milestone(loopPullRequestMerged({ number: prNumber })));
     return 'stop';
   }
   if (merge !== null && merge.mergeStateStatus !== 'DIRTY') {
-    activeOutput().warn(`\n⚠️  PR #${prNumber} reports no checks and is not conflicting`);
+    ciEnds('no-checks', prNumber);
+    activeOutput().warn(milestoneText(`\n⚠️  PR #${prNumber} reports no checks and is not conflicting`));
     activeOutput().warn(`   (GitHub says it is ${merge.mergeable}, merge state ${merge.mergeStateStatus}).`);
     activeOutput().warn('   Most likely no workflow matches the changed paths. Nothing to repair.');
     return 'stop';
   }
-  activeOutput().warn(`\n❌ PR #${prNumber} has no checks — it does not merge cleanly, so GitHub scheduled no run.`);
+  ciEnds('conflict', prNumber);
+  activeOutput().warn(milestoneText(`\n❌ PR #${prNumber} has no checks — it does not merge cleanly, so GitHub scheduled no run.`));
   const exitCode = await repairPullRequest(
     prNumber,
     branch,
@@ -607,7 +656,8 @@ async function handleRedChecks(
   prNumber: number,
   rows: readonly CheckRow[],
 ): Promise<AttemptEnd> {
-  activeOutput().warn(`\n❌ CI red on PR #${prNumber}:`);
+  ciEnds('red', prNumber);
+  activeOutput().warn(milestoneText(`\n❌ CI red on PR #${prNumber}:`));
   activeOutput().warn(formatRows(rows));
   const failed = failingRows(rows);
   const exitCode = await repairPullRequest(

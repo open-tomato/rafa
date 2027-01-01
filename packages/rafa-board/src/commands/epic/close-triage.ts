@@ -52,8 +52,9 @@
  * that path: the report carries no blocker, and a blocker is the only
  * thing `triageReport` writes into its tracker file. The feedback holds
  * the check, the commit and the evidence. Triage is handed the project
- * root as the checkout, the git runner the run reads `origin/<base>` with
- * (`EpicCloseSeams.git`), the command's environment and the bug
+ * root as the checkout, the state root ({@link FilingRun.stateRoot}) its
+ * tracker references and private tracker sit under, the git runner the
+ * run reads `origin/<base>` with (`EpicCloseSeams.git`), the command's environment and the bug
  * record's rules, `bugRulesOf` over the run's config. When #249's
  * ladder lands it routes these bugs; until then they are filed as out-of-scope bugs are.
  *
@@ -93,10 +94,11 @@
  * A failed check whose criterion's text names only documentation
  * (`namesOnlyDocs`, `packages/rafa/src/triage/doc-only.ts`) is no bug: in place of the
  * report it is one `unsettled` stale-docs row with no plan stub and one
- * line on the release's stale-docs issue, on the same tracker, the
- * version read once per run (`EpicCloseSeams.staleDocsVersion`, or the
- * registry's `readStaleDocsVersion` when left out; see "Through the
- * service registry").
+ * line on the release's stale-docs issue, on the same tracker, the row
+ * stored under the state root and the version read in the project root,
+ * once per run (`EpicCloseSeams.staleDocsVersion`, or the registry's
+ * `readStaleDocsVersion` when left out; see "Through the service
+ * registry").
  * `./close-docs.ts` says what is stored and written.
  */
 import type { EpicCloseSeams } from './close.js';
@@ -141,8 +143,10 @@ export interface FilingRun {
   readonly root: string;
   /**
    * The folder whose `.rafa/` holds the project's state, a found
-   * project's `stateRoot`: the `local` tracker's issues and the
-   * {@link closeTriageFile} base sit under it. `root` when left out.
+   * project's `stateRoot`: the `local` tracker's issues, the private
+   * tracker's, the store holding the tracker references and the
+   * stale-docs rows, and the {@link closeTriageFile} base sit under it.
+   * `root` when left out.
    */
   readonly stateRoot?: string;
   readonly home: string;
@@ -305,23 +309,24 @@ async function addToProject(run: FilingRun, add: AddIssueOptions, criterion: Epi
 /** Files each failed check through `triageReport`, the public tracker resolved once; see the module note. */
 export async function fileFailures(run: FilingRun, epic: number, failures: readonly CheckAnswered[], against: CheckedAgainst): Promise<void> {
   const secrets: readonly NamedSecret[] = namedSecrets(run.config, run.context.env);
+  const stateRoot = run.stateRoot ?? run.root;
   let tracker: Tracker;
   try {
-    const context = { repoRoot: run.root, stateRoot: run.stateRoot ?? run.root };
+    const context = { repoRoot: run.root, stateRoot };
     const resolved = await (run.seams.resolve ?? resolveTracker)({ config: run.config, context });
     tracker = resolved.tracker;
   } catch (error) {
     run.context.output.warn(`No tracker resolved, so no failed check is filed: ${messageOf(error)}`);
     tracker = unresolvedTracker(run.config.trackerDefault, messageOf(error));
   }
-  const local = localPathRedactor([run.root], run.home);
+  const local = localPathRedactor([run.root, stateRoot], run.home);
   const git = run.seams.git ?? createGitRunner(run.root);
   const bugRules = bugRulesOf(run.config);
   const triage = run.seams.triageReport ?? activeServices().triageReport;
   const add = addOptionsOf(run);
   let version: string | null = null;
   const docs = {
-    repoRoot: run.root, epic, base: against.base, tracker, seams: run.seams.findings,
+    repoRoot: stateRoot, epic, base: against.base, tracker, seams: run.seams.findings,
     redact: (text: string): string => local(redactSecrets(text, secrets)),
     version: (): string => version ??= (run.seams.staleDocsVersion ?? (() => activeServices().readStaleDocsVersion({ repoRoot: run.root, checkout: run.root, config: run.config })))(),
   };
@@ -334,7 +339,8 @@ export async function fileFailures(run: FilingRun, epic: number, failures: reado
     try {
       const result = await triage({
         repoRoot: run.root,
-        trackerPath: closeTriageFile(run.stateRoot ?? run.root, epic),
+        stateRoot,
+        trackerPath: closeTriageFile(stateRoot, epic),
         lineNum: 0,
         dispatch: { sessionId: failure.sessionId, planStub: null, taskLine: `rafa epic close ${String(epic)}` },
         outcome: 'failed',

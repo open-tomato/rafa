@@ -411,7 +411,7 @@ describe('rafa next --roadmap --yes=merge, a team member\'s approval, spawned', 
       throw new Error(`the probe did not end cleanly: ${JSON.stringify(record.outcome)}`);
     }
 
-    expect(stdout).toContain(`👉 merge #${String(PR_NUMBER)} into \`${BASE}\``);
+    expect(stdout).toContain(`↳ next: rafa pr merge ${String(PR_NUMBER)} --yes — merge #${String(PR_NUMBER)} into \`${BASE}\``);
     expect(stdout).not.toContain('owner review');
     expect(record.events.includes('merge')).toBe(true);
   });

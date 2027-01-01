@@ -187,8 +187,8 @@ describe('rafa next --roadmap over H blocked by C in another board\'s epic, spaw
 
     const expected = [
       `📍 #${String(H)} is blocked by #${String(C)} (open).`,
-      `👉 re-read the blockers of #${String(H)} and take \`${SPEC_BLOCKED_LABEL}\` off once they have all closed`
-        + ` — rafa issue unblock ${String(H)}`,
+      `↳ next: rafa issue unblock ${String(H)}`
+        + ` — re-read the blockers of #${String(H)} and take \`${SPEC_BLOCKED_LABEL}\` off once they have all closed`,
       '⏹ --dry-run: nothing ran.',
     ].join('\n') + '\n';
 

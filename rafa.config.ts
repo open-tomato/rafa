@@ -107,7 +107,7 @@ export default [
         { name: 'config', modules: ['src/config', 'src/schema'] },
         {
           name: 'core',
-          modules: ['@open-tomato/rafa-core', 'src/ports', 'src/errors', 'src/utils', 'src/adapters', 'src/project'],
+          modules: ['@open-tomato/rafa-core', 'src/ports', 'src/errors', 'src/utils', 'src/adapters', 'src/project', 'src/moves'],
         },
         {
           name: 'platform',
@@ -119,6 +119,7 @@ export default [
             '@open-tomato/rafa-sync-service',
             '@open-tomato/rafa-effort',
             '@open-tomato/side-quest',
+            '@open-tomato/terminal',
             'src/modules',
             'src/tiers',
             'src/notices',
@@ -142,6 +143,7 @@ export default [
             'src/learning',
             'src/loop',
             'src/next',
+            'src/output',
             'src/plan',
             'src/pr',
             'src/release',

@@ -1,6 +1,7 @@
 /**
- * Tests for the two readers of `packages/rafa-run/src/suite/scope.ts`, over planted files:
- * the preload files `bunfig.toml` names, and the project's test files.
+ * Tests for the three readers of `packages/rafa-run/src/suite/scope.ts`, over planted files:
+ * the preload files `bunfig.toml` names, the project's test files, and
+ * its workspace package folders.
  * The check resolver's cases are in `checks.test.ts`. Files go under a
  * fresh directory in `tmpdir`, removed after each case.
  */
@@ -10,7 +11,7 @@ import { dirname, join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
-import { listTestFiles, preloadFilesOf, readPreloadFiles } from './scope.js';
+import { listTestFiles, preloadFilesOf, readPreloadFiles, readWorkspaceFolders } from './scope.js';
 
 let dir: string;
 
@@ -100,5 +101,35 @@ describe('listTestFiles', () => {
   it('answers none for a project without tests', () => {
     plant('src/a.ts');
     expect(listTestFiles(dir)).toEqual([]);
+  });
+});
+
+describe('readWorkspaceFolders', () => {
+  it('answers unreadable with the reason, never a throw', () => {
+    plant('package.json', '{bad');
+    const reading = readWorkspaceFolders(dir);
+    expect(reading).toMatchObject({ state: 'unreadable', folders: [] });
+    expect(reading.state === 'unreadable' && reading.reason.length > 0).toBe(true);
+  });
+
+  it('answers none with no package.json, and none without workspaces', () => {
+    expect(readWorkspaceFolders(dir)).toEqual({ state: 'missing', folders: [] });
+    plant('package.json', '{"name":"one"}');
+    expect(readWorkspaceFolders(dir)).toEqual({ state: 'read', folders: [] });
+  });
+
+  it('answers the folders holding a package.json, leaving out a fixture\'s, a dependency\'s and an excluded one', () => {
+    plant('package.json', '{"workspaces":["./packages/*/","addons/**","solo","!packages/off"]}');
+    for (const folder of [
+      'packages/a', 'packages/off', 'packages/a/testdata/fixture', 'addons/x/y', 'addons/x/node_modules/dep', 'solo', 'other',
+    ]) plant(`${folder}/package.json`, '{}');
+    plant('packages/bare/x.ts');
+    expect(readWorkspaceFolders(dir)).toEqual({ state: 'read', folders: ['addons/x/y', 'packages/a', 'solo'] });
+  });
+
+  it('reads the object form of workspaces', () => {
+    plant('package.json', '{"workspaces":{"packages":["libs/*"]}}');
+    plant('libs/a/package.json', '{}');
+    expect(readWorkspaceFolders(dir)).toEqual({ state: 'read', folders: ['libs/a'] });
   });
 });

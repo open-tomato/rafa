@@ -6,8 +6,9 @@
  * `spends`.
  *
  * The store is the one every other command would open: under
- * `RAFA_EFFORT_DIR` when it is set, and `<root>/.rafa/effort/effort.sqlite`
- * otherwise. The pending migrations are applied to
+ * `RAFA_EFFORT_DIR` when it is set, and `<stateRoot>/.rafa/effort/effort.sqlite`
+ * otherwise (`ProjectFound.stateRoot`, the main checkout's folder in a
+ * linked worktree deferring its state). The pending migrations are applied to
  * `effort.sqlite.migrate-<stamp>` beside it, checked (the row count of
  * every table, `integrity_check`, this rafa's schema plan), and swapped in
  * once every row the original holds is copied to
@@ -19,7 +20,8 @@
  * The swap is refused, before anything is built, from a development build
  * over a store it does not own, which is any store but a copy under
  * `RAFA_EFFORT_DIR` or the temporary directory, and while a loop record
- * under the project reads `running` or `paused`. A dry run is refused
+ * under the folder the store sits in, the state root, reads `running` or
+ * `paused`. A dry run is refused
  * neither. A store this rafa refuses for another reason is refused with
  * the schema plan's text, ending with its next safe step.
  *
@@ -105,10 +107,10 @@ export function renderMigrate(result: MigrateResult): string[] {
   }
 }
 
-/** The store file every other command would open under `root`, or a refusal of `RAFA_EFFORT_DIR`. */
-function storePath(context: RafaContext, root: string): string {
+/** The store file every other command would open under `stateRoot`, or a refusal of `RAFA_EFFORT_DIR`. */
+function storePath(context: RafaContext, stateRoot: string): string {
   try {
-    return join(effortStoreDir(root, context.env), SQLITE_STORE_FILE_NAME);
+    return join(effortStoreDir(stateRoot, context.env), SQLITE_STORE_FILE_NAME);
   } catch (error) {
     throw new CommandExit(REFUSED_EXIT, `❌ ${COMMAND_NAME}: ${messageOf(error)}`);
   }
@@ -118,7 +120,7 @@ function storePath(context: RafaContext, root: string): string {
 export function runMigrate(context: RafaContext, seams: MigrateCommandSeams): void {
   expectNoArgument(context.args, MIGRATE_USAGE);
   const dryRun = readSwitch(DRY_RUN_FLAG, context.flags[DRY_RUN_FLAG], `Usage: ${MIGRATE_USAGE}`);
-  const path = storePath(context, requireProject(context, COMMAND_NAME).root);
+  const path = storePath(context, requireProject(context, COMMAND_NAME).stateRoot);
   const now = seams.now ?? ((): Date => new Date());
 
   let result: MigrateResult;

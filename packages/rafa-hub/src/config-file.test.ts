@@ -134,6 +134,7 @@ describe('readHubConfig', () => {
         embeddingModel: null,
         embeddingPrecision: 'half',
         maxPayloadRows: 50_000,
+        keepBuilds: 3,
       },
     });
   });
@@ -566,7 +567,7 @@ const FULL_MODULE = module(`{
     store: { engine: 'postgres', sqliteLibrary: '/opt/sqlite/libsqlite3.so', postgres: { urlVariable: 'HUB_DB_URL' } },
     index: { rebuildAfterPush: false, embedding: { model: 'nomic-embed-text-v1.5', precision: 'full' } },
   },
-  dangerous: { hub: { maxPayloadRows: 'unlimited' } },
+  dangerous: { hub: { maxPayloadRows: 'unlimited', index: { keepBuilds: 5 } } },
 }`);
 
 /** The YAML twin of {@link FULL_MODULE}. */
@@ -605,6 +606,8 @@ const FULL_YAML = `hub:
 dangerous:
   hub:
     maxPayloadRows: unlimited
+    index:
+      keepBuilds: 5
 `;
 
 /** Every object and list in `value`, itself included, that is not frozen, by key path. */
@@ -650,6 +653,7 @@ describe('one hub config written as .ts and as .yaml', () => {
       embeddingModel: 'nomic-embed-text-v1.5',
       embeddingPrecision: 'full' as const,
       maxPayloadRows: null,
+      keepBuilds: 5,
     };
 
     const fromModule = await readHubConfig({ RAFA_HUB_CONFIG: ts });

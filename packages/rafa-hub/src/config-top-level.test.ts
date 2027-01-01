@@ -87,6 +87,14 @@ describe('readTopLevel', () => {
     ]);
   });
 
+  it('names a project\'s rafa.config.ts for the trust, stretch, ci, device and moves keys', () => {
+    const document = { trust: {}, stretch: {}, ci: {}, device: {}, moves: [], writtenFor: '0.62.1', dangerous: { movesWarnOnly: true } };
+
+    expect(readTopLevel(PATH, document).problems).toEqual(
+      ['trust', 'stretch', 'ci', 'device', 'moves', 'writtenFor', 'dangerous.movesWarnOnly'].map((key) => notAKey(key, PROJECT)),
+    );
+  });
+
   it('names hub.projects for a served-project key', () => {
     expect(readTopLevel(PATH, { projects: [], id: SHA, name: 'rafa', repository: 'open-tomato/rafa', storePath: '/data/a.sqlite' }).problems)
       .toEqual(['projects', 'id', 'name', 'repository', 'storePath'].map((key) => notAKey(key, SERVED)));
@@ -168,8 +176,8 @@ describe('readFunctionValues', () => {
 
 describe('readHubDocument', () => {
   it('reads a .ts module\'s object to the HubConfig its YAML reads to', () => {
-    const yaml = 'hub:\n  repository: open-tomato/rafa\n  port: 7400\ndangerous:\n  hub:\n    maxPayloadRows: 1000';
-    const document = { hub: { repository: 'open-tomato/rafa', port: 7400 }, dangerous: { hub: { maxPayloadRows: 1000 } } } satisfies HubConfigFile;
+    const yaml = 'hub:\n  repository: open-tomato/rafa\n  port: 7400\ndangerous:\n  hub:\n    maxPayloadRows: 1000\n    index:\n      keepBuilds: unlimited';
+    const document = { hub: { repository: 'open-tomato/rafa', port: 7400 }, dangerous: { hub: { maxPayloadRows: 1000, index: { keepBuilds: 'unlimited' } } } } satisfies HubConfigFile;
 
     expect(readHubDocument(document, PATH)).toEqual(parseHubConfig(yaml, PATH));
     expect(readHubDocument(document, PATH).port).toBe(7400);

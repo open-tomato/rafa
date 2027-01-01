@@ -25,7 +25,7 @@
  * ## The keys
  *
  * `.rafa/specs/rafa-325-rafa-hub.md` names them: `hub.url` (required with
- * `effort.sync: service`), `hub.tokenSecret` (the secret store name of
+ * `effort.sync: service` unless the checkout is locked), `hub.tokenSecret` (the secret store name of
  * the token, never the token) and `hub.timeout` (default `3s`, from `1s`
  * to `30s`, `0` and negative values refused). A fourth, `hub.project`,
  * names the project the device syncs on the hub; the port's project
@@ -72,6 +72,13 @@
  * strategy reads no `hub` key, so a `hub.url` beside `local` is kept and
  * never refused: switching strategy is then a one-line edit.
  *
+ * A checkout whose `rafa.lock` has a `hub` section (`project/lock.ts`) is
+ * not refused either (#1493): its hub's address is in the person's hubs file
+ * (`project/hubs-file.ts`), which no config file names. The check asks the
+ * lock last, through `ConfigCheckInput.hubLocked`, so the lock is read only
+ * where it decides, and one that cannot be read is refused there in its own
+ * words. A lock with no `hub` section changes nothing.
+ *
  * ## The adapter's context
  *
  * {@link hubContextOf} turns the resolved settings into the
@@ -80,10 +87,13 @@
  * `hub.project` carried as `project`, null when unset. It answers
  * undefined with no `hub.url`, since a hub with no address is none an
  * adapter could reach; the refusal above keeps that from happening
- * under `service`. It also carries core's `effortSyncSkew`, the
+ * under `service`, but for a locked checkout. It also carries core's `effortSyncSkew`, the
  * resolved `effort.syncSkew`, as `syncSkew`, read as `refuse` when the
- * config names none: the skew mode is read only under `service`, so it
- * travels with the hub an adapter reaches rather than on its own.
+ * config names none, and core's `effortSyncRefs`, the resolved
+ * `effort.syncRefs`, as `syncRefs`, read as `tracked` when the config
+ * names none, so a config that says nothing holds rows back: both modes
+ * are read only under `service`, so they travel with the hub an adapter
+ * reaches rather than on their own.
  */
 import type {
   ConfigCheckInput,
@@ -92,6 +102,7 @@ import type {
 } from './core/config/index.js';
 import type {
   Reader,
+  SyncRefsMode,
   SyncSkewMode,
   SyncStrategy,
 } from './core/config/sections.js';
@@ -220,11 +231,12 @@ function labelOf(input: ConfigCheckInput): string {
 
 /**
  * The `hub` section's check: the refusal of a `service` sync with no
- * `hub.url` in any layer, as a list of one sentence, or an empty list;
- * see the module note.
+ * `hub.url` in any layer, in a checkout whose lock has no `hub` section, as
+ * a list of one sentence, or an empty list; see the module note.
  */
 export function hubUrlProblems(input: ConfigCheckInput): readonly string[] {
   if (input.config.effortSync !== HUB_STRATEGY || input.config.hubUrl !== null) return [];
+  if (input.hubLocked()) return [];
 
   return [
     `${labelOf(input)}: effort.sync is ${describeValue(HUB_STRATEGY)} and no config file names hub.url;`
@@ -242,9 +254,9 @@ export const HUB_SECTION: ConfigSection = Object.freeze({
 
 /** The hub a `sync` adapter reaches, as `AdapterContext.hub` carries it. */
 export interface HubContext {
-  /** The hub's address: the resolved `hub.url`. */
+  /** The hub's address: the resolved `hub.url`, or in a locked checkout the one `resolveHubAddress` (`rafa-effort`) answers. */
   readonly url: string;
-  /** The secret store name of the token, or null: the resolved `hub.tokenSecret`. */
+  /** The secret store name of the token, or null: the resolved `hub.tokenSecret`, or what `resolveHubAddress` answers beside the address. */
   readonly tokenSecret: string | null;
   /** How long one request may take, in milliseconds: the resolved `hub.timeout`. */
   readonly timeoutMs: number;
@@ -253,6 +265,11 @@ export interface HubContext {
    * `effort.syncSkew`, `refuse` when the config names none.
    */
   readonly syncSkew: SyncSkewMode;
+  /**
+   * Which rows a push sends: the resolved `effort.syncRefs`, `tracked`
+   * when the config names none.
+   */
+  readonly syncRefs: SyncRefsMode;
   /** The project synced on the hub, or null to read the root commit: the resolved `hub.project`. */
   readonly project: string | null;
 }
@@ -260,14 +277,22 @@ export interface HubContext {
 /** The skew mode {@link hubContextOf} reads when the config names none. */
 const DEFAULT_SYNC_SKEW: SyncSkewMode = 'refuse';
 
-/** What {@link hubContextOf} reads: the `hub` settings and core's `effortSyncSkew`. */
-export type HubContextInput = Partial<HubSettings> & { readonly effortSyncSkew?: SyncSkewMode };
+/** The refs mode {@link hubContextOf} reads when the config names none: the one that holds rows back. */
+const DEFAULT_SYNC_REFS: SyncRefsMode = 'tracked';
+
+/** What {@link hubContextOf} reads: the `hub` settings, and core's `effortSyncSkew` and `effortSyncRefs`. */
+export type HubContextInput = Partial<HubSettings> & {
+  readonly effortSyncSkew?: SyncSkewMode;
+  readonly effortSyncRefs?: SyncRefsMode;
+};
 
 /**
  * The {@link HubContext} the resolved settings name, frozen, or
  * undefined when `hub.url` is null or left out. A `hub.timeout` left out
- * is read as its default, an `effortSyncSkew` left out as `refuse`, and one the reader would refuse throws a
- * `TypeError`: only a config built by hand can carry one.
+ * is read as its default, and one the reader would refuse throws a
+ * `TypeError`: only a config built by hand can carry one. An
+ * `effortSyncSkew` left out is read as `refuse`, and an `effortSyncRefs`
+ * left out as `tracked`.
  */
 export function hubContextOf(config: HubContextInput): HubContext | undefined {
   const url = config.hubUrl ?? null;
@@ -283,6 +308,7 @@ export function hubContextOf(config: HubContextInput): HubContext | undefined {
     tokenSecret: config.hubTokenSecret ?? null,
     timeoutMs,
     syncSkew: config.effortSyncSkew ?? DEFAULT_SYNC_SKEW,
+    syncRefs: config.effortSyncRefs ?? DEFAULT_SYNC_REFS,
     project: config.hubProject ?? null,
   });
 }

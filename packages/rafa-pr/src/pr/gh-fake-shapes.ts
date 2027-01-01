@@ -154,9 +154,18 @@
  *     not the pull request's `headRefOid`. A one-commit pull request
  *     answers the one entry, whose `oid` is the `headRefOid`.
  *
+ * Read the same way on 2026-12-27, off `gh` 2.103.3 with read-only
+ * commands, for the commit a pull request was merged as:
+ *
+ *   - `--json mergeCommit` writes `{"oid"}` for a merged pull request,
+ *     never null over 388 merged rows of `open-tomato/rafa` and 3,460 of
+ *     `cli/cli`, and null for an open one (`cli/cli#15463`).
+ *
  * The fake holds one fact about a pull request's commits, the head's
  * committed date, and writes ONE entry from it, under the `headRefOid`:
- * the recorded shape of a one-commit pull request. A pull request whose
+ * the recorded shape of a one-commit pull request. A case that plants
+ * `commits` gets an entry for each of its first 100 instead, every one
+ * committed at that date. A pull request whose
  * date is null writes an empty list, which is not a shape `gh` was seen
  * to write and stands for the recorded case of a head the list does not
  * hold, the adapter reading both as no date.
@@ -243,6 +252,11 @@ export interface FakePullRequest {
    * head names the instant.
    */
   readonly headCommittedAt: string | null;
+  /**
+   * The ids of the pull request's commits, oldest first, the
+   * `headRefOid` among them, or null for the head alone.
+   */
+  readonly commits: readonly string[] | null;
   readonly isCrossRepository: boolean;
   readonly state: 'OPEN' | 'CLOSED' | 'MERGED';
   /**
@@ -252,6 +266,12 @@ export interface FakePullRequest {
    * the null a real merged row never carries.
    */
   readonly mergedAt: string | null;
+  /**
+   * The commit the pull request was merged as, which `mergeCommit`
+   * answers; null for one that is not merged. A case that turns a pull
+   * request `MERGED` through `update` sets this too, as it does `mergedAt`.
+   */
+  readonly mergeCommitOid: string | null;
   readonly mergeable: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN';
   /** `CLEAN`, `BLOCKED`, `DIRTY`, `BEHIND` or `UNKNOWN`, verbatim. */
   readonly mergeStateStatus: string;
@@ -280,6 +300,7 @@ export const PULL_FIELDS: ReadonlySet<string> = new Set([
   'headRefOid',
   'isCrossRepository',
   'labels',
+  'mergeCommit',
   'mergeStateStatus',
   'mergeable',
   'mergedAt',
@@ -322,10 +343,14 @@ const IN_FLIGHT_STATES: ReadonlySet<string> = new Set([
 /** A finished check's `completedAt` is a real instant; a running one's is this. */
 const NEVER_COMPLETED = '0001-01-01T00:00:00Z';
 
-/** What a seed leaves out, minus the number, the author, the head, its date and the merge instant. */
+/** How many commits `--json commits` writes, as recorded. */
+const COMMITS_PAGE = 100;
+
+/** What a seed leaves out, minus the number, the author, the head, its date, the merge instant and its commit. */
 const PULL_DEFAULTS = {
   title: 'a pull request',
   body: '',
+  commits: null,
   baseRefName: 'main',
   isCrossRepository: false,
   state: 'OPEN',
@@ -338,7 +363,7 @@ const PULL_DEFAULTS = {
   comments: [],
 } as const satisfies Omit<
   FakePullRequest,
-  'number' | 'author' | 'headRefName' | 'headRefOid' | 'headCommittedAt' | 'mergedAt'
+  'number' | 'author' | 'headRefName' | 'headRefOid' | 'headCommittedAt' | 'mergedAt' | 'mergeCommitOid'
 >;
 
 /** The author a seed that names none carries. */
@@ -413,12 +438,18 @@ export function pullUrl(repo: string, number: number): string {
   return `https://github.com/${repo}/pull/${number}`;
 }
 
+/** The commit the fake merges a pull request as, never its default head. */
+export function fakeMergeOid(number: number): string {
+  return String(number).padStart(40, 'f');
+}
+
 /**
  * A seed filled out into the pull request the repository holds.
  *
  * A `MERGED` seed that names no `mergedAt` is merged at its `updatedAt`,
  * a merge being the last time a merged pull request moved; any other
- * state is merged at null. A seed that names no `headCommittedAt` has a
+ * state is merged at null. The commit it was merged as goes the same way:
+ * {@link fakeMergeOid} for a `MERGED` seed that names none. A seed that names no `headCommittedAt` has a
  * head committed at its `updatedAt`.
  */
 export function fillSeed(seed: FakePullRequestSeed): FakePullRequest {
@@ -431,6 +462,9 @@ export function fillSeed(seed: FakePullRequestSeed): FakePullRequest {
     headCommittedAt: updatedAt,
     mergedAt: seed.state === 'MERGED'
       ? updatedAt
+      : null,
+    mergeCommitOid: seed.state === 'MERGED'
+      ? fakeMergeOid(seed.number)
       : null,
     ...seed,
   };
@@ -502,22 +536,23 @@ function renderClosingIssue(issue: FakeClosingIssue, repo: string): Record<strin
   };
 }
 
-/** The one commit `--json commits` writes for the head, or none; see the module note. */
+/** The commits `--json commits` writes: the planted ones, the head alone, or none; see the module note. */
 function renderCommits(pull: FakePullRequest): Record<string, unknown>[] {
-  if (pull.headCommittedAt === null) return [];
-  return [{
-    authoredDate: pull.headCommittedAt,
+  const committedAt = pull.headCommittedAt;
+  if (committedAt === null) return [];
+  return (pull.commits ?? [pull.headRefOid]).slice(0, COMMITS_PAGE).map((oid) => ({
+    authoredDate: committedAt,
     authors: [{
       email: `${pull.author.login}@users.noreply.github.com`,
       id: `MDQ6VXNlcmZha2U${pull.author.login}`,
       login: pull.author.login,
       name: pull.author.name ?? pull.author.login,
     }],
-    committedDate: pull.headCommittedAt,
+    committedDate: committedAt,
     messageBody: '',
     messageHeadline: pull.title,
-    oid: pull.headRefOid,
-  }];
+    oid,
+  }));
 }
 
 /** The fields asked for, in the code-unit order `gh` writes them in. */
@@ -543,6 +578,9 @@ export function renderPull(
     headRefOid: pull.headRefOid,
     isCrossRepository: pull.isCrossRepository,
     labels: pull.labels.map((name, index) => ({ id: `LA_fake${index}`, name, description: '', color: 'ededed' })),
+    mergeCommit: pull.mergeCommitOid === null
+      ? null
+      : { oid: pull.mergeCommitOid },
     mergeStateStatus: pull.mergeStateStatus,
     mergeable: pull.mergeable,
     mergedAt: pull.mergedAt,

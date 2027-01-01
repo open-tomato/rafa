@@ -75,6 +75,7 @@
  */
 import type { Prompter } from '@open-tomato/rafa/core/command';
 import type { WorkingTreeStatus } from '@open-tomato/rafa/core/git';
+import type { Message } from '@open-tomato/rafa/ports';
 import type {
   BranchOffer,
   BranchPlan,
@@ -87,7 +88,7 @@ import type { GitRunner } from '@open-tomato/rafa-pr';
 
 import { CommandExit , createLinePrompter } from '@open-tomato/rafa/core/command';
 import { parseWorkingTree } from '@open-tomato/rafa/core/git';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import {
   answeredYes,
   anyBranchStandsAside,
@@ -102,6 +103,14 @@ import {
   treeRefusal,
 } from '@open-tomato/rafa/start/branch-decision';
 import { createGitRunner, gitSaid } from '@open-tomato/rafa-pr';
+
+import {
+  loopBranchCreating,
+  loopBranchDeclined,
+  loopBranchSwitching,
+  loopBranchTaken,
+  loopSetupStepDone,
+} from '../output/messages.js';
 
 /** The indent a quoted git line carries, as `./branch-decision.ts` indents its own. */
 const INDENT = '   ';
@@ -226,11 +235,11 @@ function readWorkingTree(git: GitRunner, plan: BranchPlan): WorkingTreeStatus {
   ].join('\n'));
 }
 
-/** The line the move opens with, naming what is about to happen. */
-function openingLine(route: BranchRoute, plan: BranchPlan): string {
+/** What the move opens with, naming what is about to happen. */
+function openingMessage(route: BranchRoute, { branch, base }: BranchPlan): Message {
   return route === 'create'
-    ? `\n🌿 Creating ${plan.branch} from the latest ${REMOTE}/${plan.base}.`
-    : `\n🌿 Switching to the existing ${plan.branch}.`;
+    ? loopBranchCreating({ branch, from: `${REMOTE}/${base}`, worktree: false })
+    : loopBranchSwitching({ branch });
 }
 
 /**
@@ -244,13 +253,13 @@ function runRoute(route: BranchRoute, plan: BranchPlan, git: GitRunner): BranchO
   if (refused !== null) throw new CommandExit(1, `\n${refused}`);
 
   const steps = branchSteps(route, plan);
-  activeOutput().info(openingLine(route, plan));
+  sayTo(activeOutput(), openingMessage(route, plan));
   for (const step of steps) {
     const outcome = readStepOutcome(step, git(step.argv.slice(1)), plan);
     if (outcome.kind === 'refuse') throw new CommandExit(1, `\n${outcome.message}`);
-    activeOutput().info(`${INDENT}${step.label}: done`);
+    sayTo(activeOutput(), loopSetupStepDone({ step: step.id, label: step.label }));
   }
-  activeOutput().info(`${INDENT}The run is on ${plan.branch}.`);
+  sayTo(activeOutput(), loopBranchTaken({ branch: plan.branch, worktree: null }));
   return Object.freeze({ kind: 'moved', branch: plan.branch, route, steps });
 }
 
@@ -277,7 +286,7 @@ export async function offerRunBranch(
 
   const plan: BranchPlan = { branch: offer.branch, base: request.base, standing: request.standing };
   if (offer.kind === 'ask' && !await confirmed(offer.question, seams)) {
-    activeOutput().info(`Staying on ${standsOn(plan)}.`);
+    sayTo(activeOutput(), loopBranchDeclined({ on: standsOn(plan) }));
     return Object.freeze({ kind: 'declined', branch: offer.branch, route: offer.route });
   }
   return runRoute(offer.route, plan, git);

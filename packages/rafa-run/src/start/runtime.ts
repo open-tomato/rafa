@@ -5,10 +5,11 @@
  * The loop edits the code it runs from, so a plan in a rafa checkout runs
  * from an installed copy and never from the checkout's `src/`
  * (`.rafa/specs/rafa-roadmap.md`). `start()` hands its words to
- * {@link runFromSelectedRuntime} right after the detached refusal and
- * before anything else is read, so a run that goes elsewhere loads no
- * config, waits for no `--start-at` and writes no session record here:
- * the runtime it goes to does all of that itself.
+ * {@link runFromSelectedRuntime} right after the refusals of its words, of
+ * `RAFA_EFFORT_DIR` and of a store not joined to the hub `rafa.lock`
+ * requires, so a run that goes elsewhere loads no config, waits for no
+ * `--start-at` and writes no session record here: the runtime it goes to
+ * does all of that itself.
  *
  * ## What the value names
  *
@@ -59,7 +60,8 @@
  * among the words a wrapped command is handed (`commands/wrap.ts`).
  *
  *   - **text**: the child's streams are this process's, so its bytes reach
- *     the terminal as it writes them. Exit code 0 is a success; any other
+ *     the terminal as it writes them. When rafa draws on that terminal, it
+ *     is lent to the child until it has ended (`core/output/host.ts`). Exit code 0 is a success; any other
  *     is thrown as `CommandExit` with that code and no message, the child
  *     having written its own.
  *   - **json**: the child's stdout is read line by line
@@ -68,7 +70,8 @@
  *     dropped, since this invocation wrote its own, and its terminal
  *     result is read rather than written: a failed one, or a nonzero exit
  *     code, is thrown as `CommandExit` carrying the child's code, or 1,
- *     and its message. A line that is no event is an `info` line.
+ *     and its message. A line that is no event is said as a message,
+ *     which this invocation writes as a `log` event at `info`.
  *
  * While the child runs, a SIGINT to this process does nothing: a
  * terminal's Ctrl-C reaches the child in the same process group, and
@@ -86,8 +89,10 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput, activeOutputMode } from '@open-tomato/rafa/core/output';
+import { activeOutput, activeOutputMode, lendTerminal, sayTo } from '@open-tomato/rafa/core/output';
 import { RUNTIME_SUBDIR } from '@open-tomato/rafa/core/runtime';
+
+import { loopRuntimeLine, loopRuntimeStarted } from '../output/messages.js';
 
 import { argValue } from './run-config.js';
 import { NOTHING_DISPATCHED } from './session.js';
@@ -287,7 +292,7 @@ export async function runFromSelectedRuntime(seams: RuntimeSeams): Promise<boole
   if (realOrResolved(seams.currentEntry ?? Bun.main) === entry) return false;
 
   const mode = activeOutputMode();
-  activeOutput().info(`🔁 Running the loop from ${entry}, as \`--runtime=${value}\` names; this process waits for it.`);
+  sayTo(activeOutput(), loopRuntimeStarted({ entry, runtime: value }));
   await runRuntime(entry, withoutRuntimeFlag(seams.args), {
     cwd,
     mode,
@@ -319,19 +324,7 @@ async function runRuntime(entry: string, words: readonly string[], run: RuntimeR
   const ignoreInterrupt = (): void => {};
   process.on('SIGINT', ignoreInterrupt);
   try {
-    const child = Bun.spawn([run.execPath, entry, ...RUNTIME_COMMAND, ...words], {
-      cwd: run.cwd,
-      env: { ...run.env, RAFA_OUTPUT: run.mode },
-      stdin: 'inherit',
-      stdout: run.mode === 'json'
-        ? 'pipe'
-        : 'inherit',
-      stderr: 'inherit',
-    });
-    const result = child.stdout instanceof ReadableStream
-      ? await forwardStream(child.stdout, activeOutput())
-      : null;
-    const exitCode = await child.exited;
+    const { exitCode, result } = await lendTerminal(() => spawnRuntime(entry, words, run));
     throwFailure(entry, exitCode, run.mode, result);
   } catch (error) {
     if (error instanceof CommandExit) throw error;
@@ -339,6 +332,27 @@ async function runRuntime(entry: string, words: readonly string[], run: RuntimeR
   } finally {
     process.off('SIGINT', ignoreInterrupt);
   }
+}
+
+/** Spawns `entry` on this process's streams, its stdout read in json mode, and answers how it ended. */
+async function spawnRuntime(
+  entry: string,
+  words: readonly string[],
+  run: RuntimeRun,
+): Promise<{ readonly exitCode: number; readonly result: CliEventResult | null }> {
+  const child = Bun.spawn([run.execPath, entry, ...RUNTIME_COMMAND, ...words], {
+    cwd: run.cwd,
+    env: { ...run.env, RAFA_OUTPUT: run.mode },
+    stdin: 'inherit',
+    stdout: run.mode === 'json'
+      ? 'pipe'
+      : 'inherit',
+    stderr: 'inherit',
+  });
+  const result = child.stdout instanceof ReadableStream
+    ? await forwardStream(child.stdout, activeOutput())
+    : null;
+  return { exitCode: await child.exited, result };
 }
 
 /** Throws a runtime's failure as its `CommandExit`, and returns for its success; see the module note. */
@@ -368,14 +382,14 @@ async function forwardStream(stream: ReadableStream<Uint8Array>, output: Output)
 /**
  * One line of a json-mode runtime's stdout: a `step` or `log` event
  * emitted through `output`, a `start` event dropped, a `result` answered
- * and not written, a blank line dropped, and any other line written at
- * `info`. Answers the result, or null.
+ * and not written, a blank line dropped, and any other line said as a
+ * message of its own, every character kept. Answers the result, or null.
  */
 export function forwardLine(line: string, output: Output): CliEventResult | null {
   if (line.trim() === '') return null;
   const event = eventOf(line);
   if (event === null) {
-    output.info(line);
+    sayTo(output, loopRuntimeLine({ line }));
     return null;
   }
   if (event.type === 'result') return event;

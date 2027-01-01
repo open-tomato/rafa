@@ -57,8 +57,10 @@
  * answer depend on which git is installed. {@link compareVersions}
  * implements semver's precedence rule, prerelease identifiers
  * included, and {@link compareReleaseTags} reverses it so the highest
- * comes first, so the order is this module's own and is measured
- * against the sequence the specification prints.
+ * comes first, so the order is rafa's own and is measured against the
+ * sequence the specification prints. It is declared in
+ * `packages/rafa/src/project/semantic-version.ts`, where core orders
+ * versions too, and re-exported here.
  *
  * A bare `1.2.3` tag is accepted beside `v1.2.3` on purpose. `release
  * tag` writes the `v` form, but a repository that tagged its earlier
@@ -86,8 +88,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { gitSaid } from '@open-tomato/rafa/core/git';
+import { compareVersions } from '@open-tomato/rafa/project/semantic-version';
 
 import { parseSemanticVersion } from './version.js';
+
+export { compareVersions };
 
 /** A semantic version in a heading, its optional `v` prefix left out of the capture. */
 const HEADING_VERSION = /(?<![0-9A-Za-z.+-])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)/g;
@@ -109,9 +114,6 @@ const PACKAGE_NAME = '((?:@[a-z0-9~-][a-z0-9._~-]*/)?[a-z0-9~-][a-z0-9._~-]*)';
 
 /** A workspace package's tag naming a release: its name, `@`, then a version. */
 const PACKAGE_TAG = new RegExp(`^${PACKAGE_NAME}@${TAG_VERSION}$`);
-
-/** A prerelease identifier made only of digits, which compares numerically. */
-const NUMERIC_IDENTIFIER = /^(?:0|[1-9]\d*)$/;
 
 /** One tag of the repository that names a release. */
 export interface ReleaseTag {
@@ -153,55 +155,6 @@ export interface UntaggedReading {
   readonly missing: boolean;
   /** Why the changelog could not be read, or null when it was. */
   readonly problem: string | null;
-}
-
-/**
- * How two prerelease identifiers order, by semver's rule: two numeric
- * ones numerically, a numeric one below an alphanumeric one, and two
- * alphanumeric ones by ASCII.
- */
-function compareIdentifiers(left: string, right: string): number {
-  const leftNumeric = NUMERIC_IDENTIFIER.test(left);
-  const rightNumeric = NUMERIC_IDENTIFIER.test(right);
-  if (leftNumeric && rightNumeric) return Number(left) - Number(right);
-  if (leftNumeric) return -1;
-  if (rightNumeric) return 1;
-  if (left === right) return 0;
-  return left < right
-    ? -1
-    : 1;
-}
-
-/**
- * How two prerelease tails order: an empty one is a release and ranks
- * ABOVE any prerelease, and two prereleases compare identifier by
- * identifier, the shorter one lower where every shared identifier is
- * equal.
- */
-function comparePrereleases(left: string, right: string): number {
-  if (left === right) return 0;
-  if (left === '') return 1;
-  if (right === '') return -1;
-  const leftParts = left.split('.');
-  const rightParts = right.split('.');
-  const shared = Math.min(leftParts.length, rightParts.length);
-  for (let index = 0; index < shared; index += 1) {
-    const order = compareIdentifiers(leftParts[index] ?? '', rightParts[index] ?? '');
-    if (order !== 0) return order;
-  }
-  return leftParts.length - rightParts.length;
-}
-
-/**
- * How two versions order by semver precedence, lower first. The build
- * metadata is ignored, as semver ignores it; see the module note for
- * why the order is this module's own and not git's.
- */
-export function compareVersions(left: SemanticVersion, right: SemanticVersion): number {
-  if (left.major !== right.major) return left.major - right.major;
-  if (left.minor !== right.minor) return left.minor - right.minor;
-  if (left.patch !== right.patch) return left.patch - right.patch;
-  return comparePrereleases(left.prerelease, right.prerelease);
 }
 
 /** How two release tags order, highest first. */

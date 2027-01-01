@@ -130,6 +130,8 @@ interface Setup {
   readonly entry: readonly CheckName[];
   readonly diff?: readonly string[];
   readonly owns?: readonly string[] | null;
+  /** The workspace package folders; none when left out. */
+  readonly packages?: readonly string[];
   /** True when every run reports {@link FRESH}. */
   readonly failing?: boolean;
 }
@@ -167,6 +169,7 @@ function contextWith(setup: Setup): { readonly context: SuiteStepContext; readon
       git: gitOver(setup.diff ?? ['src/b/x.ts'], seen.git),
       listTestFiles: () => TEST_FILES,
       readPreloadFiles: () => ({ state: 'read', files: [] }),
+      readWorkspaceFolders: () => ({ state: 'read', folders: setup.packages ?? [] }),
       now: () => new Date('2026-10-01T00:00:00Z'),
     },
   };
@@ -212,6 +215,27 @@ describe('runStageStep over a non-empty checks.stage', () => {
 
     expect(seen.runs.map((run) => run.paths)).toEqual([['src/b/b-integration.test.ts', 'src/b/b.test.ts']]);
     expect(seen.steps[0]).toMatchObject({ scope: ['src/b/b-integration.test.ts', 'src/b/b.test.ts'], reason: 'stage' });
+  });
+
+  it('runs a changed package outside the Owns: folders too under [related], and says which', async () => {
+    const setup: Setup = { entry: ['related'], owns: ['src/b'], diff: ['src/b/x.ts', 'src/c/x.ts'] };
+    const silent = contextWith(setup);
+    await runStageStep(silent.context, STAGE, baseline());
+    expect(silent.seen.runs[0]?.paths).toEqual(['src/b/b-integration.test.ts', 'src/b/b.test.ts']);
+    expect(lines.some((line) => line.includes('outside the epic'))).toBe(false);
+
+    rmSync(stageLedgerPathFor(trackerPath), { force: true });
+    const { context, seen } = contextWith({ ...setup, packages: ['src/c'] });
+    await runStageStep(context, STAGE, baseline());
+    expect(seen.runs[0]?.paths).toEqual(['src/b/b-integration.test.ts', 'src/b/b.test.ts', 'src/c/c.test.ts']);
+    expect(lines).toContain('🧩 stage step for "One": also running the tests of changed packages outside the epic\'s Owns: folders: src/c.');
+  });
+
+  it('names no such package when an affected beside related makes the stage run --changed', async () => {
+    const { context, seen } = contextWith({ entry: ['related', 'affected'], owns: ['src/b'], diff: ['src/c/x.ts'], packages: ['src/c'] });
+    await runStageStep(context, STAGE, baseline());
+    expect(seen.runs[0]?.changedSince).toBe(BASE);
+    expect(lines.some((line) => line.includes('outside the epic'))).toBe(false);
   });
 
   it('runs both lists under [related, integration] in one run, a file in both listed once', async () => {

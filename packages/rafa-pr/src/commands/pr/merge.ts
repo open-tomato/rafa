@@ -52,18 +52,29 @@
  *
  * ## The question
  *
- * `rafa init` reads an answer only when standard input is a TTY and
- * refuses otherwise, and this follows that shape: the summary line goes
- * through the output, the question goes to stderr through the same
- * {@link Prompter} `init` uses, so a json-mode stdout stays NDJSON, and
- * `--yes` skips it. Without a TTY and without `--yes` the command
- * refuses with exit code 1 rather than waiting on an answer nobody can
- * type, and it refuses BEFORE the summary line is written, so that
- * refusal carries the summary once, indented, and leaves stdout empty.
- * An answer that is not `y` or `yes`, the empty answer included,
- * declines: the question is spelled `[y/N]` and the default is no. A
- * declined merge is not a failure — nothing was merged and nothing was
- * broken — so it ends 0, saying so.
+ * {@link MERGE_QUESTION}, `pr.merge`, is asked through `askThrough`
+ * (`packages/rafa/src/core/command/ask.ts`). `--yes` is its answer given
+ * ahead, so no asker is called under it. Otherwise it goes to the active
+ * asker, the one the dispatcher runs the command with, or to a line
+ * prompter over the seams when `isTerminal` or `openPrompter` was handed
+ * in. In json mode each of them asks on stderr, so stdout stays NDJSON.
+ *
+ * Without a TTY and without `--yes` the command refuses with exit code 1
+ * rather than waiting on an answer nobody can type, and it refuses BEFORE
+ * the summary line is written, so that refusal carries the summary once,
+ * indented, and leaves stdout empty. It names the question too, which json
+ * mode gives as `error.question`: the id, and `--yes` as the flag. An
+ * asker that finds nobody to ask past that reading ends in the same
+ * refusal, after the summary line.
+ *
+ * Any answer but yes declines, and so does a question turned away with
+ * Escape: it is spelled `[y/N]` and the default is no. A declined merge is
+ * not a failure — nothing was merged and nothing was broken — so it ends
+ * 0, saying so.
+ *
+ * The release guard's question, the unchecked one and the unblock reading's
+ * are no part of `pr.merge`. Each opens a line prompter of its own, and a
+ * refusal of the first two names no question.
  *
  * ## `--skip-checks`
  *
@@ -101,6 +112,17 @@
  * `./merge-cleanup.ts`'s, whose module note says how each branch is
  * probed and on which remote; this module calls them in that order and
  * nothing else.
+ *
+ * ## What a failure after the merge carries
+ *
+ * From the moment the provider has merged, a refusal of this command, a
+ * failed clean-up step's above all, carries the {@link PrMergeResult}
+ * built so far as its `answered`, with `merged: true` and the steps that
+ * ran. Json mode gives it as `data` beside `error`; the printed lines and
+ * the exit code are the refusal's own. The step the ending runs on a yes
+ * is part of that, so its refusal carries the merge's result too. A
+ * refusal ahead of the merge carries nothing. How is
+ * `./merge-result.ts`'s, which builds the result.
  *
  * ## `--keep-branch`
  *
@@ -156,6 +178,14 @@
  * write something its own description does not name; without a terminal
  * the reading asks nothing and writes nothing, as it does under `rafa
  * issue unblock`.
+ *
+ * ## What it says
+ *
+ * Every line but a warning is a typed message, one function each in
+ * `packages/rafa-pr/src/output/messages.ts`, said through the report
+ * `./merge-say.ts` makes over the command's output. Its summary is the
+ * line text mode prints, and json mode adds the message's name and data
+ * to the same record.
  *
  * ## Native mode
  *
@@ -223,16 +253,15 @@
  * not be read; the release guard's refusals; a
  * provider that would not merge; and a clean-up step that failed.
  */
-import type { MergeStepReport } from './merge-cleanup.js';
-import type { FollowUp } from './merge-followups.js';
-import type { FreedReport } from './merge-freed.js';
-import type { MergeGuardReport } from './merge-guard.js';
-import type { UncheckedMerge, UncheckedMergeReport } from './merge-unchecked.js';
-import type { PrContext, PrSeams, PullSource } from './pr-context.js';
+import type { MergeRecord, PrMergeResult } from './merge-result.js';
+import type { CommandReport } from './merge-say.js';
+import type { UncheckedMerge } from './merge-unchecked.js';
+import type { PrContext, PrSeams } from './pr-context.js';
 import type { GitRunner, MergeMethod, PullRequestDetail } from '../../pr/index.js';
-import type { RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
+import type { Asker, RafaCommand, RafaContext , Prompter } from '@open-tomato/rafa/core/command';
 import type { PidProbe } from '@open-tomato/rafa/core/loop';
 import type { EndingSeams } from '@open-tomato/rafa/core/services';
+import type { Question } from '@open-tomato/rafa/ports';
 import type {
   GhRunner,
   RoadmapTickResult,
@@ -240,8 +269,15 @@ import type {
   UnblockReport,
 } from '@open-tomato/rafa-board';
 
-import { CommandExit , createLinePrompter } from '@open-tomato/rafa/core/command';
+import {
+  activeAsker,
+  askThrough,
+  CommandExit,
+  createLinePrompter,
+  linePromptAsker,
+} from '@open-tomato/rafa/core/command';
 import { projectPath } from '@open-tomato/rafa/core/config';
+import { line, marked } from '@open-tomato/rafa/core/output';
 import { activeServices } from '@open-tomato/rafa/core/services';
 import { recordPlanCi } from '@open-tomato/rafa/store/plan-ci';
 import {
@@ -255,6 +291,16 @@ import {
 } from '@open-tomato/rafa-board';
 
 import {
+  prEpicTicked,
+  prGuard,
+  prMerged,
+  prMergeSummary,
+  prNoBoard,
+  prNotMerged,
+  prRoadmapTicked,
+  prUnblocked,
+} from '../../output/messages.js';
+import {
   createGitRunner,
   isMergeMethod,
   MERGE_METHODS,
@@ -267,7 +313,9 @@ import { guardBeforeMerge } from './merge-guard.js';
 import { unlabelMergedClaim } from './merge-labels.js';
 import { refreshProjectAfterMerge } from './merge-project.js';
 import { refuseFromGit } from './merge-refuse.js';
-import { noBoardListsLine, tickRoadmapAfterMerge } from './merge-tick.js';
+import { carryingResult, recordMerge, stoppedMerge } from './merge-result.js';
+import { reportTo } from './merge-say.js';
+import { tickRoadmapAfterMerge } from './merge-tick.js';
 import { commentIfUnchecked, confirmUncheckedMerge, readUncheckedMerge, uncheckedReport } from './merge-unchecked.js';
 import {
   lineRefusal,
@@ -282,13 +330,27 @@ import {
 /** One clean-up step that ran; `./merge-cleanup.ts` reports it, and the result carries it. */
 export type { MergeStepReport } from './merge-cleanup.js';
 
+/** What the command answers with; `./merge-result.ts` builds it. */
+export type { PrMergeResult } from './merge-result.js';
+
 /** What `--skip-checks` read and posted; `./merge-unchecked.ts` makes it, and the result carries it. */
 export type { UncheckedMergeReport } from './merge-unchecked.js';
 
 /** The usage line this action's refusals name. */
 const USAGE = PR_USAGE.merge;
 
-/** The answers that mean yes to the question, which is spelled `[y/N]`. */
+/** The flag that answers {@link MERGE_QUESTION} ahead. */
+const YES_FLAG = '--yes';
+
+/** The question a merge is asked with; see "The question" in the module note. */
+export const MERGE_QUESTION: Question = Object.freeze({
+  id: 'pr.merge',
+  kind: 'confirm',
+  text: line('Merge? ', marked('choice', '[y/N]'), ' '),
+  flag: YES_FLAG,
+});
+
+/** The answers that mean yes to the unblock question, which is spelled `[y/N]`. */
 const YES_ANSWERS: readonly string[] = ['y', 'yes'];
 
 /** How this action reaches git and the terminal, beside what every `pr` action reaches. */
@@ -299,7 +361,7 @@ export interface MergeSeams extends PrSeams {
   readonly gh?: (root: string) => GhRunner;
   /** True when a question can be answered. Standard input being a TTY when left out. */
   readonly isTerminal?: () => boolean;
-  /** Opens the prompter the question is asked through. Called only to ask. */
+  /** Opens the prompter each question is asked through. Called only to ask. */
   readonly openPrompter?: () => Prompter;
   /** How the ending hint reaches the state and the terminal. The system's own when left out. */
   readonly ending?: EndingSeams;
@@ -311,44 +373,6 @@ export interface MergeSeams extends PrSeams {
 
 /** The seams the registered command runs with: the system's own, every one. */
 export const DEFAULT_MERGE_SEAMS: MergeSeams = Object.freeze({});
-
-/** What json mode gives as the terminal result's `data`. */
-export interface PrMergeResult {
-  readonly number: number;
-  /** `argument` when `<n>` named it, `branch` when the checked-out branch did. */
-  readonly source: PullSource;
-  /** The head branch, which the clean-up deletes unless it keeps it; see {@link PrMergeResult.kept}. */
-  readonly branch: string;
-  /** The base branch, which the clean-up switches to and pulls. */
-  readonly base: string;
-  readonly method: MergeMethod;
-  /** The line the question was asked under. */
-  readonly summary: string;
-  /** True when the provider merged it. */
-  readonly merged: boolean;
-  /** True when the question was answered with anything but yes. */
-  readonly declined: boolean;
-  /** What the provider said about the merge, empty when it said nothing. */
-  readonly detail: string;
-  /** Each clean-up step that ran or was skipped, in order; empty for a declined merge. */
-  readonly steps: readonly MergeStepReport[];
-  /** Why the clean-up kept the head branch on both sides, or null when it deleted it or nothing merged. */
-  readonly kept: string | null;
-  /** The follow-ups that apply, settle last; empty when neither does. */
-  readonly followUps: readonly FollowUp[];
-  /** What the tick of the first board in `roadmapTicks` came to, the default board's when it was ticked; null when none was. */
-  readonly roadmapTick: RoadmapTickResult | null;
-  /** What the tick of every board listing a closed issue came to, or null when the pull request closes no issue. */
-  readonly roadmapTicks: readonly RoadmapTickResult[] | null;
-  /** What the unblock reading came to, or null when the pull request closes no issue or the mode is `native`. */
-  readonly unblocked: UnblockReport | null;
-  /** What the freed-issue reading came to under `native`, null when it closes no issue; left out in `labels`. */
-  readonly freed?: FreedReport | null;
-  /** What `--skip-checks` read and posted, or null when the flag was not given. */
-  readonly unchecked: UncheckedMergeReport | null;
-  /** What the release guard answered and how the merge met it, or null where the release does not run. */
-  readonly guard: MergeGuardReport | null;
-}
 
 /** A refusal of this action with exit code 1. */
 function refusal(lines: readonly string[]): CommandExit {
@@ -372,16 +396,28 @@ export function readMethodFlag(flags: RafaContext['flags'], usage: string): Merg
 
 /** The line the question is asked under: the pull request, its branches and the method. */
 export function summaryLine(detail: PullRequestDetail, method: MergeMethod): string {
-  const title = detail.title.trim();
-  const head = title === ''
-    ? `#${detail.number}`
-    : `#${detail.number} ${title}`;
-  return `${head} — ${detail.headRefName} → ${detail.baseRefName} — ${method}`;
+  return summaryMessage(detail, method).summary;
+}
+
+/** {@link summaryLine} as the message it is said as. */
+function summaryMessage(detail: PullRequestDetail, method: MergeMethod): ReturnType<typeof prMergeSummary> {
+  const { number, title, headRefName: branch, baseRefName: base } = detail;
+  return prMergeSummary({ number, title, branch, base, method });
 }
 
 /** True when a question can be answered: the seam's reading, or standard input being a TTY. */
 function terminalOf(seams: MergeSeams): () => boolean {
   return seams.isTerminal ?? ((): boolean => process.stdin.isTTY === true);
+}
+
+/** The refusal of a merge nobody can answer for, naming {@link MERGE_QUESTION} and the flag that answers it. */
+function unansweredRefusal(summary: string): CommandExit {
+  const message = [
+    '❌ rafa pr merge asks before merging, and standard input is no terminal.',
+    `${INDENT}${summary}`,
+    `Merge it without the question with ${YES_FLAG}.`,
+  ].join('\n');
+  return new CommandExit(1, message, { question: { id: MERGE_QUESTION.id, flag: YES_FLAG } });
 }
 
 /**
@@ -390,12 +426,7 @@ function terminalOf(seams: MergeSeams): () => boolean {
  * cannot be answered writes nothing to stdout.
  */
 function requireTerminal(seams: MergeSeams, summary: string): void {
-  if (terminalOf(seams)()) return;
-  throw refusal([
-    '❌ rafa pr merge asks before merging, and standard input is no terminal.',
-    `${INDENT}${summary}`,
-    'Merge it without the question with --yes.',
-  ]);
+  if (!terminalOf(seams)()) throw unansweredRefusal(summary);
 }
 
 /** An answer to a question spelled `[y/N]`: yes for `y` or `yes`, however it is cased and padded. */
@@ -408,14 +439,22 @@ function prompterOf(seams: MergeSeams): () => Prompter {
   return seams.openPrompter ?? ((): Prompter => createLinePrompter(process.stdin, process.stderr));
 }
 
-/** Whether the operator answered the question with yes. */
-async function confirmed(seams: MergeSeams): Promise<boolean> {
-  const prompter = prompterOf(seams)();
-  try {
-    return isYes(await prompter.ask('Merge? [y/N] '));
-  } finally {
-    prompter.close();
-  }
+/** Whatever asks {@link MERGE_QUESTION}: a line prompter over the seams when either was given, else the active asker. */
+function askerOf(seams: MergeSeams): Asker {
+  return seams.isTerminal === undefined && seams.openPrompter === undefined
+    ? activeAsker()
+    : linePromptAsker({ isTerminal: terminalOf(seams), openPrompter: prompterOf(seams) });
+}
+
+/** Whether to merge: `--yes`, or a yes to {@link MERGE_QUESTION}. Refuses when nobody could be asked. */
+async function confirmed(seams: MergeSeams, yes: boolean, summary: string): Promise<boolean> {
+  const { id } = MERGE_QUESTION;
+  const ahead = yes
+    ? { [id]: true }
+    : {};
+  const outcome = await askThrough(askerOf(seams), { questions: [MERGE_QUESTION] }, { ahead });
+  if (outcome.outcome === 'unanswered') throw unansweredRefusal(summary);
+  return outcome.outcome === 'answered' && outcome.answers[id] === true;
 }
 
 /** The `gh` runner the board reads and writes after the merge go through, at the project root. */
@@ -426,8 +465,7 @@ function openGh(pr: PrContext, seams: MergeSeams): GhRunner {
 /**
  * Asks one unblock question through a prompter of its own, or null
  * where there is no terminal to ask on. Opened per question rather
- * than per run, as {@link confirmed} opens one, so a merge that
- * unblocks nothing opens none.
+ * than per run, so a merge that unblocks nothing opens none.
  */
 function unblockAsk(seams: MergeSeams): UnblockAsk | null {
   if (!terminalOf(seams)()) return null;
@@ -449,7 +487,7 @@ function unblockAsk(seams: MergeSeams): UnblockAsk | null {
  * warning and nothing else.
  */
 async function reportUnblock(
-  context: RafaContext,
+  report: CommandReport,
   pr: PrContext,
   seams: MergeSeams,
   detail: PullRequestDetail,
@@ -458,12 +496,10 @@ async function reportUnblock(
     body: detail.body,
     gh: openGh(pr, seams),
     ask: unblockAsk(seams),
-    info: (message: string): void => {
-      context.output.info(message);
+    info: (_message, outcome) => {
+      report.say(prUnblocked(outcome));
     },
-    warn: (message: string): void => {
-      context.output.warn(message);
-    },
+    warn: report.warn,
   });
 }
 
@@ -473,14 +509,12 @@ async function reportUnblock(
  * module note. A tick that could not be written is a warning and nothing else.
  */
 async function reportTick(
-  context: RafaContext,
+  report: CommandReport,
   pr: PrContext,
   seams: MergeSeams,
   detail: PullRequestDetail,
 ): Promise<readonly RoadmapTickResult[] | null> {
-  const warn = (message: string): void => {
-    context.output.warn(message);
-  };
+  const { say, warn } = report;
   const tick = await tickRoadmapAfterMerge({
     body: detail.body,
     configured: pr.roadmapIssue,
@@ -489,15 +523,15 @@ async function reportTick(
     epics: pr.relationships !== 'native',
     epicTicked: (epic) => {
       if (epic.status === 'failed') warn(epicTickSentence(epic));
-      else context.output.info(epicTickSentence(epic));
+      else say(prEpicTicked(epic));
     },
   });
   if (tick === null) return null;
-  if (tick.length === 0) context.output.info(noBoardListsLine(closedIssuesIn(detail.body)));
+  if (tick.length === 0) say(prNoBoard({ issues: closedIssuesIn(detail.body) }));
 
   for (const board of tick) {
     if (board.status === 'failed') warn(tickSentence(board));
-    else context.output.info(tickSentence(board));
+    else say(prRoadmapTicked(board));
   }
   return tick;
 }
@@ -508,22 +542,13 @@ async function reportTick(
  * the module note. Every failure is a warning and nothing else.
  */
 async function reportAfterCleanUp(
-  context: RafaContext,
+  report: CommandReport,
   pr: PrContext,
   seams: MergeSeams,
   detail: PullRequestDetail,
 ): Promise<Pick<PrMergeResult, 'unblocked' | 'freed'>> {
-  if (pr.relationships !== 'native') return { unblocked: await reportUnblock(context, pr, seams, detail) };
-  const freed = await freedAfterMerge({
-    body: detail.body,
-    gh: openGh(pr, seams),
-    info: (message: string): void => {
-      context.output.info(message);
-    },
-    warn: (message: string): void => {
-      context.output.warn(message);
-    },
-  });
+  if (pr.relationships !== 'native') return { unblocked: await reportUnblock(report, pr, seams, detail) };
+  const freed = await freedAfterMerge({ body: detail.body, gh: openGh(pr, seams), ...report });
   return { unblocked: null, freed };
 }
 
@@ -536,7 +561,7 @@ interface MergeAnswer {
 /** What {@link askToMerge} is asked about: the pull request, the flags, and its base and git for `--skip-checks`. */
 interface UncheckedAsk {
   readonly number: number;
-  readonly summary: string;
+  readonly summary: ReturnType<typeof prMergeSummary>;
   readonly yes: boolean;
   readonly skipChecks: boolean;
   readonly base: string;
@@ -549,111 +574,51 @@ interface UncheckedAsk {
  * otherwise — with `--yes` answering where it may; see the module note.
  */
 async function askToMerge(
-  context: RafaContext,
+  report: CommandReport,
   pr: PrContext,
   seams: MergeSeams,
   ask: UncheckedAsk,
 ): Promise<MergeAnswer> {
-  const { number, summary, yes, skipChecks, base, git } = ask;
+  const { number, yes, skipChecks, base, git } = ask;
+  const { summary } = ask.summary;
   const unchecked = skipChecks
     ? await readUncheckedMerge({ pulls: pr.pulls, number, yes, summary, isTerminal: seams.isTerminal, base, git })
     : null;
   if (unchecked === null && !yes) requireTerminal(seams, summary);
-  context.output.info(summary);
+  report.say(ask.summary);
 
   if (unchecked !== null) {
-    const warn = (message: string): void => {
-      context.output.warn(message);
-    };
-    return { go: await confirmUncheckedMerge(unchecked, { warn, openPrompter: seams.openPrompter }), unchecked };
+    return { go: await confirmUncheckedMerge(unchecked, { warn: report.warn, openPrompter: seams.openPrompter }), unchecked };
   }
-  return { go: yes || await confirmed(seams), unchecked };
+  return { go: await confirmed(seams, yes, summary), unchecked };
 }
 
-/** Merges the pull request and cleans up after it, reporting each line; see the module note. */
-export async function runMerge(context: RafaContext, seams: MergeSeams): Promise<PrMergeResult> {
-  const yes = readBooleanFlag(context.flags, 'yes', USAGE);
-  const skipChecks = readBooleanFlag(context.flags, 'skip-checks', USAGE);
-  const keepBranch = readBooleanFlag(context.flags, 'keep-branch', USAGE);
-  const wanted = readMethodFlag(context.flags, USAGE);
-  const asked = readPullArgument(context.args, USAGE);
-  const pr = await openPrContext(context, seams);
-  const git = (seams.git ?? createGitRunner)(pr.project.root);
-  const method = wanted ?? pr.mergeMethod;
+/** What {@link finishMerge} works from: the merge the provider just made, and what the line and the project gave it. */
+interface MergedRun {
+  readonly context: RafaContext;
+  readonly seams: MergeSeams;
+  readonly pr: PrContext;
+  readonly git: GitRunner;
+  readonly report: CommandReport;
+  readonly detail: PullRequestDetail;
+  readonly method: MergeMethod;
+  readonly unchecked: UncheckedMerge | null;
+  readonly keepBranch: boolean;
+}
 
-  const pick = await pickPullRequest(pr, asked, USAGE);
-  const detail = await onProvider(`read pull request #${pick.number}`, () => pr.pulls.get(pick.number));
-  if (detail === null) {
-    throw lineRefusal(`No pull request #${pick.number} at ${pr.project.root}`, USAGE);
-  }
-  const checks = await onProvider(`read the checks of #${pick.number}`, () => pr.pulls.checks(pick.number));
-  recordPlanCi({
-    repoRoot: pr.project.stateRoot,
-    planDir: projectPath(pr.project, pr.planDir),
-    pullRequest: detail,
-    rows: checks.rows,
-    warn: (message) => {
-      context.output.warn(message);
-    },
-  });
-  refuseFromGit({ git, pr, seams, info: (message) => context.output.info(message) }, detail, checks, skipChecks);
-  const guard = await guardBeforeMerge({
-    pr,
-    git,
-    detail,
-    now: (seams.now ?? ((): Date => new Date()))(),
-    info: (message) => {
-      context.output.info(message);
-    },
-    warn: (message) => {
-      context.output.warn(message);
-    },
-    isTerminal: terminalOf(seams),
-    openPrompter: prompterOf(seams),
-  });
-
-  const summary = summaryLine(detail, method);
-  const answer: MergeAnswer = guard.go
-    ? await askToMerge(context, pr, seams, { number: detail.number, summary, yes, skipChecks, base: detail.baseRefName, git })
-    : { go: false, unchecked: null };
-  // What the run answers if it stops here, and the base of what it answers if it does not.
-  const answered: PrMergeResult = {
-    number: detail.number,
-    source: pick.source,
-    branch: detail.headRefName,
-    base: detail.baseRefName,
-    method,
-    summary,
-    merged: false,
-    declined: true,
-    detail: '',
-    steps: [],
-    kept: null,
-    followUps: [],
-    roadmapTick: null,
-    roadmapTicks: null,
-    unblocked: null,
-    unchecked: uncheckedReport(answer.unchecked, null),
-    guard: guard.report,
-  };
-  if (!answer.go) {
-    context.output.info('Nothing was merged.');
-    return answered;
-  }
-
-  const outcome = await onProvider(`merge #${detail.number}`, () => pr.pulls.merge(detail.number, method));
-  if (!outcome.merged) {
-    throw refusal([`❌ ${pr.pulls.kind} would not merge #${detail.number}: ${outcome.detail}`]);
-  }
-  context.output.info(`Merged #${detail.number} into ${detail.baseRefName} (${method}).`);
-  const warn = (message: string): void => {
-    context.output.warn(message);
-  };
-  const info = (message: string): void => {
-    context.output.info(message);
-  };
-  const commentUrl = await commentIfUnchecked(pr.pulls, detail.number, answer.unchecked, { info, warn });
-  const roadmapTicks = await reportTick(context, pr, seams, detail);
+/**
+ * Everything after the provider merged, in the order the module note
+ * gives, each thing added to `record` as soon as it is known, so a
+ * refusal on the way carries what came before it.
+ */
+async function finishMerge(run: MergedRun, record: MergeRecord): Promise<void> {
+  const { context, seams, pr, git, report, detail, method, unchecked, keepBranch } = run;
+  const { info, say, warn } = report;
+  say(prMerged({ number: detail.number, base: detail.baseRefName, method }));
+  const commentUrl = await commentIfUnchecked(pr.pulls, detail.number, unchecked, report);
+  record.add({ unchecked: uncheckedReport(unchecked, commentUrl) });
+  const roadmapTicks = await reportTick(report, pr, seams, detail);
+  record.add({ roadmapTick: roadmapTicks?.[0] ?? null, roadmapTicks });
   await unlabelMergedClaim({
     headRefName: detail.headRefName,
     branchTemplate: pr.branchTemplate,
@@ -661,8 +626,9 @@ export async function runMerge(context: RafaContext, seams: MergeSeams): Promise
     warn,
   });
 
-  const { steps, kept } = cleanUpAfterMerge(git, detail, { base: pr.base, keep: pr.cleanupKeep, keepBranch }, { info, warn });
-  const board = await reportAfterCleanUp(context, pr, seams, detail);
+  record.add(cleanUpAfterMerge(git, detail, { base: pr.base, keep: pr.cleanupKeep, keepBranch }, report));
+  const board = await reportAfterCleanUp(report, pr, seams, detail);
+  record.add(board);
   await refreshProjectAfterMerge({
     body: detail.body,
     config: pr.projectRefresh,
@@ -682,21 +648,78 @@ export async function runMerge(context: RafaContext, seams: MergeSeams): Promise
     },
     git,
     info,
+    say,
   );
+  record.add({ followUps });
+}
 
-  return {
-    ...answered,
-    merged: true,
-    declined: false,
-    detail: outcome.detail,
-    steps,
-    kept,
-    followUps,
-    roadmapTick: roadmapTicks?.[0] ?? null,
-    roadmapTicks,
-    ...board,
-    unchecked: uncheckedReport(answer.unchecked, commentUrl),
-  };
+/** Merges the pull request and cleans up after it, reporting each line; see the module note. */
+export async function runMerge(context: RafaContext, seams: MergeSeams): Promise<PrMergeResult> {
+  const yes = readBooleanFlag(context.flags, 'yes', USAGE);
+  const skipChecks = readBooleanFlag(context.flags, 'skip-checks', USAGE);
+  const keepBranch = readBooleanFlag(context.flags, 'keep-branch', USAGE);
+  const wanted = readMethodFlag(context.flags, USAGE);
+  const asked = readPullArgument(context.args, USAGE);
+  const pr = await openPrContext(context, seams);
+  const git = (seams.git ?? createGitRunner)(pr.project.root);
+  const method = wanted ?? pr.mergeMethod;
+  const report = reportTo(context.output);
+  const { say, warn } = report;
+
+  const pick = await pickPullRequest(pr, asked, USAGE);
+  const detail = await onProvider(`read pull request #${pick.number}`, () => pr.pulls.get(pick.number));
+  if (detail === null) {
+    throw lineRefusal(`No pull request #${pick.number} at ${pr.project.root}`, USAGE);
+  }
+  const checks = await onProvider(`read the checks of #${pick.number}`, () => pr.pulls.checks(pick.number));
+  recordPlanCi({
+    repoRoot: pr.project.stateRoot,
+    planDir: projectPath(pr.project, pr.planDir),
+    pullRequest: detail,
+    rows: checks.rows,
+    warn,
+  });
+  refuseFromGit({ git, pr, seams, ...report }, detail, checks, skipChecks);
+  const guard = await guardBeforeMerge({
+    pr,
+    git,
+    detail,
+    now: (seams.now ?? ((): Date => new Date()))(),
+    info: (line) => {
+      say(prGuard(line, { number: detail.number }));
+    },
+    warn,
+    isTerminal: terminalOf(seams),
+    openPrompter: prompterOf(seams),
+  });
+
+  const summary = summaryMessage(detail, method);
+  const answer: MergeAnswer = guard.go
+    ? await askToMerge(report, pr, seams, { number: detail.number, summary, yes, skipChecks, base: detail.baseRefName, git })
+    : { go: false, unchecked: null };
+  const stopped = stoppedMerge({
+    number: detail.number,
+    source: pick.source,
+    branch: detail.headRefName,
+    base: detail.baseRefName,
+    method,
+    summary: summary.summary,
+    unchecked: uncheckedReport(answer.unchecked, null),
+    guard: guard.report,
+  });
+  if (!answer.go) {
+    say(prNotMerged());
+    return stopped;
+  }
+
+  const outcome = await onProvider(`merge #${detail.number}`, () => pr.pulls.merge(detail.number, method));
+  if (!outcome.merged) {
+    throw refusal([`❌ ${pr.pulls.kind} would not merge #${detail.number}: ${outcome.detail}`]);
+  }
+  const record = recordMerge({ ...stopped, merged: true, declined: false, detail: outcome.detail });
+  const { unchecked } = answer;
+  await carryingResult(record, () => finishMerge({ context, seams, pr, git, report, detail, method, unchecked, keepBranch }, record));
+  return record.result();
 }
 
 /** The command, reaching the provider, git and the terminal through `seams`; see the module note. */
@@ -707,7 +730,8 @@ export function createPrMergeCommand(seams: MergeSeams = DEFAULT_MERGE_SEAMS): R
       const merged = await runMerge(context, seams);
       if (context.outputMode === 'json') context.output.result(merged);
       // A declined merge left the project where it was; see the module note.
-      if (merged.merged) await activeServices().endWithNextStep(context, seams.ending);
+      if (!merged.merged) return;
+      await carryingResult(recordMerge(merged), () => activeServices().endWithNextStep(context, seams.ending));
     },
   };
   return Object.freeze(command);

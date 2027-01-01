@@ -17,7 +17,9 @@
  *   3. **Deprecations.** The step a deprecated feature's own migration
  *      will run in (#718). None is registered yet, so it reads empty.
  *   4. **The lock.** `rafa.lock`, written at the installed version
- *      unless it already records it. It sits at the top level of the
+ *      unless it already records it. The write takes the lock's `rafa`
+ *      section alone, so a `hub` or `project` section keeps its bytes.
+ *      It sits at the top level of the
  *      checkout the command runs in, which is the project root in the
  *      main checkout and the worktree in a linked one: the lock is
  *      tracked, so it belongs to the branch checked out where the person
@@ -39,7 +41,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { listBoardLabels, missingBoardLabels, setUpLabels } from '@open-tomato/rafa-board';
-import { writeProjectLock } from '@open-tomato/rafa-release';
+import { LOCK_FILE, writeLockSection } from '@open-tomato/rafa-release';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
 import { SCOPE_DIR } from '@open-tomato/rafa/project/scope';
@@ -60,8 +62,8 @@ export type BoardReading =
   | { readonly kind: 'labels'; readonly missing: readonly string[] }
   | { readonly kind: 'skipped'; readonly reason: string };
 
-/** What the lock step does. */
-export type LockChange = 'created' | 'updated' | 'unchanged';
+/** What the lock step does; `added` puts the version into a lock that records none, such as one holding `hub` alone. */
+export type LockChange = 'created' | 'added' | 'updated' | 'unchanged';
 
 /** Everything `update current` would change, read before anything is written. */
 export interface UpdatePlan {
@@ -75,7 +77,7 @@ export interface UpdatePlan {
   readonly stateRoot: string;
   /** The directory `rafa.lock` is read from and written to; see the module note. */
   readonly lockRoot: string;
-  /** The version the lock records, null when there is no lock. */
+  /** The version the lock records, null when there is no lock or it holds no `rafa` section. */
   readonly from: string | null;
   /** The installed version the project is brought to. */
   readonly to: string;
@@ -113,8 +115,12 @@ async function readBoard(access: BoardAccess): Promise<BoardReading> {
   }
 }
 
-function lockChangeOf(range: AllowedRange): LockChange {
-  if (range.kind === 'adopt') return 'created';
+function lockChangeOf(range: AllowedRange, lockRoot: string): LockChange {
+  if (range.kind === 'adopt') {
+    return existsSync(join(lockRoot, LOCK_FILE))
+      ? 'added'
+      : 'created';
+  }
   return range.kind === 'same'
     ? 'unchanged'
     : 'updated';
@@ -147,7 +153,7 @@ export async function readUpdatePlan(
     folders: missingFolders(stateRoot),
     board: await readBoard(board),
     deprecations: DEPRECATIONS,
-    lock: lockChangeOf(range),
+    lock: lockChangeOf(range, lockRoot),
   };
 }
 
@@ -220,7 +226,7 @@ export async function applyUpdatePlan(plan: UpdatePlan, gh: GhRunner | null): Pr
     : [];
   if (plan.lock !== 'unchanged') {
     try {
-      writeProjectLock(plan.lockRoot, plan.to);
+      writeLockSection(plan.lockRoot, 'rafa', plan.to);
     } catch (error) {
       throw new UpdateStepError('lock', messageOf(error), [...folders, ...createdLabels(labels)]);
     }

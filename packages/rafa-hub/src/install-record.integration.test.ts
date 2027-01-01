@@ -202,7 +202,7 @@ describe('a hub started over a config directory and its install record', () => {
     expect(keysFileHolders(dataDir)).toEqual([dataDir]);
 
     const first = await start(env);
-    const created = await keys(first.hub, ['create', KEY_NAME]);
+    const created = await keys(first.hub, ['create', KEY_NAME, '--project=default:full']);
     const plain = created[0] ?? '';
     expect(await statusFor(first.hub, plain)).toBe(200);
     expect(warningsOf(first.logged)).toEqual([yamlWarning()]);

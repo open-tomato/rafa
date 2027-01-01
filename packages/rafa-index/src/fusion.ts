@@ -51,7 +51,7 @@ export interface HitQueries {
   readonly vector: string;
 }
 
-/** A row of the fusion query: the key and its fused score, never a body. */
+/** A row of the fusion query: the key and its fused score, never a body, which a search reads afterwards. */
 export interface FusedHit {
   /** The store table the row lives in. */
   readonly row_table: string;

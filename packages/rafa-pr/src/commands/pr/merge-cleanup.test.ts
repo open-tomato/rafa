@@ -30,6 +30,7 @@ import { createGitRunner } from '../../pr/index.js';
 import {
   baseHeldElsewhere,
   cleanUpAfterMerge,
+  CleanUpRefusal,
   followUpsFor,
   keptBecause,
   keptLine,
@@ -174,11 +175,11 @@ describe('runCleanUp', () => {
     ]);
     expect(reports.every((report) => report.ok && !report.skipped && !report.retried)).toBe(true);
     expect(info.lines).toEqual([
-      'switch to main: done',
-      'pull main, fast-forward only: done',
-      'delete the local branch feat/x: done',
-      'delete origin/feat/x: done',
-      'prune deleted remote branches: done',
+      '✓ switch to main',
+      '✓ pull main, fast-forward only',
+      '✓ delete the local branch feat/x',
+      '✓ delete origin/feat/x',
+      '✓ prune deleted remote branches',
     ]);
   });
 
@@ -266,9 +267,9 @@ describe('runCleanUp, the pull tried once more', () => {
       ['prune-remotes', true, false],
     ]);
     expect(info.lines.slice(0, 3)).toEqual([
-      'switch to main: done',
+      '✓ switch to main',
       'pull main, fast-forward only: retrying after git fetch origin main',
-      'pull main, fast-forward only: done',
+      '✓ pull main, fast-forward only',
     ]);
   });
 
@@ -621,5 +622,67 @@ describe('followUpsFor and reportFollowUps', () => {
     const at = place({ name: 'other', version: '1.2.3' });
     const git = plantBase(at, ['patch']);
     expect(followUpsFor({ ...at, base: 'trunk' }, git)).toEqual([]);
+  });
+});
+
+describe('the refusal of a clean-up that fails', () => {
+  const REFUSED: GitResult = { ok: false, stdout: '', stderr: 'fatal: Not possible to fast-forward' };
+
+  /** What the clean-up came to on a refusal, failing the case for anything else. */
+  function cleanUpOf(thrown: unknown): CleanUpRefusal['cleanUp'] {
+    if (!(thrown instanceof CleanUpRefusal)) throw new Error(`no clean-up refusal: ${String(thrown)}`);
+    return thrown.cleanUp;
+  }
+
+  it('holds each step that ran, the failed one last with ok false, and none after it', () => {
+    const { git } = fakeGit({ 'pull --ff-only': REFUSED });
+
+    expect(cleanUpOf(cleanUpThrown(git))).toEqual({
+      steps: [
+        { id: 'switch-base', label: 'switch to main', command: 'git switch main', ok: true, skipped: false, retried: false },
+        {
+          id: 'pull-base',
+          label: 'pull main, fast-forward only',
+          command: 'git pull --ff-only',
+          ok: false,
+          skipped: false,
+          retried: false,
+        },
+      ],
+      kept: null,
+    });
+  });
+
+  it('holds a skipped step in its place, and a step that failed twice once, as retried', () => {
+    const skipped = fakeGit({ 'fetch --prune': REFUSED });
+    const twice = pullsInTurn([MULTIPLE_BRANCHES, REFUSED]);
+    let thrown: unknown = null;
+    try {
+      runCleanUp(skipped.git, MERGED, { local: false, remote: false }, collector().report);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(cleanUpOf(thrown).steps.map(({ id, ok, skipped: was }) => [id, ok, was])).toEqual([
+      ['switch-base', true, false],
+      ['pull-base', true, false],
+      ['delete-local', true, true],
+      ['prune-remotes', false, false],
+    ]);
+    expect(cleanUpOf(cleanUpThrown(twice.git)).steps.at(-1)).toMatchObject({ id: 'pull-base', ok: false, retried: true });
+  });
+
+  it('says why the head branch is kept, through the whole clean-up', () => {
+    const { git } = fakeGit({ 'pull --ff-only': REFUSED });
+    const report = { info: collector().report, warn: collector().report };
+    let thrown: unknown = null;
+    try {
+      cleanUpAfterMerge(git, MERGED, { base: null, keep: [], keepBranch: true }, report);
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(cleanUpOf(thrown).kept).toBe('--keep-branch was given');
+    expect(cleanUpOf(thrown).steps.map(({ id }) => id)).toEqual(['switch-base', 'pull-base']);
   });
 });

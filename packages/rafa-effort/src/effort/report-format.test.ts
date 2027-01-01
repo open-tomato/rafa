@@ -9,8 +9,8 @@
  *
  * The fixture is shaped around what the table has to survive: a branch
  * key and an unattributed kind wider than their headers, so a width
- * taken from the header alone misaligns the columns after them, and an
- * effort cell shorter than its column, so an untrimmed line keeps its
+ * taken from the header alone misaligns the columns after them, and a
+ * devices cell shorter than its column, so an untrimmed line keeps its
  * padding.
  *
  * Twenty-three mutations of `report-format.ts` were driven against this
@@ -91,6 +91,7 @@ function plantReport(fields: Partial<EffortReport> = {}): EffortReport {
     budgets: [],
     docOnlyBugs: { bugs: 0, docOnly: 0 },
     bugKinds: { plans: [], problem: null },
+    deviceProblem: null,
     ...fields,
   };
 }
@@ -98,7 +99,7 @@ function plantReport(fields: Partial<EffortReport> = {}): EffortReport {
 /**
  * Three groups and totals summing their counters. The unattributed group
  * is spanless, predates the effort field, and renders its effort cell as
- * a dash.
+ * a dash. No group names a device, so that cell is a dash as well.
  */
 const REPORT = plantReport({
   groups: [
@@ -206,6 +207,36 @@ describe('formatReportTable', () => {
     for (const line of formatReportTable(REPORT)) {
       expect(line).toBe(line.trimEnd());
     }
+  });
+
+  it('names each group\'s devices in the last column, a name two rows share by its id too', () => {
+    const laptop = { deviceId: '1a2b3c4d-1', deviceName: 'laptop', deviceNames: ['laptop'] };
+    const other = { deviceId: '5e6f7a8b-2', deviceName: 'laptop', deviceNames: ['laptop', 'desk'] };
+    const unknown = { deviceId: null, deviceName: null, deviceNames: [] };
+    const lines = formatReportTable(plantReport({
+      groups: [
+        plantGroup('a', 'plan', { devices: [{ ...laptop, sessions: 2 }, { ...unknown, sessions: 1 }] }),
+        plantGroup('b', 'plan', { devices: [{ ...other, sessions: 1 }] }),
+      ],
+      totals: plantGroup('TOTAL', 'total', {
+        devices: [{ ...laptop, sessions: 2 }, { ...other, sessions: 1 }, { ...unknown, sessions: 1 }],
+      }),
+    }));
+    const offset = lines[0]?.indexOf('devices') ?? -1;
+
+    expect(lines.map((line) => line.slice(offset))).toEqual([
+      'devices',
+      '2 (laptop·1a2b3c4d, unknown)',
+      '1 (laptop·5e6f7a8b*)',
+      '3 (laptop·1a2b3c4d, laptop·5e6f7a8b*, unknown)',
+    ]);
+  });
+
+  it('notes a device record that could not be read', () => {
+    const problem = '/home/x/.rafa/device.json: the device record is not JSON';
+
+    expect(formatReportHeader(plantReport({ deviceProblem: problem }))).toContain(`  note        ${problem}`);
+    expect(formatReportHeader(plantReport())).toHaveLength(1);
   });
 
   it('names both filters, and what they left', () => {
@@ -393,6 +424,9 @@ describe('formatPreflightHalts', () => {
   });
 });
 
+/** The device fields of a session whose device is not known. No cell of the section reads them. */
+const UNKNOWN = { deviceId: null, deviceName: null, deviceNames: [] };
+
 /**
  * Two budgeted sessions: one collected, whose plan stub is wider than its
  * header and whose counts run past a thousand, and one no collect has
@@ -404,6 +438,7 @@ const BUDGETS: readonly BudgetedSession[] = [
     planStub: 'phase-1-installable',
     taskLine: 'Add the module',
     budgetUsd: 0.5,
+    ...UNKNOWN,
     usage: {
       assistantTurns: 12,
       inputTokens: 1500,
@@ -418,6 +453,7 @@ const BUDGETS: readonly BudgetedSession[] = [
     planStub: null,
     taskLine: 'Add another module',
     budgetUsd: 2,
+    ...UNKNOWN,
     usage: null,
   },
 ];

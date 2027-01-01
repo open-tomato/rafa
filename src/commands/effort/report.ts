@@ -84,7 +84,7 @@ const command: RafaCommand = wrapPhaseZeroCommand({
     },
     {
       name: 'by',
-      description: 'Splits each loop row by `effort`, `model` or `agent`. Refused without `--trend`.',
+      description: 'Splits each loop row by `effort`, `model`, `agent` or `device`. Refused without `--trend`.',
       type: 'string',
     },
     {

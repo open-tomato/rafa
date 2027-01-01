@@ -2,15 +2,17 @@
  * The owner gate as `rafa next --roadmap` asks it: the
  * {@link NextRoadmapSources.ownerApproval} reading `openNextSources`
  * (`./sources.ts`) hands the table, composed over the project's `gh`
- * runner, its pull request provider and its root. The reading itself,
+ * runner, its pull request provider and its two roots. The reading itself,
  * its five answers and every `gh` argument it sends are
  * `readOwnerApproval`'s (`packages/rafa-pr/src/pr/owner-approval.ts`); this module only
  * gathers what that function is handed.
  *
  * ## What one reading gathers
  *
- * - **Home.** The position's `home` board (`.rafa/position.json`), which
- *   a hop keeps, since it moves with `switch --no-rehome`. With no
+ * - **Home.** The position's `home` board (`.rafa/position.json` under
+ *   {@link NextOwnerGateOptions.stateRoot}, the main checkout from a
+ *   linked worktree that defers its state), which a hop keeps, since it
+ *   moves with `switch --no-rehome`. With no
  *   position file, or one that does not read, home is the default board
  *   `resolveDefaultBoard` ranks, as a first `rafa switch` resolves it.
  * - **The boards.** Every open `type:roadmap` board on the board listing
@@ -18,7 +20,9 @@
  *   unlabelled, as a project whose one board is the issue titled
  *   `Roadmap` has it. Each is read for its `Owner:` and `Owns:` lines
  *   (`ownedBoard`).
- * - **CODEOWNERS**, read afresh off the root (`readCodeowners`).
+ * - **CODEOWNERS**, read afresh off the checkout
+ *   (`readCodeowners` over {@link NextOwnerGateOptions.root}), since it is
+ *   a tracked file and a branch may change it.
  *
  * The owner resolver is made once per composition, which is once per
  * `rafa next` line, as `createOwnerResolver` asks. Everything else is
@@ -55,8 +59,10 @@ import { createGhTeamMembership, readOwnerApproval } from '@open-tomato/rafa-pr'
 export interface NextOwnerGateOptions {
   /** Runs every `gh` command the gate sends. */
   readonly gh: GhRunner;
-  /** The project root whose position file names home and whose CODEOWNERS file is read. */
+  /** The checkout whose CODEOWNERS file is read (`ProjectFound.root`). */
   readonly root: string;
+  /** The folder whose `.rafa/position.json` names home (`ProjectFound.stateRoot`); `root` when left out. */
+  readonly stateRoot?: string;
   /** The provider the changed files and the reviews are read from. */
   readonly pulls: Pick<PullRequests, 'changedFiles' | 'reviews'>;
   /** `roadmap.issue` as the config resolved it, or null; ranks the default board. */
@@ -67,7 +73,7 @@ export interface NextOwnerGateOptions {
 
 /** The home board: the position's, else the default board; see the module note. */
 async function homeBoard(options: NextOwnerGateOptions): Promise<number> {
-  const reading = readPositionFile(options.root);
+  const reading = readPositionFile(options.stateRoot ?? options.root);
   if (reading.set) return reading.position.home.board;
 
   const { gh, configured } = options;

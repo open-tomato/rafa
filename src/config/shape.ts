@@ -17,11 +17,17 @@
  * carries `kind` and `name`; and a setting whose default is null
  * (`pr.base`, `hub.url`) takes no null, since no reader accepts one.
  *
+ * One leaf is wider than its reader: {@link MoveFileItem} spells `kind`
+ * and `stage` as `string`. A project may keep its `moves` in a JSON file
+ * and import it, and TypeScript reads every text of an imported JSON file
+ * as `string`, so the closed list would refuse a record rafa reads. The
+ * reader refuses a wrong word when the config is loaded.
+ *
  * ## Who declares what
  *
  * This module declares core's own top-level keys, the keys of
  * `packages/rafa/src/core/config/core-section.ts`, and composes {@link ConfigShape}
- * from them and the interface each of the eighteen section files
+ * from them and the interface each of the nineteen section files
  * (`packages/rafa/src/config-schema-*.ts`) exports for the keys it
  * writes: `HubShape` for `hub`, `ReleaseShape` for `pr` and `release`,
  * and so on, each extended by {@link ConfigShape}. A namespace two packages share is a
@@ -77,6 +83,7 @@ import type { BugsShape } from '@open-tomato/rafa/config-schema-bugs';
 import type { ChecksShape } from '@open-tomato/rafa/config-schema-checks';
 import type { CiShape } from '@open-tomato/rafa/config-schema-ci';
 import type { CollaborateShape } from '@open-tomato/rafa/config-schema-collaborate';
+import type { DeviceShape } from '@open-tomato/rafa/config-schema-device';
 import type { ErrorsShape } from '@open-tomato/rafa/config-schema-errors';
 import type { FeaturesShape } from '@open-tomato/rafa/config-schema-features';
 import type { HintsShape } from '@open-tomato/rafa/config-schema-hints';
@@ -92,6 +99,7 @@ import type { TriageShape } from '@open-tomato/rafa/config-schema-triage';
 import type { WrapUpShape } from '@open-tomato/rafa/config-schema-wrap-up';
 import type {
   ModuleSourceKind,
+  MoveEntry,
   PrerequisiteKind,
 } from '@open-tomato/rafa/core/config';
 import type {
@@ -103,10 +111,16 @@ import type {
   InjectMode,
   LessonSwitch,
   OutputMode,
+  OutputMotion,
+  OutputRenderer,
+  OutputTimestamps,
+  RetractAfter,
+  RetractUnit,
   RouteTarget,
   SkillResolverName,
   StoreBackend,
   SyncMergeMode,
+  SyncRefsMode,
   SyncSkewMode,
   SyncStrategy,
   TierPin,
@@ -143,6 +157,14 @@ export type ModuleFileItem =
     /** The git ref to check out; left out or null for the default branch. */
     readonly ref?: string | null;
   };
+
+/** One `moves` entry as a file writes it, `stage` left out or null for none; see the module note on `string`. */
+export type MoveFileItem = Omit<MoveEntry, 'kind' | 'stage'> & {
+  /** What was renamed: `path` or `config-key`. */
+  readonly kind: string;
+  /** The stage written by hand, `warn` or `refuse`, for a project with no version. */
+  readonly stage?: string | null;
+};
 
 /**
  * The `loop` namespace: core's three keys, and the keys the
@@ -196,13 +218,15 @@ export interface BoardShape {
 
 /**
  * The `dangerous` namespace: each key a person's consent to a step rafa
- * otherwise refuses. Core's two, and the one the `release` section writes.
+ * otherwise refuses. Core's three, and the one the `release` section writes.
  */
 export interface DangerousShape extends ReleaseDangerousShape {
   /** `dangerous.acceptStaleRefs`. */
   readonly acceptStaleRefs: boolean;
   /** `dangerous.selfUpdateDuringLoop`. */
   readonly selfUpdateDuringLoop: boolean;
+  /** `dangerous.movesWarnOnly`. */
+  readonly movesWarnOnly: boolean;
 }
 
 /**
@@ -219,6 +243,7 @@ export interface ConfigShape extends
   ChecksShape,
   CiShape,
   CollaborateShape,
+  DeviceShape,
   ErrorsShape,
   FeaturesShape,
   HintsShape,
@@ -239,6 +264,7 @@ export interface ConfigShape extends
     readonly sync: SyncStrategy;
     readonly syncSkew: SyncSkewMode;
     readonly syncMerge: SyncMergeMode;
+    readonly syncRefs: SyncRefsMode;
   };
   /** The `plan` keys. */
   readonly plan: {
@@ -264,10 +290,20 @@ export interface ConfigShape extends
       readonly after: number;
       readonly minConfidence: number;
     };
+    readonly hypothesis: {
+      readonly retractAfter: RetractAfter;
+      readonly retractUnit: RetractUnit;
+    };
   };
   /** The `output` keys. */
   readonly output: {
     readonly mode: OutputMode;
+    readonly renderer: OutputRenderer;
+    readonly motion: OutputMotion;
+    /** `output.timestamps`: how the time on a loop's milestones is spelled. */
+    readonly timestamps: OutputTimestamps;
+    /** `output.language`: a language code, such as `en`. */
+    readonly language: string;
   };
   /** The `prerequisites` keys. */
   readonly prerequisites: {
@@ -336,4 +372,8 @@ export interface ConfigShape extends
   };
   /** `templates`: the config templates this file adopts, by name. */
   readonly templates: readonly string[];
+  /** `moves`: the renames this project made, one entry each. */
+  readonly moves: readonly MoveFileItem[];
+  /** `writtenFor`: the rafa version this project was written for, such as `0.60.0`. */
+  readonly writtenFor: string;
 }

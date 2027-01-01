@@ -32,12 +32,13 @@
  *
  * ```text
  * 📍 #41 is open on `feat/rafa-63`, green and merges into `main`.
- * 👉 merge #41 into `main` — rafa pr merge 41 --yes
+ * ↳ next: rafa pr merge 41 --yes — merge #41 into `main`
  * Merge #41 into `main`? [y/N]
  * ```
  *
- * The first is {@link NextState.reading}, the second
- * {@link NextState.proposal} with the command the action runs after it,
+ * The first is {@link NextState.reading}, the second the command the
+ * action runs with {@link NextState.proposal} after it, or the proposal
+ * alone behind `👉` when no command runs it,
  * and the question is the proposal itself, capitalised
  * ({@link nextQuestion}). Reading the state again rather than predicting
  * it is what lets each action's own writes — a merge that deleted both
@@ -45,7 +46,7 @@
  * makes a state two rows would both take the table's business and never
  * this loop's.
  *
- * The words after the command are the ones that RUN, `--yes` included:
+ * The words of the command are the ones that RUN, `--yes` included:
  * `rafa next` has already asked, so `pr merge`'s own question would be
  * the same decision asked twice (`packages/rafa-run/src/next/actions.ts`). The line is
  * what happened, not a line to retype.

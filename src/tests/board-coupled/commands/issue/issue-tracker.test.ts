@@ -256,7 +256,7 @@ describe('the tracker, through the chain', () => {
       ok: false,
       error: {
         code: 'command_exit',
-        message: `❌ tracker chain: no tracker available; tried github: ${NOT_LOGGED_IN}; linear: ${linear}`,
+        message: `tracker chain: no tracker available; tried github: ${NOT_LOGGED_IN}; linear: ${linear}`,
       },
     });
   });
@@ -287,7 +287,7 @@ describe('the tracker, through the chain', () => {
     expect(run.exitCode).toBe(1);
     expect(events.at(-1)).toMatchObject({
       ok: false,
-      error: { code: 'command_exit', message: `❌ The config cannot be used:\n  ${problem}` },
+      error: { code: 'command_exit', message: `The config cannot be used:\n${problem}` },
     });
     expect(fake.calls()).toEqual([]);
   });

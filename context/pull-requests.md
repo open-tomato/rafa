@@ -178,6 +178,29 @@ and a row with a null `mergedAt` is refused. The fake stamps
 `mergedAt` on `pr merge` from its clock. A `MERGED` seed with no
 `mergedAt` is merged at its `updatedAt`.
 
+`listHeads` is rafa-1491's: the `number`, `headRefName` and `headRefOid` of
+every pull request, open, closed and merged, as `PullRequestHead` rows. It is
+one `gh pr list --state all --limit 5000` (`HEADS_LIMIT`), built and read in
+`packages/rafa-pr/src/pr/gh-heads.ts`. A pull request from a fork is left out
+by its `isCrossRepository`, which `gh` 2.103.3 still answers true once the fork
+is deleted. The answer is the whole list or a throw: a failed command throws,
+and so does one row with a missing field, a fork's row included. The rows come
+newest first, so past the limit the oldest are the ones not answered.
+
+`listMergedWithCloses` and `commitOids` are rafa-1434's, for scoring links
+from commits to issues. Both are built and read in
+`packages/rafa-pr/src/pr/gh-merged.ts`. The first answers `MergedPullRequestWithCloses` rows — `number`, `headRefName`,
+`isCrossRepository`, `repository`, `body`, `mergeCommitOid`, `closes` — from one
+`gh pr list --state merged --limit 5000` (`MERGED_WITH_CLOSES_LIMIT`). A fork's
+pull request is answered, flagged. `repository` is read from the pull request's
+own `url`, `gh` having no field for it. A failed command throws, and so does one
+row with a missing field or a null merge commit. The commits are not in the
+list, because GitHub refuses a list of 500 with them for its node count.
+`commitOids(number)` reads one pull request's through `gh pr view <n> --json
+commits,headRefOid`. `gh` writes the first 100 commits and no more, so a list
+that does not hold the head throws rather than passing for the whole. In the
+fake, a case plants `mergeCommitOid` and `commits` on the seed.
+
 **For a test whose subject is the CALLER, build the provider with
 `createPullRequestsDouble()`** — imported from
 `@open-tomato/rafa/pr/pull-requests-double`, never from the barrel, which keeps
@@ -309,6 +332,9 @@ and passed.
    that fails, a second pull that fails, or a pull that fails with any
    other text is a clean-up failure as any failed step is: exit code 1,
    the merge left alone, the tail from the pull listed to paste.
+   In json mode that failure carries `data` beside its `error`: the merge's
+   result as far as it got, `merged: true` with the `steps` that ran, the
+   failed one last with `ok: false`.
 5. Tick the roadmap and print what is ready.
 6. Run the unblock reading over every open issue labelled `spec:blocked` whose
    `Blocked by:` line names an issue this PR closes, asking `#<n> was blocked by

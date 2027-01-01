@@ -6,9 +6,11 @@
  * Tests keep the exemption the sweep itself carved out for them: a
  * `*.test.ts` case or a fixture under `src/tests/` may plant a custom
  * `plan.dir` or `specs.dir` on purpose, and each one that does says so
- * in a sentence on the case or the file. `src/project/pre-init-dirs.ts`
- * carries the same kind of exemption for a production file: naming the
- * two old directories verbatim is its entire job, not a regression.
+ * in a sentence on the case or the file. `src/moves/rafa-moves.json`,
+ * rafa's record of moves, carries the same kind of exemption for a
+ * production file: naming the two old directories verbatim is its entire
+ * job, not a regression. The names this suite looks for are read from
+ * that record, so a path entry added there is swept from then on.
  * `CHANGELOG.md` is exempt for the same kind of reason: it records what
  * each release changed, so an entry about the move off `.plans` names
  * the old directory truthfully, and the release step writes its entries
@@ -63,6 +65,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, setDefaultTimeout } from 'bun:test';
 
 import { isFixturePath } from '../fixtures/fixture-path.js';
+import { RAFA_MOVES, RAFA_MOVES_FILE } from '../moves/record.js';
 
 import { SWEEP_TIMEOUT } from './sweep-timeout.js';
 
@@ -70,27 +73,23 @@ setDefaultTimeout(SWEEP_TIMEOUT);
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
+/** The old name of every path rafa's record says moved. */
+const OLD_PATHS: readonly string[] = RAFA_MOVES
+  .filter((move) => move.kind === 'path')
+  .map((move) => move.old);
+
 /**
- * The paths rafa-49 swept every tracked file off of: the slashed forms
+ * The old names every tracked file is swept off of: the slashed forms
  * that name the directory in a path, and the slashless forms that name
  * it as a bare word (a doc referring to "the .plans directory" without
  * a trailing slash is just as much a regression as the slashed form).
  */
-const FORBIDDEN_TOKENS = ['.plans/', '.specs/', '.plans', '.specs'] as const;
+const FORBIDDEN_TOKENS: readonly string[] = [...OLD_PATHS.map((path) => `${path}/`), ...OLD_PATHS];
 
 export interface ScanOffender {
   readonly path: string;
   readonly tokens: readonly string[];
 }
-
-/**
- * The one production file exempt from the sweep on its own terms: its
- * whole purpose is naming the two directories rafa used before it had
- * defaults, so `rafa doctor` can warn a project still points at them.
- * See its module note for why the literal old names have to appear
- * there verbatim.
- */
-const PRE_INIT_DIRS_PATH = 'src/project/pre-init-dirs.ts';
 
 /**
  * The release history, exempt because its entries name what a release
@@ -104,14 +103,15 @@ const CHANGELOG_PATH = 'CHANGELOG.md';
  *
  * Tests keep their fixtures: a `*.test.ts` case anywhere, or any file
  * under `src/tests/` regardless of its own extension, is exempt. So are
- * {@link PRE_INIT_DIRS_PATH} and {@link CHANGELOG_PATH}, and every
- * fixture path `isFixturePath` names, since a fixture may quote text that
- * named the old folders when it was written.
+ * {@link RAFA_MOVES_FILE}, the one production file whose job is to name
+ * the old folders, {@link CHANGELOG_PATH}, and every fixture path
+ * `isFixturePath` names, since a fixture may quote text that named the old
+ * folders when it was written.
  */
 export function isScannedPath(path: string): boolean {
   if (path.endsWith('.test.ts')) return false;
   if (path.startsWith('src/tests/')) return false;
-  if (path === PRE_INIT_DIRS_PATH) return false;
+  if (path === RAFA_MOVES_FILE) return false;
   if (path === CHANGELOG_PATH) return false;
   if (isFixturePath(path)) return false;
   return true;
@@ -184,17 +184,24 @@ describe('no tracked file outside the test suite still names .plans/ or .specs/'
     expect(SCANNED.length).toBeLessThan(TRACKED.length);
   });
 
-  it('excludes *.test.ts files, everything under src/tests/, fixture paths, pre-init-dirs.ts and CHANGELOG.md, nothing else', () => {
+  it('excludes *.test.ts files, everything under src/tests/, fixture paths, rafa-moves.json and CHANGELOG.md, nothing else', () => {
     expect(isScannedPath('src/tests/default-plan-dirs.sweep.test.ts')).toBe(false);
     expect(isScannedPath('src/tests/loop-session-fixtures.ts')).toBe(false);
     expect(isScannedPath('packages/rafa-board/src/board/gate.test.ts')).toBe(false);
-    expect(isScannedPath('src/project/pre-init-dirs.ts')).toBe(false);
+    expect(isScannedPath('src/moves/rafa-moves.json')).toBe(false);
     expect(isScannedPath('CHANGELOG.md')).toBe(false);
     expect(isScannedPath('packages/rafa/src/effort/store/testdata/merge/scenario-4/a.json')).toBe(false);
     expect(isScannedPath('src/testdata-old/a.json')).toBe(true);
     expect(isScannedPath('docs/CHANGELOG.md')).toBe(true);
+    expect(isScannedPath('src/project/pre-init-dirs.ts')).toBe(true);
+    expect(isScannedPath('src/moves/record.ts')).toBe(true);
     expect(isScannedPath('AGENTS.md')).toBe(true);
     expect(isScannedPath('packages/rafa-board/src/board/gate.ts')).toBe(true);
+  });
+
+  it('looks for the names of the record, slashed and slashless', () => {
+    // Spelled here, so an empty record cannot leave the live claim vacuous.
+    expect(FORBIDDEN_TOKENS).toEqual(['.plans/', '.specs/', '.plans', '.specs']);
   });
 
   it('finds nothing in the live tree', () => {

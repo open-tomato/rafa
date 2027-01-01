@@ -16,7 +16,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # The hub's postgres connector tests reach a database only through
     # POSTGRES_URL. The image is pinned by digest (0.26.4-pg18), never a tag.
     services:
@@ -200,7 +200,11 @@ jobs:
             packages/rafa/src/core/
             packages/rafa/src/effort/session-log-path.ts
             packages/rafa/src/effort/store/
+            packages/rafa/src/project/semantic-version.ts
+            packages/rafa/src/report/parse.ts
             packages/rafa/src/schema/
+            packages/rafa/src/triage/bug-key.ts
+            packages/rafa/src/triage/test-failure.ts
             packages/rafa/src/utils/
         run: |
           if [ "$EVENT" != pull_request ]; then

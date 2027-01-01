@@ -10,9 +10,10 @@
  * itself. Every other case reads a build: the suite copies the package
  * (its manifest and lockfile, its tsconfig files, the README, the bundle
  * script `scripts/build/bundle.ts`, `src/`,
- * and core's workspace package `packages/rafa/`, each without its
- * `node_modules`) into a scratch directory,
- * links the installed packages the declaration step reads, and runs
+ * core's workspace package `packages/rafa/` and the terminal renderer's
+ * `packages/terminal/`, each without its `node_modules`) into a scratch
+ * directory, links the installed packages the declaration step and the
+ * renderer's build read, and runs
  * `bun run build` there,
  * the script as the manifest holds it, so nothing is written into the
  * repository's own `dist/`.
@@ -35,7 +36,7 @@
  *     both. An unused export appended to a module changed no chunk at
  *     all, which is why that reading was taken on a change the bundle
  *     keeps.
- *   - `bun scripts/build/bundle.ts` runs the next three builds, each with
+ *   - `bun scripts/build/bundle.ts` runs the next four builds, each with
  *     every publishable workspace package as `--external`, and fails
  *     when a bundle holds a file of one (see that script's module note).
  *     It is copied into the scratch package beside the manifest.
@@ -53,6 +54,9 @@
  *     source's path under `dist/`. The learning entry, in the inventory
  *     package since pass 4a and so outside `src/`, is built alone to
  *     `dist/learning/index.js`; no name of the root entry comes from it.
+ *     `packages/terminal/src/index.ts`, the renderer, is built with Ink and
+ *     React in it to `dist/terminal/`, the one publishable package `dist/`
+ *     carries; see "The renderer in the build".
  *   - `tsc -p packages/rafa/tsconfig.types.json` and then
  *     `tsc -p tsconfig.config-types.json` follow them and write the
  *     declarations of the `./config` subpath, the one entry whose types
@@ -62,8 +66,10 @@
  *     files in pass 4c) are copied into `dist/`. `start.ts` and `plan.ts`
  *     find the first two beside themselves through `import.meta.url`, and
  *     a bundle inlining either module answers its OWN directory. The two
- *     built files reading `import.meta.url` are `cli.js` and `index.js`,
- *     both directly in `dist/`. `epic/verify-plan.ts` sits one directory below its prompt
+ *     built files of rafa's own code reading `import.meta.url` are `cli.js`
+ *     and `index.js`, both directly in `dist/`. A chunk of `dist/terminal/`
+ *     reads it too, in code of Yoga's and Ink's that looks for no file of
+ *     rafa's. `epic/verify-plan.ts` sits one directory below its prompt
  *     in a checkout, so it looks beside itself first and in its parent
  *     second, and a case resolves the prompt through `readVerifyPrompt`
  *     pointed at `dist/`. Dropping it from the `cp` was driven on
@@ -365,6 +371,23 @@
  * fixed path made `beforeAll` fail with ENOENT in such a worktree, the
  * failure of #1124's three reports.
  *
+ * ## The renderer in the build
+ *
+ * `dist/terminal/` holds the terminal renderer with Ink and React, for an
+ * installed rafa has no `node_modules` to find them in. `ink` and `react`
+ * are installed for `packages/terminal` alone, so the scratch package links
+ * both into that folder's own `node_modules`, as they stand in the one the
+ * repository installed.
+ *
+ * This suite runs its build with the `NODE_ENV=test` that `bun test` sets,
+ * under which bun 1.3.14 bundles React's development build, `--production`
+ * or not. Its warnings name `jsxDEV`, which the production build never
+ * does. So the case holding the chunks to no `jsxDEV` reads that variable
+ * first, and its control runs the script's own arguments with the variable
+ * left in and finds the name. Two more cases read `dist/cli.js`
+ * for {@link RENDERER_MARKS}, with the chunks as their control, and the
+ * notices beside the bundle.
+ *
  * ## The config subpath's declarations
  *
  * `./config` is the exports entry carrying both conditions: `types` at
@@ -508,6 +531,7 @@ import { PINNED_PLAN_CLASSES, pinnedPlanFileName, readPinnedPlan } from '@open-t
 import { RELEASE_PUBLISH_FILE, RELEASE_TEMPLATES_DIRNAME, readReleaseTemplate } from '@open-tomato/rafa-release/release/templates';
 import { CONTINUE_CRITERIA_FILE, DECISION_PROMPT_FILE, readBundledFile } from '@open-tomato/rafa-run/start/decision-prompt';
 
+import { bundlesFor, NOTICES_FILE, SYNC_SERVICE_PACKAGE, TERMINAL_PACKAGE } from '../../scripts/build/bundle.js';
 import * as configSource from '../config/index.js';
 import * as rootSource from '../index.js';
 import * as planSource from '../plan/index.js';
@@ -560,6 +584,7 @@ const EXPORTS = {
   './config-schema-checks': { types: './dist/config-schema-checks.d.ts' },
   './config-schema-ci': { types: './dist/config-schema-ci.d.ts' },
   './config-schema-collaborate': { types: './dist/config-schema-collaborate.d.ts' },
+  './config-schema-device': { types: './dist/config-schema-device.d.ts' },
   './config-schema-hub': { types: './dist/config-schema-hub.d.ts' },
   './config-schema-issues': { types: './dist/config-schema-issues.d.ts' },
   './config-schema-loop-continue': { types: './dist/config-schema-loop-continue.d.ts' },
@@ -608,14 +633,41 @@ const OWN_SUBPATH = '@open-tomato/rafa/';
  * merge brings in. It has `core/git/placed-line.d.ts`, the placed-line
  * helper the git barrel exports, and `utils/shell.d.ts`, the `shellQuote`
  * it imports. It has `config-schema-hints.d.ts` from the `hints` section,
- * `config-schema-stretch.d.ts` from the `stretch` section and
- * `config-schema-ci.d.ts` from the `ci` section. It has
- * `plans/resolve-ci-test.md`, the pinned plan `ci-test` came to ship.
+ * `config-schema-stretch.d.ts` from the `stretch` section,
+ * `config-schema-ci.d.ts` from the `ci` section and
+ * `config-schema-device.d.ts` from the `device` section. It has
+ * `plans/resolve-ci-test.md`, the pinned plan `ci-test` came to ship. It has
+ * `ports/message.d.ts`, the message and line types the ports entry
+ * re-exports, and `core/output/line.d.ts` and `say.d.ts`, which the text
+ * output draws a message with. It has `core/command/define.d.ts`, whose
+ * `Answer` a `CommandExit` carries.
+ * It has three `index-<hash>.js` more since the module loader came to
+ * register the running rafa's entries (`packages/rafa/src/modules/running-entries.ts`),
+ * which import the store and the ports only when a module asks: one
+ * re-exporting each for `dist/index.js`, and an empty one the ports share.
+ * It has `effort/store/migration-lock.d.ts` since the checksum and the lock
+ * moved out of `migrations.ts`, which re-exports them, and
+ * `effort/store/migrations-legacy.d.ts` since the thirteen legacy entries
+ * moved out of the same module, which spreads them back in. It has one
+ * `index-<hash>.js` more since the store entry came to export the push's
+ * selection, which reaches `report/parse.ts` through `public-refs.ts` and
+ * `findings.ts`: that file, shared by more entries now, sits in a chunk of
+ * its own. It has `core/config/learning-hypothesis.d.ts`, the types of the
+ * two `learning.hypothesis` keys. It has the six files under `terminal/`, the
+ * renderer's entry, its four chunks and its notices, since the build came to
+ * carry the terminal renderer. It has `core/output/host.d.ts`, the terminal
+ * host `core/loop/claude.ts` came to read. It has `ports/question.d.ts`, the
+ * question types the ports entry re-exports, and `core/command/ask.d.ts`,
+ * which the command barrel re-exports. It has `core/config/config-lock.d.ts`,
+ * the loader's reading of `rafa.lock`, with `project/lock.d.ts` and
+ * `project/semantic-version.d.ts`, which it reads the lock through. It has
+ * `core/config/config-moves.d.ts`, the entry of a record of moves the config
+ * barrel exports.
  */
 const DIST_FILES_BEFORE_MOVE = 'fixtures/dist-files-c920603.txt';
 
-/** A chunk the `--splitting` build names by its content hash, directly in `dist/`. */
-const HASHED_CHUNK = /^([^/]+)-[a-z0-9]{8}\.js$/;
+/** A chunk a `--splitting` build names by its content hash, directly in `dist/` or in `dist/terminal/`. */
+const HASHED_CHUNK = /^((?:terminal\/)?[^/]+)-[a-z0-9]{8}\.js$/;
 
 /** The declaration the `./config` subpath publishes, under `dist/`. */
 const CONFIG_TYPES = 'config/index.d.ts';
@@ -704,7 +756,7 @@ const PACKAGE_FILES = [
   'tsconfig.packages.json',
   'tsconfig.config-types.json',
   'README.md',
-  // The `build` script's first segment after `rm -rf dist`: both `bun build` runs and their guard.
+  // The `build` script's first segment after `rm -rf dist`: the four `bun build` runs and their guard.
   'scripts/build/bundle.ts',
 ];
 
@@ -727,6 +779,15 @@ const COPY_SOURCE_TREE = {
 /** Core's workspace package, which the build reads core's source and first declarations pass from. */
 const CORE_PACKAGE_DIR = 'packages/rafa';
 
+/** The terminal renderer's package, which the build carries into `dist/terminal/`. */
+const TERMINAL_PACKAGE_DIR = 'packages/terminal';
+
+/** The packages the renderer's build reads from that folder's own `node_modules`. */
+const TERMINAL_DEPENDENCIES = ['ink', 'react'];
+
+/** What React's code and then Ink's say, and nobody else's does. */
+const RENDERER_MARKS = ['Symbol.for("react.', 'must be rendered inside <Text> component'];
+
 /** The facade packages beside core, by folder under `packages/`: each is copied into the scratch package and linked under its package name. */
 const FACADE_NAMES = ['effort', 'inventory', 'board', 'release', 'pr', 'run'] as const;
 
@@ -734,6 +795,9 @@ const FACADE_NAMES = ['effort', 'inventory', 'board', 'release', 'pr', 'run'] as
 function facadePackageName(name: string): string {
   return `@open-tomato/rafa-${name}`;
 }
+
+/** The service sync package's folder, whose token module the CLI bundles for `rafa hub login`. */
+const SYNC_SERVICE_PACKAGE_DIR = 'packages/rafa-sync-service';
 
 /** What no published declaration may name: the facade packages, which are private and inlined. */
 const FACADE_SPECIFIER = /@open-tomato\/rafa-(?:effort|inventory|board|release|pr|run)(?![\w-])/;
@@ -888,7 +952,10 @@ beforeAll(() => {
   for (const file of PACKAGE_FILES) cpSync(join(REPO_ROOT, file), join(PACKAGE_DIR, file));
   cpSync(join(REPO_ROOT, 'src'), join(PACKAGE_DIR, 'src'), COPY_SOURCE_TREE);
   cpSync(join(REPO_ROOT, CORE_PACKAGE_DIR), join(PACKAGE_DIR, CORE_PACKAGE_DIR), COPY_SOURCE_TREE);
+  cpSync(join(REPO_ROOT, TERMINAL_PACKAGE_DIR), join(PACKAGE_DIR, TERMINAL_PACKAGE_DIR), COPY_SOURCE_TREE);
   linkFacades(PACKAGE_DIR);
+  linkWorkspace(PACKAGE_DIR, SYNC_SERVICE_PACKAGE_DIR, SYNC_SERVICE_PACKAGE);
+  linkTerminalDependencies(PACKAGE_DIR);
   linkDefineConfig(PACKAGE_DIR);
   linkTypeScript(PACKAGE_DIR);
   const boardTemplates = join(PACKAGE_DIR, 'packages', 'rafa-board', 'src', 'board', 'templates');
@@ -934,14 +1001,25 @@ function linkDefineConfig(dir: string): void {
   linkInstalled(dir, DEFINE_CONFIG);
 }
 
-/** Copies each facade folder into `dir` beside `packages/rafa/` and links it under its package name, as `bun install` does, a relative link to the copy. */
+/** Copies the workspace folder `packageDir` into `dir` and links it under `name`, as `bun install` does, a relative link to the copy. */
+function linkWorkspace(dir: string, packageDir: string, name: string): void {
+  cpSync(join(REPO_ROOT, packageDir), join(dir, packageDir), COPY_SOURCE_TREE);
+  const link = join(dir, 'node_modules', name);
+  mkdirSync(dirname(link), { recursive: true });
+  symlinkSync(relative(dirname(link), join(dir, packageDir)), link, 'dir');
+}
+
+/** Copies each facade folder into `dir` beside `packages/rafa/` and links it under its package name. */
 function linkFacades(dir: string): void {
-  for (const name of FACADE_NAMES) {
-    const packageDir = join('packages', `rafa-${name}`);
-    cpSync(join(REPO_ROOT, packageDir), join(dir, packageDir), COPY_SOURCE_TREE);
-    const link = join(dir, 'node_modules', facadePackageName(name));
-    mkdirSync(dirname(link), { recursive: true });
-    symlinkSync(relative(dirname(link), join(dir, packageDir)), link, 'dir');
+  for (const name of FACADE_NAMES) linkWorkspace(dir, join('packages', `rafa-${name}`), facadePackageName(name));
+}
+
+/** Links {@link TERMINAL_DEPENDENCIES} into the copied renderer's `node_modules`, as they stand in the installed one's. */
+function linkTerminalDependencies(dir: string): void {
+  const links = join(dir, TERMINAL_PACKAGE_DIR, 'node_modules');
+  mkdirSync(links, { recursive: true });
+  for (const name of TERMINAL_DEPENDENCIES) {
+    symlinkSync(realpathSync(join(installedDir(TERMINAL_PACKAGE), 'node_modules', name)), join(links, name), 'dir');
   }
 }
 
@@ -1322,7 +1400,7 @@ describe('the build script, run in a copy of the package', () => {
     const targets = [...new Set(manifestTargets().map((target) => join(PACKAGE_DIR, target)))];
     const missing = targets.filter((target) => !existsSync(target));
 
-    expect(targets).toHaveLength(35);
+    expect(targets).toHaveLength(36);
     expect(missing).toEqual([]);
   });
 
@@ -1337,7 +1415,7 @@ describe('the build script, run in a copy of the package', () => {
       .map((file) => file.replace(HASHED_CHUNK, '$1-<hash>.js'))
       .sort();
 
-    expect(before).toHaveLength(176);
+    expect(before).toHaveLength(201);
     expect(before.filter((file) => file.endsWith('-<hash>.js')).length).toBeGreaterThan(0);
     expect(now).toEqual(before);
   });
@@ -1727,9 +1805,9 @@ describe('the prompt templates in the build', () => {
     expect(readFileSync(built, 'utf8')).toBe(readFileSync(join(REPO_ROOT, source), 'utf8'));
   });
 
-  it('writes every built file that reads import.meta.url directly into dist', () => {
+  it('writes every built file of rafa\'s own code that reads import.meta.url directly into dist', () => {
     const readers = builtFiles()
-      .filter((file) => file.endsWith('.js'))
+      .filter((file) => file.endsWith('.js') && !file.startsWith('terminal/'))
       .filter((file) => readFileSync(join(DIST, file), 'utf8').includes('import.meta.url'));
 
     expect(readers.length).toBeGreaterThan(0);
@@ -1972,6 +2050,37 @@ describe('the asset trees in the build', () => {
     const source = readFileSync(join(PACKAGE_DIR, 'packages/rafa-release/src/release/templates', RELEASE_PUBLISH_FILE), 'utf8');
 
     expect(readReleaseTemplate(RELEASE_PUBLISH_FILE, DIST)).toBe(source);
+  });
+});
+
+describe('the renderer in the build', () => {
+  /** The JavaScript files directly in `dir` whose text holds `mark`. */
+  function filesNaming(dir: string, mark: string): string[] {
+    return readdirSync(dir).filter((file) => file.endsWith('.js') && readFileSync(join(dir, file), 'utf8').includes(mark));
+  }
+
+  it('leaves no chunk naming jsxDEV under NODE_ENV=test, which the same arguments do with the variable left in', () => {
+    const kept = join(tempRoot, 'renderer-node-env');
+    const args = bundlesFor('dist', kept).find((spec) => spec.carries === TERMINAL_PACKAGE)?.args ?? [];
+    const control = run([process.execPath, 'build', ...args], PACKAGE_DIR, withBunOnPath());
+
+    expect(withBunOnPath()['NODE_ENV']).toBe('test');
+    expect(filesNaming(join(DIST, 'terminal'), 'jsxDEV')).toEqual([]);
+    expectExit(control, 0, { cwd: PACKAGE_DIR });
+    expect(filesNaming(join(kept, 'terminal'), 'jsxDEV')).not.toEqual([]);
+  }, 30_000);
+
+  it.each(RENDERER_MARKS)('holds %s in a chunk of dist/terminal/, and in no file directly in dist/', (mark) => {
+    expect(filesNaming(join(DIST, 'terminal'), mark)).not.toEqual([]);
+    expect(existsSync(join(DIST, 'cli.js'))).toBe(true);
+    expect(filesNaming(DIST, mark)).toEqual([]);
+  });
+
+  it('carries the notices the renderer\'s package tracks', () => {
+    const tracked = readFileSync(join(REPO_ROOT, TERMINAL_PACKAGE_DIR, NOTICES_FILE), 'utf8');
+
+    expect(readFileSync(join(DIST, 'terminal', NOTICES_FILE), 'utf8')).toBe(tracked);
+    expect(tracked).toContain('## ink ');
   });
 });
 

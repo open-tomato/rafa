@@ -61,7 +61,8 @@ import { DEFAULT_DEPTH, IndexLinksRefusal, MAX_DEPTH, REF_LINK_COLUMNS } from '@
 import { sql } from 'drizzle-orm';
 
 import { inProjectSchema } from './hub-tables.js';
-import { LINKS_TABLE, quoted, servingBuild } from './index-build.js';
+import { LINKS_TABLE } from './index-build.js';
+import { quoted, servingBuild } from './index-builds.js';
 import { boundSql } from './index-search.js';
 
 /** The key columns, in the order every query names them. */

@@ -118,9 +118,11 @@ import type { GitResult, GitRunner, PullRequests } from '@open-tomato/rafa-pr';
 import { isAbsolute, posix, relative } from 'node:path';
 
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
-import { activeOutput } from '@open-tomato/rafa/core/output';
+import { activeOutput, sayTo } from '@open-tomato/rafa/core/output';
 import { sameActionGroups } from '@open-tomato/rafa-inventory';
 import { gitSaid } from '@open-tomato/rafa-pr';
+
+import { loopLessonPromoted, loopUnpromotedHeld, loopUnpromotedWritten } from '../output/messages.js';
 
 import { parsePromoted } from './promoted.js';
 import { bodyWithSentence } from './release-stage.js';
@@ -400,7 +402,7 @@ async function recordConfirmed(input: WrapUpAnswerInput, check: PromotedCheck): 
     return;
   }
   for (const problem of await recordPromotions(learning, check.promoted)) out.warn(`   ${problem}`);
-  for (const { lesson, path } of check.promoted) out.info(`   Lesson \`${lesson.id}\` promoted to ${path}.`);
+  for (const { lesson, path } of check.promoted) sayTo(out, loopLessonPromoted({ lesson: lesson.id, path }));
 }
 
 /**
@@ -437,10 +439,11 @@ export async function checkWrapUpAnswer(input: WrapUpAnswerInput): Promise<Promo
   const report = await reportUnpromoted(input.pulls, input.branch, line);
   if (!report.written) {
     out.warn(`   This line is not in the pull request body, as ${report.problem}: ${line}`);
-  } else if (report.already) {
-    out.info(`   Pull request #${report.number} already names the lessons it does not carry.`);
   } else {
-    out.info(`   Pull request #${report.number} now names the lessons it does not carry.`);
+    const { number, already } = report;
+    sayTo(out, already
+      ? loopUnpromotedHeld({ number })
+      : loopUnpromotedWritten({ number }));
   }
   return check;
 }

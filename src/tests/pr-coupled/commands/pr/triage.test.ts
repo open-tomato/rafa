@@ -718,7 +718,7 @@ describe('the ending it names the next step with', () => {
     const quiet = await overFake([RED_41], ['41', NO_HINT], {}, off.seams);
     const loud = await overFake([RED_41], ['41'], {}, on.seams);
 
-    expect([off.reads(), quiet.run.stdout.includes('Next:')]).toEqual([0, false]);
+    expect([off.reads(), quiet.run.stdout.includes('↳ next: ')]).toEqual([0, false]);
     expect([on.reads(), loud.run.stdout.includes(ENDING_LINE)]).toEqual([1, true]);
   });
 });

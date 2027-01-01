@@ -80,6 +80,13 @@ export const SHIPPED_MIGRATION_HASHES: readonly ShippedMigrationHash[] = [
   { tag: '0000_wire_contract_1', hash: '05825fa6a7974728683e1f51e402be2c82f6f7e2caf1eaac0797d452c1388f19' },
   { tag: '0001_hub_devices', hash: 'ff4f0da769f1f2dba0987d45bd02a78be86c59b0bb5f83b24c1452381bce84b0' },
   { tag: '0002_hub_index_serving', hash: '12d518b921c727e17f3b807233ba9c637d0ecee81e28ac6bbf68ead80825c63d' },
+  { tag: '0003_push_scope', hash: 'b3cc75fa802f8a5b333c480eb0d77f3d2185602e108f36fb33d3ade3c6939413' },
+  { tag: '0004_calibrations', hash: '7a722dfa949d7c39729a08feed64ad7fd7b91f0296b09d63dca8aa5a22f53c72' },
+  { tag: '0005_dispatches_run_id', hash: '927ed95b4357824a0b37de05d9fc496803cf2572e1df1a82ee14b52667205a98' },
+  { tag: '0006_consultations', hash: '2f72b654ab9a96fdfde8aac76364d214ef01dd7c4e9361b9c3a5255545b3bb7c' },
+  { tag: '0007_hub_index_builds', hash: '332eb4f093e9e80f06d6952776654f43959f6ba0e735d56f266a1b3995def383' },
+  { tag: '0008_hub_adoption', hash: 'b3cc75fa802f8a5b333c480eb0d77f3d2185602e108f36fb33d3ade3c6939413' },
+  { tag: '0009_devices', hash: '255e20a1fd3b50527f1acfd2bbe91be81113394eafdebb9130951e03a8ad5055' },
 ];
 
 /** A migration of a folder: its journal tag, its journal `when` and its file's hash. */

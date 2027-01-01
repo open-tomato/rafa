@@ -1,9 +1,11 @@
 /**
  * The line prompter: the one prompt that reads whole lines, not keys as
  * `src/cli/prompt/`'s do, so it needs no raw mode and works on a pipe as
- * well as on a terminal. Every yes-or-no question rafa asks, and the root
- * `rafa init` reads, goes through a {@link Prompter}; the commands take
- * one from {@link createLinePrompter} over `process.stdin` and
+ * well as on a terminal. Most yes-or-no questions rafa asks go through a
+ * {@link Prompter} directly; `pr merge`, `issue ready` and the ending of a
+ * command (`next.run`) go through an `Asker` (`ask.ts`), which reads its
+ * questions through a Prompter only in `linePromptAsker`. The commands take
+ * a Prompter from {@link createLinePrompter} over `process.stdin` and
  * `process.stderr`, and tests pass a scripted one.
  *
  * ## The prompter
@@ -32,9 +34,10 @@
  * reading over `askLine`, whether the line typed means yes: `y` or `yes`,
  * trimmed and in any case, the reading every `[y/N]` question in rafa
  * makes. Anything else declines, the empty answer and the null of an
- * input that ended included. `issue ready`, `issue unblock`, `next`,
- * `cleanup` and `plan create`'s three offers ask through `ask`, and
- * `epic defer` and `epic promote` through `askLine`.
+ * input that ended included. `issue unblock`, `next`, `cleanup` and
+ * `plan create`'s three offers ask through `ask`, and `epic defer`
+ * and `epic promote` through `askLine`. `linePromptAsker`
+ * (`ask.ts`) asks each question of a questionnaire through `ask` too.
  */
 import type { Readable } from 'node:stream';
 

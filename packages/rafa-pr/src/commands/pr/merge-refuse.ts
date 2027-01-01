@@ -23,6 +23,7 @@
  * branch is the way past it. When nothing is refused, the untracked
  * paths neither tree holds are named in one line and left in place.
  */
+import type { MergeReport } from './merge-say.js';
 import type { MergeSeams } from './merge.js';
 import type { PrContext } from './pr-context.js';
 import type { ChecksReading, GitRunner, PullRequestDetail, WorktreeEntry } from '../../pr/index.js';
@@ -30,6 +31,7 @@ import type { ChecksReading, GitRunner, PullRequestDetail, WorktreeEntry } from 
 import { CommandExit } from '@open-tomato/rafa/core/command';
 import { parseWorkingTree } from '@open-tomato/rafa/core/git';
 
+import { prUntrackedLeft, prWorktreeFreed } from '../../output/messages.js';
 import {
   createGitRunner,
   gitSaid,
@@ -40,9 +42,10 @@ import {
 } from '../../pr/index.js';
 
 import { defaultLoopWorktreeSeams, freeLoopHolderBeforeMerge } from './merge-loop-worktree.js';
+import { sayMerge } from './merge-say.js';
 
 /** What {@link refuseFromGit} reaches git, the config and the output through. */
-export interface MergeAt { readonly git: GitRunner; readonly pr: PrContext; readonly seams: MergeSeams; readonly info: (line: string) => void }
+export interface MergeAt extends MergeReport { readonly git: GitRunner; readonly pr: PrContext; readonly seams: MergeSeams }
 
 /** A refusal of `pr merge` with exit code 1. */
 function refusal(lines: readonly string[]): CommandExit {
@@ -95,7 +98,9 @@ export function refuseFromGit(merge: MergeAt, detail: PullRequestDetail, checks:
   const loopSeams = { ...defaultLoopWorktreeSeams(at), git, gitAt: seams.git ?? createGitRunner };
   const freed = freeLoopHolderBeforeMerge(loopSeams, place, { root: pr.project.stateRoot, isAlive: seams.isAlive });
   if (freed.kind === 'refused') throw refusal([`❌ ${freed.message}`]);
-  if (freed.kind === 'freed') merge.info(freed.line);
+  if (freed.kind === 'freed') {
+    sayMerge(merge, prWorktreeFreed(freed.line, { path: freed.path, branch: detail.headRefName }));
+  }
   const worktrees = freed.kind === 'freed'
     ? listed()
     : held;
@@ -115,5 +120,5 @@ export function refuseFromGit(merge: MergeAt, detail: PullRequestDetail, checks:
   if (found !== null) throw refusal([`❌ ${found.message}`]);
   // Past the refusal, no untracked path is one the incoming trees hold.
   const left = untrackedLeftLine(tree.untracked);
-  if (left !== null) merge.info(left);
+  if (left !== null) sayMerge(merge, prUntrackedLeft(left, { paths: tree.untracked }));
 }

@@ -18,6 +18,7 @@ import {
   touchedFolders,
   triggeredPaths,
   unitFiles,
+  unownedPackages,
 } from '@open-tomato/rafa-run/suite/checks';
 
 import { templateEntry } from '../../../config/templates.js';
@@ -62,6 +63,7 @@ function input(overrides: Partial<CheckInput>): CheckInput {
     diff: ['src/a/one.ts'],
     owns: ['src/a', 'src/b'],
     testFiles: TEST_FILES,
+    packages: [],
     preload: PRELOAD,
     fullSuiteTriggers: TRIGGERS.globs,
     contract: CONTRACT,
@@ -106,6 +108,59 @@ describe('touchedFolders', () => {
 
   it('counts a changed folder path as itself', () => {
     expect(touchedFolders(['src/b'], ['src/b'])).toEqual(['src/b']);
+  });
+});
+
+describe('unownedPackages', () => {
+  const PACKAGES = ['packages/hub', 'packages/hub-postgres', 'packages/hub/nested'];
+
+  it('answers none for a path an Owns: folder holds, or no package holds', () => {
+    expect(unownedPackages(['packages/hub/x.ts', 'docs/x.md'], ['packages/hub'], PACKAGES)).toEqual([]);
+  });
+
+  it('answers the deepest package holding a path outside every Owns: folder, a sibling sharing the prefix included', () => {
+    const diff = ['packages/hub/x.ts', 'packages/hub-postgres/y.ts', './packages/hub/nested/z.ts'];
+    expect(unownedPackages(diff, ['packages/hub/x.ts'], PACKAGES)).toEqual(['packages/hub-postgres', 'packages/hub/nested']);
+  });
+
+  it('answers a package an Owns: folder holds one part of, for a change in another part', () => {
+    expect(unownedPackages(['packages/hub/b/x.ts'], ['packages/hub/a'], PACKAGES)).toEqual(['packages/hub']);
+  });
+});
+
+describe('resolveChecks over a changed package outside the Owns: folders', () => {
+  const outside = (overrides: Partial<CheckInput>): CheckInput => input({
+    names: ['related'],
+    owns: ['packages/hub'],
+    diff: ['packages/hub/x.ts', 'packages/hub-postgres/y.ts'],
+    packages: ['packages/bare', 'packages/hub', 'packages/hub-postgres'],
+    testFiles: ['packages/hub/x.test.ts', 'packages/hub-postgres/y.test.ts', 'packages/other/z.test.ts'],
+    ...overrides,
+  });
+  const both: CheckRun = {
+    kind: 'paths',
+    paths: ['packages/hub-postgres/y.test.ts', 'packages/hub/x.test.ts'],
+    affectedToo: false,
+    unownedPackages: ['packages/hub-postgres'],
+  };
+
+  it('adds its tests and names it, for related and for a tests=module line', () => {
+    expect(resolveChecks(outside({}))).toEqual(both);
+    expect(resolveChecks(outside({ names: ['affected'], declared: 'module' }))).toEqual(both);
+  });
+
+  it('runs its tests alone when the diff touches no Owns: folder', () => {
+    expect(resolveChecks(outside({ diff: ['packages/hub-postgres/y.ts'] }))).toMatchObject({ paths: ['packages/hub-postgres/y.test.ts'] });
+  });
+
+  it('keeps a tests=module line on affected when no touched Owns: folder holds a test file', () => {
+    const run = resolveChecks(outside({ names: ['affected'], declared: 'module', diff: ['packages/hub-postgres/y.ts'] }));
+    expect(run).toEqual({ kind: 'affected', reason: 'no-module-tests' });
+  });
+
+  it('names no package without a test file, and none when related is not in play', () => {
+    expect(resolveChecks(outside({ diff: ['packages/bare/x.ts'] }))).toEqual({ kind: 'paths', paths: [], affectedToo: false });
+    expect(resolveChecks(outside({ names: ['contract'] }))).not.toHaveProperty('unownedPackages');
   });
 });
 

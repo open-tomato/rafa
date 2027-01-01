@@ -597,7 +597,11 @@ export async function openNextSources(
     pulls,
     branchTemplate: config.namingBranch,
     ...roadmap
-      ? { roadmap: Object.freeze({ ownerApproval: nextOwnerGate({ gh, root: project.root, pulls, configured: config.roadmapIssue }) }) }
+      ? {
+        roadmap: Object.freeze({
+          ownerApproval: nextOwnerGate({ gh, root: project.root, stateRoot: project.stateRoot, pulls, configured: config.roadmapIssue }),
+        }),
+      }
       : {},
   };
 

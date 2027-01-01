@@ -3,13 +3,14 @@
  * temporary directory standing in for the worktree, with an output that
  * records each message it is handed.
  */
-import type { Output } from '@open-tomato/rafa/ports';
+import type { Message, Output } from '@open-tomato/rafa/ports';
 
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { CommandExit } from '@open-tomato/rafa/core/command';
+import { createTextOutput } from '@open-tomato/rafa/core/output';
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { runWorktreeSetup, SETUP_TAIL_LINES, WORKTREE_SETUP_TIMEOUT_MS } from './worktree-setup.js';
@@ -219,5 +220,40 @@ describe('runWorktreeSetup', () => {
     expect(exit.message).toContain('ENOENT');
     expect(exit.message).not.toContain('\n');
     expect(infos).toHaveLength(1);
+  });
+});
+
+describe('the messages of a setup', () => {
+  /** Writes three lines, two of them holding carriage returns, a blank row among them. */
+  const command = 'printf \'one 10%%\\rone 100%%\\n\\n  two\\r\\n\'; printf \'three\' >&2';
+
+  it('name the command, then pass on every character it wrote', async () => {
+    const said: Message[] = [];
+    const { output } = recordingOutput();
+
+    await runWorktreeSetup({ command, worktree: scratch, env: scratchEnv() }, { output: { ...output, say: (message) => said.push(message) } });
+
+    expect(said.map(({ name, data }) => [name, data])).toEqual([
+      ['loop.worktree-setup-started', { key: 'loop.worktreeSetup', command, worktree: scratch }],
+      ['loop.worktree-setup-output', { output: 'one 10%\rone 100%\n\n  two\r\nthree' }],
+    ]);
+    expect(said.at(-1)?.summary).toBe('one 10%\rone 100%\n\n  two\r\nthree');
+  });
+
+  it('print what it wrote row by row, a carriage return as a space', async () => {
+    const chunks: string[] = [];
+    const output = createTextOutput({ verbosity: 0, stream: { write: (chunk) => chunks.push(chunk) } });
+
+    await runWorktreeSetup({ command, worktree: scratch, env: scratchEnv() }, { output });
+
+    expect(chunks.join('')).toBe([
+      '',
+      `🧰 Setting up the worktree: running loop.worktreeSetup \`${command}\` in ${scratch}.`,
+      'one 10% one 100%',
+      '',
+      '  two ',
+      'three',
+      '',
+    ].join('\n'));
   });
 });

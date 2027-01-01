@@ -287,6 +287,16 @@ export const SYNC_MERGE_MODES = ['ff-only', 'merge'] as const;
 /** One of the two sync-merge modes. */
 export type SyncMergeMode = (typeof SYNC_MERGE_MODES)[number];
 
+/**
+ * Which rows a service sync pushes, as `effort.syncRefs` names it:
+ * `tracked` holds back every row whose ref was never seen on `origin`,
+ * `all` pushes every row. Read only under `effort.sync: service`.
+ */
+export const SYNC_REFS_MODES = ['tracked', 'all'] as const;
+
+/** One of the two sync-refs modes. */
+export type SyncRefsMode = (typeof SYNC_REFS_MODES)[number];
+
 /** How the board records epics and blockers: labels, or GitHub's own links. */
 export const BOARD_RELATIONSHIP_MODES = ['labels', 'native'] as const;
 
@@ -304,6 +314,24 @@ export const OUTPUT_MODES = ['text', 'json', 'events'] as const;
 
 /** One of the three output modes. */
 export type OutputMode = (typeof OUTPUT_MODES)[number];
+
+/** What draws on a terminal: `auto` picks, `plain` draws nothing. */
+export const OUTPUT_RENDERERS = ['auto', 'ink', 'plain'] as const;
+
+/** One of the three renderer choices. */
+export type OutputRenderer = (typeof OUTPUT_RENDERERS)[number];
+
+/** Whether a drawn line may animate. */
+export const OUTPUT_MOTIONS = ['full', 'none'] as const;
+
+/** One of the two motion choices. */
+export type OutputMotion = (typeof OUTPUT_MOTIONS)[number];
+
+/** How a printed time is spelled: the time alone, or with its date. */
+export const OUTPUT_TIMESTAMPS = ['time', 'datetime'] as const;
+
+/** One of the two timestamp spellings. */
+export type OutputTimestamps = (typeof OUTPUT_TIMESTAMPS)[number];
 
 /** The sources Claude Code's `--setting-sources` takes a subset of. */
 export const CLAUDE_SETTING_SOURCES = ['user', 'project', 'local'] as const;

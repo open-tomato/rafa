@@ -191,7 +191,7 @@ describe('openSqliteLoginStore over a file', () => {
 
   it('creates the file in WAL mode, keeps the login across a reopen, and shares the file with the key store', async () => {
     const keys = openSqliteKeyStore({ path, now: ticking() });
-    await keys.create('laptop', 'markos');
+    await keys.create('laptop', 'markos', [{ project: '*', level: 'full' }]);
     const first = openSqliteLoginStore({ path, now: ticking() });
     await first.setLogin('markos', PASSWORD);
     first.close();
@@ -214,7 +214,7 @@ describe('openSqliteLoginStore over a file', () => {
         .query<{ name: string }, []>('SELECT name FROM sqlite_master WHERE type = \'table\' ORDER BY name')
         .all()
         .map(({ name }) => name);
-      expect(tables).toEqual(['hub_keys', 'hub_login']);
+      expect(tables).toEqual(['hub_key_projects', 'hub_keys', 'hub_login']);
     } finally {
       db.close();
     }

@@ -32,9 +32,11 @@ package once its coupling is gone, or into the module it really tests.
 | `commands/pr/current.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/list-forecast.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/list.test.ts` | `src/tests/cli-capture.ts` |
+| `commands/pr/merge-cleanup-failed.test.ts` | `src/tests/cli-capture.ts`; written here (#1796), not moved |
 | `commands/pr/merge-driven.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/merge-guard.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/merge-loop-holder.test.ts` | `src/tests/cli-capture.ts` |
+| `commands/pr/merge-messages.test.ts` | `src/tests/cli-capture.ts`; written here (#1796), not moved |
 | `commands/pr/merge-native.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/merge-plan-ci.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/merge-settle.test.ts` | `src/tests/cli-capture.ts` |
@@ -44,6 +46,7 @@ package once its coupling is gone, or into the module it really tests.
 | `commands/pr/merge.test.ts` | `src/tests/cli-capture.ts`, `src/tests/ending-probe.ts` |
 | `commands/pr/open.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/pr-context.test.ts` | `src/tests/cli-capture.ts` |
+| `commands/pr/resolve-loop-host.test.ts` | `src/tests/terminal-host.ts`; written here (#1794), not moved |
 | `commands/pr/retarget.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/show.test.ts` | `src/tests/cli-capture.ts` |
 | `commands/pr/triage-config-trust.test.ts` | `src/tests/cli-capture.ts` |

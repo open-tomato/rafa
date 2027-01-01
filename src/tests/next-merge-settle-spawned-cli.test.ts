@@ -264,9 +264,9 @@ describe('rafa next --yes=merge,settle, over a real repository from a fragment-c
     expect(pulledAt).toBeGreaterThan(switchedAt);
 
     // The two proposals `rafa next` reads, both printed before either runs.
-    expect(stdout).toContain(`👉 merge #${PR_NUMBER} into \`${BASE}\``);
+    expect(stdout).toContain(`↳ next: rafa pr merge ${PR_NUMBER} --yes — merge #${PR_NUMBER} into \`${BASE}\``);
     expect(stdout).toContain(`📍 1 fragment waits on \`${BASE}\` and folds into ${FOLDED_VERSION}.`);
-    expect(stdout).toContain(`👉 settle the fragments on \`${BASE}\` into ${FOLDED_VERSION} — rafa release settle`);
+    expect(stdout).toContain(`↳ next: rafa release settle — settle the fragments on \`${BASE}\` into ${FOLDED_VERSION}`);
     expect(stdout).toContain(`✅ Pushed "chore: release ${FOLDED_VERSION}"`);
 
     // Read off the bare origin itself, not the log: the version is

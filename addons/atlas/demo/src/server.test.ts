@@ -6,6 +6,12 @@
  * mounts none either and names the `build` line, building nothing, and
  * `RAFA_EFFORT_DIR` wins over the root.
  *
+ * With `ATLAS_PROJECT_ROOT` unset the root is the state root core's
+ * `resolveScope` answers. Those cases run the real git in a scratch
+ * repository: a main checkout that commits a `rafa.config.ts`, with two
+ * worktrees beside it, one deferring its state and one an island, which
+ * holds a `.rafa/config.yaml` of its own.
+ *
  * The replica is written with the replica writer, rows made up here and
  * dated yesterday and the day before, so the live source's `last` windows
  * reach them. Each root that mounts has a replica, so no build runs and
@@ -47,6 +53,14 @@ const copied = join(scope, 'copied');
 const storeCopy = join(scope, 'store-copy');
 /** A store and no replica: the API does not mount, and the line names the build. */
 const unbuilt = join(scope, 'unbuilt');
+/** The home the project lookup is handed, holding nothing. */
+const home = join(scope, 'home');
+/** A checkout tracking a `rafa.config.ts`, with a store and a replica. */
+const main = join(scope, 'main');
+/** A worktree of `main` holding no `.rafa/`: its state is the main checkout's. */
+const deferring = join(scope, 'deferring');
+/** A worktree of `main` with its own `.rafa/config.yaml`, and no store. */
+const island = join(scope, 'island');
 
 /** A day `back` days before today (UTC), as `YYYY-MM-DD`. */
 function daysAgo(back: number): string {
@@ -78,6 +92,41 @@ function plantStore(dir: string): void {
   writeFileSync(join(dir, 'effort.sqlite'), '');
 }
 
+/** Runs git in `cwd`, away from the machine's config and any repository around the test. */
+function git(cwd: string, args: readonly string[]): void {
+  const inherited = Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'));
+  const run = Bun.spawnSync(['git', ...args], {
+    cwd,
+    env: {
+      ...Object.fromEntries(inherited),
+      GIT_CONFIG_GLOBAL: '/dev/null',
+      GIT_CONFIG_SYSTEM: '/dev/null',
+      GIT_AUTHOR_NAME: 'fixture',
+      GIT_AUTHOR_EMAIL: 'fixture@example.invalid',
+      GIT_COMMITTER_NAME: 'fixture',
+      GIT_COMMITTER_EMAIL: 'fixture@example.invalid',
+    },
+  });
+  if (run.exitCode !== 0) throw new Error(`git ${args.join(' ')}: ${run.stderr.toString()}`);
+}
+
+/** The main checkout with its store and replica, and its two worktrees; see the module note. */
+async function plantCheckouts(): Promise<void> {
+  mkdirSync(home);
+  mkdirSync(main);
+  git(main, ['init', '-q', '-b', 'main']);
+  writeFileSync(join(main, 'rafa.config.ts'), 'export default {};\n');
+  writeFileSync(join(main, '.gitignore'), '.rafa/\n');
+  git(main, ['add', '.']);
+  git(main, ['commit', '-q', '-m', 'chore: init']);
+  git(main, ['worktree', 'add', '-q', '-b', 'feat/deferring', deferring]);
+  git(main, ['worktree', 'add', '-q', '-b', 'feat/island', island]);
+  plantStore(join(main, '.rafa', 'effort'));
+  await writeFixtureReplica(main);
+  mkdirSync(join(island, '.rafa'));
+  writeFileSync(join(island, '.rafa', 'config.yaml'), 'version: 1\n');
+}
+
 let demo: DemoServer | null = null;
 let restoreNetwork: (() => void) | null = null;
 
@@ -89,6 +138,7 @@ beforeAll(async () => {
   await writeFixtureReplica(copied);
   plantStore(storeCopy);
   plantStore(join(unbuilt, '.rafa', 'effort'));
+  await plantCheckouts();
   demo = await startDemoServer({ env: { ATLAS_PROJECT_ROOT: project }, port: 0 });
 });
 
@@ -119,6 +169,57 @@ describe('resolveProjectRoot', () => {
   it('control: falls back when it is unset or empty', () => {
     expect(resolveProjectRoot({}, bare)).toBe(bare);
     expect(resolveProjectRoot({ ATLAS_PROJECT_ROOT: '' }, bare)).toBe(bare);
+  });
+
+  it('answers the main checkout from a worktree that defers its state', () => {
+    expect(resolveProjectRoot({}, deferring, home)).toBe(main);
+    expect(resolveProjectRoot({ ATLAS_PROJECT_ROOT: '' }, deferring, home)).toBe(main);
+  });
+
+  it('answers an island and a main checkout themselves', () => {
+    expect(resolveProjectRoot({}, island, home)).toBe(island);
+    expect(resolveProjectRoot({}, main, home)).toBe(main);
+  });
+
+  it('takes ATLAS_PROJECT_ROOT over the state root of either worktree', () => {
+    expect(resolveProjectRoot({ ATLAS_PROJECT_ROOT: project }, deferring, home)).toBe(project);
+    expect(resolveProjectRoot({ ATLAS_PROJECT_ROOT: deferring }, deferring, home)).toBe(deferring);
+    expect(resolveProjectRoot({ ATLAS_PROJECT_ROOT: project }, island, home)).toBe(project);
+  });
+});
+
+describe('the demo server in a linked worktree', () => {
+  it('serves the main checkout\'s store and replica from a deferring worktree, writing nothing there', async () => {
+    const served = await startDemoServer({ env: {}, port: 0, defaultRoot: deferring, home });
+    try {
+      expect(served.mount?.storePath).toBe(join(main, '.rafa', 'effort', 'effort.sqlite'));
+      expect(served.mount?.replicaPath).toBe(join(main, '.rafa', 'atlas', 'atlas.sqlite'));
+      expect((await fetch(apiUrl(served, '/sources'))).status).toBe(200);
+      expect(existsSync(join(deferring, '.rafa'))).toBe(false);
+    } finally {
+      await served.stop();
+    }
+  });
+
+  it('mounts nothing from an island with no store, and names the island and the variable', async () => {
+    const served = await startDemoServer({ env: {}, port: 0, defaultRoot: island, home });
+    try {
+      expect(served.absence?.reason).toBe('no-store');
+      expect(apiLine(served)).toContain(`no effort store under ${island}.`);
+      expect(apiLine(served)).toContain('set ATLAS_PROJECT_ROOT');
+      expect(apiLine(served)).not.toContain('From a worktree');
+    } finally {
+      await served.stop();
+    }
+  });
+
+  it('reads the root ATLAS_PROJECT_ROOT names from a deferring worktree', async () => {
+    const served = await startDemoServer({ env: { ATLAS_PROJECT_ROOT: project }, port: 0, defaultRoot: deferring, home });
+    try {
+      expect(served.mount?.replicaPath).toBe(join(project, '.rafa', 'atlas', 'atlas.sqlite'));
+    } finally {
+      await served.stop();
+    }
   });
 });
 

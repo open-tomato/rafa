@@ -12,7 +12,7 @@
  * Nothing here spawns and nothing here reads a flag. The issues arrive
  * through the memoised {@link SpecIssueReader} the funnel hands in, the
  * boards, the search, the branches and the pull requests through
- * {@link RoadmapSeams}, and the position file under the project root
+ * {@link RoadmapSeams}, and the position file under the state root
  * through `readCurrentPlace` (`./roadmap-rows.ts`), so every case in
  * `./spec-source-roadmap.test.ts` drives fakes of its own and writes in
  * its own temporary directory; `./spec-source-roadmap-native.test.ts`
@@ -331,7 +331,7 @@ export interface RoadmapPickOptions {
   readonly roadmap: number | null;
   /** The seams the roadmap is read through. */
   readonly seams: RoadmapSeams;
-  /** The project root whose position file names the current place. */
+  /** The folder whose `.rafa/` holds the position file naming the current place, and the hop record. */
   readonly root: string;
   /** The funnel's memoised issue reader; the walk and the snapshot share it. */
   readonly issues: SpecIssueReader;

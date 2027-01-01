@@ -4,6 +4,121 @@
   "leftToPlace": [
     {
       "kind": "test",
+      "path": "packages/terminal/src/colour.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/create.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/echo.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/ask-rows.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/drag.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/foreground.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/interrupt.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/keyboard.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/keys.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/reflow.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/rows.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/stand-in.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/ink/store.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/key-listeners.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/package-rules.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/paint.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/plain.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/question-effects.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/questions.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/rich.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/views.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/window-title.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "packages/terminal/src/window.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/adapter-registry.test.ts",
       "upwardEdgesIn": 0
     },
@@ -538,6 +653,21 @@
       "upwardEdgesIn": 0
     },
     {
+      "kind": "test",
+      "path": "src/commands/effort/calibrate-report.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/effort/calibrate.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/effort/collect.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
       "kind": "source",
       "path": "src/commands/effort/collect.ts",
       "upwardEdgesIn": 0
@@ -624,6 +754,11 @@
     },
     {
       "kind": "test",
+      "path": "src/commands/effort/schema-migrate-state-root.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/commands/effort/schema.test.ts",
       "upwardEdgesIn": 0
     },
@@ -700,6 +835,11 @@
     {
       "kind": "test",
       "path": "src/commands/init-scratch.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/init-worktree.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -860,6 +1000,21 @@
     {
       "kind": "source",
       "path": "src/commands/module/list.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/commands/moves/messages.en.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/commands/moves/propose.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/commands/moves/propose.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -1364,6 +1519,101 @@
     },
     {
       "kind": "test",
+      "path": "src/moves/failure.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/failure.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/messages.en.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/move-commit.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/move-commit.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/path-rewriter.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/path-rewriter.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/pin.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/pin.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/project-version.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/project-version.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/propose.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/propose.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/record.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/record.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/rewriter.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/rewriter.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/moves/stage.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/moves/stage.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/next/ceiling.test.ts",
       "upwardEdgesIn": 0
     },
@@ -1420,6 +1670,21 @@
     {
       "kind": "source",
       "path": "src/notices/run.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/output/messages.en.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/output/messages.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "source",
+      "path": "src/output/messages.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -1754,6 +2019,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/board-coupled/commands/epic/close-state-root.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/board-coupled/commands/epic/close.test.ts",
       "upwardEdgesIn": 0
     },
@@ -1895,6 +2165,11 @@
     {
       "kind": "test",
       "path": "src/tests/board-imports.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/board-progress-spawned-cli.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2189,6 +2464,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/core-coupled/core/loop/claude-host.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/core-coupled/core/loop/claude.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2269,6 +2549,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/core-coupled/effort/store/row-scope.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/core-coupled/effort/store/search-row.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2295,6 +2580,16 @@
     {
       "kind": "test",
       "path": "src/tests/core-coupled/modules/load.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/core-coupled/modules/npm-source.integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/core-coupled/modules/running-entries.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2450,6 +2745,16 @@
     {
       "kind": "test",
       "path": "src/tests/doctor-preflight-parity.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/effort-calibrate-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/effort-checkout-roots-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2624,12 +2929,32 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/help-terminal.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/hint-tool-names.test.ts",
       "upwardEdgesIn": 0
     },
     {
       "kind": "test",
+      "path": "src/tests/hub-project-keys.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/hub-reads.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/hub-requirements-page.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/i18n-report.sweep.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2645,6 +2970,16 @@
     {
       "kind": "test",
       "path": "src/tests/init-scope.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/installed-renderer-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/installed-sync-service.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2744,7 +3079,27 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/learning-hypothesis-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/lesson-push-e2e.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/linked-worktree-contact-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/linked-worktree-sites-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/lock-sections-settle-update.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2770,6 +3125,16 @@
     {
       "kind": "test",
       "path": "src/tests/loop-held-stop-wait-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/loop-live-lines-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/loop-milestone-times-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2814,6 +3179,16 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/loop-task-line-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/loop-terminal-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/loop-wait-spawned.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2835,6 +3210,16 @@
     {
       "kind": "test",
       "path": "src/tests/module-seams.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/moves-propose-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/moves-record.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -2914,6 +3299,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/output-wording-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/package-build.test.ts",
       "upwardEdgesIn": 0
     },
@@ -2970,6 +3360,11 @@
     {
       "kind": "test",
       "path": "src/tests/plan-create-refs-gate-integration.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/plan-create-state-root-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3034,6 +3429,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/merge-cleanup-failed.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/merge-driven.test.ts",
       "upwardEdgesIn": 0
     },
@@ -3045,6 +3445,11 @@
     {
       "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/merge-loop-holder.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/merge-messages.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3090,6 +3495,11 @@
     {
       "kind": "test",
       "path": "src/tests/pr-coupled/commands/pr/pr-context.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/pr-coupled/commands/pr/resolve-loop-host.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3214,6 +3624,16 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/public-refs-spawned.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/questions-spawned-cli.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/rafa-block-strip.test.ts",
       "upwardEdgesIn": 0
     },
@@ -3315,6 +3735,11 @@
     {
       "kind": "test",
       "path": "src/tests/release-coupled/commands/release/settle-project.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/release-coupled/commands/release/settle-tag-failed.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3500,6 +3925,11 @@
     {
       "kind": "test",
       "path": "src/tests/routing-table-agents.sweep.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/row-scope-spawned.test.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3784,6 +4214,11 @@
     },
     {
       "kind": "test",
+      "path": "src/tests/sync-contact-roots.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
       "path": "src/tests/sync-contact-spawned.test.ts",
       "upwardEdgesIn": 0
     },
@@ -3815,6 +4250,31 @@
     {
       "kind": "test",
       "path": "src/tests/task-report.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/terminal-host.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test",
+      "path": "src/tests/testdata/calibration-store.test.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/testdata/calibration-store.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/testdata/calibration-table.ts",
+      "upwardEdgesIn": 0
+    },
+    {
+      "kind": "test-support",
+      "path": "src/tests/testdata/lock-reader-at-base.ts",
       "upwardEdgesIn": 0
     },
     {
@@ -3979,8 +4439,8 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 218,
-        "test": 160,
+        "source": 254,
+        "test": 201,
         "testSupport": 9
       },
       "files": [
@@ -4019,6 +4479,7 @@
         "packages/rafa/src/cli/describe.ts",
         "packages/rafa/src/cli/registry.test.ts",
         "packages/rafa/src/cli/registry.ts",
+        "packages/rafa/src/commands/plan/plan-files-state-root.test.ts",
         "packages/rafa/src/commands/plan/plan-files.ts",
         "packages/rafa/src/config-schema-board-project.ts",
         "packages/rafa/src/config-schema-bugs.ts",
@@ -4026,6 +4487,8 @@
         "packages/rafa/src/config-schema-ci.ts",
         "packages/rafa/src/config-schema-collaborate.test.ts",
         "packages/rafa/src/config-schema-collaborate.ts",
+        "packages/rafa/src/config-schema-device.test.ts",
+        "packages/rafa/src/config-schema-device.ts",
         "packages/rafa/src/config-schema-errors.ts",
         "packages/rafa/src/config-schema-features.ts",
         "packages/rafa/src/config-schema-hints.ts",
@@ -4036,6 +4499,7 @@
         "packages/rafa/src/config-schema-loop-retries.ts",
         "packages/rafa/src/config-schema-readings.ts",
         "packages/rafa/src/config-schema-release.ts",
+        "packages/rafa/src/config-schema-stretch.test.ts",
         "packages/rafa/src/config-schema-stretch.ts",
         "packages/rafa/src/config-schema-tests.ts",
         "packages/rafa/src/config-schema-triage.ts",
@@ -4044,10 +4508,15 @@
         "packages/rafa/src/core/adapters/index.ts",
         "packages/rafa/src/core/adapters/registry.test.ts",
         "packages/rafa/src/core/adapters/registry.ts",
+        "packages/rafa/src/core/command/ask-line.test.ts",
+        "packages/rafa/src/core/command/ask.test.ts",
+        "packages/rafa/src/core/command/ask.ts",
         "packages/rafa/src/core/command/command.test.ts",
         "packages/rafa/src/core/command/command.ts",
         "packages/rafa/src/core/command/confirm.test.ts",
         "packages/rafa/src/core/command/confirm.ts",
+        "packages/rafa/src/core/command/define.test.ts",
+        "packages/rafa/src/core/command/define.ts",
         "packages/rafa/src/core/command/global-flags.test.ts",
         "packages/rafa/src/core/command/global-flags.ts",
         "packages/rafa/src/core/command/index.test.ts",
@@ -4075,6 +4544,9 @@
         "packages/rafa/src/core/config/config-keys.ts",
         "packages/rafa/src/core/config/config-load-module.ts",
         "packages/rafa/src/core/config/config-load.ts",
+        "packages/rafa/src/core/config/config-lock.ts",
+        "packages/rafa/src/core/config/config-moves.test.ts",
+        "packages/rafa/src/core/config/config-moves.ts",
         "packages/rafa/src/core/config/config-origins.test.ts",
         "packages/rafa/src/core/config/config-origins.ts",
         "packages/rafa/src/core/config/config-readers.test.ts",
@@ -4089,10 +4561,13 @@
         "packages/rafa/src/core/config/default-routing.ts",
         "packages/rafa/src/core/config/index.test.ts",
         "packages/rafa/src/core/config/index.ts",
+        "packages/rafa/src/core/config/learning-hypothesis.test.ts",
+        "packages/rafa/src/core/config/learning-hypothesis.ts",
         "packages/rafa/src/core/config/load.test.ts",
         "packages/rafa/src/core/config/load.ts",
         "packages/rafa/src/core/config/merge-method.test.ts",
         "packages/rafa/src/core/config/merge-method.ts",
+        "packages/rafa/src/core/config/scope.test.ts",
         "packages/rafa/src/core/config/scope.ts",
         "packages/rafa/src/core/config/section.ts",
         "packages/rafa/src/core/config/sections.test.ts",
@@ -4131,10 +4606,18 @@
         "packages/rafa/src/core/loop/sessions.ts",
         "packages/rafa/src/core/loop/suite-failure.ts",
         "packages/rafa/src/core/output/active.ts",
+        "packages/rafa/src/core/output/host.test.ts",
+        "packages/rafa/src/core/output/host.ts",
         "packages/rafa/src/core/output/index.ts",
+        "packages/rafa/src/core/output/line.test.ts",
+        "packages/rafa/src/core/output/line.ts",
+        "packages/rafa/src/core/output/say.test.ts",
+        "packages/rafa/src/core/output/say.ts",
         "packages/rafa/src/core/output/stream.ts",
         "packages/rafa/src/core/output/text.test.ts",
         "packages/rafa/src/core/output/text.ts",
+        "packages/rafa/src/core/output/translate.test.ts",
+        "packages/rafa/src/core/output/translate.ts",
         "packages/rafa/src/core/plan/block-reader.test.ts",
         "packages/rafa/src/core/plan/block-reader.ts",
         "packages/rafa/src/core/plan/blocker-comment.test.ts",
@@ -4159,6 +4642,15 @@
         "packages/rafa/src/core/services/registry.test.ts",
         "packages/rafa/src/core/services/registry.ts",
         "packages/rafa/src/core/services/shapes.ts",
+        "packages/rafa/src/device/messages.en.ts",
+        "packages/rafa/src/device/messages.test.ts",
+        "packages/rafa/src/device/messages.ts",
+        "packages/rafa/src/device/name.test.ts",
+        "packages/rafa/src/device/name.ts",
+        "packages/rafa/src/device/record.test.ts",
+        "packages/rafa/src/device/record.ts",
+        "packages/rafa/src/device/recording.test.ts",
+        "packages/rafa/src/device/recording.ts",
         "packages/rafa/src/effort/session-log-dirs.test.ts",
         "packages/rafa/src/effort/session-log-dirs.ts",
         "packages/rafa/src/effort/session-log-path.test.ts",
@@ -4174,16 +4666,27 @@
         "packages/rafa/src/effort/store/bug-routes-migration.test.ts",
         "packages/rafa/src/effort/store/bug-routes.test.ts",
         "packages/rafa/src/effort/store/bug-routes.ts",
+        "packages/rafa/src/effort/store/calibrations-migration.test.ts",
+        "packages/rafa/src/effort/store/calibrations-travel.test.ts",
+        "packages/rafa/src/effort/store/calibrations.test.ts",
+        "packages/rafa/src/effort/store/calibrations.ts",
         "packages/rafa/src/effort/store/changes.ts",
         "packages/rafa/src/effort/store/check-rows.test.ts",
         "packages/rafa/src/effort/store/check-rows.ts",
         "packages/rafa/src/effort/store/commit-stats.ts",
+        "packages/rafa/src/effort/store/consultations-migration.test.ts",
+        "packages/rafa/src/effort/store/consultations.test.ts",
+        "packages/rafa/src/effort/store/consultations.ts",
         "packages/rafa/src/effort/store/contract.test.ts",
         "packages/rafa/src/effort/store/copy-origins.test.ts",
         "packages/rafa/src/effort/store/copy.test.ts",
         "packages/rafa/src/effort/store/copy.ts",
         "packages/rafa/src/effort/store/development-build.test.ts",
         "packages/rafa/src/effort/store/development-build.ts",
+        "packages/rafa/src/effort/store/devices-migration.test.ts",
+        "packages/rafa/src/effort/store/devices.test.ts",
+        "packages/rafa/src/effort/store/devices.ts",
+        "packages/rafa/src/effort/store/dispatches-run-id-migration.test.ts",
         "packages/rafa/src/effort/store/dispatches.test.ts",
         "packages/rafa/src/effort/store/dispatches.ts",
         "packages/rafa/src/effort/store/effort-levels.test.ts",
@@ -4194,6 +4697,9 @@
         "packages/rafa/src/effort/store/fix-schema.ts",
         "packages/rafa/src/effort/store/fixture-extract.ts",
         "packages/rafa/src/effort/store/held-rows-migration.test.ts",
+        "packages/rafa/src/effort/store/hub-adoption-migration.test.ts",
+        "packages/rafa/src/effort/store/hub-adoption.test.ts",
+        "packages/rafa/src/effort/store/hub-adoption.ts",
         "packages/rafa/src/effort/store/index.ts",
         "packages/rafa/src/effort/store/legacy.test.ts",
         "packages/rafa/src/effort/store/legacy.ts",
@@ -4210,13 +4716,17 @@
         "packages/rafa/src/effort/store/merge-union.test.ts",
         "packages/rafa/src/effort/store/merge-union.ts",
         "packages/rafa/src/effort/store/migrate.ts",
+        "packages/rafa/src/effort/store/migration-lock.ts",
         "packages/rafa/src/effort/store/migration-shapes.ts",
+        "packages/rafa/src/effort/store/migrations-legacy.ts",
         "packages/rafa/src/effort/store/migrations.ts",
         "packages/rafa/src/effort/store/move.ts",
         "packages/rafa/src/effort/store/ndjson-files.test.ts",
         "packages/rafa/src/effort/store/ndjson-files.ts",
         "packages/rafa/src/effort/store/ndjson.test.ts",
         "packages/rafa/src/effort/store/ndjson.ts",
+        "packages/rafa/src/effort/store/origin-refs.test.ts",
+        "packages/rafa/src/effort/store/origin-refs.ts",
         "packages/rafa/src/effort/store/origins.ts",
         "packages/rafa/src/effort/store/plan-ci.test.ts",
         "packages/rafa/src/effort/store/plan-ci.ts",
@@ -4224,6 +4734,15 @@
         "packages/rafa/src/effort/store/preflight-check.test.ts",
         "packages/rafa/src/effort/store/preflight-check.ts",
         "packages/rafa/src/effort/store/preflight.ts",
+        "packages/rafa/src/effort/store/public-refs.test.ts",
+        "packages/rafa/src/effort/store/public-refs.ts",
+        "packages/rafa/src/effort/store/push-held.test.ts",
+        "packages/rafa/src/effort/store/push-held.ts",
+        "packages/rafa/src/effort/store/push-scope-migration.test.ts",
+        "packages/rafa/src/effort/store/push-selection.test.ts",
+        "packages/rafa/src/effort/store/push-selection.ts",
+        "packages/rafa/src/effort/store/quotable-rows.test.ts",
+        "packages/rafa/src/effort/store/quotable-rows.ts",
         "packages/rafa/src/effort/store/reading-supersedes-migration.test.ts",
         "packages/rafa/src/effort/store/rebuild-aside.test.ts",
         "packages/rafa/src/effort/store/rebuild-aside.ts",
@@ -4235,6 +4754,10 @@
         "packages/rafa/src/effort/store/repository-facts.test.ts",
         "packages/rafa/src/effort/store/repository-facts.ts",
         "packages/rafa/src/effort/store/row-fields.test.ts",
+        "packages/rafa/src/effort/store/row-scope-resolve.test.ts",
+        "packages/rafa/src/effort/store/row-scope-resolve.ts",
+        "packages/rafa/src/effort/store/row-scope-scenarios.test.ts",
+        "packages/rafa/src/effort/store/row-scope.ts",
         "packages/rafa/src/effort/store/schema-plan.test.ts",
         "packages/rafa/src/effort/store/schema-plan.ts",
         "packages/rafa/src/effort/store/schema-report.ts",
@@ -4282,6 +4805,10 @@
         "packages/rafa/src/modules/load.ts",
         "packages/rafa/src/modules/manifest.test.ts",
         "packages/rafa/src/modules/manifest.ts",
+        "packages/rafa/src/modules/npm-source.test.ts",
+        "packages/rafa/src/modules/npm-source.ts",
+        "packages/rafa/src/modules/running-entries.test.ts",
+        "packages/rafa/src/modules/running-entries.ts",
         "packages/rafa/src/modules/testdata/hub-down-sync/sync.ts",
         "packages/rafa/src/modules/testdata/seam-fixture/commands.ts",
         "packages/rafa/src/modules/testdata/sync-fixture/sync.ts",
@@ -4298,6 +4825,8 @@
         "packages/rafa/src/ports/index.ts",
         "packages/rafa/src/ports/learning.ts",
         "packages/rafa/src/ports/log-level.ts",
+        "packages/rafa/src/ports/message.ts",
+        "packages/rafa/src/ports/question.ts",
         "packages/rafa/src/ports/spec-review.ts",
         "packages/rafa/src/ports/unresolved-tracker.test.ts",
         "packages/rafa/src/ports/unresolved-tracker.ts",
@@ -4316,12 +4845,22 @@
         "packages/rafa/src/preflight/shell.ts",
         "packages/rafa/src/project/bin-path.test.ts",
         "packages/rafa/src/project/bin-path.ts",
+        "packages/rafa/src/project/hubs-file.test.ts",
+        "packages/rafa/src/project/hubs-file.ts",
+        "packages/rafa/src/project/islands.test.ts",
+        "packages/rafa/src/project/islands.ts",
+        "packages/rafa/src/project/lock-project.test.ts",
+        "packages/rafa/src/project/lock-project.ts",
+        "packages/rafa/src/project/lock.test.ts",
+        "packages/rafa/src/project/lock.ts",
         "packages/rafa/src/project/package-of.ts",
         "packages/rafa/src/project/position.test.ts",
         "packages/rafa/src/project/position.ts",
         "packages/rafa/src/project/roots.test.ts",
         "packages/rafa/src/project/roots.ts",
         "packages/rafa/src/project/scope.ts",
+        "packages/rafa/src/project/semantic-version.test.ts",
+        "packages/rafa/src/project/semantic-version.ts",
         "packages/rafa/src/project/worktree-root.ts",
         "packages/rafa/src/release/fragment.test.ts",
         "packages/rafa/src/release/fragment.ts",
@@ -4373,7 +4912,7 @@
         "packages/rafa/src/utils/tracker.ts"
       ],
       "filesByFolder": {
-        "packages/rafa/": 387
+        "packages/rafa/": 454
       },
       "folders": [
         "packages/rafa/"
@@ -4388,13 +4927,15 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 56,
-        "test": 49,
+        "source": 59,
+        "test": 52,
         "testSupport": 0
       },
       "files": [
         "packages/rafa-inventory/src/adapters/learning/held.test.ts",
         "packages/rafa-inventory/src/adapters/learning/held.ts",
+        "packages/rafa-inventory/src/adapters/learning/hypothesis-push.test.ts",
+        "packages/rafa-inventory/src/adapters/learning/hypothesis-push.ts",
         "packages/rafa-inventory/src/adapters/learning/local.ts",
         "packages/rafa-inventory/src/agents/roster.ts",
         "packages/rafa-inventory/src/agents/vendorable.ts",
@@ -4453,6 +4994,8 @@
         "packages/rafa-inventory/src/inventory/trees.ts",
         "packages/rafa-inventory/src/learning/bless.test.ts",
         "packages/rafa-inventory/src/learning/bless.ts",
+        "packages/rafa-inventory/src/learning/hypothesis.test.ts",
+        "packages/rafa-inventory/src/learning/hypothesis.ts",
         "packages/rafa-inventory/src/learning/identity.test.ts",
         "packages/rafa-inventory/src/learning/identity.ts",
         "packages/rafa-inventory/src/learning/index.test.ts",
@@ -4467,6 +5010,8 @@
         "packages/rafa-inventory/src/report/lessons.test.ts",
         "packages/rafa-inventory/src/report/lessons.ts",
         "packages/rafa-inventory/src/schema/failure-strings.ts",
+        "packages/rafa-inventory/src/schema/instinct-hypothesis.test.ts",
+        "packages/rafa-inventory/src/schema/instinct-hypothesis.ts",
         "packages/rafa-inventory/src/schema/instinct.test.ts",
         "packages/rafa-inventory/src/schema/instinct.ts",
         "packages/rafa-inventory/src/schema/provenance.test.ts",
@@ -4500,7 +5045,7 @@
         "src/tiers/resolve.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-inventory/": 104,
+        "packages/rafa-inventory/": 110,
         "src/bundled/": 0,
         "src/inventory/": 0,
         "src/schema/": 0,
@@ -4538,8 +5083,8 @@
         }
       ],
       "fileCounts": {
-        "source": 161,
-        "test": 150,
+        "source": 167,
+        "test": 156,
         "testSupport": 9
       },
       "files": [
@@ -4680,6 +5225,7 @@
         "packages/rafa-board/src/board/project/port.test.ts",
         "packages/rafa-board/src/board/project/port.ts",
         "packages/rafa-board/src/board/project/progress-fake.ts",
+        "packages/rafa-board/src/board/project/progress-messages.test.ts",
         "packages/rafa-board/src/board/project/progress.test.ts",
         "packages/rafa-board/src/board/project/progress.ts",
         "packages/rafa-board/src/board/project/project-fake.test.ts",
@@ -4841,6 +5387,17 @@
         "packages/rafa-board/src/next/relation-readings-native.test.ts",
         "packages/rafa-board/src/next/relation-readings.test.ts",
         "packages/rafa-board/src/next/relation-readings.ts",
+        "packages/rafa-board/src/output/index.ts",
+        "packages/rafa-board/src/output/issue-list-marks.test.ts",
+        "packages/rafa-board/src/output/issue-list-parts.test.ts",
+        "packages/rafa-board/src/output/issue-list-parts.ts",
+        "packages/rafa-board/src/output/issue-list-report.test.ts",
+        "packages/rafa-board/src/output/issue-list-report.ts",
+        "packages/rafa-board/src/output/issue-list-rows.test.ts",
+        "packages/rafa-board/src/output/issue-list-rows.ts",
+        "packages/rafa-board/src/output/messages.en.ts",
+        "packages/rafa-board/src/output/messages.test.ts",
+        "packages/rafa-board/src/output/messages.ts",
         "packages/rafa-board/src/refs/check-command.test.ts",
         "packages/rafa-board/src/refs/check-command.ts",
         "packages/rafa-board/src/refs/extract-relations.test.ts",
@@ -4865,7 +5422,7 @@
         "src/commands/issue/declarations-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-board/": 311,
+        "packages/rafa-board/": 320,
         "src/board/": 6,
         "src/commands/board/": 1,
         "src/commands/epic/": 1,
@@ -5094,8 +5651,8 @@
         }
       ],
       "fileCounts": {
-        "source": 81,
-        "test": 81,
+        "source": 88,
+        "test": 86,
         "testSupport": 2
       },
       "files": [
@@ -5129,6 +5686,10 @@
         "packages/rafa-pr/src/commands/pr/merge-project.test.ts",
         "packages/rafa-pr/src/commands/pr/merge-project.ts",
         "packages/rafa-pr/src/commands/pr/merge-refuse.ts",
+        "packages/rafa-pr/src/commands/pr/merge-result.test.ts",
+        "packages/rafa-pr/src/commands/pr/merge-result.ts",
+        "packages/rafa-pr/src/commands/pr/merge-say.test.ts",
+        "packages/rafa-pr/src/commands/pr/merge-say.ts",
         "packages/rafa-pr/src/commands/pr/merge-tick.test.ts",
         "packages/rafa-pr/src/commands/pr/merge-tick.ts",
         "packages/rafa-pr/src/commands/pr/merge-unchecked.test.ts",
@@ -5161,6 +5722,10 @@
         "packages/rafa-pr/src/commands/pr/wait.ts",
         "packages/rafa-pr/src/docs/task-reading.test.ts",
         "packages/rafa-pr/src/docs/task-reading.ts",
+        "packages/rafa-pr/src/output/index.ts",
+        "packages/rafa-pr/src/output/messages.en.ts",
+        "packages/rafa-pr/src/output/messages.test.ts",
+        "packages/rafa-pr/src/output/messages.ts",
         "packages/rafa-pr/src/plan/risk.test.ts",
         "packages/rafa-pr/src/plan/risk.ts",
         "packages/rafa-pr/src/plan/risk/accounts.test.ts",
@@ -5178,6 +5743,10 @@
         "packages/rafa-pr/src/pr/gh-fake.test.ts",
         "packages/rafa-pr/src/pr/gh-fake.ts",
         "packages/rafa-pr/src/pr/gh-files-reviews.test.ts",
+        "packages/rafa-pr/src/pr/gh-heads.test.ts",
+        "packages/rafa-pr/src/pr/gh-heads.ts",
+        "packages/rafa-pr/src/pr/gh-merged.test.ts",
+        "packages/rafa-pr/src/pr/gh-merged.ts",
         "packages/rafa-pr/src/pr/gh.test.ts",
         "packages/rafa-pr/src/pr/gh.ts",
         "packages/rafa-pr/src/pr/index.test.ts",
@@ -5265,7 +5834,7 @@
         "src/triage/own-check.integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-pr/": 138,
+        "packages/rafa-pr/": 146,
         "src/commands/pr/": 4,
         "src/pr/": 2,
         "src/triage/": 2
@@ -5451,8 +6020,8 @@
         }
       ],
       "fileCounts": {
-        "source": 108,
-        "test": 126,
+        "source": 126,
+        "test": 137,
         "testSupport": 0
       },
       "files": [
@@ -5510,6 +6079,28 @@
         "packages/rafa-run/src/next/state-no-checks.test.ts",
         "packages/rafa-run/src/next/state.test.ts",
         "packages/rafa-run/src/next/state.ts",
+        "packages/rafa-run/src/output/live.test.ts",
+        "packages/rafa-run/src/output/live.ts",
+        "packages/rafa-run/src/output/message-parts.ts",
+        "packages/rafa-run/src/output/messages-checks.en.ts",
+        "packages/rafa-run/src/output/messages-checks.test.ts",
+        "packages/rafa-run/src/output/messages-checks.ts",
+        "packages/rafa-run/src/output/messages-follow-up.en.ts",
+        "packages/rafa-run/src/output/messages-follow-up.test.ts",
+        "packages/rafa-run/src/output/messages-follow-up.ts",
+        "packages/rafa-run/src/output/messages-setup.en.ts",
+        "packages/rafa-run/src/output/messages-setup.test.ts",
+        "packages/rafa-run/src/output/messages-setup.ts",
+        "packages/rafa-run/src/output/messages-task.en.ts",
+        "packages/rafa-run/src/output/messages-task.ts",
+        "packages/rafa-run/src/output/messages-wrap-up.en.ts",
+        "packages/rafa-run/src/output/messages-wrap-up.test.ts",
+        "packages/rafa-run/src/output/messages-wrap-up.ts",
+        "packages/rafa-run/src/output/messages.en.ts",
+        "packages/rafa-run/src/output/messages.test.ts",
+        "packages/rafa-run/src/output/messages.ts",
+        "packages/rafa-run/src/output/milestone.test.ts",
+        "packages/rafa-run/src/output/milestone.ts",
         "packages/rafa-run/src/plan/list.ts",
         "packages/rafa-run/src/plan/store-rules.test.ts",
         "packages/rafa-run/src/plan/store-rules.ts",
@@ -5519,18 +6110,23 @@
         "packages/rafa-run/src/preflight/fork.ts",
         "packages/rafa-run/src/runtime/install.test.ts",
         "packages/rafa-run/src/runtime/install.ts",
+        "packages/rafa-run/src/start/adoption-refusal.test.ts",
+        "packages/rafa-run/src/start/adoption-refusal.ts",
         "packages/rafa-run/src/start/background-wait.test.ts",
         "packages/rafa-run/src/start/background-wait.ts",
         "packages/rafa-run/src/start/branch.test.ts",
         "packages/rafa-run/src/start/branch.ts",
         "packages/rafa-run/src/start/budget.test.ts",
         "packages/rafa-run/src/start/budget.ts",
+        "packages/rafa-run/src/start/check-lines.test.ts",
+        "packages/rafa-run/src/start/check-lines.ts",
         "packages/rafa-run/src/start/checkout-guard.test.ts",
         "packages/rafa-run/src/start/checkout-guard.ts",
         "packages/rafa-run/src/start/checkout-watch.test.ts",
         "packages/rafa-run/src/start/checkout-watch.ts",
         "packages/rafa-run/src/start/checkout.test.ts",
         "packages/rafa-run/src/start/checkout.ts",
+        "packages/rafa-run/src/start/ci-lines.test.ts",
         "packages/rafa-run/src/start/claim-catch-up.test.ts",
         "packages/rafa-run/src/start/claim-catch-up.ts",
         "packages/rafa-run/src/start/commit.test.ts",
@@ -5565,6 +6161,7 @@
         "packages/rafa-run/src/start/lint-step.test.ts",
         "packages/rafa-run/src/start/lint-step.ts",
         "packages/rafa-run/src/start/loop-events.ts",
+        "packages/rafa-run/src/start/milestone-lines.test.ts",
         "packages/rafa-run/src/start/pass-over.test.ts",
         "packages/rafa-run/src/start/pass-over.ts",
         "packages/rafa-run/src/start/pause.test.ts",
@@ -5633,6 +6230,7 @@
         "packages/rafa-run/src/start/task-always-run.ts",
         "packages/rafa-run/src/start/task-gate-lines.test.ts",
         "packages/rafa-run/src/start/task-gate-lines.ts",
+        "packages/rafa-run/src/start/task-line.ts",
         "packages/rafa-run/src/start/task-step-checks.test.ts",
         "packages/rafa-run/src/start/task-step-checks.ts",
         "packages/rafa-run/src/start/triage-kinds.test.ts",
@@ -5692,7 +6290,7 @@
         "src/suite/run-recheck-integration.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-run/": 165,
+        "packages/rafa-run/": 194,
         "src/commands/claim/": 2,
         "src/start/": 29,
         "src/suite/": 2
@@ -5743,8 +6341,8 @@
         }
       ],
       "fileCounts": {
-        "source": 58,
-        "test": 51,
+        "source": 61,
+        "test": 52,
         "testSupport": 0
       },
       "files": [
@@ -5780,6 +6378,10 @@
         "packages/rafa-release/src/docs/open-lines.ts",
         "packages/rafa-release/src/docs/release-issue.ts",
         "packages/rafa-release/src/next/epic-end.ts",
+        "packages/rafa-release/src/output/index.ts",
+        "packages/rafa-release/src/output/messages.en.ts",
+        "packages/rafa-release/src/output/settle-report.test.ts",
+        "packages/rafa-release/src/output/settle-report.ts",
         "packages/rafa-release/src/project/lock.test.ts",
         "packages/rafa-release/src/project/lock.ts",
         "packages/rafa-release/src/release/audit.test.ts",
@@ -5859,7 +6461,7 @@
         "src/release/fold-spawned.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-release/": 94,
+        "packages/rafa-release/": 98,
         "src/commands/release/": 3,
         "src/release/": 1
       },
@@ -5885,13 +6487,20 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 36,
-        "test": 22,
+        "source": 49,
+        "test": 36,
         "testSupport": 0
       },
       "files": [
         "packages/rafa-effort/src/effort/attribution.test.ts",
         "packages/rafa-effort/src/effort/attribution.ts",
+        "packages/rafa-effort/src/effort/backfill/commit-issue.test.ts",
+        "packages/rafa-effort/src/effort/backfill/commit-issue.ts",
+        "packages/rafa-effort/src/effort/backfill/gold.test.ts",
+        "packages/rafa-effort/src/effort/backfill/gold.ts",
+        "packages/rafa-effort/src/effort/backfill/independence.test.ts",
+        "packages/rafa-effort/src/effort/backfill/score.test.ts",
+        "packages/rafa-effort/src/effort/backfill/score.ts",
         "packages/rafa-effort/src/effort/classify.ts",
         "packages/rafa-effort/src/effort/collect-args.ts",
         "packages/rafa-effort/src/effort/collect-skills.test.ts",
@@ -5914,10 +6523,16 @@
         "packages/rafa-effort/src/effort/report-args.ts",
         "packages/rafa-effort/src/effort/report-budgets.test.ts",
         "packages/rafa-effort/src/effort/report-budgets.ts",
+        "packages/rafa-effort/src/effort/report-devices-read.test.ts",
+        "packages/rafa-effort/src/effort/report-devices-read.ts",
+        "packages/rafa-effort/src/effort/report-devices.test.ts",
+        "packages/rafa-effort/src/effort/report-devices.ts",
         "packages/rafa-effort/src/effort/report-doc-bugs.test.ts",
         "packages/rafa-effort/src/effort/report-doc-bugs.ts",
         "packages/rafa-effort/src/effort/report-format.test.ts",
         "packages/rafa-effort/src/effort/report-format.ts",
+        "packages/rafa-effort/src/effort/report-group-devices.test.ts",
+        "packages/rafa-effort/src/effort/report-group-devices.ts",
         "packages/rafa-effort/src/effort/report-kinds.test.ts",
         "packages/rafa-effort/src/effort/report-kinds.ts",
         "packages/rafa-effort/src/effort/report-skills-format.test.ts",
@@ -5945,12 +6560,26 @@
         "packages/rafa-effort/src/effort/sync/contact.ts",
         "packages/rafa-effort/src/effort/sync/doctor-reading.ts",
         "packages/rafa-effort/src/effort/sync/file.ts",
+        "packages/rafa-effort/src/effort/sync/hub-address.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-address.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adopt-counts.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adopt-counts.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adopt.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adopt.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adoption-refusal.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adoption-refusal.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adoption-state.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-adoption-state.ts",
+        "packages/rafa-effort/src/effort/sync/hub-id-check.test.ts",
+        "packages/rafa-effort/src/effort/sync/hub-id-check.ts",
+        "packages/rafa-effort/src/effort/sync/record-public-refs.test.ts",
+        "packages/rafa-effort/src/effort/sync/record-public-refs.ts",
         "packages/rafa-effort/src/effort/sync/select.ts",
         "packages/rafa-effort/src/effort/trend-stats.test.ts",
         "packages/rafa-effort/src/effort/trend-stats.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-effort/": 58
+        "packages/rafa-effort/": 84
       },
       "folders": [
         "packages/rafa-effort/"
@@ -5965,15 +6594,17 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 11,
-        "test": 54,
+        "source": 12,
+        "test": 71,
         "testSupport": 9
       },
       "files": [
         "packages/rafa-hub/src/bin.test.ts",
         "packages/rafa-hub/src/bin.ts",
         "packages/rafa-hub/src/cli-health.test.ts",
+        "packages/rafa-hub/src/cli-index.test.ts",
         "packages/rafa-hub/src/cli-install.test.ts",
+        "packages/rafa-hub/src/cli-keys-args.test.ts",
         "packages/rafa-hub/src/cli-keys.test.ts",
         "packages/rafa-hub/src/config-dangerous.test.ts",
         "packages/rafa-hub/src/config-file.test.ts",
@@ -5985,6 +6616,10 @@
         "packages/rafa-hub/src/config.ts",
         "packages/rafa-hub/src/contract-skew.integration.test.ts",
         "packages/rafa-hub/src/core-subpaths.test.ts",
+        "packages/rafa-hub/src/hub-adopt.integration.test.ts",
+        "packages/rafa-hub/src/hub-connect.test.ts",
+        "packages/rafa-hub/src/hub-id.integration.test.ts",
+        "packages/rafa-hub/src/hub-id.test.ts",
         "packages/rafa-hub/src/hub-index.integration.test.ts",
         "packages/rafa-hub/src/hub-keys.integration.test.ts",
         "packages/rafa-hub/src/hub-oauth.integration.test.ts",
@@ -5993,25 +6628,32 @@
         "packages/rafa-hub/src/identity/api-key.test.ts",
         "packages/rafa-hub/src/identity/contract.test.ts",
         "packages/rafa-hub/src/identity/contract.ts",
+        "packages/rafa-hub/src/identity/github-repositories.test.ts",
         "packages/rafa-hub/src/identity/github.test.ts",
         "packages/rafa-hub/src/identity/github.ts",
         "packages/rafa-hub/src/identity/key-store.test.ts",
         "packages/rafa-hub/src/identity/login-store.test.ts",
+        "packages/rafa-hub/src/identity/port.test.ts",
         "packages/rafa-hub/src/identity/port.ts",
         "packages/rafa-hub/src/identity/testdata/broken-identity.fixture.ts",
         "packages/rafa-hub/src/identity/testdata/memory-identity.ts",
         "packages/rafa-hub/src/identity/testdata/stand-in-github.ts",
         "packages/rafa-hub/src/image.test.ts",
+        "packages/rafa-hub/src/index-builds.integration.test.ts",
         "packages/rafa-hub/src/install-record.integration.test.ts",
         "packages/rafa-hub/src/install-record.test.ts",
+        "packages/rafa-hub/src/key-grants.test.ts",
         "packages/rafa-hub/src/login/basic.test.ts",
         "packages/rafa-hub/src/login/oauth.test.ts",
         "packages/rafa-hub/src/login/testdata/stand-in-oauth.ts",
         "packages/rafa-hub/src/payload-cap.integration.test.ts",
         "packages/rafa-hub/src/postgres-two-devices.integration.test.ts",
+        "packages/rafa-hub/src/project-access.integration.test.ts",
         "packages/rafa-hub/src/pull-first.integration.test.ts",
+        "packages/rafa-hub/src/server-access.test.ts",
         "packages/rafa-hub/src/server-effort.test.ts",
         "packages/rafa-hub/src/server-keys.test.ts",
+        "packages/rafa-hub/src/server-login-script.test.ts",
         "packages/rafa-hub/src/server-login.test.ts",
         "packages/rafa-hub/src/server-query.ts",
         "packages/rafa-hub/src/server.test.ts",
@@ -6019,6 +6661,7 @@
         "packages/rafa-hub/src/stand-in-adapters.integration.test.ts",
         "packages/rafa-hub/src/store/connectors.test.ts",
         "packages/rafa-hub/src/store/connectors.ts",
+        "packages/rafa-hub/src/store/contract-devices.ts",
         "packages/rafa-hub/src/store/contract.test.ts",
         "packages/rafa-hub/src/store/contract.ts",
         "packages/rafa-hub/src/store/port.ts",
@@ -6044,7 +6687,9 @@
         "packages/rafa-hub-postgres/src/hub-projects.test.ts",
         "packages/rafa-hub-postgres/src/hub-store.test.ts",
         "packages/rafa-hub-postgres/src/index-build.test.ts",
+        "packages/rafa-hub-postgres/src/index-builds.test.ts",
         "packages/rafa-hub-postgres/src/index-capabilities.test.ts",
+        "packages/rafa-hub-postgres/src/index-delta.test.ts",
         "packages/rafa-hub-postgres/src/index-links.test.ts",
         "packages/rafa-hub-postgres/src/index-probe.test.ts",
         "packages/rafa-hub-postgres/src/index-rebuild-live.test.ts",
@@ -6054,6 +6699,10 @@
         "packages/rafa-hub-postgres/src/reembed-job.test.ts",
         "packages/rafa-hub-postgres/src/schema.test.ts",
         "packages/rafa-hub-postgres/src/wire-migrations.test.ts",
+        "packages/rafa-index/src/build-files.test.ts",
+        "packages/rafa-index/src/build-name.test.ts",
+        "packages/rafa-index/src/delta.test.ts",
+        "packages/rafa-index/src/embedding-record.test.ts",
         "packages/rafa-index/src/fusion.test.ts",
         "packages/rafa-index/src/imports.test.ts",
         "packages/rafa-index/src/index.integration.test.ts",
@@ -6065,9 +6714,9 @@
         "packages/rafa-index/src/search.test.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-hub/": 60,
+        "packages/rafa-hub/": 73,
         "packages/rafa-hub-port/": 1,
-        "packages/rafa-index/": 9
+        "packages/rafa-index/": 13
       },
       "folders": [
         "packages/rafa-hub/",
@@ -6084,18 +6733,24 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 4,
-        "test": 7,
+        "source": 6,
+        "test": 11,
         "testSupport": 2
       },
       "files": [
         "packages/rafa-sync-service/src/client.test.ts",
         "packages/rafa-sync-service/src/client.ts",
         "packages/rafa-sync-service/src/conflicted.test.ts",
+        "packages/rafa-sync-service/src/conflicted.ts",
         "packages/rafa-sync-service/src/core-subpaths.test.ts",
         "packages/rafa-sync-service/src/no-sql.test.ts",
+        "packages/rafa-sync-service/src/published-entries.test.ts",
+        "packages/rafa-sync-service/src/push-page.test.ts",
+        "packages/rafa-sync-service/src/push-page.ts",
+        "packages/rafa-sync-service/src/row-scope.integration.test.ts",
         "packages/rafa-sync-service/src/state.test.ts",
         "packages/rafa-sync-service/src/state.ts",
+        "packages/rafa-sync-service/src/sync-held.test.ts",
         "packages/rafa-sync-service/src/sync.test.ts",
         "packages/rafa-sync-service/src/sync.ts",
         "packages/rafa-sync-service/src/testdata/planted-sql.fixture.ts",
@@ -6104,7 +6759,7 @@
         "packages/rafa-sync-service/src/token.ts"
       ],
       "filesByFolder": {
-        "packages/rafa-sync-service/": 13
+        "packages/rafa-sync-service/": 19
       },
       "folders": [
         "packages/rafa-sync-service/"
@@ -6119,12 +6774,35 @@
       "clearedByIssue118": 0,
       "edges": [],
       "fileCounts": {
-        "source": 179,
-        "test": 618,
-        "testSupport": 22
+        "source": 205,
+        "test": 737,
+        "testSupport": 27
       },
       "files": [
         "packages/side-quest/src/contract/codec.test.ts",
+        "packages/terminal/src/colour.test.ts",
+        "packages/terminal/src/create.test.ts",
+        "packages/terminal/src/echo.test.ts",
+        "packages/terminal/src/ink/ask-rows.test.ts",
+        "packages/terminal/src/ink/drag.test.ts",
+        "packages/terminal/src/ink/foreground.test.ts",
+        "packages/terminal/src/ink/interrupt.test.ts",
+        "packages/terminal/src/ink/keyboard.test.ts",
+        "packages/terminal/src/ink/keys.test.ts",
+        "packages/terminal/src/ink/reflow.test.ts",
+        "packages/terminal/src/ink/rows.test.ts",
+        "packages/terminal/src/ink/stand-in.test.ts",
+        "packages/terminal/src/ink/store.test.ts",
+        "packages/terminal/src/key-listeners.test.ts",
+        "packages/terminal/src/package-rules.test.ts",
+        "packages/terminal/src/paint.test.ts",
+        "packages/terminal/src/plain.test.ts",
+        "packages/terminal/src/question-effects.test.ts",
+        "packages/terminal/src/questions.test.ts",
+        "packages/terminal/src/rich.test.ts",
+        "packages/terminal/src/views.test.ts",
+        "packages/terminal/src/window-title.test.ts",
+        "packages/terminal/src/window.test.ts",
         "src/adapter-registry.test.ts",
         "src/adapter-registry.ts",
         "src/adapters/output/json.test.ts",
@@ -6143,21 +6821,36 @@
         "src/cleanup/settings.ts",
         "src/cli/core/assembleContext.test.ts",
         "src/cli/core/assembleContext.ts",
+        "src/cli/deprecation.test.ts",
+        "src/cli/deprecation.ts",
         "src/cli/describe.test.ts",
+        "src/cli/dispatch-answer.test.ts",
         "src/cli/dispatch-hook.test.ts",
         "src/cli/dispatch-logger-scope.test.ts",
         "src/cli/dispatch-logger.test.ts",
+        "src/cli/dispatch-questions.test.ts",
+        "src/cli/dispatch-say.test.ts",
         "src/cli/dispatch-scope.test.ts",
+        "src/cli/dispatch-terminal.test.ts",
         "src/cli/dispatch.test.ts",
         "src/cli/dispatch.ts",
+        "src/cli/draw-help.test.ts",
+        "src/cli/draw-help.ts",
         "src/cli/ending.test.ts",
         "src/cli/ending.ts",
         "src/cli/feature-load-cli.test.ts",
         "src/cli/feature-load-probe.ts",
+        "src/cli/help-layout.ts",
+        "src/cli/help-lines.test.ts",
+        "src/cli/help-words.test.ts",
         "src/cli/help.test.ts",
         "src/cli/help.ts",
         "src/cli/modules.test.ts",
         "src/cli/modules.ts",
+        "src/cli/prompt/asker.test.ts",
+        "src/cli/prompt/asker.ts",
+        "src/cli/prompt/confirm.test.ts",
+        "src/cli/prompt/confirm.ts",
         "src/cli/prompt/multi-select.test.ts",
         "src/cli/prompt/multi-select.ts",
         "src/cli/prompt/page.test.ts",
@@ -6168,6 +6861,17 @@
         "src/cli/prompt/terminal.ts",
         "src/cli/prompt/text.test.ts",
         "src/cli/prompt/text.ts",
+        "src/cli/render/compat.ts",
+        "src/cli/render/load-terminal.test.ts",
+        "src/cli/render/load-terminal.ts",
+        "src/cli/render/open-terminal.test.ts",
+        "src/cli/render/open-terminal.ts",
+        "src/cli/render/renderer-asker.test.ts",
+        "src/cli/render/renderer-asker.ts",
+        "src/cli/render/run-in-terminal.test.ts",
+        "src/cli/render/run-in-terminal.ts",
+        "src/cli/render/terminal-output.test.ts",
+        "src/cli/render/terminal-output.ts",
         "src/cli/route.test.ts",
         "src/cli/route.ts",
         "src/cli/spends-roster.test.ts",
@@ -6233,6 +6937,8 @@
         "src/commands/doctor-deep.test.ts",
         "src/commands/doctor-deep.ts",
         "src/commands/doctor-description.ts",
+        "src/commands/doctor-device.test.ts",
+        "src/commands/doctor-device.ts",
         "src/commands/doctor-effort-schema.test.ts",
         "src/commands/doctor-effort-schema.ts",
         "src/commands/doctor-effort-sync.test.ts",
@@ -6262,6 +6968,9 @@
         "src/commands/doctor-workspace.ts",
         "src/commands/doctor.test.ts",
         "src/commands/doctor.ts",
+        "src/commands/effort/calibrate-report.test.ts",
+        "src/commands/effort/calibrate.test.ts",
+        "src/commands/effort/collect.test.ts",
         "src/commands/effort/collect.ts",
         "src/commands/effort/copy.test.ts",
         "src/commands/effort/copy.ts",
@@ -6279,9 +6988,17 @@
         "src/commands/effort/move.test.ts",
         "src/commands/effort/move.ts",
         "src/commands/effort/report.ts",
+        "src/commands/effort/schema-migrate-state-root.test.ts",
         "src/commands/effort/schema.test.ts",
         "src/commands/effort/schema.ts",
         "src/commands/effort/sync.test.ts",
+        "src/commands/hub/adopt.test.ts",
+        "src/commands/hub/lock.test.ts",
+        "src/commands/hub/login-client.test.ts",
+        "src/commands/hub/login-questions.test.ts",
+        "src/commands/hub/login.test.ts",
+        "src/commands/hub/no-echo.test.ts",
+        "src/commands/hub/secrets.sweep.test.ts",
         "src/commands/index.roster.sweep.test.ts",
         "src/commands/index.test.ts",
         "src/commands/index.ts",
@@ -6294,9 +7011,11 @@
         "src/commands/init-board-project.ts",
         "src/commands/init-board.test.ts",
         "src/commands/init-board.ts",
+        "src/commands/init-device.test.ts",
         "src/commands/init-release.test.ts",
         "src/commands/init-release.ts",
         "src/commands/init-scratch.test.ts",
+        "src/commands/init-worktree.test.ts",
         "src/commands/init.test.ts",
         "src/commands/init.ts",
         "src/commands/instinct/check.ts",
@@ -6329,6 +7048,9 @@
         "src/commands/module/exec.ts",
         "src/commands/module/list.test.ts",
         "src/commands/module/list.ts",
+        "src/commands/moves/messages.en.ts",
+        "src/commands/moves/propose.test.ts",
+        "src/commands/moves/propose.ts",
         "src/commands/next-handed-over.test.ts",
         "src/commands/next-roadmap.test.ts",
         "src/commands/next-settle.test.ts",
@@ -6437,6 +7159,25 @@
         "src/loop/wait-reasons.ts",
         "src/modules/activate-integration.test.ts",
         "src/modules/testdata/pull-merge-sync/sync.ts",
+        "src/moves/failure.test.ts",
+        "src/moves/failure.ts",
+        "src/moves/messages.en.ts",
+        "src/moves/move-commit.test.ts",
+        "src/moves/move-commit.ts",
+        "src/moves/path-rewriter.test.ts",
+        "src/moves/path-rewriter.ts",
+        "src/moves/pin.test.ts",
+        "src/moves/pin.ts",
+        "src/moves/project-version.test.ts",
+        "src/moves/project-version.ts",
+        "src/moves/propose.test.ts",
+        "src/moves/propose.ts",
+        "src/moves/record.test.ts",
+        "src/moves/record.ts",
+        "src/moves/rewriter.test.ts",
+        "src/moves/rewriter.ts",
+        "src/moves/stage.test.ts",
+        "src/moves/stage.ts",
         "src/next/ceiling.test.ts",
         "src/next/ceiling.ts",
         "src/next/hop-after-loop.test.ts",
@@ -6449,6 +7190,9 @@
         "src/notices/notices.test.ts",
         "src/notices/notices.ts",
         "src/notices/run.ts",
+        "src/output/messages.en.ts",
+        "src/output/messages.test.ts",
+        "src/output/messages.ts",
         "src/plan.test.ts",
         "src/plan.ts",
         "src/plan/index.test.ts",
@@ -6520,6 +7264,7 @@
         "src/tests/board-coupled/commands/epic/cancel.test.ts",
         "src/tests/board-coupled/commands/epic/close-docs.test.ts",
         "src/tests/board-coupled/commands/epic/close-native.test.ts",
+        "src/tests/board-coupled/commands/epic/close-state-root.test.ts",
         "src/tests/board-coupled/commands/epic/close.test.ts",
         "src/tests/board-coupled/commands/epic/epic-project.test.ts",
         "src/tests/board-coupled/commands/epic/horizon-change.test.ts",
@@ -6549,6 +7294,7 @@
         "src/tests/board-coupled/refs/reading.test.ts",
         "src/tests/board-coupled/refs/verify.test.ts",
         "src/tests/board-imports.sweep.test.ts",
+        "src/tests/board-progress-spawned-cli.test.ts",
         "src/tests/board-switch-status-cli.test.ts",
         "src/tests/board-sync-spawned.test.ts",
         "src/tests/board-trust-integration.test.ts",
@@ -6601,12 +7347,14 @@
         "src/tests/core-coupled/config-schema-triage.test.ts",
         "src/tests/core-coupled/config-schema-wrap-up.test.ts",
         "src/tests/core-coupled/core/command/version.test.ts",
+        "src/tests/core-coupled/core/config/config-load-lock.test.ts",
         "src/tests/core-coupled/core/config/config-load-templates.test.ts",
         "src/tests/core-coupled/core/config/config-load.test.ts",
         "src/tests/core-coupled/core/config/config-schema-board.test.ts",
         "src/tests/core-coupled/core/config/config.test.ts",
         "src/tests/core-coupled/core/config/dangerous.test.ts",
         "src/tests/core-coupled/core/config/section.test.ts",
+        "src/tests/core-coupled/core/loop/claude-host.test.ts",
         "src/tests/core-coupled/core/loop/claude.test.ts",
         "src/tests/core-coupled/core/output/active.test.ts",
         "src/tests/core-coupled/core/output/index.test.ts",
@@ -6623,12 +7371,15 @@
         "src/tests/core-coupled/effort/store/origins.test.ts",
         "src/tests/core-coupled/effort/store/preflight.test.ts",
         "src/tests/core-coupled/effort/store/repository-facts.sweep.test.ts",
+        "src/tests/core-coupled/effort/store/row-scope.sweep.test.ts",
         "src/tests/core-coupled/effort/store/search-row.test.ts",
         "src/tests/core-coupled/effort/store/settings.test.ts",
         "src/tests/core-coupled/effort/store/stale-docs.test.ts",
         "src/tests/core-coupled/effort/store/store-sources.sweep.test.ts",
         "src/tests/core-coupled/errors/rafa-codes.test.ts",
         "src/tests/core-coupled/modules/load.test.ts",
+        "src/tests/core-coupled/modules/npm-source.integration.test.ts",
+        "src/tests/core-coupled/modules/running-entries.test.ts",
         "src/tests/core-coupled/next/hop-record.integration.test.ts",
         "src/tests/core-coupled/plan/doc-task.test.ts",
         "src/tests/core-coupled/ports/index.test.ts",
@@ -6654,16 +7405,22 @@
         "src/tests/demotion-pass.test.ts",
         "src/tests/dependabot-config.test.ts",
         "src/tests/detached-head-start-integration.test.ts",
+        "src/tests/device-recording-spawned.test.ts",
+        "src/tests/device-reports-spawned.test.ts",
         "src/tests/dispatch-records.test.ts",
         "src/tests/dispatcher-start.test.ts",
         "src/tests/docs-plan-spawned.test.ts",
         "src/tests/doctor-deep-env-integration.test.ts",
         "src/tests/doctor-deep-spawned.test.ts",
         "src/tests/doctor-preflight-parity.test.ts",
+        "src/tests/effort-calibrate-spawned.test.ts",
+        "src/tests/effort-checkout-roots-spawned.test.ts",
         "src/tests/effort-collect-worktrees-integration.test.ts",
         "src/tests/effort-coupled/effort/classify.test.ts",
+        "src/tests/effort-coupled/effort/collect-device.test.ts",
         "src/tests/effort-coupled/effort/collect.test.ts",
         "src/tests/effort-coupled/effort/dashboard-status.test.ts",
+        "src/tests/effort-coupled/effort/report-devices-build.test.ts",
         "src/tests/effort-coupled/effort/report-skills.test.ts",
         "src/tests/effort-coupled/effort/report-trend-read.test.ts",
         "src/tests/effort-coupled/effort/report.test.ts",
@@ -6694,11 +7451,22 @@
         "src/tests/findNextTask.test.ts",
         "src/tests/finished-task.test.ts",
         "src/tests/git-identity.sweep.test.ts",
+        "src/tests/help-terminal.test.ts",
         "src/tests/hint-tool-names.test.ts",
+        "src/tests/hub-address-sync-spawned.test.ts",
+        "src/tests/hub-adoption-files-integration.test.ts",
+        "src/tests/hub-adoption-lock-spawned.test.ts",
+        "src/tests/hub-commands-spawned.test.ts",
+        "src/tests/hub-project-keys.test.ts",
+        "src/tests/hub-reads.sweep.test.ts",
         "src/tests/hub-requirements-page.test.ts",
+        "src/tests/i18n-report.sweep.test.ts",
         "src/tests/import-cycle.sweep.test.ts",
+        "src/tests/info-lines.sweep.test.ts",
         "src/tests/init-board-project-spawned.test.ts",
         "src/tests/init-scope.test.ts",
+        "src/tests/installed-renderer-spawned-cli.test.ts",
+        "src/tests/installed-sync-service.ts",
         "src/tests/instinct-list-cli.test.ts",
         "src/tests/inventory-browse.test.ts",
         "src/tests/inventory-cli.test.ts",
@@ -6718,25 +7486,37 @@
         "src/tests/learning-adapter.test.ts",
         "src/tests/learning-boundary.test.ts",
         "src/tests/learning-contract.test.ts",
+        "src/tests/learning-hypothesis-integration.test.ts",
         "src/tests/lesson-push-e2e.test.ts",
+        "src/tests/linked-worktree-contact-spawned.test.ts",
+        "src/tests/linked-worktree-sites-spawned.test.ts",
+        "src/tests/lock-sections-settle-update.test.ts",
         "src/tests/logger-harness.ts",
         "src/tests/loop-continue-spawned.test.ts",
         "src/tests/loop-events-file-integration.test.ts",
         "src/tests/loop-events-output.test.ts",
         "src/tests/loop-held-stop-wait-integration.test.ts",
+        "src/tests/loop-live-lines-spawned-cli.test.ts",
+        "src/tests/loop-milestone-times-spawned.test.ts",
         "src/tests/loop-output.test.ts",
         "src/tests/loop-scratch.ts",
         "src/tests/loop-session-fixtures.ts",
         "src/tests/loop-sessions.test.ts",
+        "src/tests/loop-start-adoption-spawned.test.ts",
         "src/tests/loop-start-claim-spawned.test.ts",
+        "src/tests/loop-start-device-spawned.test.ts",
         "src/tests/loop-start-effort-store.test.ts",
         "src/tests/loop-suite-sigint-spawned.test.ts",
         "src/tests/loop-sync-pull-spawned.test.ts",
+        "src/tests/loop-task-line-spawned.test.ts",
+        "src/tests/loop-terminal-spawned-cli.test.ts",
         "src/tests/loop-wait-spawned.test.ts",
         "src/tests/loop-wrap-up-claim-lost-spawned.test.ts",
         "src/tests/loop-wrap-up-phase.test.ts",
         "src/tests/merged-stores.ts",
         "src/tests/module-seams.test.ts",
+        "src/tests/moves-propose-spawned.test.ts",
+        "src/tests/moves-record.test.ts",
         "src/tests/moved-paths.sweep.test.ts",
         "src/tests/native-relations-spawn.test.ts",
         "src/tests/next-beside-loop-cli.test.ts",
@@ -6752,6 +7532,7 @@
         "src/tests/next-roadmap-owner-gate-cli.test.ts",
         "src/tests/next-roadmap-status-waiting-cli.test.ts",
         "src/tests/operators.test.ts",
+        "src/tests/output-wording-spawned.test.ts",
         "src/tests/package-build.test.ts",
         "src/tests/package-integration-tests.sweep.test.ts",
         "src/tests/package-lint-spawned.test.ts",
@@ -6764,6 +7545,7 @@
         "src/tests/plan-board-integration.test.ts",
         "src/tests/plan-claim-race-spawned.test.ts",
         "src/tests/plan-create-refs-gate-integration.test.ts",
+        "src/tests/plan-create-state-root-spawned.test.ts",
         "src/tests/plan-create-store-rules-integration.test.ts",
         "src/tests/plan-spec-filter-integration.test.ts",
         "src/tests/plan-format-source.test.ts",
@@ -6776,9 +7558,11 @@
         "src/tests/pr-coupled/commands/pr/current.test.ts",
         "src/tests/pr-coupled/commands/pr/list-forecast.test.ts",
         "src/tests/pr-coupled/commands/pr/list.test.ts",
+        "src/tests/pr-coupled/commands/pr/merge-cleanup-failed.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-driven.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-guard.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-loop-holder.test.ts",
+        "src/tests/pr-coupled/commands/pr/merge-messages.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-native.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-plan-ci.test.ts",
         "src/tests/pr-coupled/commands/pr/merge-settle.test.ts",
@@ -6788,6 +7572,7 @@
         "src/tests/pr-coupled/commands/pr/merge.test.ts",
         "src/tests/pr-coupled/commands/pr/open.test.ts",
         "src/tests/pr-coupled/commands/pr/pr-context.test.ts",
+        "src/tests/pr-coupled/commands/pr/resolve-loop-host.test.ts",
         "src/tests/pr-coupled/commands/pr/retarget.test.ts",
         "src/tests/pr-coupled/commands/pr/show-board-text.test.ts",
         "src/tests/pr-coupled/commands/pr/show.test.ts",
@@ -6812,6 +7597,7 @@
         "src/tests/project-stand-in-spawn.ts",
         "src/tests/prompt-restore.test.ts",
         "src/tests/public-entries.sweep.test.ts",
+        "src/tests/questions-spawned-cli.test.ts",
         "src/tests/rafa-block-strip.test.ts",
         "src/tests/rafa-prompt-phase.test.ts",
         "src/tests/readiness-gate-integration.test.ts",
@@ -6833,6 +7619,7 @@
         "src/tests/release-coupled/commands/release/publish.test.ts",
         "src/tests/release-coupled/commands/release/settle-lock.test.ts",
         "src/tests/release-coupled/commands/release/settle-project.test.ts",
+        "src/tests/release-coupled/commands/release/settle-tag-failed.test.ts",
         "src/tests/release-coupled/commands/release/settle-workspace.test.ts",
         "src/tests/release-coupled/commands/release/settle.test.ts",
         "src/tests/release-coupled/commands/release/status-fragments.test.ts",
@@ -6870,6 +7657,7 @@
         "src/tests/roadmap-epics-cli.test.ts",
         "src/tests/roadmap-rows-integration.test.ts",
         "src/tests/routing-table-agents.sweep.test.ts",
+        "src/tests/row-scope-spawned.test.ts",
         "src/tests/run-coupled/claims/device.test.ts",
         "src/tests/run-coupled/cleanup/index.test.ts",
         "src/tests/run-coupled/commands/claim/accept.test.ts",
@@ -6886,6 +7674,7 @@
         "src/tests/run-coupled/start/continue-exits.test.ts",
         "src/tests/run-coupled/start/convention-body.test.ts",
         "src/tests/run-coupled/start/loop-events.test.ts",
+        "src/tests/run-coupled/start/pause-output.test.ts",
         "src/tests/run-coupled/start/preflight-sync.test.ts",
         "src/tests/run-coupled/start/preflight.test.ts",
         "src/tests/run-coupled/start/release-body.test.ts",
@@ -6926,6 +7715,7 @@
         "src/tests/sweep-timeout.ts",
         "src/tests/switch-drift-spawned.test.ts",
         "src/tests/switch-next-plan-cli.test.ts",
+        "src/tests/sync-contact-roots.test.ts",
         "src/tests/sync-contact-spawned.test.ts",
         "src/tests/sync-contact-service-integration.test.ts",
         "src/tests/sync-local-default-spawned.test.ts",
@@ -6933,6 +7723,11 @@
         "src/tests/sync-service-package-integration.test.ts",
         "src/tests/task-gate-spawned.test.ts",
         "src/tests/task-report.test.ts",
+        "src/tests/terminal-host.ts",
+        "src/tests/testdata/calibration-store.test.ts",
+        "src/tests/testdata/calibration-store.ts",
+        "src/tests/testdata/calibration-table.ts",
+        "src/tests/testdata/lock-reader-at-base.ts",
         "src/tests/tracker-declarations.test.ts",
         "src/tests/triage-local.test.ts",
         "src/tests/turbo-config.sweep.test.ts",
@@ -6955,7 +7750,7 @@
         "src/utils/schedule.ts"
       ],
       "filesByFolder": {
-        "src/cli/": 30
+        "src/cli/": 56
       },
       "folders": [
         "src/cli/"
@@ -6976,8 +7771,8 @@
   ],
   "totals": {
     "clearedByIssue118": 0,
-    "files": 2198,
-    "leftToPlace": 764,
+    "files": 2215,
+    "leftToPlace": 781,
     "nonTestEdges": 4868,
     "unassignedFiles": 28,
     "unrankedEdges": 75,
@@ -7019,8 +7814,10 @@
         "src/commands/stretch/item-worktree.test.ts",
         "src/commands/stretch/item.test.ts",
         "src/commands/stretch/item.ts",
+        "src/commands/stretch/linked-worktree.test.ts",
         "src/commands/stretch/start.test.ts",
-        "src/commands/stretch/start.ts"
+        "src/commands/stretch/start.ts",
+        "src/commands/stretch/terminal-host.test.ts"
       ],
       "folder": "src/commands/stretch/",
       "importedBy": {

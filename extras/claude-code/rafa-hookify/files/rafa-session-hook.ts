@@ -31,9 +31,6 @@ export const SYNC_COMMAND: readonly string[] = Object.freeze(['rafa', 'effort', 
 /** The error code the dispatcher gives a command that exited nonzero itself. */
 const COMMAND_EXIT_CODE = 'command_exit';
 
-/** How the command opens a refusal of its own line or config, which contacts nothing. */
-const OWN_REFUSAL_MARK = '❌';
-
 /** The terminal result event of a `--output=json` run, as far as the hook reads it. */
 interface ResultEvent {
   readonly type: 'result';
@@ -44,19 +41,22 @@ interface ResultEvent {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
+/** The records of a `--output=json` run, one per json line of `stdout`; a line that is no record is passed over. */
+const recordsOf = (stdout: string): Record<string, unknown>[] => stdout.split('\n').flatMap((line) => {
+  try {
+    const event: unknown = JSON.parse(line);
+    return isRecord(event)
+      ? [event]
+      : [];
+  } catch {
+    return [];
+  }
+});
+
 /** The last `result` event among the json lines of `stdout`, or null when none parses. */
 export const resultEventOf = (stdout: string): ResultEvent | null => {
-  const events = stdout.split('\n').flatMap((line): ResultEvent[] => {
-    try {
-      const event: unknown = JSON.parse(line);
-      return isRecord(event) && event.type === 'result' && typeof event.ok === 'boolean'
-        ? [event as unknown as ResultEvent]
-        : [];
-    } catch {
-      return [];
-    }
-  });
-  return events.at(-1) ?? null;
+  const events = recordsOf(stdout).filter((event) => event.type === 'result' && typeof event.ok === 'boolean');
+  return (events.at(-1) as ResultEvent | undefined) ?? null;
 };
 
 const textLines = (value: unknown): string[] => (Array.isArray(value)
@@ -73,9 +73,11 @@ const textLines = (value: unknown): string[] => (Array.isArray(value)
  *   when `contacted` is true, none when it is false.
  * - A run exiting 1 carries no data, and its error's message is the lines
  *   it wrote. It counts as a contact when the command exited itself
- *   (`command_exit`) with a message not opening with `❌`, the command's
- *   refusal of its own line or config. Any other error, such as no rafa
- *   project or an action this rafa does not have, contacted nothing.
+ *   (`command_exit`) and each line of the message was a `log` record of the
+ *   run too, since a contact writes its lines before it exits. The command's
+ *   refusal of its own line or config is in the message alone. Any other
+ *   error, such as no rafa project or an action this rafa does not have,
+ *   contacted nothing.
  * - Output holding no result event prints nothing.
  */
 export const linesToPrint = (stdout: string): string[] => {
@@ -87,8 +89,14 @@ export const linesToPrint = (stdout: string): string[] => {
       : [];
   }
   const { code, message } = result.error ?? {};
-  if (code !== COMMAND_EXIT_CODE || typeof message !== 'string' || message.trimStart().startsWith(OWN_REFUSAL_MARK)) return [];
-  return textLines([message]);
+  if (code !== COMMAND_EXIT_CODE) return [];
+  const lines = textLines([message]);
+  const logged = new Set(textLines(recordsOf(stdout).flatMap((event) => (event.type === 'log'
+    ? [event.message]
+    : []))));
+  return lines.every((line) => logged.has(line))
+    ? lines
+    : [];
 };
 
 /** Runs {@link SYNC_COMMAND} in `cwd` and answers its stdout, or null when `rafa` could not be started. */

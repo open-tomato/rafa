@@ -5,7 +5,8 @@
  * `selectLessons` under `task.lessons`, pulling the blessed bundle from a
  * stubbed Learning adapter registered under the kind `stub`: once per
  * call, never under `off` or a null `learning`, and a refused pull or an
- * unknown kind warned about while the skills are still handed out.
+ * unknown kind warned about while the skills are still handed out. The
+ * `taskLearningAdapter` cases read the context that adapter is made with.
  *
  * Every resolution here is built with `resolveTiers` over rows alone, so
  * nothing reads a tier on disk. The lines the module prints go to a sink
@@ -31,6 +32,7 @@ import {
   handOut,
   NOTHING_HANDED_OUT,
   taskInputFor,
+  taskLearningAdapter,
 } from './handout.js';
 
 /** A plan with one task above every stage and two stages, the first holding a stage context. */
@@ -192,6 +194,23 @@ describe('handOut', () => {
     expect(made).toEqual([{ repoRoot: '/repo', home: '/home/stand-in', learningBlessMinConfidence: 0.6 }]);
     expect(pulls).toBe(1);
     expect(warned).toEqual([]);
+  });
+
+  it('makes the run\'s adapter with no retraction limit when the learning settings name none', () => {
+    taskLearningAdapter(learningOf(), '/repo');
+
+    expect(made.map((context) => context.learningHypothesisRetractAfter)).toEqual([undefined]);
+  });
+
+  it.each(['disabled', 4] as const)('makes the run\'s adapter with the retraction limit %p', (retractAfter) => {
+    taskLearningAdapter({ ...learningOf(), retractAfter }, '/repo');
+
+    expect(made).toEqual([{
+      repoRoot: '/repo',
+      home: '/home/stand-in',
+      learningBlessMinConfidence: 0.6,
+      learningHypothesisRetractAfter: retractAfter,
+    }]);
   });
 
   it('hands out what the resolver named by task.skills chose, the same lessons under each', async () => {

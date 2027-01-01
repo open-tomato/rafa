@@ -31,6 +31,13 @@
  * as undefined. The list and each question go to stderr, so a json-mode
  * stdout stays NDJSON.
  *
+ * A root `--yes` or the prompt took is refused, with exit code 1, when
+ * it sits in a linked worktree with no `.rafa/config.yaml` of its own and
+ * the main checkout holds the project's config: the project's `.rafa/` is
+ * the main checkout's, and `init` would make an island beside it. Naming
+ * the folder with `--root` makes that island on purpose. The rule and the
+ * refusal's lines are `./init-worktree.ts`'s.
+ *
  * ## What it writes
  *
  * Nothing until every check has passed, so a refusal leaves no byte
@@ -117,6 +124,17 @@
  * in json mode each is one `progress` event ahead of the terminal
  * result. The phases are timed by the `now` seam.
  *
+ * ## The device record
+ *
+ * Once the summary is out, `mintDevice` (core's `device/recording.ts`)
+ * gives this machine its device record, `~/.rafa/device.json`, when it has
+ * none, and says the one line naming the device and the setting that
+ * renames it. A machine that has a record gets no line. It writes neither
+ * user config file, opens no effort store, and is no part of `writes` or
+ * `changed`: a rerun that only mints still says `Nothing changed.`. A
+ * record that cannot be read or written is a warning. A refused `init`
+ * never gets here.
+ *
  * ## A rerun
  *
  * Each writer writes only what is missing or stale, so a rerun over a
@@ -168,8 +186,8 @@
  * In text mode, the head line naming the root and where it came from,
  * then one line per path created or updated, a path under the root
  * relative to it and a directory ending in `/`, then the release step's
- * line and the board step's own rows. Warnings go through the context's
- * `warn`: a `package.json` the monorepo walk could not read, an unknown
+ * line and the board step's own rows, then the device line when this run
+ * minted the record. Warnings go through the context's `warn`: a `package.json` the monorepo walk could not read, an unknown
  * config key, the `tracking.all` notice, the `PATH` warning and every
  * sentence the release step and the board step came back with. In json mode the terminal result's `data`
  * is an {@link InitResult}, every path absolute, and each warning a
@@ -211,6 +229,7 @@ import { CommandExit , createLinePrompter } from '@open-tomato/rafa/core/command
 import { ConfigError, configFilePath } from '@open-tomato/rafa/core/config';
 import { loadConfig } from '@open-tomato/rafa/core/config/load';
 import { messageOf } from '@open-tomato/rafa/core/config/sections';
+import { mintDevice } from '@open-tomato/rafa/device/recording';
 import { readBinPath } from '@open-tomato/rafa/project/bin-path';
 import { DISK_ROOTS_FILE_SYSTEM, gitToplevel, rootCandidates } from '@open-tomato/rafa/project/roots';
 import { gitRemoteUrl } from '@open-tomato/rafa/schema/project-id';
@@ -238,6 +257,7 @@ import {
   runRelationsMoveStep,
 } from './init-board.js';
 import { renderReleaseStep, runReleaseStep } from './init-release.js';
+import { deferringWorktreeRefusal } from './init-worktree.js';
 
 /** What `init` reads beside its line; see the module note. */
 export interface InitSeams {
@@ -647,6 +667,8 @@ async function runInit(context: RafaContext, seams: InitSeams): Promise<void> {
   const start = seams.cwd();
   const home = seams.home();
   const root = await chooseRoot(context, seams, start, home, yes);
+  const deferring = deferringWorktreeRefusal(root, { home, yes, fs: seams.fs, gitToplevel: seams.gitToplevel });
+  if (deferring !== null) throw refusal(deferring);
   const scopes = await initialise(root, start, home, context, seams.entry());
   const release = await releaseStep(scopes, wantsRelease, yes, seams);
   const board = await boardStep(scopes, wantsBoard, seams);
@@ -694,6 +716,7 @@ async function runInit(context: RafaContext, seams: InitSeams): Promise<void> {
 
   if (context.outputMode === 'json') context.output.result(result);
   else for (const line of renderInit(result)) context.output.info(line);
+  mintDevice({ home, configuredName: scopes.config.deviceName, output: context.output });
   if (result.binPath.warning !== null) context.output.warn(result.binPath.warning);
   for (const line of release.warnings) context.output.warn(line);
   for (const line of board.warnings) context.output.warn(line);
@@ -714,12 +737,17 @@ export function createInitCommand(seams: InitSeams = DEFAULT_INIT_SEAMS): RafaCo
       + ' the working directory outside a repository and then the outermost monorepo root above it, each'
       + ' refused one with its reason, and reads a candidate number or a path typed freely. `--root=<path>`'
       + ' names the root instead, absolute or relative to the working directory, and `--yes` takes the'
-      + ' first candidate; without a terminal one of the two is needed. Under the root it writes'
+      + ' first candidate; without a terminal one of the two is needed. In a linked worktree with no'
+      + ' `.rafa/config.yaml` of its own, a root taken by `--yes` or at the prompt is refused when the main'
+      + ' checkout holds the project\'s config, since the worktree reads and writes the main checkout\'s'
+      + ' `.rafa/`; `--root=<path>` naming the worktree\'s folder gives it a `.rafa/` of its own. Under the root it writes'
       + ' `.rafa/config.yaml` with every setting commented out at its default, the tree `specs/`, `plans/`,'
       + ' `runs/`, `effort/` and `instincts/` under `.rafa/`, and the rafa block in `.gitignore` from the'
       + ' `tracking` settings; under the home it writes `~/.rafa/config.yaml` and `~/.rafa/instincts/` when'
-      + ' they are missing. Only what is missing or stale is written, so a rerun changes no byte and says'
-      + ' so. It warns when `~/.rafa/bin` is not on PATH ahead of `~/.bun/bin`, and when a plan under'
+      + ' they are missing. On a machine with no device record it writes `~/.rafa/device.json`, a random device id'
+      + ' and a name taken from the hostname, and prints one line naming the device; `device.name` in your user'
+      + ' config renames it, and no config file is written for it.'
+      + ' Only what is missing or stale is written, so a rerun changes no byte and says so. It warns when `~/.rafa/bin` is not on PATH ahead of `~/.bun/bin`, and when a plan under'
       + ' `plan.dir` routes to an agent that resolves only in `~/.claude/agents` and rafa does not ship,'
       + ' naming `rafa agent vendor <name>`; it writes nothing under `.claude/` itself. A repository whose pull request provider is `gh` ends with one'
       + ' question about setting up the GitHub board, which `--board` and `--no-board` answer for a'
@@ -742,12 +770,16 @@ export function createInitCommand(seams: InitSeams = DEFAULT_INIT_SEAMS): RafaCo
     flags: [
       {
         name: 'root',
-        description: 'The project root, absolute or relative to the working directory. No candidate is listed.',
+        description: 'The project root, absolute or relative to the working directory. No candidate is listed.'
+          + ' Naming a linked worktree\'s folder makes it an island: it keeps a `.rafa/` of its own, which no'
+          + ' other checkout reads.',
         type: 'string',
       },
       {
         name: 'yes',
-        description: 'Take the first root candidate without asking: the git toplevel, or the working directory.',
+        description: 'Take the first root candidate without asking: the git toplevel, or the working directory.'
+          + ' Refused in a linked worktree with no `.rafa/config.yaml` of its own whose main checkout holds the'
+          + ' project\'s config; run it in the main checkout, or name the folder with `--root=<path>`.',
         type: 'boolean',
       },
       {

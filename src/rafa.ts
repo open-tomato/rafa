@@ -41,14 +41,18 @@
  * code, which this module sets on the process. It hands the dispatcher
  * the since-last-command notice as its command hook
  * (`src/status/hook.ts`), which `src/tests/cli-capture.ts` does not, so
- * an in-process test prints no notice and writes no snapshot. It sets
+ * an in-process test prints no notice and writes no snapshot. It hands
+ * in `openTerminal` (`src/cli/render/open-terminal.ts`) as well, which
+ * draws a command's text on a real terminal, and help too, from the rows
+ * of `renderHelpLines`, and `openQuestions` beside it, which draws the
+ * questions alone when stdout is sent elsewhere. It sets
  * `process.exitCode` rather than calling `process.exit`, so nothing a
  * command wrote is truncated mid-flush.
  *
  * It imports `src/config-registry.ts`, `src/adapter-registry.ts` and
  * `src/service-registry.ts`, none of which registers anything as it is
  * imported: once its imports have loaded, the module calls
- * `registerCoreConfigSections`, which hands the nineteen sections of the
+ * `registerCoreConfigSections`, which hands the twenty sections of the
  * config schema to core, then `registerCoreAdapters`, then
  * `registerCoreServices`, all before it loads the project's modules, so
  * every setting is registered before anything run here reads a config,
@@ -72,7 +76,8 @@ import { islandWarningsAt } from '@open-tomato/rafa/project/islands';
 
 import { registerCoreAdapters } from './adapter-registry.js';
 import { dispatch } from './cli/dispatch.js';
-import { renderHelp } from './cli/help.js';
+import { renderHelp, renderHelpLines } from './cli/help.js';
+import { openQuestions, openTerminal } from './cli/render/open-terminal.js';
 import { createRosterRegistry } from './commands/index.js';
 import { registerCoreConfigSections } from './config-registry.js';
 import { registerCoreServices } from './service-registry.js';
@@ -89,8 +94,11 @@ const registry = createRosterRegistry({ off: modules.disabledFeatures });
 const { exitCode } = await dispatch(process.argv.slice(2), {
   registry,
   renderHelp,
+  renderHelpLines,
   modules: modules.commands,
   warnings: [...modules.warnings, ...islandWarningsAt(process.cwd(), { home: homedir() })],
   commandHook: createStatusHook(),
+  openTerminal,
+  openQuestions,
 });
 process.exitCode = exitCode;

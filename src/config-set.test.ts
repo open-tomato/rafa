@@ -21,6 +21,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { parseConfigText } from '@open-tomato/rafa/core/config';
 
+import { SETTINGS } from './config-registry.js';
 import { ConfigSetRefusal, withConfigSetting } from './config-set.js';
 import { projectConfigText } from './project/scaffold.js';
 
@@ -187,6 +188,20 @@ describe('withConfigSetting: refusals', () => {
 
   it('refuses a setting three levels deep', () => {
     expect(refused(text, 'loop.wrapUp.retries', '2', 'key')).toContain('3 levels deep');
+  });
+
+  it('refuses every setting read from untracked files alone, naming the files it is read from', () => {
+    const keys = Object.values(SETTINGS).flatMap((spec) => spec.userScopeOnly === true
+      ? [spec.key]
+      : []);
+
+    expect(keys).toContain('device.name');
+    for (const key of keys) {
+      const message = refused(text, key, 'laptop', 'key');
+      expect(message).toContain(`${key} is never read from a project file a repository may track`);
+      expect(message).toContain('.rafa/config.local.yaml');
+      expect(message).toContain('~/.rafa/config.yaml');
+    }
   });
 
   it('refuses a value parseConfigText refuses, with its reader\'s sentence', () => {

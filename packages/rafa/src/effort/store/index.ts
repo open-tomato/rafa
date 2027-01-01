@@ -81,8 +81,19 @@
  *   - {@link readConflictedRows} (`merge-conflicts.ts`), the local rows
  *     `merge_conflicts` names, by table, which a pull-first sync leaves
  *     out of its push;
+ *   - {@link selectPushRows} (`push-selection.ts`), a store's rows past a
+ *     push cursor and those an earlier push held back, sorted into
+ *     public, held and released, and {@link updatePushHeld}
+ *     (`push-held.ts`), the one writer of the list of rows held back,
+ *     by a store file's path, so a sync strategy holds no SQL;
  *   - {@link readStoreOrigin} (`store-meta.ts`), the origin a store file
  *     records, by which a sync strategy names its device;
+ *   - {@link readProjectIdentity} (`store-identity.ts`), the root commit
+ *     and the remote of a repository, by which a sync strategy names its
+ *     project;
+ *   - {@link readHubAdoption} and {@link recordHubAdoption}
+ *     (`hub-adoption.ts`), the record of a store file having been joined
+ *     to one hub, so the commands that read or write it hold no SQL;
  *   - `TRUSTED_PERMISSIONS` (`trusted-permissions.ts`), the repository
  *     permissions that are write access, so a hub checking a token's
  *     login spells them as core does.
@@ -115,12 +126,16 @@ export type {
   WireRow,
   WireValue,
 } from './wire.js';
+export type { HubAdoption, HubAdoptionWrite } from './hub-adoption.js';
 export type { MergeOptions, MergeResult as StoreMergeResult } from './merge-store.js';
 export type {
   NdjsonAppendResult,
   NdjsonEffortStore,
   StoreReadResult,
 } from './ndjson.js';
+export type { HeldRow, PushHeldOrigin, PushHeldWrite } from './push-held.js';
+export type { PushRows, PushSelection, PushSelectionOptions } from './push-selection.js';
+export type { RowAddress } from './row-scope-resolve.js';
 export type { SqliteEffortStore } from './sqlite.js';
 export type {
   AppendResult,
@@ -147,10 +162,14 @@ export {
   WireExportRefusal,
   WireFormatError,
 } from './wire.js';
+export { readHubAdoption, recordHubAdoption } from './hub-adoption.js';
 export { readConflictedRows } from './merge-conflicts.js';
 export { mergeStore, readHeldMigrations } from './merge-store.js';
 export { openNdjsonStore } from './ndjson.js';
+export { updatePushHeld } from './push-held.js';
+export { selectPushRows } from './push-selection.js';
 export { openSqliteStore } from './sqlite.js';
+export { readProjectIdentity } from './store-identity.js';
 export { readStoreOrigin } from './store-meta.js';
 export { EFFORT_KEY_PROJECTIONS } from './types.js';
 export { TRUSTED_PERMISSIONS } from './trusted-permissions.js';

@@ -142,10 +142,11 @@
  * the same `[y/N]` shape, so an answer meant for the merge would start
  * a loop (open-tomato/rafa#1566). {@link endWithMergeAlone} therefore
  * reads the step first, through the service with no terminal and an
- * output that writes nothing, and runs the ending for real only when
- * that step is one of {@link MERGE_ACTIONS}, handing it the state the
- * first call read so the project is read once. Any other step is
- * neither asked nor printed: the wait ends on its report.
+ * output that writes nothing, no line, event or typed message, and runs
+ * the ending for real only when that step is one of
+ * {@link MERGE_ACTIONS}, handing it the state the first call read so the
+ * project is read once. Any other step is neither asked nor printed: the
+ * wait ends on its report.
  *
  * The other four endings get none: each is a `CommandExit`
  * carrying its own report, and that report already names the rafa
@@ -430,6 +431,7 @@ function silentOutput(): RafaContext['output'] {
     debug: () => undefined,
     emit: () => undefined,
     result: () => undefined,
+    say: () => undefined,
   });
 }
 

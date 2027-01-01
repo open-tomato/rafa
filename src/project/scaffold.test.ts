@@ -11,9 +11,9 @@
  * the file to its default, but for {@link VALUELESS}: the lines that
  * carry a key and no value, whose defaults are null because nobody has
  * said, stay silent uncommented and so are answered by the defaults
- * layer, and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private`, whose
- * line stays a comment uncommented because a project's file refuses the
- * key. The control drops one more line and finds exactly that setting
+ * layer, and {@link USER_SCOPE_ONLY}, `trust.linkHosts.private` and
+ * `device.name`, whose lines stay comments uncommented because a
+ * project's file refuses the keys. The control drops one more line and finds exactly that setting
  * answered by the default beside those, so a setting
  * added to the schema without a line in the template reddens the
  * uncommented case.
@@ -130,6 +130,7 @@ function created(path: string, kind: ScopeWriteKind): ScopeWrite {
  * file leaves each to the defaults layer. See the module note.
  */
 const VALUELESS: readonly (readonly [string, string])[] = [
+  ['writtenFor', 'default'],
   ['hubUrl', 'default'],
   ['hubTokenSecret', 'default'],
   ['hubProject', 'default'],
@@ -142,11 +143,14 @@ const VALUELESS: readonly (readonly [string, string])[] = [
 ];
 
 /**
- * The setting whose template line is a comment inside a comment, so an
- * uncommented file leaves it to the defaults layer: a project's file
+ * The settings whose template line is a comment inside a comment, so an
+ * uncommented file leaves each to the defaults layer: a project's file
  * refuses it. See "The config files" in `scaffold.ts`'s module note.
  */
-const USER_SCOPE_ONLY: readonly (readonly [string, string])[] = [['trustLinkHostsPrivate', 'default']];
+const USER_SCOPE_ONLY: readonly (readonly [string, string])[] = [
+  ['trustLinkHostsPrivate', 'default'],
+  ['deviceName', 'default'],
+];
 
 /** Every setting an uncommented file leaves to the defaults layer. */
 const SILENT_UNCOMMENTED: readonly (readonly [string, string])[] = [...VALUELESS, ...USER_SCOPE_ONLY];
@@ -186,7 +190,13 @@ describe('the config files', () => {
       CONFIG_SETTINGS_LINES.indexOf('# output:'),
     );
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...learning].join('\n')), 'c.yaml') });
-    const settings = ['learningBlessMinConfidence', 'learningPromoteAfter', 'learningPromoteMinConfidence'] as const;
+    const settings = [
+      'learningBlessMinConfidence',
+      'learningPromoteAfter',
+      'learningPromoteMinConfidence',
+      'learningHypothesisRetractAfter',
+      'learningHypothesisRetractUnit',
+    ] as const;
 
     expect(learning.map((line) => line.replace(/ {2,}#.*$/, ''))).toEqual([
       '# learning:',
@@ -196,18 +206,27 @@ describe('the config files', () => {
       '#   promote:',
       '#     after: 3',
       '#     minConfidence: 0.6',
+      '#   hypothesis:',
+      '#     retractAfter: 5',
+      '#     retractUnit: loops',
     ]);
-    expect(settings.map((setting) => resolved.config[setting])).toEqual([0.5, 3, 0.6]);
-    expect(settings.map((setting) => resolved.sources[setting])).toEqual(['file', 'file', 'file']);
+    expect(settings.map((setting) => resolved.config[setting])).toEqual([0.5, 3, 0.6, 5, 'loops']);
+    expect(settings.map((setting) => resolved.sources[setting])).toEqual(settings.map(() => 'file'));
   });
 
-  it('answers each learning floor from the default once its line is dropped, so the reading above can fail', () => {
-    const lines = CONFIG_SETTINGS_LINES.filter((line) => !/^# {5}(?:minConfidence|after):/.test(line));
+  it('answers each learning setting but the adapter from the default once its line is dropped, so the reading above can fail', () => {
+    const lines = CONFIG_SETTINGS_LINES.filter((line) => !/^# {5}(?:minConfidence|after|retractAfter|retractUnit):/.test(line));
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...lines].join('\n')), 'c.yaml') });
-    const settings = ['learningBlessMinConfidence', 'learningPromoteAfter', 'learningPromoteMinConfidence'] as const;
+    const settings = [
+      'learningBlessMinConfidence',
+      'learningPromoteAfter',
+      'learningPromoteMinConfidence',
+      'learningHypothesisRetractAfter',
+      'learningHypothesisRetractUnit',
+    ] as const;
 
-    expect(lines).toHaveLength(CONFIG_SETTINGS_LINES.length - 3);
-    expect(settings.map((setting) => resolved.sources[setting])).toEqual(['default', 'default', 'default']);
+    expect(lines).toHaveLength(CONFIG_SETTINGS_LINES.length - 5);
+    expect(settings.map((setting) => resolved.sources[setting])).toEqual(settings.map(() => 'default'));
   });
 
   it('carries the cleanup section at its defaults, which resolve from the file once uncommented', () => {
@@ -396,12 +415,23 @@ describe('the config files', () => {
       '#   acceptStaleRefs: false',
       '#   acceptVersionCollision: false',
       '#   selfUpdateDuringLoop: false',
+      '#   movesWarnOnly: false',
     ]);
     expect([resolved.config.dangerousAcceptStaleRefs, resolved.sources.dangerousAcceptStaleRefs]).toEqual([false, 'file']);
     expect([
       resolved.config.dangerousSelfUpdateDuringLoop,
       resolved.sources.dangerousSelfUpdateDuringLoop,
     ]).toEqual([false, 'file']);
+    expect([resolved.config.dangerousMovesWarnOnly, resolved.sources.dangerousMovesWarnOnly]).toEqual([false, 'file']);
+  });
+
+  it('shows beside moves one entry its reader accepts, unlike the same entry with no owner', () => {
+    const line = CONFIG_SETTINGS_LINES.find((candidate) => candidate.startsWith('# moves: []'));
+    const sample = /\{.*\}/.exec(line ?? '')?.[0] ?? '';
+    const read = (entry: string) => parseConfigText(`moves:\n  - ${entry}\n`, 'c.yaml').values.moves;
+
+    expect(read(sample)).toHaveLength(1);
+    expect(() => read(sample.replace('owner: ada, ', ''))).toThrow('moves[0].owner is missing');
   });
 
   it('turns acceptStaleRefs on once its line is uncommented with true, so the reading above can fail', () => {
@@ -495,7 +525,7 @@ describe('the config files', () => {
   it('carries the ci section after stretch, the wait timeout at 20m, which resolves from the file once uncommented', () => {
     const ci = CONFIG_SETTINGS_LINES.slice(
       CONFIG_SETTINGS_LINES.indexOf('# ci:'),
-      CONFIG_SETTINGS_LINES.indexOf('# allowList: []'),
+      CONFIG_SETTINGS_LINES.indexOf('# device:'),
     );
     const resolved = resolveConfig({ file: parseConfigText(uncommented(['version: 1', ...ci].join('\n')), 'c.yaml') });
     const changed = ci.map((line) => line.replace(/^(# {3}waitTimeout:) 20m/, '$1 40m'));
@@ -508,6 +538,24 @@ describe('the config files', () => {
     ]);
     expect([resolved.config.ciWaitTimeout, resolved.sources.ciWaitTimeout]).toEqual(['20m', 'file']);
     expect([flipped.config.ciWaitTimeout, flipped.sources.ciWaitTimeout]).toEqual(['40m', 'file']);
+  });
+
+  it('carries the device section after ci, the name a comment uncommenting leaves one, so no project file refuses itself', () => {
+    const device = CONFIG_SETTINGS_LINES.slice(
+      CONFIG_SETTINGS_LINES.indexOf('# device:'),
+      CONFIG_SETTINGS_LINES.indexOf('# allowList: []'),
+    );
+    const read = (lines: readonly string[]) => parseConfigText(uncommented(['version: 1', ...lines].join('\n')), 'c.yaml');
+    const twice = device.map((line) => line.replace(/^# {3}# name:/, '#   name:'));
+
+    expect(CONFIG_SETTINGS_LINES.indexOf('# device:')).toBeGreaterThan(CONFIG_SETTINGS_LINES.indexOf('# ci:'));
+    expect(device.map((line) => line.replace(/ {2,}#.*$/, ''))).toEqual(['# device:', '#']);
+    expect(device[1]).toStartWith('#   # name: laptop ');
+    expect(read(device).values.deviceName).toBeUndefined();
+    expect(resolveConfig({ file: read(device) }).sources.deviceName).toBe('default');
+    // The control: the same line one comment shallower is a key the project's file is refused for.
+    expect(read(twice).values.deviceName).toBe('laptop');
+    expect(() => resolveConfig({ file: read(twice) })).toThrow('device.name is never read from a project file');
   });
 
   it('turns the skill line on once its line is uncommented with true, so the reading above can fail', () => {

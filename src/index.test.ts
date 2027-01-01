@@ -54,6 +54,8 @@
  * goes red. A module taking a default and facade bindings both, as
  * `plan create` takes `plan`, two of the board's values and `endingWith`
  * of run's, runs its default, and its facade bindings are values it reads.
+ * A module taking no default may read facade values beside its command, as
+ * `effort collect` takes the provider's two; `FACADE_VALUES` spells them.
  * The command modules wrapping none are held too: the case that reaches the
  * phase 0 commands spells them path by path, every module of `COMMAND_MODULES`
  * whose import list lacks `wrapPhaseZeroCommand`, and that list of paths is
@@ -219,8 +221,12 @@ import {
   selectEffortStore,
 } from '@open-tomato/rafa/store';
 import * as storeEntry from '@open-tomato/rafa/store';
+import { readHubAdoption, recordHubAdoption } from '@open-tomato/rafa/store/hub-adoption';
 import { readConflictedRows } from '@open-tomato/rafa/store/merge-conflicts';
 import { mergeStore, readHeldMigrations } from '@open-tomato/rafa/store/merge-store';
+import { updatePushHeld } from '@open-tomato/rafa/store/push-held';
+import { selectPushRows } from '@open-tomato/rafa/store/push-selection';
+import { readProjectIdentity } from '@open-tomato/rafa/store/store-identity';
 import { readStoreOrigin } from '@open-tomato/rafa/store/store-meta';
 import {
   decodeWirePayload,
@@ -332,9 +338,12 @@ const RUNTIME_EXPORTS = [
   'readConfigFile',
   'readConflictedRows',
   'readHeldMigrations',
+  'readHubAdoption',
+  'readProjectIdentity',
   'readProjectScope',
   'readRafaBlocks',
   'readStoreOrigin',
+  'recordHubAdoption',
   'registerAdapters',
   'registerCoreAdapters',
   'registerCoreConfigSections',
@@ -349,9 +358,11 @@ const RUNTIME_EXPORTS = [
   'runShellProbe',
   'scopeAt',
   'selectEffortStore',
+  'selectPushRows',
   'selfAndAncestors',
   'setModuleConfigKeys',
   'startCommand',
+  'updatePushHeld',
   'validateManifest',
 ];
 
@@ -428,9 +439,12 @@ const REEXPORTS: readonly (readonly [string, unknown, unknown])[] = [
   ['readConfigFile', entry.readConfigFile, readConfigFile],
   ['readConflictedRows', entry.readConflictedRows, readConflictedRows],
   ['readHeldMigrations', entry.readHeldMigrations, readHeldMigrations],
+  ['readHubAdoption', entry.readHubAdoption, readHubAdoption],
+  ['readProjectIdentity', entry.readProjectIdentity, readProjectIdentity],
   ['readProjectScope', entry.readProjectScope, readProjectScope],
   ['readRafaBlocks', entry.readRafaBlocks, readRafaBlocks],
   ['readStoreOrigin', entry.readStoreOrigin, readStoreOrigin],
+  ['recordHubAdoption', entry.recordHubAdoption, recordHubAdoption],
   ['registerAdapters', entry.registerAdapters, registerAdapters],
   ['registerCoreAdapters', entry.registerCoreAdapters, registerCoreAdapters],
   ['registerCoreConfigSections', entry.registerCoreConfigSections, registerCoreConfigSections],
@@ -445,9 +459,11 @@ const REEXPORTS: readonly (readonly [string, unknown, unknown])[] = [
   ['runShellProbe', entry.runShellProbe, runShellProbe],
   ['scopeAt', entry.scopeAt, scopeAt],
   ['selectEffortStore', entry.selectEffortStore, selectEffortStore],
+  ['selectPushRows', entry.selectPushRows, selectPushRows],
   ['selfAndAncestors', entry.selfAndAncestors, selfAndAncestors],
   ['setModuleConfigKeys', entry.setModuleConfigKeys, setModuleConfigKeys],
   ['startCommand', entry.startCommand, start],
+  ['updatePushHeld', entry.updatePushHeld, updatePushHeld],
   ['validateManifest', entry.validateManifest, validateManifest],
 ];
 
@@ -465,6 +481,9 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'DEFAULT_ROUTING',
   'EMPTY_CONFIG_REGISTRY',
   'MODULE_SOURCE_KEYS',
+  'MOVE_KEYS',
+  'MOVE_KINDS',
+  'MOVE_STAGES',
   'OPTIONAL_ITEM_KEYS',
   'PRIVATE_CONFIG_FILE',
   'REQUIRED_ITEM_KEYS',
@@ -484,6 +503,7 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'layTemplatesUnder',
   'mergeConfigSections',
   'moduleSource',
+  'moveEntries',
   'optionalPrerequisite',
   'parseConfigDocument',
   'projectPath',
@@ -499,6 +519,7 @@ const CONFIG_BARREL_ONLY: readonly string[] = [
   'setConfigTemplateHook',
   'setDangerousPhrases',
   'writeDangerousPassLines',
+  'writtenForVersion',
 ];
 
 /** The config barrel's runtime names less {@link CONFIG_BARREL_ONLY}. */
@@ -540,12 +561,21 @@ const CLI_IMPORTS: ImportList = [
   ['@open-tomato/rafa/project/islands', ['islandWarningsAt']],
   ['./adapter-registry.js', ['registerCoreAdapters']],
   ['./cli/dispatch.js', ['dispatch']],
-  ['./cli/help.js', ['renderHelp']],
+  ['./cli/help.js', ['renderHelp', 'renderHelpLines']],
+  ['./cli/render/open-terminal.js', ['openQuestions', 'openTerminal']],
   ['./commands/index.js', ['createRosterRegistry']],
   ['./config-registry.js', ['registerCoreConfigSections']],
   ['./service-registry.js', ['registerCoreServices']],
   ['./status/hook.js', ['createStatusHook']],
 ];
+
+/**
+ * The facade bindings a module with no default import reads as values,
+ * by module: they are not the phase 0 command it runs.
+ */
+const FACADE_VALUES: Readonly<Record<string, readonly string[]>> = {
+  './commands/effort/collect.js': ['ghPullRequestsIn', 'resolvePrProvider'],
+};
 
 /**
  * Each core command module, from `src/`, in the roster's order, and what
@@ -665,6 +695,9 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
   ]],
   ['./commands/effort/collect.js', [
     ['@open-tomato/rafa-effort', ['collect']],
+    ['@open-tomato/rafa-pr', ['ghPullRequestsIn', 'resolvePrProvider']],
+    ['@open-tomato/rafa/core/config', ['ConfigError']],
+    ['@open-tomato/rafa/core/config/load', ['loadConfig']],
     ['@open-tomato/rafa/core/output', ['activeOutput']],
     ['../../learning/bug-fix-pass.js', ['runBugFixPass']],
     ['../wrap.js', ['onStateRoot', 'wrapPhaseZeroCommand']],
@@ -748,6 +781,25 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/commands/plan/plan-files', ['expectNoArgument', 'readSwitch', 'requireProject', 'resolveProjectConfig']],
     ['@open-tomato/rafa/core/command', ['CommandExit']],
     ['@open-tomato/rafa/core/config/load', ['loadConfig']],
+  ]],
+  ['./commands/effort/calibrate.js', [
+    ['@open-tomato/rafa-board', ['closedIssuesIn']],
+    ['@open-tomato/rafa-effort', ['COMMIT_ISSUE_FACT_KIND', 'COMMIT_ISSUE_METHOD', 'COMMIT_ISSUE_METHOD_VERSION', 'commitIssues', 'loopPlanStubs', 'readGold', 'scoreRegimes']],
+    ['@open-tomato/rafa-pr', ['ghPullRequestsIn', 'resolvePrProvider']],
+    ['@open-tomato/rafa/commands/plan/plan-files', ['expectOneArgument', 'readSwitch', 'requireProject', 'resolveProjectConfig']],
+    ['@open-tomato/rafa/core/command', ['CommandExit', 'defineCommand']],
+    ['@open-tomato/rafa/core/config/sections', ['messageOf']],
+    ['@open-tomato/rafa/store/bring-forward', ['SchemaRefusedError']],
+    ['@open-tomato/rafa/store/calibrations', ['CALIBRATION_REGIMES', 'writeCalibrations']],
+    ['@open-tomato/rafa/store/development-build', ['DevelopmentBuildRefusedError']],
+    ['@open-tomato/rafa/store/merge-store', ['MOVE_TO_SQLITE', 'recordedMeta']],
+    ['@open-tomato/rafa/store/migrate', ['liveLoop']],
+    ['@open-tomato/rafa/store/rebuild-aside', ['RebuildRefusal']],
+    ['@open-tomato/rafa/store/reports', ['readReportedSkills']],
+    ['@open-tomato/rafa/store/sqlite', ['openSqliteStore']],
+    ['@open-tomato/rafa/store/store-identity', ['readProjectIdentity']],
+    ['./calibrate-report.js', ['calibrateReport']],
+    ['./merge.js', ['mergeTargetPath']],
   ]],
   ['./commands/module/list.js', [
     ['@open-tomato/rafa/commands/plan/plan-files', ['expectNoArgument']],
@@ -948,11 +1000,13 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/core/config/sections', ['DEFAULT_BASE_BRANCH', 'messageOf']],
     ['@open-tomato/rafa/core/git', ['createGitRunner', 'gitSaid']],
     ['@open-tomato/rafa/core/loop', ['readSessions']],
+    ['@open-tomato/rafa/core/output', ['lendTerminal']],
     ['../../config-set.js', ['ConfigSetRefusal', 'withConfigSetting']],
     ['../../stretch/folder.js', ['agentFilePath', 'defaultSeams', 'liveStretches', 'newestWatched', 'nextStretch', 'projectName', 'stretchFolder', 'tmuxSessionName', 'tmuxTarget']],
     ['../../stretch/launch.js', ['besideEngineerPrompt', 'claudeLine', 'DEFAULT_RAFA_COMMAND', 'lineText', 'OPERATOR_ROLES', 'roleCommand', 'tmuxLines']],
     ['../../stretch/operators.js', ['copyOperators', 'defaultOperatorsSeams', 'findOperators', 'linkedOperatorLines', 'linkedOperators', 'missingOperatorsLine', 'operatorsCopyPath']],
     ['../../stretch/prompt.js', ['defaultPromptSeams', 'engineerPrompt']],
+    ['./linked-worktree.js', ['refuseDeferringWorktree']],
   ]],
   ['./commands/stretch/item.js', [
     ['@open-tomato/rafa-board', ['createGhRunner', 'createGithubTracker']],
@@ -963,6 +1017,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/core/config/sections', ['messageOf']],
     ['@open-tomato/rafa/core/git', ['createGitRunner']],
     ['@open-tomato/rafa/core/loop', ['isPidAlive', 'readSessions']],
+    ['@open-tomato/rafa/core/output', ['lendTerminal']],
     ['@open-tomato/rafa/core/plan', ['plansDirAt', 'stubOfPlanFile']],
     ['@open-tomato/rafa/preflight/run', ['runShellProbe']],
     ['@open-tomato/rafa/triage/filed-text', ['namedSecrets']],
@@ -972,7 +1027,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['../plan/stretch-rules.js', ['STRETCH_RULES_ENV']],
     ['./item-checks.js', ['CHECKS_WAIT_FLAG', 'checksBoundOf', 'checksCeilingOf', 'readChecksWait']],
     ['./item-merge.js', ['afterLoopWait', 'mergeDryRunLines']],
-    ['./item-resume.js', ['refuseLinkedWorktree', 'resumeDryRunLines', 'resumeItem']],
+    ['./item-resume.js', ['refuseItemWorktree', 'resumeDryRunLines', 'resumeEventsDryRunLine', 'resumeItem']],
     ['./item-start-steps.js', ['startSteps']],
     ['./start.js', ['PR_BASE_KEY', 'STRETCH_BRANCH_PREFIX']],
   ]],
@@ -1000,6 +1055,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['../../stretch/items.js', ['malformedItemLines', 'readItems']],
     ['../../stretch/launch.js', ['lineText']],
     ['./item.js', ['stretchOfBase']],
+    ['./linked-worktree.js', ['refuseDeferringWorktree']],
     ['./start.js', ['PR_BASE_KEY', 'STRETCH_BRANCH_PREFIX', 'stretchBranch', 'stretchRecordPath']],
   ]],
   ['./commands/bug/codes.js', [
@@ -1035,12 +1091,71 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/core/config/sections', ['messageOf']],
     ['@open-tomato/rafa/core/plan', ['plansDirAt', 'isStampableStub', 'planStampLine', 'escapeBlockerText']],
   ]],
+  ['./commands/hub/login.js', [
+    ['@open-tomato/rafa/config-schema-hub', ['hubUrl']],
+    ['@open-tomato/rafa/core/command', ['activeAsker', 'askThrough', 'CommandExit', 'defineCommand']],
+    ['@open-tomato/rafa/core/config/sections', ['messageOf']],
+    ['@open-tomato/rafa/core/output', ['createTranslator', 'lendTerminal', 'line', 'plainLine', 'sayTo']],
+    ['@open-tomato/rafa/project/hubs-file', ['plainAddress', 'readHubsFile', 'writeHubEntry']],
+    ['../../cli/prompt/terminal.js', ['NO_TERMINAL_TEXT', 'processTerminal']],
+    ['./login-client.js', ['createHubLoginClient']],
+    ['./login-questions.js', ['createAskedKey']],
+    ['./messages.en.js', ['MESSAGES_EN']],
+    ['./no-echo.js', ['askNoEcho']],
+    ['./refusal.js', ['hubRefusal']],
+    ['./secrets.js', ['defaultSecretReader', 'defaultSecretWriter', 'SECRET_SERVICE', 'trySecretStore']],
+  ]],
+  ['./commands/hub/lock.js', [
+    ['@open-tomato/rafa-effort', ['personalHubUrl']],
+    ['@open-tomato/rafa/commands/plan/plan-files', ['expectNoArgument', 'readSwitch', 'requireProject']],
+    ['@open-tomato/rafa/core/command', ['defineCommand']],
+    ['@open-tomato/rafa/core/config', ['resolveConfig']],
+    ['@open-tomato/rafa/core/config/load', ['loadConfig', 'readProjectScope']],
+    ['@open-tomato/rafa/core/config/sections', ['messageOf']],
+    ['@open-tomato/rafa/core/output', ['createTranslator', 'line']],
+    ['@open-tomato/rafa/project/hubs-file', ['readHubsFile']],
+    ['@open-tomato/rafa/project/lock', ['LOCK_FILE', 'lockPath', 'readProjectLock', 'ROOT_COMMIT', 'writeLockSections']],
+    ['@open-tomato/rafa/project/lock-project', ['projectLockSection', 'projectSectionDrift']],
+    ['@open-tomato/rafa/store', ['readProjectIdentity']],
+    ['./ask-hub.js', ['askHub', 'hubTimeoutOf', 'storedKey']],
+    ['./hub-choice.js', ['chooseHub']],
+    ['./messages.en.js', ['MESSAGES_EN']],
+    ['./refusal.js', ['hubRefusal']],
+  ]],
+  ['./commands/hub/adopt.js', [
+    ['@open-tomato/rafa-effort', ['adoptHub', 'countAdoptionRows', 'hubLine', 'selectProjectSync', 'SyncModuleMissing']],
+    ['@open-tomato/rafa/commands/plan/plan-files', ['expectNoArgument', 'readSwitch', 'requireProject']],
+    ['@open-tomato/rafa/core/command', ['CommandExit', 'defineCommand']],
+    ['@open-tomato/rafa/core/config/load', ['loadConfig']],
+    ['@open-tomato/rafa/core/config/sections', ['messageOf']],
+    ['@open-tomato/rafa/core/output', ['createTranslator', 'line', 'plainLine', 'sayTo']],
+    ['@open-tomato/rafa/modules/load', ['loadModules', 'moduleSettings']],
+    ['@open-tomato/rafa/project/hubs-file', ['plainAddress', 'readHubsFile']],
+    ['@open-tomato/rafa/store', ['readProjectIdentity']],
+    ['@open-tomato/rafa/store/sqlite', ['sqliteStorePath', 'writeSqliteStore']],
+    ['../effort/collect.js', ['pullRequestHeadsReader']],
+    ['./ask-hub.js', ['askHub', 'grantCommand', 'hubTimeoutOf', 'storedKey']],
+    ['./login-client.js', ['createHubLoginClient']],
+    ['./messages.en.js', ['MESSAGES_EN']],
+    ['./refusal.js', ['hubRefusal']],
+  ]],
+  ['./commands/moves/propose.js', [
+    ['@open-tomato/rafa-pr', ['resolveBaseBranch']],
+    ['@open-tomato/rafa/commands/plan/plan-files', ['expectAtMostOneArgument', 'requireProject', 'resolveProjectConfig']],
+    ['@open-tomato/rafa/core/command', ['CommandExit', 'defineCommand']],
+    ['@open-tomato/rafa/core/git', ['createGitRunner']],
+    ['@open-tomato/rafa/core/output', ['createTranslator', 'line', 'plainLine']],
+    ['../../moves/project-version.js', ['readProjectVersion']],
+    ['../../moves/propose.js', ['readProposal']],
+    ['./messages.en.js', ['MESSAGES_EN']],
+  ]],
   ['./commands/status.js', [
-    ['@open-tomato/rafa-effort', ['createHubContact', 'hubLine']],
+    ['@open-tomato/rafa-effort', ['createHubContact', 'hubLine', 'readAdoptionState']],
     ['@open-tomato/rafa/commands/plan/plan-files', ['resolveProjectConfig']],
     ['@open-tomato/rafa/core/command', ['CommandExit']],
     ['@open-tomato/rafa/core/config', ['ConfigError']],
     ['@open-tomato/rafa/core/config/load', ['loadConfig']],
+    ['@open-tomato/rafa/core/config/sections', ['messageOf']],
     ['../status/render.js', ['renderStatus', 'statusData']],
     ['../status/sections.js', ['readStatusSections']],
   ]],
@@ -1076,6 +1191,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['@open-tomato/rafa/core/config', ['ConfigError', 'configFilePath']],
     ['@open-tomato/rafa/core/config/load', ['loadConfig']],
     ['@open-tomato/rafa/core/config/sections', ['messageOf']],
+    ['@open-tomato/rafa/device/recording', ['mintDevice']],
     ['@open-tomato/rafa/project/bin-path', ['readBinPath']],
     ['@open-tomato/rafa/project/roots', ['DISK_ROOTS_FILE_SYSTEM', 'gitToplevel', 'rootCandidates']],
     ['@open-tomato/rafa/schema/project-id', ['gitRemoteUrl']],
@@ -1085,6 +1201,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['./init-board-project.js', ['projectStepChanged', 'renderProjectStep', 'runProjectStep']],
     ['./init-board.js', ['boardStepChanged', 'epicGuardChanged', 'relationsMoveChanged', 'renderBoardStep', 'renderEpicGuardStep', 'renderRelationsMoveStep', 'runBoardStep', 'runEpicGuardStep', 'runRelationsMoveStep']],
     ['./init-release.js', ['renderReleaseStep', 'runReleaseStep']],
+    ['./init-worktree.js', ['deferringWorktreeRefusal']],
   ]],
   ['./commands/doctor.js', [
     ['@open-tomato/rafa-board', ['commandRetrySeams', 'readDoctorRefs', 'registryRoster', 'renderDoctorRefs']],
@@ -1103,6 +1220,7 @@ const COMMAND_MODULES: readonly (readonly [string, ImportList])[] = [
     ['./doctor-config.js', ['loadDoctorConfig']],
     ['./doctor-deep.js', ['readDeep', 'renderDeep']],
     ['./doctor-description.js', ['DOCTOR_DESCRIPTION']],
+    ['./doctor-device.js', ['readDoctorDevice', 'writeDoctorDevice']],
     ['./doctor-effort-schema.js', ['effortSchemaRefusal', 'readDoctorEffortSchema', 'writeDoctorEffortSchema']],
     ['./doctor-effort-sync.js', ['effortSyncRefusal', 'renderDoctorEffortSync']],
     ['./doctor-install.js', ['readInstall', 'writeInstall']],
@@ -1348,7 +1466,8 @@ describe('what the CLI reaches, through the entry', () => {
         ? defaults
         : imports
           .filter(([from]) => FACADE_PATTERN.test(from))
-          .flatMap(([from, names]) => names.map((name) => [from, name] as const));
+          .flatMap(([from, names]) => names.map((name) => [from, name] as const))
+          .filter(([, name]) => !FACADE_VALUES[path]?.includes(name));
       runImports.push(runs.length);
       for (const [from, name] of runs) {
         const specifier = FACADE_PATTERN.test(from)
@@ -1380,6 +1499,7 @@ describe('what the CLI reaches, through the entry', () => {
       './commands/effort/import.js',
       './commands/effort/move.js',
       './commands/effort/sync.js',
+      './commands/effort/calibrate.js',
       './commands/module/list.js',
       './commands/module/exec.js',
       './commands/agent/vendor.js',
@@ -1418,6 +1538,10 @@ describe('what the CLI reaches, through the entry', () => {
       './commands/bug/codes.js',
       './commands/bug/recheck.js',
       './commands/docs/plan.js',
+      './commands/hub/login.js',
+      './commands/hub/lock.js',
+      './commands/hub/adopt.js',
+      './commands/moves/propose.js',
       './commands/status.js',
       './commands/next.js',
       './commands/roadmap.js',

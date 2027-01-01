@@ -11,9 +11,11 @@
  * `<table>_by_origin` over the pair, and is one of the
  * `ORIGIN_TABLES` (`origins.ts`). A `local` table never leaves its
  * machine: the migration log, the store's identity row, the ids it
- * replaced, the merge trail and the rows held back from a projected pull
- * (`held_rows`) describe this one file, and a merge neither reads them from the
- * other store nor writes them from it.
+ * replaced, the merge trail, the rows held back from a projected pull
+ * (`held_rows`), the refs seen public (`public_refs`), the rows a push
+ * leaves out (`push_held`) and the hubs the store was joined to
+ * (`hub_adoption`) describe this one file, and a merge neither reads
+ * them from the other store nor writes them from it.
  *
  * ## Identity
  *
@@ -23,7 +25,10 @@
  * session id for sessions and dispatches, the sha for commits, and the
  * natural key the table's own UNIQUE constraint or index names for the
  * rest. Two NULLs in an identity column count as equal, as the
- * `ifnull` of `skill_invocations_by_use` counts them.
+ * `ifnull` of `skill_invocations_by_use` and of
+ * `consultations_by_question` counts them. Three tables name
+ * `origin_store` in their identity: `consultations`, `devices` and
+ * `store_devices`.
  *
  * ## Edited fields
  *
@@ -135,10 +140,40 @@ export const MERGE_RULES: Readonly<Record<string, MergeRule>> = {
   stale_docs: appendOnly('id'),
   bug_routes: appendOnly('id'),
   reading_supersedes: appendOnly('table_name', 'canonical_key', 'superseded_key'),
+  calibrations: appendOnly('id'),
+  /**
+   * One receipt per consultation of the ledger. No column is edited: a
+   * receipt says what one reader was answered at one instant, so a later
+   * answer to the same question is a receipt of its own, and a changed
+   * one would no longer say what that reader saw. The device is part of
+   * the identity because a session's log copied to another device
+   * resumes under the same session id, so two devices can write under
+   * one session, and each one's receipt is its own.
+   */
+  consultations: appendOnly('reader', 'session_id', 'asked_at', 'question_hash', 'origin_store'),
+  /**
+   * One name one store recorded for one device. No column is edited: a
+   * rename is a row of its own, and the name a device had stays read
+   * beside the sessions it ran then. The store is part of the identity
+   * because two clones on one machine record one name at two times:
+   * without it, a merge would match the two rows, find `first_seen_at`
+   * differing and file a `merge_conflicts` row on every run.
+   */
+  devices: appendOnly('device_id', 'name', 'origin_store'),
+  /**
+   * One link one store recorded between a store's id and the device
+   * holding it. No column is edited: a store another device takes over
+   * gets a second row, and the newest is read. The store that recorded
+   * the link is part of the identity for the reason `devices` gives.
+   */
+  store_devices: appendOnly('store_id', 'device_id', 'origin_store'),
   schema_migrations: { scope: 'local' },
   store_meta: { scope: 'local' },
   store_replaced: { scope: 'local' },
   merges: { scope: 'local' },
   merge_conflicts: { scope: 'local' },
   held_rows: { scope: 'local' },
+  public_refs: { scope: 'local' },
+  push_held: { scope: 'local' },
+  hub_adoption: { scope: 'local' },
 };

@@ -11,7 +11,7 @@
  * registers"). Enabling a module is phase 7's work; until then an
  * add-on reaches the registry through {@link AdapterRegistry.register},
  * which `packages/rafa/src/modules/load.ts` calls for each module `allowList:` names
- * from a `path` source. `packages/rafa/src/modules/activate.ts` hands the registry it
+ * from a `path` or `npm` source. `packages/rafa/src/modules/activate.ts` hands the registry it
  * answers to {@link restoreAdapters} for an invocation of the CLI, so
  * every caller below, resolving through {@link CORE_ADAPTER_REGISTRY},
  * finds a loaded module's kind.
@@ -129,7 +129,9 @@
  * left out or names no backend. The `local` learning adapter's floor
  * defaults to the registered `learning.bless.minConfidence`, and its
  * `create` throws, naming `src/config-registry.ts`, when no section
- * registered one. Each output `create` makes a new output,
+ * registered one. It later added `learningHypothesisRetractAfter`, which
+ * has no default: left out, that adapter retracts no hypothesis. Each
+ * output `create` makes a new output,
  * so a `json` output's one terminal result belongs to the command it was
  * made for. Each tracker `create` makes a new tracker, so the reason a
  * `local` tracker records is the one its own context named, and the
@@ -149,8 +151,10 @@ import type {
 import type {
   ClaudeSettingSource,
   StoreBackend,
+  SyncRefsMode,
   SyncSkewMode,
 } from '../config/config-sections.js';
+import type { RetractAfter } from '../config/learning-hypothesis.js';
 import type { GhRunner } from '../git/gh-runner.js';
 import type { CapturingSpawner } from '../loop/claude.js';
 import type { OutputStream } from '../output/stream.js';
@@ -267,6 +271,13 @@ export interface AdapterContext {
    */
   readonly learningBlessMinConfidence?: number;
   /**
+   * How many loop runs the `local` learning adapter keeps an unmatched
+   * hypothesis for: the run's resolved
+   * `learning.hypothesis.retractAfter`. Read by it alone; it retracts
+   * none when left out.
+   */
+  readonly learningHypothesisRetractAfter?: RetractAfter;
+  /**
    * The project's resolved `store` backend. Read by the `file` sync
    * strategy alone, which is refused without one.
    */
@@ -274,7 +285,7 @@ export interface AdapterContext {
   /**
    * The hub a `service` sync reaches: the run's resolved `hub.url`,
    * `hub.tokenSecret`, `hub.timeout` and `hub.project`, the timeout in
-   * milliseconds, and its `effort.syncSkew`.
+   * milliseconds, and its `effort.syncSkew` and `effort.syncRefs`.
    * Handed on by `selectSync` whenever `hub.url` is set, and read by a
    * module's `service` strategy alone; core's adapters never read it.
    *
@@ -293,6 +304,8 @@ export interface AdapterContext {
     readonly timeoutMs: number;
     /** What a sync does when the device is behind its hub: the resolved `effort.syncSkew`. */
     readonly syncSkew: SyncSkewMode;
+    /** Which rows a push sends, `tracked` or `all`: the resolved `effort.syncRefs`. */
+    readonly syncRefs: SyncRefsMode;
     /** The project synced on the hub, or null to read the root commit: the resolved `hub.project`. */
     readonly project: string | null;
   };

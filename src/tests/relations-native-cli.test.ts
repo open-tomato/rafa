@@ -445,7 +445,7 @@ describe('rafa next --dry-run in native mode, spawned', () => {
     expectExit(run, 0, scratch);
     expect(run.stdout).toBe([
       `📍 #${String(SECOND)} is next on the roadmap and carries \`${SPEC_READY_LABEL}\`.`,
-      `👉 create the plan for #${String(SECOND)} — rafa plan create --next`,
+      `↳ next: rafa plan create --next — create the plan for #${String(SECOND)}`,
       '⏹ --dry-run: nothing ran.',
     ].join('\n') + '\n');
     expect(run.stdout).not.toContain(`#${String(FIRST)}`);
@@ -466,7 +466,7 @@ describe('rafa next --dry-run in native mode, spawned', () => {
     expectExit(run, 0, scratch);
     expect(run.stdout).toBe([
       `📍 #${String(FIRST)} is next on the roadmap and carries \`${SPEC_READY_LABEL}\`.`,
-      `👉 create the plan for #${String(FIRST)} — rafa plan create --next`,
+      `↳ next: rafa plan create --next — create the plan for #${String(FIRST)}`,
       '⏹ --dry-run: nothing ran.',
     ].join('\n') + '\n');
     expect(run.stdout).not.toContain(`#${String(SECOND)}`);

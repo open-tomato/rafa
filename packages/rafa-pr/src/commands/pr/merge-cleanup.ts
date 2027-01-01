@@ -9,7 +9,9 @@
  * pure rule. Nothing here asks a question or reaches the provider: every
  * function reads git through the {@link GitRunner} it is handed and
  * reports through the `info` and `warn` it is handed, so each is
- * measurable with a fake runner and two arrays.
+ * measurable with a fake runner and two arrays. Beside `info` each takes
+ * an optional `say`, which gets the line as a typed message instead
+ * (`./merge-say.ts`); the messages are `packages/rafa-pr/src/output/messages.ts`'s.
  *
  * ## After the merge, nothing is undone
  *
@@ -18,6 +20,11 @@
  * paste (`remainingFrom`, `commandLine`). It never reverts, resets or
  * re-pushes: the pull request IS merged by then, and the clean-up is
  * housekeeping the operator can finish by hand.
+ *
+ * The refusal is a {@link CleanUpRefusal}, which holds the report of each
+ * step up to and including the one that failed, `ok: false` on that one,
+ * and why the head branch is kept when it is. `./merge-result.ts` puts
+ * them in the result a failed merge carries; nothing of them is printed.
  *
  * ## The one step tried twice
  *
@@ -126,6 +133,7 @@
  * the home and the pid probe the other follow-up reads.
  */
 import type { FollowUp } from './merge-followups.js';
+import type { MergeReport, SayMessage } from './merge-say.js';
 import type { GitResult, GitRunner, MergeStep, MergeStepId, PullRequestDetail } from '../../pr/index.js';
 import type { SettleWaitingPlace } from '../../pr/settle-waiting.js';
 import type { PidProbe } from '@open-tomato/rafa/core/loop';
@@ -140,6 +148,15 @@ import { liveLoopsOf } from '@open-tomato/rafa/runtime/live-loops';
 
 import { isKept, readRemoteHead } from '../../cleanup/branches.js';
 import {
+  prBranchKept,
+  prFollowUp,
+  prFollowUps,
+  prReadyOnBase,
+  prStepDone,
+  prStepRetried,
+  prStepSkipped,
+} from '../../output/messages.js';
+import {
   cleanUpSteps,
   commandLine,
   gitSaid,
@@ -150,6 +167,7 @@ import {
 import { settleWaitingOn } from '../../pr/settle-waiting.js';
 
 import { readFollowUps, readPackageFacts } from './merge-followups.js';
+import { sayMerge } from './merge-say.js';
 
 /** The remote the branch is probed on and deleted from; see the module note. */
 export const REMOTE = 'origin';
@@ -197,6 +215,17 @@ export interface CleanUpOutcome {
   readonly steps: readonly MergeStepReport[];
   /** Why the head branch was kept on both sides, or null when the clean-up deleted it. */
   readonly kept: string | null;
+}
+
+/** The refusal of a clean-up at the step that failed, exit code 1, with what the clean-up came to; see the module note. */
+export class CleanUpRefusal extends CommandExit {
+  /** Each step that ran or was skipped, the failed one last, and why the head branch is kept when it is. */
+  readonly cleanUp: CleanUpOutcome;
+
+  constructor(message: string, cleanUp: CleanUpOutcome) {
+    super(1, message);
+    this.cleanUp = cleanUp;
+  }
 }
 
 /** What the clean-up reads off the merged pull request. */
@@ -270,16 +299,19 @@ export function keptBecause(git: GitRunner, branch: string, settings: KeepSettin
     : null;
 }
 
-/** Where the base ended up: checked out here, or pulled in the worktree at `heldAt`. */
-function basePulled(base: string, heldAt: string | null): string {
-  return heldAt === null
-    ? `${base} is checked out and pulled`
-    : `${base} is pulled in ${heldAt} and this checkout is detached at it`;
-}
-
 /** The line saying a kept branch is kept, and why. */
 export function keptLine(base: string, branch: string, why: string, heldAt: string | null = null): string {
-  return `${basePulled(base, heldAt)}; ${branch} is kept locally and on ${REMOTE}, since ${why}.`;
+  return prBranchKept({ base, branch, remote: REMOTE, why, heldAt }).summary;
+}
+
+/** What is ready, which each delete having run changes. */
+function readyMessage(
+  base: string,
+  branch: string,
+  present: BranchesPresent,
+  heldAt: string | null,
+): ReturnType<typeof prReadyOnBase> {
+  return prReadyOnBase({ base, branch, remote: REMOTE, local: present.local, onRemote: present.remote, heldAt });
 }
 
 /** The line saying what is ready, which each delete having run changes. */
@@ -289,15 +321,7 @@ export function readyLine(
   present: BranchesPresent,
   heldAt: string | null = null,
 ): string {
-  const pulled = basePulled(base, heldAt);
-  if (present.local) {
-    return present.remote
-      ? `${pulled}, and ${branch} is gone locally and on ${REMOTE}.`
-      : `${pulled}, and ${branch} is gone locally; ${REMOTE} had already deleted it.`;
-  }
-  return present.remote
-    ? `${pulled}, and ${branch} is gone on ${REMOTE}; there was no local branch to delete.`
-    : `${pulled}; ${branch} had no local branch, and ${REMOTE} had already deleted it.`;
+  return readyMessage(base, branch, present, heldAt).summary;
 }
 
 /** What git said, each line indented, and nothing at all when it said nothing. */
@@ -311,6 +335,8 @@ function quotedLines(said: string): readonly string[] {
 export interface CleanUpShape {
   readonly kept?: boolean;
   readonly baseHeldAt?: string | null;
+  /** Why the head branch is kept, for the refusal of a step that fails; null when left out. */
+  readonly keptWhy?: string | null;
 }
 
 /** What one step's run answered: the last result git gave, and whether the step was tried twice. */
@@ -324,13 +350,13 @@ interface StepRun {
  * retry's text: the `before` argv, then the step once more. A `before`
  * that fails answers its own result. See the module note.
  */
-function runStep(git: GitRunner, step: MergeStep, info: Report): StepRun {
+function runStep(git: GitRunner, step: MergeStep, report: MergeReport): StepRun {
   const first = git(step.argv.slice(1));
   const retry = step.retry;
   if (first.ok || retry === undefined || !gitSaid(first).includes(retry.when)) {
     return { result: first, retried: false };
   }
-  info(`${step.label}: retrying after ${retry.before.join(' ')}`);
+  sayMerge(report, prStepRetried({ step: step.id, label: step.label, command: retry.before.join(' ') }));
   const before = git(retry.before.slice(1));
   if (!before.ok) return { result: before, retried: true };
   return { result: git(step.argv.slice(1)), retried: true };
@@ -343,34 +369,37 @@ export function runCleanUp(
   present: BranchesPresent,
   info: Report,
   shape: CleanUpShape = {},
+  say?: SayMessage,
 ): readonly MergeStepReport[] {
+  const report: MergeReport = { info, say };
+  const { keptWhy = null, ...planned } = shape;
   const steps = cleanUpSteps({
     branch: merged.headRefName,
     base: merged.baseRefName,
     remote: REMOTE,
     localBranchPresent: present.local,
     remoteBranchPresent: present.remote,
-    ...shape,
+    ...planned,
   });
   const reports: MergeStepReport[] = [];
   for (const step of steps) {
     if (step.skip !== undefined) {
       reports.push({ id: step.id, label: step.label, command: commandLine(step), ok: true, skipped: true, retried: false });
-      info(`${step.label}: skipped — ${step.skip}`);
+      sayMerge(report, prStepSkipped({ step: step.id, label: step.label, why: step.skip }));
       continue;
     }
-    const { result, retried } = runStep(git, step, info);
+    const { result, retried } = runStep(git, step, report);
     reports.push({ id: step.id, label: step.label, command: commandLine(step), ok: result.ok, skipped: false, retried });
     if (result.ok) {
-      info(`${step.label}: done`);
+      sayMerge(report, prStepDone({ step: step.id, label: step.label }));
       continue;
     }
-    throw new CommandExit(1, [
+    throw new CleanUpRefusal([
       `❌ ${step.label}: failed`,
       ...quotedLines(gitSaid(result)),
       `#${merged.number} is merged, and the merge is left alone. Run the rest yourself:`,
       ...remainingFrom(steps, step.id).map((left) => `${INDENT}${commandLine(left)}`),
-    ].join('\n'));
+    ].join('\n'), { steps: reports, kept: keptWhy });
   }
   return reports;
 }
@@ -386,21 +415,27 @@ export function cleanUpAfterMerge(
   git: GitRunner,
   merged: MergedPull,
   settings: KeepSettings,
-  report: { readonly info: Report; readonly warn: Report },
+  report: MergeReport & { readonly warn: Report },
 ): CleanUpOutcome {
   const kept = keptBecause(git, merged.headRefName, settings);
   const baseHeldAt = baseHeldElsewhere(git, merged.baseRefName, report.warn);
   if (kept !== null) {
-    const steps = runCleanUp(git, merged, { local: false, remote: false }, report.info, { kept: true, baseHeldAt });
-    report.info(keptLine(merged.baseRefName, merged.headRefName, kept, baseHeldAt));
+    const steps = runCleanUp(git, merged, { local: false, remote: false }, report.info, { kept: true, keptWhy: kept, baseHeldAt }, report.say);
+    sayMerge(report, prBranchKept({
+      base: merged.baseRefName,
+      branch: merged.headRefName,
+      remote: REMOTE,
+      why: kept,
+      heldAt: baseHeldAt,
+    }));
     return { steps, kept };
   }
   const present: BranchesPresent = {
     remote: remoteHoldsBranch(git, merged.headRefName, report.warn),
     local: localHoldsBranch(git, merged.headRefName, report.warn),
   };
-  const steps = runCleanUp(git, merged, present, report.info, { baseHeldAt });
-  report.info(readyLine(merged.baseRefName, merged.headRefName, present, baseHeldAt));
+  const steps = runCleanUp(git, merged, present, report.info, { baseHeldAt }, report.say);
+  sayMerge(report, readyMessage(merged.baseRefName, merged.headRefName, present, baseHeldAt));
   return { steps, kept: null };
 }
 
@@ -435,11 +470,17 @@ export function followUpsFor(place: FollowUpPlace, git: GitRunner): readonly Fol
 }
 
 /** Reads the follow-ups and prints them under `Follow-ups:`, printing nothing when none applies. */
-export function reportFollowUps(place: FollowUpPlace, git: GitRunner, info: Report): readonly FollowUp[] {
+export function reportFollowUps(
+  place: FollowUpPlace,
+  git: GitRunner,
+  info: Report,
+  say?: SayMessage,
+): readonly FollowUp[] {
+  const report: MergeReport = { info, say };
   const followUps = followUpsFor(place, git);
   if (followUps.length > 0) {
-    info('Follow-ups:');
-    for (const followUp of followUps) info(`${INDENT}${followUp.command} — ${followUp.why}`);
+    sayMerge(report, prFollowUps());
+    for (const followUp of followUps) sayMerge(report, prFollowUp(followUp));
   }
   return followUps;
 }
