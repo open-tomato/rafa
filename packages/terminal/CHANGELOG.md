@@ -1,9 +1,7 @@
----
-plan: rafa-1798-terminal
-title: `@open-tomato/terminal` 1.0.0, with Ink views and a sample app
-level: major
-package: @open-tomato/terminal
----
+# Changelog
+
+## 1.0.0 — 2027-01-01, `@open-tomato/terminal` 1.0.0, with Ink views and a sample app
+<!-- rafa:fragments rafa-1798-terminal -->
 
 - lines: `createRenderer` prints lines that stay and redraws live lines in place until `settle` keeps them; under `kind: 'auto'` it prints plainly when stdout is no terminal, in CI and when `TERM` is `dumb`
 - live lines: `quiet: true` on a live line stops its spinner while the others go on turning, so a run that has gone silent looks different from one at work
