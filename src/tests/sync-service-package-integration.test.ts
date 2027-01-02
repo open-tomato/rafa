@@ -171,9 +171,25 @@ const NO_REGISTRY = 'http://127.0.0.1:9/';
 const SECRET_NAME = 'installed-copy-hub-token';
 const TOKEN = 'ghp_installed_copy_token_0000001';
 
+/**
+ * The version the package's own `package.json` holds. It is read, never
+ * written here: `rafa release settle` moves it, and a version written in
+ * this file turned the release commit's own run red.
+ */
+const SYNC_SERVICE_VERSION = readPackageVersion(join(SYNC_SERVICE_PACKAGE, 'package.json'));
+
+/** Reads the `version` of the `package.json` at `path`, and throws when it holds none. */
+function readPackageVersion(path: string): string {
+  const manifest: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  if (typeof manifest !== 'object' || manifest === null || !('version' in manifest)) throw new Error(`${path} holds no version`);
+  const { version } = manifest;
+  if (typeof version !== 'string' || version === '') throw new Error(`${path} holds no version`);
+  return version;
+}
+
 /** What `rafa module list` writes for the installed module when it loads. */
 const LOADED_LINES = [
-  `  ${SYNC_SERVICE_NAME} 0.0.0: loaded, enabled; types sync; from npm ${SYNC_SERVICE_NAME}`,
+  `  ${SYNC_SERVICE_NAME} ${SYNC_SERVICE_VERSION}: loaded, enabled; types sync; from npm ${SYNC_SERVICE_NAME}`,
   '    adapter: sync/service',
 ].join('\n');
 
